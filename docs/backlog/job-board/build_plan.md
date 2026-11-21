@@ -560,6 +560,10 @@ Local: done 21 November 2026, with these departures.
 - `tools/check-deploy-migrations.py` fails only because the bundle lacks
   `027-jobs.sql`, which is step 1.
 
+Deploy: steps 1 to 3 done 21 November 2026 (infra `b3ec76a`, then an API fix to town
+lookups). In step 4, the checks a signed-out visitor can make are done. The signed-in
+checks wait on the owner. Both lists are in `docs/runbooks/mvp-release.md`.
+
 Done: [ ]
 
 ## After the last phase

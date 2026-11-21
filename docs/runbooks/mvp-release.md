@@ -27,6 +27,35 @@ venues. Live Stripe collection and native app-store release are separate gates.
 NuGet reports no vulnerable packages across the solution after the test-only SSH.NET dependency was pinned to 2026.0.0, which contains fixes for the two
 reported SCP advisories. [Upstream release](https://github.com/sshnet/SSH.NET/releases/tag/2026.0.0).
 
+## Job board front door (21 November 2026)
+
+The job board (`docs/backlog/job-board/`) replaced the venue site at
+`https://steeple.jeremyvun.com/`. Infra commit `b3ec76a` added `027-jobs.sql`, switched the
+`steeple-web` service to the `steeple-jobs-web` image and set `jobs.front_door` on. Rollback:
+set the image back to `steeple-web:latest`, which was not rebuilt, and the flag back to
+false. Migration 027 is additive. Image digests before the deploy are in
+`runs/predeploy-digests-2026-11-21.txt`.
+
+Checked in production:
+- The board loads at the root, empty, with map tiles. The real Google button renders
+  under the content policy, and Apple's sign-in button is offered beside it.
+- `GET /api/v1/jobs` answers `items: []`, so 027 is applied.
+- `sitemap.xml` holds only `/`. An unknown address is 404. `/admin` redirects to Authelia.
+- The Where box geocodes through Apple. The first deploy answered "Arlington" with
+  Texas and gibberish with a guessed town. Fixed and redeployed the same day: the
+  geofence hint, region preference and the town-name check in `docs/contracts/jobs.md`.
+  Afterwards Arlington, Springfield, a misspelling and the ZIP 22201 resolve in Virginia,
+  St Michaels in Maryland and Raleigh in North Carolina, and gibberish is 404.
+
+Still to do, needing the owner:
+- A real Google sign-in and a real Apple sign-in, each creating an account.
+- A posted test role: the operator email (after `JOBS_OPERATOR_EMAIL` is set in the
+  infra `config.env`; it is blank, so none is sent), the board, its address, and Google's
+  Rich Results Test.
+- A second account applies with a PDF. The employer email arrives, its link opens the
+  application, and the résumé opens for the employer and is 404 signed out.
+- Take the role down in Admin, then remove the test data.
+
 ## Verification record
 
 The 2 October review and current gate results are recorded in
