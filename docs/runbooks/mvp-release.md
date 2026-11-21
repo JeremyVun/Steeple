@@ -34,8 +34,8 @@ The job board (`docs/backlog/job-board/`) replaced the venue site at
 `steeple-web` service to the `steeple-jobs-web` image and set `jobs.front_door` on. Rollback:
 set the image back to `steeple-web:latest`, which was not rebuilt, and the flag back to
 false. Migration 027 is additive. Images before the deploy: `steeple-api`
-`sha256:047c50bb5562…ab59181`, `steeple-admin` `sha256:7aaf07dbf92d…ab55aa9`,
-`steeple-web` `sha256:784528dadaa7…eb930c5`.
+`sha256:047c50bb5562cb8e508f1360304f0b523d49f4e0e6fa23e7820753434ab59181`, `steeple-admin` `sha256:7aaf07dbf92d0a49d2c8a3b4db5ab3e30dce4e0e9dc244c839f94b97be655aa9`,
+`steeple-web` `sha256:784528dadaa776d41c940837ab5e284d0d81461d5d7181a8f65640167eb930c5`.
 
 Checked in production:
 - The board loads at the root, empty, with map tiles. The real Google button renders
