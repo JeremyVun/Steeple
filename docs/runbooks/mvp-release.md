@@ -57,6 +57,39 @@ Still to do, needing the owner:
   application, and the résumé opens for the employer and is 404 signed out.
 - Take the role down in Admin, then remove the test data.
 
+## Job board posting in steps (22 November 2026)
+
+What shipped:
+- Posting became steps (`docs/backlog/job-board/design.md` §16).
+- Changeset 029 folds each role's lists into its one description and drops four
+  columns.
+- Commits: Steeple `8cb4195`, and infra `8e5eb11`, which added 029 to the bundle.
+  `check-deploy-migrations.py` printed PASS for 25 migrations.
+
+Rolling back:
+- Production held no roles, so nothing was folded.
+- 029 drops columns, so going back to the earlier API means first re-adding
+  `Responsibilities`, `Qualifications` and `BenefitsText` (text) and `Attendance` to
+  `jobs.Jobs`.
+- Images before this deploy:
+  - `steeple-api` `sha256:0fba656d2ada698040cdef2ef1f4b5df66ff63182e071ca9adce7734e409fc64`
+  - `steeple-jobs-web` `sha256:3ab5640064e832846605a41c935c3b48021a2f926902b6790633d7e323adc31c`
+- Images deployed:
+  - `steeple-api` `sha256:1acb586badf7026971288cc03f4ec1bd2ebb5b06877d88a2a01be7451e2569dc`
+  - `steeple-jobs-web` `sha256:aa3ac2454db41f4f86df2f0e211e8a35a4654cdb31708cc64c9f5f37cf4ae211`
+
+Checked in production, signed out:
+- The root and `/post` answer 200.
+- `GET /api/v1/jobs` answers. The API starts only after the migration completes, so 029
+  is applied.
+- `app.js` is the new build.
+- In headless Chrome on desktop and phone, `/post` shows only "Sign in to post a role"
+  with the Google and Apple buttons: no link box and no blank role. There are no page
+  errors.
+
+Still owed, with the owner signed in: one role posted through the steps, joined to the
+list above.
+
 ## Verification record
 
 The 2 October review and current gate results are recorded in

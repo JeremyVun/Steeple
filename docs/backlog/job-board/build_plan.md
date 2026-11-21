@@ -747,7 +747,9 @@ Load `deploy-stack`.
 5. Signed in, with Jeremy, joined to phase 11's checks: one role posted through the
    steps.
 
-Done: [ ]
+Done: [~] 22 November 2026. Steps 1 to 4 are done; the record is in
+`docs/runbooks/mvp-release.md` under "Job board posting in steps". Step 5, a role posted
+signed in, waits for Jeremy along with phase 11's signed-in checks.
 
 ## After the last phase
 
