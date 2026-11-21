@@ -23,7 +23,5 @@ public record JobImportDto(
     JobPayRequest? Pay,
     DateOnly? ClosingDate,
     string? Summary,
-    IReadOnlyList<string> Responsibilities,
-    IReadOnlyList<string> Qualifications,
     string? SourceUrl,
     IReadOnlyList<string> Missing);

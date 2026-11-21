@@ -141,8 +141,11 @@ public sealed class JobBoardIntegrationTests(PostgresDatabaseFixture database)
             Assert.Equal("dc-metro", root.GetProperty("place").GetProperty("areaKey").GetString());
             Assert.Equal(115000m, root.GetProperty("pay").GetProperty("min").GetDecimal());
             Assert.Equal("year", root.GetProperty("pay").GetProperty("period").GetString());
-            Assert.Equal(4, root.GetProperty("responsibilities").GetArrayLength());
-            Assert.Equal(4, root.GetProperty("qualifications").GetArrayLength());
+            // 029 folded the seed's lists into the one description.
+            var summary = root.GetProperty("summary").GetString()!;
+            Assert.Contains("\n\nResponsibilities\n- ", summary);
+            Assert.Contains("\n\nQualifications\n- ", summary);
+            Assert.False(root.TryGetProperty("responsibilities", out _));
             Assert.Equal("Help with moving costs is available.", root.GetProperty("extra").GetProperty("relocation").GetString());
         }
 

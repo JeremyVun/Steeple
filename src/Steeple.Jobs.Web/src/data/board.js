@@ -68,12 +68,8 @@ export function fromWire(row) {
     Object.assign(job, {
       full: true,
       summary: row.summary,
-      responsibilities: row.responsibilities ?? [],
-      qualifications: row.qualifications ?? [],
       aboutEmployer: employer.about ?? null,
       website: employer.website ?? null,
-      benefitsText: row.benefitsText ?? null,
-      attendance: row.attendance ?? null,
       extra: row.extra ?? {},
     });
   }

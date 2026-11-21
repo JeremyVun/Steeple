@@ -238,7 +238,7 @@ export function postedSheet() {
     key: null,
     html: back + '<div class="js-page js-inbox"><h1 class="js-h1">' + esc(role.title) + '</h1>'
       + '<p class="js-lead" id="js-posted-status">' + esc(statusSay(role)) + ' ' + (n ? cap(plural(n, 'application')) + ', newest first.' : 'No applications yet.') + '</p>'
-      + (u.said && u.said.id === role.id ? '<p class="js-note" role="status" id="js-posted-said">' + esc(u.said.text) + '</p>' : '')
+      + (u.said && u.said.id === role.id ? '<p class="js-note js-posted__said" role="status" id="js-posted-said">' + esc(u.said.text) + '</p>' : '')
       + actsHTML(role, u) + applicationsHTML(role, u) + '</div>',
   };
 }

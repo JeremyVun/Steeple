@@ -22,14 +22,10 @@ public sealed record JobDraft(
     JobPayPeriod? PayPeriod,
     string? PayText,
     bool? Housing,
-    string? BenefitsText,
     bool? StatementOfFaith,
     DateOnly? ClosingDate,
     bool NoClosingDate,
     string Summary,
-    string? Responsibilities,
-    string? Qualifications,
-    string? Attendance,
     string? SourceUrl,
     string Extra);
 
@@ -134,11 +130,7 @@ public static partial class JobPostingRules
         var roleType = Choice<JobRoleType>("roleType", request.RoleType, "Choose the kind of role.");
         var employment = Choice<JobEmployment>("employment", request.Employment, "Choose the hours.");
         var hoursNote = Optional("hoursNote", request.HoursNote, 300);
-        var summary = Required("summary", request.Summary, 6000, "Describe the role.");
-        var responsibilities = Optional("responsibilities", Lines(request.Responsibilities), 4000);
-        var qualifications = Optional("qualifications", Lines(request.Qualifications), 4000);
-        var benefits = Optional("benefitsText", request.BenefitsText, 1000);
-        var attendance = Optional("attendance", request.Attendance, 200);
+        var summary = Required("summary", request.Summary, 10000, "Describe the role.");
         var sourceUrl = WebAddress("sourceUrl", request.SourceUrl, 500);
 
         JobDraftPlace? place = null;
@@ -220,8 +212,8 @@ public static partial class JobPostingRules
             payStated ? payMax : null,
             payStated ? payPeriod : null,
             payStated ? payText : null,
-            request.Housing, benefits, request.StatementOfFaith, request.ClosingDate, request.NoClosingDate, summary,
-            responsibilities, qualifications, attendance, sourceUrl, extra), errors);
+            request.Housing, request.StatementOfFaith, request.ClosingDate, request.NoClosingDate, summary,
+            sourceUrl, extra), errors);
     }
 
     /// <summary>
@@ -291,12 +283,6 @@ public static partial class JobPostingRules
         TypedText.Strip(value) is { } text && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
 
     private static decimal? Cents(decimal? figure) => figure is { } value ? decimal.Round(value, 2) : null;
-
-    // Stored one item per line, so a line break inside an item would split it in two on the way out.
-    private static string? Lines(IReadOnlyList<string>? items) =>
-        items is null
-            ? null
-            : string.Join('\n', items.Select(item => Whitespace().Replace(TypedText.Strip(item) ?? "", " ").Trim()).Where(item => item.Length > 0));
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();

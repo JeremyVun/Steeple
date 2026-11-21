@@ -25,8 +25,6 @@ public class JobPostingExtractorTests
         Assert.Equal(new DateOnly(2027, 1, 15), role.ClosingDate);
         Assert.StartsWith("DePaul Cristo Rey is seeking a Principal to lead the school's academic program", role.Summary);
         Assert.Contains("\n\nWho We're Looking For\n\n", role.Summary);
-        Assert.Empty(role.Responsibilities);
-        Assert.Empty(role.Qualifications);
         Assert.Equal(["organization.kind", "sof"], role.Missing);
     }
 
@@ -47,7 +45,7 @@ public class JobPostingExtractorTests
     }
 
     [Fact]
-    public void SbcVirginiaPage_GivesASalaryRange_AndSplitsTheSectionsItsHeadingsName()
+    public void SbcVirginiaPage_GivesASalaryRange_AndBulletsTheSectionsItsHeadingsName()
     {
         var role = ReadPage("sbcv-salary-and-sections.html");
 
@@ -57,13 +55,9 @@ public class JobPostingExtractorTests
         Assert.Equal(new JobPlaceRequest("King George", "VA"), role.Place);
         Assert.Equal(new JobPayRequest(43500m, 87000m, "year", null), role.Pay);
         Assert.Equal(new DateOnly(2027, 1, 5), role.ClosingDate);
-        Assert.Equal(5, role.Responsibilities.Count);
-        Assert.StartsWith("Worship Leadership - Provide pastoral leadership", role.Responsibilities[0]);
-        Assert.Equal(8, role.Qualifications.Count);
-        Assert.Equal("Meets the biblical qualifications for pastoral leadership outlined in Scripture.", role.Qualifications[0]);
         Assert.StartsWith("Position Summary\n\nThe Associate Pastor of Worship and Connections is a full-time position", role.Summary);
-        Assert.DoesNotContain("Meets the biblical qualifications", role.Summary);
-        Assert.DoesNotContain("Primary Responsibilities", role.Summary);
+        Assert.Contains("Primary Responsibilities\n\n- Worship Leadership - Provide pastoral leadership", role.Summary);
+        Assert.Contains("\n- Meets the biblical qualifications for pastoral leadership outlined in Scripture.", role.Summary);
         Assert.Equal(["organization.kind", "employment", "sof"], role.Missing);
     }
 
@@ -77,7 +71,7 @@ public class JobPostingExtractorTests
         Assert.Equal(("children", "fullTime"), (role.RoleType, role.Employment));
         Assert.Equal(new JobPlaceRequest("Sterling", "VA"), role.Place);
         Assert.Equal(new DateOnly(2026, 12, 6), role.ClosingDate);
-        Assert.Contains("Previous experience in children’s ministry required", role.Qualifications);
+        Assert.Contains("\n- Previous experience in children’s ministry required", role.Summary);
         Assert.Contains("- Commitment to Children: ", role.Summary);
         Assert.Equal(["organization.kind", "pay", "sof"], role.Missing);
     }
@@ -149,14 +143,10 @@ public class JobPostingExtractorTests
                 role.Place ?? new JobPlaceRequest("Leesburg", "VA"),
                 role.Pay,
                 Housing: null,
-                BenefitsText: null,
                 StatementOfFaith: null,
                 role.ClosingDate,
                 NoClosingDate: false,
                 role.Summary ?? "A summary.",
-                role.Responsibilities,
-                role.Qualifications,
-                Attendance: null,
                 SourceUrl: "https://jobs.example.org/role",
                 Extra: null),
             Now);
@@ -315,7 +305,7 @@ public class JobPostingExtractorTests
     }
 
     [Fact]
-    public void Description_IsSplitOnlyUnderHeadingsThatSaySo_AndASectionEndsAtTheNextHeadingOfItsRank()
+    public void Description_BulletsOnlyUnderHeadingsThatSaySo_AndASectionEndsAtTheNextHeadingOfItsRank()
     {
         var description = "<p>We are a church of 300.</p><h3>Key Responsibilities</h3><ul><li>Lead worship</li><li>Train volunteers</li></ul>"
             + "<p>Other duties as they arise.</p><h3>What We Offer</h3><p>A parsonage.</p>"
@@ -323,36 +313,37 @@ public class JobPostingExtractorTests
 
         var role = Described(description);
 
-        Assert.Equal(["Lead worship", "Train volunteers", "Other duties as they arise."], role.Responsibilities);
-        Assert.Equal(["Required", "Five years' experience"], role.Qualifications);
-        Assert.Equal("We are a church of 300.\n\nWhat We Offer\n\nA parsonage.", role.Summary);
+        Assert.Equal(
+            "We are a church of 300.\n\nKey Responsibilities\n\n- Lead worship\n- Train volunteers\n- Other duties as they arise."
+            + "\n\nWhat We Offer\n\nA parsonage.\n\nQualifications\n\nRequired\n\n- Five years' experience",
+            role.Summary);
     }
 
     [Theory]
-    [InlineData("<p><strong>Duties</strong></p><p>Open the building.</p>", "Open the building.", null)]
-    [InlineData("<p>Requirements:</p><ul><li>A driving licence</li></ul>", null, "A driving licence")]
-    [InlineData("<p><b>What You’ll Be Doing:</b></p><p>Teaching.</p>", "Teaching.", null)]
-    [InlineData("<h2>Qualifications and Responsibilities</h2><p>Many.</p>", null, null)]
-    [InlineData("<h2>About us</h2><p>Our responsibilities to the parish are many.</p>", null, null)]
-    [InlineData("<h2>Responsibilities</h2><h2>Benefits</h2><p>Health cover.</p>", null, null)]
-    public void Heading_DecidesWhereASectionGoes(string description, string? responsibility, string? qualification)
+    [InlineData("<p><strong>Duties</strong></p><p>Open the building.</p>", "Duties\n\n- Open the building.")]
+    [InlineData("<p><b>What You’ll Be Doing:</b></p><p>Teaching.</p>", "\n\n- Teaching.")]
+    [InlineData("<h2>Requirements</h2><p>A driving licence.</p>", "Requirements\n\n- A driving licence.")]
+    [InlineData("<h2>Qualifications and Responsibilities</h2><p>Many.</p>", "Qualifications and Responsibilities\n\nMany.")]
+    [InlineData("<h2>About us</h2><p>Our responsibilities to the parish are many.</p>", "About us\n\nOur responsibilities to the parish are many.")]
+    [InlineData("<h2>Responsibilities</h2><h2>Benefits</h2><p>Health cover.</p>", "Benefits\n\nHealth cover.")]
+    public void Heading_DecidesWhetherASectionIsBulleted(string description, string expectedEnding)
     {
         var role = Described("<p>Intro.</p>" + description);
 
-        Assert.Equal(responsibility is null ? [] : new[] { responsibility }, role.Responsibilities);
-        Assert.Equal(qualification is null ? [] : new[] { qualification }, role.Qualifications);
         Assert.StartsWith("Intro.", role.Summary);
+        Assert.EndsWith(expectedEnding, role.Summary);
     }
 
     [Fact]
-    public void SectionTooLongForItsField_StaysInTheSummary()
+    public void LongDescription_IsCutAtALineBoundary_WithinTheOneBox()
     {
-        var items = string.Concat(Enumerable.Range(0, 50).Select(index => $"<li>{new string('a', 90)} {index}</li>"));
+        var items = string.Concat(Enumerable.Range(0, 200).Select(index => $"<li>{new string('a', 90)} {index}</li>"));
 
         var role = Described($"<p>Intro.</p><h3>Responsibilities</h3><ul>{items}</ul>");
 
-        Assert.Empty(role.Responsibilities);
-        Assert.Contains("Responsibilities\n\n- aaaa", role.Summary);
+        Assert.NotNull(role.Summary);
+        Assert.InRange(role.Summary.Length, 9000, 10000);
+        Assert.Matches(@"- a{90} \d+$", role.Summary);
     }
 
     [Fact]
@@ -376,7 +367,7 @@ public class JobPostingExtractorTests
     [Fact]
     public void LongValues_AreCutToWhatTheFormAccepts_AtAWordOrAParagraph()
     {
-        var paragraphs = string.Concat(Enumerable.Range(0, 80).Select(index => $"<p>Paragraph {index} {new string('b', 100)}</p>"));
+        var paragraphs = string.Concat(Enumerable.Range(0, 120).Select(index => $"<p>Paragraph {index} {new string('b', 100)}</p>"));
         var json = JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["@type"] = "JobPosting",
@@ -389,7 +380,7 @@ public class JobPostingExtractorTests
 
         Assert.InRange(role.Title.Length, 100, 160);
         Assert.EndsWith("Director", role.Title);
-        Assert.InRange(role.Summary!.Length, 5000, 6000);
+        Assert.InRange(role.Summary!.Length, 9000, 10000);
         Assert.EndsWith("b", role.Summary);
         Assert.Equal(200, role.Organization!.Name!.Length);
         Assert.Null(role.Organization.Website);
@@ -404,7 +395,7 @@ public class JobPostingExtractorTests
 
         Assert.Equal(
             ["title", "organization", "roleType", "employment", "isRemote", "place", "pay", "closingDate", "summary",
-                "responsibilities", "qualifications", "sourceUrl", "missing"],
+                "sourceUrl", "missing"],
             json.RootElement.EnumerateObject().Select(property => property.Name));
         Assert.Equal(
             ["organization.name", "organization.kind", "employment", "place", "summary", "pay", "closes", "sof"],

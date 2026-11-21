@@ -571,7 +571,7 @@ const page = {
   toEdit(id) {
     S.postEditId = id;
     post.arrive(id);
-    goScreen('post', null, { post: 'check' });
+    goScreen('post', null, { post: 'review' });
   },
 };
 
@@ -810,6 +810,8 @@ function listen() {
   });
 
   document.addEventListener('keydown', (event) => {
+    // An open list in the posting form takes its own Escape first.
+    if (event.key === 'Escape' && postUi.keydown(event)) return;
     if (event.key === 'Escape') {
       if (S.dialog) {
         ACT['dialog-close']();

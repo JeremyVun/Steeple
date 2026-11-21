@@ -64,10 +64,6 @@ public static class JobPresentation
             NoClosingDate: job.NoClosingDate,
             PublishedAtUtc: job.PublishedAtUtc,
             Summary: job.Summary,
-            Responsibilities: Lines(job.Responsibilities),
-            Qualifications: Lines(job.Qualifications),
-            BenefitsText: job.BenefitsText,
-            Attendance: job.Attendance,
             Extra: JsonSerializer.Deserialize<Dictionary<string, string>>(job.Extra) ?? new Dictionary<string, string>());
     }
 
@@ -94,10 +90,6 @@ public static class JobPresentation
             NoClosingDate: role.NoClosingDate,
             PublishedAtUtc: role.PublishedAtUtc,
             Summary: role.Summary,
-            Responsibilities: role.Responsibilities,
-            Qualifications: role.Qualifications,
-            BenefitsText: role.BenefitsText,
-            Attendance: role.Attendance,
             Extra: role.Extra,
             SourceUrl: job.SourceUrl,
             ExpiresAtUtc: job.ExpiresAtUtc,
@@ -129,14 +121,10 @@ public static class JobPresentation
                 ? new JobPayRequest(lowest, job.PayMax, Token(period), job.PayText)
                 : null,
             Housing: job.Housing,
-            BenefitsText: job.BenefitsText,
             StatementOfFaith: job.StatementOfFaith,
             ClosingDate: job.ClosingDate,
             NoClosingDate: job.NoClosingDate,
             Summary: job.Summary,
-            Responsibilities: Lines(job.Responsibilities),
-            Qualifications: Lines(job.Qualifications),
-            Attendance: job.Attendance,
             SourceUrl: job.SourceUrl,
             Extra: JsonSerializer.Deserialize<Dictionary<string, string>>(job.Extra) ?? new Dictionary<string, string>());
     }
@@ -150,7 +138,4 @@ public static class JobPresentation
     // Pay is "stated" only with a figure and its period, so a client can always print min and period.
     private static JobPayDto? ToPayDto(decimal? min, decimal? max, JobPayPeriod? period, string? text) =>
         min is { } figure && period is { } per ? new JobPayDto(figure, max, Token(per), text) : null;
-
-    private static IReadOnlyList<string> Lines(string? text) =>
-        text?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 }

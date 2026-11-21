@@ -42,8 +42,11 @@ Query string, on `/` and `/role/{slug}`:
 | `role` | The selected role when it is not the open one |
 | `view` | `map` on a phone showing the map. Absent means the list |
 
-The steps of `/post` share the one address; which step is showing rides in
-`history.state.post`, so Back walks the steps and a reload returns to the check step with
+The steps of `/post` share the one address. The step showing rides in
+`history.state.post` (`start`, `organization`, `role`, `pay`, `description`, `review`,
+`published`), so Back walks the steps. Before a step pushes a new entry, it stamps the
+entry it leaves with that entry's own step (`markEntry` in `ui/post.js`). That is how
+Back to an address opened directly finds its step. A reload returns to the step held in
 the draft. The query that holds the board's state stays on every screen's address, so
 the way back to the board is the board as it was left.
 
@@ -69,9 +72,9 @@ src/data/board.js     the one place that knows the wire's field names (fromWire)
 src/data/listing.js   filters, the list model, Where-box suggestions
 src/data/vocab.js     label tables and formatting (pay, dates, plurals)
 src/data/institutions.js  the seminaries and colleges offered in the Where box (static)
-src/data/questions.js the question lists and statement text for applying and posting
+src/data/questions.js the apply questions and Steeple's statement text
 src/data/account.js   what the signed-in person holds: roles applied for, roles posted, applications received
-src/data/draft.js     the role being written: blank, from an import, from a posted role; the request body; field errors; sessionStorage
+src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role guess, each step's checks, the request body, field errors, sessionStorage
 src/data/events.js    the analytics events
 src/ui/browse.js      header, Where box, count line, filters, rows, list
 src/ui/role.js        the role panel, Send to someone
@@ -82,7 +85,8 @@ src/ui/botCheck.js    the bot check for import, publish and apply; draws nothing
 src/ui/office.js      which account screen is showing: its left column, its right pane, its step
 src/ui/apply.js       the apply form and "Application sent"
 src/ui/applied.js     "Roles you applied for"
-src/ui/post.js        posting and editing a role: start, check, publish, published
+src/ui/post.js        posting and editing a role in steps (design §16): start, Organization, The role, Pay and dates, Description, Review, published
+src/ui/combo.js       the searchable list (role="combobox", its listbox in the page flow): kind of organization, tradition, kind of role
 src/ui/posted.js      "Roles you posted": status, close, reopen, applications, the résumé viewer
 src/ui/accountPanel.js  "Signed in as", Sign out, Delete account and its dialog
 src/debug/probe.js    window.__probe() and ?debug=empty; dev and debug builds only
@@ -159,18 +163,19 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **What the person holds**: `data/account.js`, read once after sign-in from
   `GET /me/applications` and `GET /me/jobs` and kept current by `tookApplication` and
   `tookJob`. The role panel reads it for "You applied on" and "This is your role";
-  `statementConfirmed(name)` decides whether the publish step shows the statement.
+  `statementConfirmed(name)` decides whether the Organization step shows the statement.
 - **The draft** (`data/draft.js`). `requestBody(draft)` is the one place that writes the
   publish and edit body. A role being written is kept in `sessionStorage` under
-  `steeple-jobs-draft` (a new role) or `steeple-jobs-edit` (an edit) and forgotten when
+  `steeple-jobs-draft-2` (a new role) or `steeple-jobs-edit-2` (an edit) and forgotten when
   it is published, saved or discarded. It holds the role and nothing about the person.
-  It is written on every action, 300 ms after typing stops, and on `pagehide`.
+  It is written on every action, 300 ms after typing stops, and on `pagehide`. It also
+  holds the step and the steps already seen (for `job_post_step_viewed`).
 - **Publishing once.** The `Idempotency-Key` is made when the publish step is first
   tried and kept in the stored draft. It is reused while the outcome is unknown (no
   answer, a timeout, a 5xx) and replaced after any 4xx.
 - **Server refusals go beside the field.** `draft.fieldErrors()` maps the API's
-  `errors` keys to the form's fields; posting returns to the check step with the field
-  open, its sentence under it and scrolled into view. Applying does the same for the
+  `errors` keys to the form's fields. Posting opens the step that owns the first field
+  (`stepOf`), with its sentence under it and the field focused. Applying does the same for the
   résumé (`errors.resume`, and a 413 or a 400 with no `code` as "too large").
 - **A résumé is fetched with the token and shown from a blob.** `ui/posted.js` asks
   `GET /me/applications/{id}/resume` through `signedIn()`, shows a PDF in
@@ -178,7 +183,14 @@ Shared with the venue site, imported through the alias `@steeple-data`
   stored name. `tidy()`, called by every render, revokes the blob addresses when the
   role in view changes.
 - **Imported text is text.** Everything from `POST /jobs/import` is escaped where it is
-  drawn. The check step's list is the answer's `missing`, field ids included.
+  drawn, and the description keeps its text in page order.
+- **Review keeps its sheet standing** (keyed `post-review:{reviewAt}`), so its bot check
+  is not loaded again. Anything Review changes in place goes through `syncReview`: the
+  button, the problem line and the "Start again" question. A Review change that is
+  missing there will not show.
+- **The combobox** wires itself once on the sheet (`combo.install`). Focus opens the
+  list, unless focus is coming back after a pick. A mousedown on a row is prevented so
+  the box keeps focus. The document's Escape handler asks `postUi.keydown` first.
 
 ## Analytics
 

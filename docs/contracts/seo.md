@@ -345,7 +345,7 @@ and `title`; and as recommended: `applicantLocationRequirements`, `baseSalary`, 
 | Property | What is written |
 |---|---|
 | `title` | the role's title alone |
-| `description` | HTML of `<p>`, `<ul>` and `<li>` only: summary, hours note, responsibilities, qualifications, benefits; employer text encoded inside it |
+| `description` | HTML of `<p>`, `<ul>` and `<li>` only: the summary (the one description), then the hours note; employer text encoded inside it |
 | `datePosted` | `PublishedAtUtc`, UTC |
 | `validThrough` | the stored `ExpiresAtUtc`: every role leaves the board then and its address answers 404 |
 | `employmentType` | `fullTime` `FULL_TIME`, `partTime` and `bivocational` `PART_TIME`, `interim` `TEMPORARY`, `contract` `CONTRACTOR`, anything else `OTHER` |

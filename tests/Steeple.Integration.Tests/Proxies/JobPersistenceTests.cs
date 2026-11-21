@@ -59,14 +59,10 @@ public sealed class JobPersistenceTests(PostgresDatabaseFixture database)
         Assert.Equal(JobPayPeriod.Month, job.PayPeriod);
         Assert.Equal("$31,000.50 to $36,000", job.PayText);
         Assert.False(job.Housing);
-        Assert.Equal("Health plan.", job.BenefitsText);
         Assert.True(job.StatementOfFaith);
         Assert.Equal(new DateOnly(2026, 12, 24), job.ClosingDate);
         Assert.True(job.NoClosingDate);
         Assert.Equal("Play on Sundays.", job.Summary);
-        Assert.Equal("Play the organ\nLead the choir", job.Responsibilities);
-        Assert.Equal("Service playing", job.Qualifications);
-        Assert.Equal("About 90.", job.Attendance);
         Assert.Equal("https://www.example.org/chapel/organist", job.SourceUrl);
         Assert.Equal("Yes", JsonDocument.Parse(job.Extra).RootElement.GetProperty("relocation").GetString());
         Assert.Equal(JobStatus.Closed, job.Status);
@@ -256,9 +252,8 @@ public sealed class JobPersistenceTests(PostgresDatabaseFixture database)
             Title = "Round Trip Organist", RoleType = JobRoleType.Worship, Employment = JobEmployment.Bivocational,
             HoursNote = "Sundays.", PlaceId = place.Id, IsRemote = false, PayMin = 31000.50m, PayMax = 36000m,
             PayPeriod = JobPayPeriod.Month, PayText = "$31,000.50 to $36,000", Housing = false,
-            BenefitsText = "Health plan.", StatementOfFaith = true, ClosingDate = new DateOnly(2026, 12, 24),
-            NoClosingDate = true, Summary = "Play on Sundays.", Responsibilities = "Play the organ\nLead the choir",
-            Qualifications = "Service playing", Attendance = "About 90.",
+            StatementOfFaith = true, ClosingDate = new DateOnly(2026, 12, 24),
+            NoClosingDate = true, Summary = "Play on Sundays.",
             SourceUrl = "https://www.example.org/chapel/organist", Extra = """{"relocation":"Yes"}""",
             Status = JobStatus.Closed, PublishedAtUtc = Now, ExpiresAtUtc = Now.AddDays(60),
             ClosedAtUtc = Now.AddDays(2), TakenDownAtUtc = Now.AddDays(3), TakenDownBy = "operator",

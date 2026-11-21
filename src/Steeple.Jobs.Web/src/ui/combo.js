@@ -1,0 +1,225 @@
+// A searchable list (design §16.6): an input with role="combobox" and its
+// listbox drawn in the page flow beneath it, so a phone keyboard cannot cover
+// it. A closed list takes only its own entries; an open one takes any text and
+// offers what was typed as its last row.
+//
+// The list is redrawn in place while the person types; the page is written out
+// again only when a choice is made.
+
+import { esc } from '../data/vocab.js';
+
+const fold = (text) => String(text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/* Edits to turn one text into the other, a swap of neighbours counting as one. */
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i].concat(Array(b.length).fill(0)));
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+const starts = (name) => [...name].map((_, at) => at).filter((at) => at === 0 || !/[a-z0-9]/.test(name[at - 1]));
+
+/* Whether a word of the entry begins with a near spelling of what was typed: "calvery", "Bapist", "Chruch". */
+function near(name, want) {
+  if (want.length < 4) return false;
+  const allowed = want.length < 8 ? 1 : 2;
+  return starts(name).some((at) => [-1, 0, 1].some((more) => {
+    const part = name.slice(at, at + want.length + more);
+    return part.length >= want.length - 1 && distance(part, want) <= allowed;
+  }));
+}
+
+/* Entries with a word that starts with what was typed, ignoring case and accents;
+   those whose first word does come first, and near spellings after them. */
+export function matching(options, typed) {
+  const want = fold(typed).trim();
+  if (!want) return options;
+  const found = options.filter(([, label]) => {
+    const name = fold(label);
+    return starts(name).some((at) => name.startsWith(want, at));
+  });
+  const leads = ([, label]) => fold(label).startsWith(want);
+  const close = options.filter((entry) => found.indexOf(entry) === -1 && near(fold(entry[1]), want));
+  return found.filter(leads).concat(found.filter((entry) => !leads(entry)), close);
+}
+
+/** The entry whose words are exactly what was typed, or null. */
+export function exact(options, typed) {
+  const want = fold(typed).trim();
+  return want ? options.find(([, label]) => fold(label) === want) ?? null : null;
+}
+
+/**
+ * @typedef {object} Combo
+ * @property {string} field     the draft field it fills
+ * @property {string} label
+ * @property {Array<[string,string]>} options  [value, label]
+ * @property {boolean} [open]   any text is accepted (tradition)
+ * @property {string} [placeholder]
+ * @property {number} [max]     the longest text the box takes
+ */
+
+function rows(spec, typed) {
+  const found = matching(spec.options, typed);
+  const own = spec.open && String(typed ?? '').trim() && !exact(spec.options, typed);
+  const all = found.map(([value, label]) => ({ value, label, say: label }));
+  if (own) {
+    const text = String(typed).trim();
+    all.push({ value: text, label: text, say: 'Use “' + text + '”' });
+  }
+  return all;
+}
+
+export function rowsHTML(spec, typed, active) {
+  const id = 'js-f-' + spec.field;
+  let list = rows(spec, typed);
+  // A closed list with nothing like the text shows all it holds rather than an empty box.
+  const none = !list.length;
+  if (none) list = spec.options.map(([value, label]) => ({ value, label, say: label }));
+  return (none ? '<li class="js-combo__none" role="presentation">Nothing matches “' + esc(String(typed).trim()) + '”. Choose one of these.</li>' : '')
+    + list.map((row, i) => '<li class="js-combo__opt' + (i === active ? ' is-active' : '') + '" role="option" id="' + id + '-opt-' + i
+    + '" aria-selected="' + (i === active) + '" data-act="combo-pick" data-combo="' + spec.field + '" data-value="' + esc(row.value)
+    + '" data-label="' + esc(row.label) + '">' + esc(row.say) + '</li>').join('');
+}
+
+/**
+ * @param {Combo} spec
+ * @param {string} shown  the text in the box
+ * @param {string} [error]
+ */
+export function comboHTML(spec, shown, error) {
+  const id = 'js-f-' + spec.field;
+  return '<label class="js-label js-label--tight" for="' + id + '">' + esc(spec.label) + '</label>'
+    + '<div class="js-combo">'
+    + '<input class="js-input js-combo__input" id="' + id + '" data-combo="' + spec.field + '" type="text" role="combobox" '
+    + 'aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-list" autocomplete="off" spellcheck="false" '
+    + (spec.placeholder ? 'placeholder="' + esc(spec.placeholder) + '" ' : '') + (spec.max ? 'maxlength="' + spec.max + '" ' : '')
+    + 'value="' + esc(shown) + '"' + (error ? ' aria-invalid="true" aria-describedby="js-err-' + spec.field + '"' : '') + '>'
+    + '<ul class="js-combo__list" id="' + id + '-list" role="listbox" aria-label="' + esc(spec.label) + '" hidden></ul></div>'
+    + '<p class="js-q__error" role="alert" id="js-err-' + spec.field + '"' + (error ? '' : ' hidden') + '>' + esc(error || '') + '</p>';
+}
+
+/**
+ * Wire every combobox under `root`. `specOf(field)` gives a box's spec;
+ * `picked(field, value, label)` is told of a choice, and `typed(field, text)`
+ * of each change to the text.
+ */
+export function install(root, specOf, picked, typed) {
+  // `whole`: the box was opened, not typed in, so a choice already made shows among all the others.
+  const state = { field: null, active: -1, quiet: null, whole: false };
+
+  const inputOf = (field) => root.querySelector('#js-f-' + field);
+  const listOf = (field) => root.querySelector('#js-f-' + field + '-list');
+
+  function draw(field) {
+    const input = inputOf(field);
+    const list = listOf(field);
+    const spec = specOf(field);
+    if (!input || !list || !spec) return;
+    list.innerHTML = rowsHTML(spec, state.whole && exact(spec.options, input.value) ? '' : input.value, state.active);
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    const active = list.querySelector('.is-active');
+    if (active) {
+      input.setAttribute('aria-activedescendant', active.id);
+      active.scrollIntoView({ block: 'nearest' });
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  function close(field) {
+    const input = inputOf(field);
+    const list = listOf(field);
+    if (list) { list.hidden = true; list.innerHTML = ''; }
+    if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+    if (state.field === field) state.field = null;
+    state.active = -1;
+  }
+
+  function open(field) {
+    if (state.field && state.field !== field) close(state.field);
+    state.field = field;
+    state.active = -1;
+    state.whole = true;
+    draw(field);
+    // On a phone the keyboard takes the lower half of the screen; the box goes to the top so its rows stay above it.
+    const input = inputOf(field);
+    if (input && window.matchMedia('(max-width: 860px)').matches) window.scrollBy(0, input.getBoundingClientRect().top - 12);
+  }
+
+  function choose(field, value, label) {
+    close(field);
+    // The box gets the focus back once the page is written out again; that is not a reason to open the list.
+    state.quiet = field;
+    picked(field, value, label);
+  }
+
+  root.addEventListener('focusin', (event) => {
+    const field = event.target.getAttribute?.('data-combo');
+    if (!field || event.target.tagName !== 'INPUT') return;
+    if (state.quiet === field) { state.quiet = null; return; }
+    open(field);
+  });
+
+  root.addEventListener('focusout', (event) => {
+    const field = event.target.getAttribute?.('data-combo');
+    if (field && event.target.tagName === 'INPUT') close(field);
+  });
+
+  // A press on a row must not take the focus from the box, or the row is gone before the click lands.
+  root.addEventListener('mousedown', (event) => {
+    if (event.target.closest('.js-combo__list')) event.preventDefault();
+  });
+
+  root.addEventListener('input', (event) => {
+    const field = event.target.getAttribute?.('data-combo');
+    if (!field || event.target.tagName !== 'INPUT') return;
+    typed(field, event.target.value);
+    state.field = field;
+    state.whole = false;
+    state.active = event.target.value.trim() && rows(specOf(field), event.target.value).length ? 0 : -1;
+    draw(field);
+  });
+
+  return {
+    /** Keys for an open box; true when the key was its own. */
+    keydown(event) {
+      const field = event.target.getAttribute?.('data-combo');
+      if (!field || event.target.tagName !== 'INPUT') return false;
+      const list = listOf(field);
+      const count = list ? list.querySelectorAll('[role="option"]').length : 0;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (state.field !== field) open(field);
+        if (!count) return true;
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        state.active = state.active === -1 ? (step === 1 ? 0 : count - 1) : (state.active + step + count) % count;
+        draw(field);
+        event.preventDefault();
+        return true;
+      }
+      if (event.key === 'Enter' && state.field === field && state.active !== -1) {
+        const row = list.querySelector('.is-active');
+        if (row) choose(field, row.getAttribute('data-value'), row.getAttribute('data-label'));
+        event.preventDefault();
+        return true;
+      }
+      if (event.key === 'Escape' && state.field === field) {
+        close(field);
+        event.preventDefault();
+        return true;
+      }
+      return false;
+    },
+    pick(el) {
+      choose(el.getAttribute('data-combo'), el.getAttribute('data-value'), el.getAttribute('data-label'));
+    },
+  };
+}

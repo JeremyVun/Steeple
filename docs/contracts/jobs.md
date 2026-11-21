@@ -44,11 +44,7 @@ null), followed by:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `summary` | string | |
-| `responsibilities` | string[] | One item per stored line; empty array when none |
-| `qualifications` | string[] | Same |
-| `benefitsText` | string or null | |
-| `attendance` | string or null | |
+| `summary` | string | The one description: each line is a paragraph, and a line starting `- ` is a bullet. Responsibilities, qualifications and benefits are written into it (029, 22 November 2026, removed their separate fields) |
 | `extra` | object of string to string | Answers to posting questions that have no field of their own, keyed by question id; `{}` when none |
 
 ## `GET /api/v1/jobs` ✅
@@ -131,11 +127,7 @@ role is listed: a closed, expired, taken-down or unknown slug all answer the sam
   "closingDate": "2027-01-11",
   "noClosingDate": false,
   "publishedAtUtc": "2026-11-20T03:20:55.207147+00:00",
-  "summary": "The board seeks a Head of School to lead …",
-  "responsibilities": ["Lead the faculty and the academic program from kindergarten to grade 12", "…"],
-  "qualifications": ["Senior leadership experience in a school", "…"],
-  "benefitsText": "Health, dental and retirement plans, tuition remission for children, and relocation help.",
-  "attendance": "480 students, kindergarten to grade 12.",
+  "summary": "The board seeks a Head of School to lead …\n\nResponsibilities\n- Lead the faculty and the academic program from kindergarten to grade 12\n- …",
   "extra": { "relocation": "Help with moving costs is available." }
 }
 ```
@@ -221,11 +213,7 @@ them. Fields in this order: `id`, `slug`, `status`, `applicationCount`, then eve
   "closingDate": "2026-12-19",
   "noClosingDate": false,
   "publishedAtUtc": "2026-11-21T05:07:39.286617+00:00",
-  "summary": "Lead our ministry to children from birth to grade 5 and the volunteers who serve in it.",
-  "responsibilities": ["Plan Sunday morning programs", "Recruit and train volunteers"],
-  "qualifications": ["Experience leading children's ministry"],
-  "benefitsText": null,
-  "attendance": "About 400 on a Sunday.",
+  "summary": "Lead our ministry to children from birth to grade 5 and the volunteers who serve in it.\n- Plan Sunday morning programs\n- Recruit and train volunteers",
   "extra": { "relocation": "Not offered." },
   "sourceUrl": null,
   "expiresAtUtc": "2026-12-20T05:00:00+00:00",
@@ -250,13 +238,10 @@ names the employer `organization`; answers name it `employer`.
 | `place` | `{town, state}` or null | Required unless `isRemote`; a remote role may send one (the head office). `town` at most 120. `state` is a two-letter code for one of the fifty states or DC, in either case |
 | `pay` | `{min, max, period, text}` or null | Null, absent or every member empty means pay is not stated. Otherwise `min` (above zero) and `period` (a `jobPayPeriods` token) are required; `max` is optional and not below `min`; `text` is optional and at most 200. Figures are kept to two decimal places |
 | `housing` | bool or null | |
-| `benefitsText` | string or null | At most 1,000 |
 | `statementOfFaith` | bool or null | |
 | `closingDate` | `yyyy-MM-dd` or null | Not a day that has ended in `America/New_York`, and not more than 366 days ahead |
 | `noClosingDate` | bool | True cannot accompany a `closingDate` |
-| `summary` | string | Required. At most 6,000 |
-| `responsibilities`, `qualifications` | string[] or null | Each list at most 4,000 characters in all. Empty items are dropped and a line break inside an item becomes a space |
-| `attendance` | string or null | At most 200 |
+| `summary` | string | Required. At most 10,000. The one description, as in `JobDetail` |
 | `sourceUrl` | string or null | A web address, at most 500 |
 | `extra` | object of string to string, or null | At most 20 answers; a key at most 40 characters, an answer at most 2,000. An answer left blank is dropped |
 | `statementVersion` | string or null | `POST` only. See the statement, below |
@@ -291,9 +276,8 @@ is a `404` with none. A client should treat both as its own fault, not the perso
 `errors` maps a field to a list holding one sentence, written to be shown beside that
 field. The keys are `title`, `organization.name`, `organization.kind`,
 `organization.tradition`, `organization.website`, `organization.about`, `roleType`,
-`employment`, `hoursNote`, `place.town`, `place.state`, `pay`, `benefitsText`,
-`closingDate`, `summary`, `responsibilities`, `qualifications`, `attendance`, `sourceUrl`
-and `extra`. Everything wrong with `pay` is reported on `pay`, one problem at a time.
+`employment`, `hoursNote`, `place.town`, `place.state`, `pay`, `closingDate`, `summary`,
+`sourceUrl` and `extra`. Everything wrong with `pay` is reported on `pay`, one problem at a time.
 
 ```json
 {
@@ -389,10 +373,7 @@ as the request answers. Body: the role, plus `statementVersion` and `turnstileTo
   "statementOfFaith": true,
   "closingDate": "2026-12-19",
   "noClosingDate": false,
-  "summary": "Lead our ministry to children from birth to grade 5 and the volunteers who serve in it.",
-  "responsibilities": ["Plan Sunday morning programs", "Recruit and train volunteers"],
-  "qualifications": ["Experience leading children's ministry"],
-  "attendance": "About 400 on a Sunday.",
+  "summary": "Lead our ministry to children from birth to grade 5 and the volunteers who serve in it.\n- Plan Sunday morning programs\n- Recruit and train volunteers",
   "extra": { "relocation": "Not offered." },
   "statementVersion": "2026-11-21",
   "turnstileToken": "…"
@@ -540,8 +521,7 @@ be laid over a blank form as it is.
 | `place` | `{town, state}` or null | A town and a two-letter state code. Null unless the page gave both, in the United States |
 | `pay` | `{min, max, period, text}` or null | `min` and `period` filled, `max` when the page gave a higher figure, `text` always null. Null unless the page gave a figure in US dollars and a period |
 | `closingDate` | `yyyy-MM-dd` or null | Null when the page gave none or gave one `POST /jobs` would refuse |
-| `summary` | string or null | Plain text, at most 6,000 characters |
-| `responsibilities`, `qualifications` | string[] | `[]` when the page had no heading for them |
+| `summary` | string or null | Plain text, at most 10,000 characters: the page's whole description |
 | `sourceUrl` | string or null | The address that was sent, without its `#` part. Null when it is longer than 500 characters. Send it back as `sourceUrl` on `POST /jobs` |
 | `missing` | string[] | What the page did not say. See below |
 
@@ -556,9 +536,7 @@ be laid over a blank form as it is.
   "place": { "town": "Sterling", "state": "VA" },
   "pay": null,
   "closingDate": "2026-12-06",
-  "summary": "The Director of Children’s Ministry (DCM) develops and leads a comprehensive ministry of discipleship…",
-  "responsibilities": ["Attend regular staff meetings and one-on-one meetings with the Pastor", "…"],
-  "qualifications": ["Previous experience in children’s ministry required", "…"],
+  "summary": "The Director of Children’s Ministry (DCM) develops and leads a comprehensive ministry of discipleship…\n\nResponsibilities\n\n- Attend regular staff meetings and one-on-one meetings with the Pastor\n- …",
   "sourceUrl": "https://vaumc.org/job/director-of-childrens-ministry-galilee-umc-sterling/",
   "missing": ["organization.kind", "pay", "sof"]
 }
@@ -582,7 +560,7 @@ in this order, and an id is present only when its field is empty:
 `pay`, `closes` and `sof` are the ids of the posting questions the web asks one at a time
 (`web-jobs.md`). The other six are the keys `POST /jobs` uses in `errors`, with `place`
 standing for the town and state together. Fields the page never carries (`hoursNote`,
-`housing`, `benefitsText`, `attendance`, `tradition`, `about`) are not listed.
+`housing`, `tradition`, `about`) are not listed.
 
 **Every string is plain text.** Tags are dropped and entities decoded, so a string may hold
 `<` or `&` as ordinary characters and must be shown as text, never as HTML. `summary`
@@ -610,15 +588,15 @@ From a `JobPosting`:
 | `place` | `jobLocation.address`: `addressLocality` and `addressRegion` (a state's code or its name), or one line such as "Sterling, Virginia (VA)" or "Sterling, VA 20164". An `addressCountry` other than the United States gives no place |
 | `pay` | `baseSalary`: `minValue` or `value`, `maxValue`, and `unitText` of hour, month or year; or words such as "$100k to $120k Salary". A `currency` other than `USD` gives no pay |
 | `closingDate` | `validThrough`. A time with an offset is the day it falls on in `America/New_York`; a date with none is kept as written |
-| `summary`, `responsibilities`, `qualifications` | `description`, as below |
+| `summary` | `description`, as below |
 | `roleType` | The title, by a table of words (`RoleTypeGuess`): "Youth Pastor" is `youth`, "Senior Pastor" is `seniorPastor`, a title with none of the words is null |
 
-The description's HTML becomes plain text. A part of it moves out of the summary only when
-the page gives it a heading that says what it is: one naming responsibilities or duties
-fills `responsibilities`, one naming qualifications or requirements fills `qualifications`,
-each paragraph or list item becoming one item. A heading that names both, or neither, moves
-nothing. A part that would not fit its list (4,000 characters) stays in the summary, so no
-words are dropped. A summary over 6,000 characters is cut at a paragraph or a word.
+The description's HTML becomes plain text in page order, its headings as lines of their
+own. Under a heading that names responsibilities or duties, or one that names
+qualifications or requirements, every paragraph and list item becomes a `- ` bullet until
+the next heading of the same rank or higher. A heading that names both, or neither, bullets
+nothing beyond the page's own lists. A summary over 10,000 characters is cut at a paragraph,
+else a line, else a word.
 
 ### Errors when importing
 

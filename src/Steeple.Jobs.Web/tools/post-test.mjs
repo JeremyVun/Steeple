@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /*
- * The posting suite: Phase 8's gate in docs/backlog/job-board/build_plan.md,
- * asserted by real presses against the dev server and a Development API. Read
- * tools/HARNESS.md first.
+ * The posting suite: posting in steps (design §16, build plan phase 13), then
+ * the roles posted, their applications and their statuses, asserted by real
+ * presses against the dev server and a Development API. Read tools/HARNESS.md
+ * first.
  *
  *   node tools/post-test.mjs                 every group
  *   node tools/post-test.mjs --group phone   one group
@@ -15,7 +16,7 @@
  */
 
 import {
-  BASE, api, applyOverApi, docxBytes, fixtures, mailbox, main, open, pdfBytes, person, publish, roleBody, sleep, unique,
+  api, applyOverApi, docxBytes, fixtures, mailbox, main, open, pdfBytes, person, publish, roleBody, sleep, unique,
 } from './suite.mjs';
 
 const UNREADABLE = {
@@ -23,28 +24,56 @@ const UNREADABLE = {
   body: JSON.stringify({ type: 'about:blank', title: 'Unprocessable Entity', status: 422, detail: 'We couldn\'t read that page.', code: 'import_unreadable' }),
 };
 
+const NO_TOWN = {
+  status: 422, contentType: 'application/problem+json',
+  body: JSON.stringify({
+    type: 'about:blank', title: 'Unprocessable Entity', status: 422, detail: 'Some details are missing or need changing.', code: 'place_not_found',
+    errors: { 'place.town': ['Steeple could not find that town in Virginia. Check the spelling.'] },
+  }),
+};
+
 const importing = (answer, seen) => ({
   match: (url, req) => /\/api\/v1\/jobs\/import$/.test(url) && req.method() === 'POST', once: true, answer, seen,
 });
 
-function imported(employer) {
+const publishing = (answer) => ({
+  match: (url, req) => /\/api\/v1\/jobs$/.test(url) && req.method() === 'POST', once: true, answer,
+});
+
+function imported(employer, more = {}) {
   return {
     title: 'Director of Children’s Ministry',
     organization: { name: employer, kind: null, tradition: null, website: 'https://www.example.org/', about: null },
     roleType: null, employment: 'partTime', isRemote: false, place: { town: 'Leesburg', state: 'VA' }, pay: null, closingDate: null,
-    summary: 'Lead our ministry to <children> & their families.\n\nSundays included.\n\n- Plan the year\n- Train volunteers',
-    responsibilities: ['Attend staff meetings', 'Recruit volunteers'], qualifications: ['Experience in children’s ministry'],
+    summary: 'Lead our ministry to <children> & their families.\n\nSundays included.\n\nResponsibilities\n\n- Plan the year\n- Train volunteers',
     sourceUrl: 'https://listing.example.org/job/director',
     missing: ['organization.kind', 'roleType', 'pay', 'closes', 'sof'],
+    ...more,
   };
 }
 
-const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
-/* Behaviour 7 of design §9: on a phone these are on the first screen, with nothing scrolled. */
-async function aboveTheFold(t, s, label, selectors) {
-  t.eq(await s.page.evaluate(() => window.scrollY), 0, `${s.frameName}: ${label}: the page has not been scrolled`);
-  for (const selector of selectors) t.eq(await s.inView(selector), true, `${s.frameName}: ${label}: ${selector} is inside the viewport`);
+/* The way on, as a person reaches it: on a phone the keyboard is put away first, which brings the pinned button back. */
+async function next(s, wait = 300) {
+  if (s.phone) {
+    await s.page.evaluate(() => document.activeElement?.blur());
+    await s.settle(60);
+  }
+  await s.press('#js-next', { wait });
+}
+
+const stepNow = async (s) => (await s.probe()).step;
+
+/* The page's own heading and, on a phone, "Step n of 5" above it; on desktop the list of steps with the current one marked. */
+async function onStep(t, s, name, n) {
+  const f = s.frameName;
+  t.eq(await s.text('#js-step-title'), name, `${f}: the step is headed "${name}"`);
+  if (s.phone) t.eq(await s.text('#js-step-count'), `Step ${n} of 5`, `${f}: "Step ${n} of 5" sits above it`);
+  else {
+    t.eq(await s.texts('.js-steps__name'), ['Organization', 'The role', 'Pay and dates', 'Description', 'Review'], `${f}: the left panel lists the five steps`);
+    t.eq(await s.text('.js-steps__item.is-current .js-steps__name'), name, `${f}: with "${name}" marked`);
+  }
 }
 
 async function journey(t, frame) {
@@ -56,248 +85,431 @@ async function journey(t, frame) {
   s.page.on('request', (req) => {
     if (req.method() === 'POST' && /\/api\/v1\/jobs$/.test(req.url())) published.push({ body: JSON.parse(req.postData()), key: req.headers()['idempotency-key'] });
   });
-  const steps = [];
-  const step = async () => {
-    const now = (await s.probe()).step;
-    steps.push(now);
-    return now;
-  };
   try {
-    t.eq([await step(), await s.text('.js-office__title')], ['start', 'Post a role'], `${f}: /post opens on the start screen`);
-    if (s.phone) await aboveTheFold(t, s, 'the start screen', ['#js-url', '#js-import']);
-    t.ok(await s.exists('#js-blank'), `${f}: a blank role is offered beside the link`);
-    await s.save('post-start');
-    await s.press('#js-import');
-    t.eq(await s.text('#js-url-error'), 'Paste a link first, or start with a blank role.', `${f}: an empty box is refused in words`);
+    // Signed out, only sign-in.
+    t.eq(await s.text('#js-sheet .js-h1'), 'Sign in to post a role', `${f}: signed out, /post asks for sign-in`);
+    t.ok(await s.exists('#js-signin-slot') && !await s.exists('#js-url') && !await s.exists('#js-blank'), `${f}: and offers nothing else, not even the link box`);
+    await s.save('post-signed-out');
+    await s.signIn(owner.email, owner.name);
+    await s.until('#js-blank', 'the start screen');
+    t.eq(await stepNow(s), 'start', `${f}: signed in, the same address shows the start`);
 
-    // A page that cannot be read falls to the blank form.
+    // A link that cannot be read falls to a blank role, saying why.
     s.expect(/status of 422/);
     s.rules.push(importing(UNREADABLE));
     await s.type('#js-url', 'https://listing.example.org/nothing-here');
     await s.press('#js-import', { wait: 400 });
-    await s.until(() => window.__probe().step === 'check', 'the blank form');
-    t.eq(await s.text('.js-office__title'), 'Write the role', `${f}: an unreadable link leads to the blank form`);
-    t.eq(await s.text('#js-post-said'), 'We couldn’t read that page. You can fill it in here.', `${f}: and says why, in one line`);
-    t.eq(await s.value('#js-f-title'), '', `${f}: the blank form is blank`);
-    await s.save('post-unreadable');
-    await s.press('#js-restart');
-    await s.press('#js-restart-yes', { wait: 300 });
-    t.eq(await step(), 'start', `${f}: "Start again" discards it and returns to the start`);
+    await s.until(() => window.__probe().step === 'organization', 'the first step');
+    t.eq(await s.text('#js-post-said'), 'We couldn’t read that page. You can fill it in here.', `${f}: an unreadable link starts a blank role and says why`);
+    await onStep(t, s, 'Organization', 1);
+    t.eq(await s.value('#js-f-employer'), '', `${f}: a new account's organization starts blank`);
+    t.match(await s.text('#js-statement'), /We worship one God in three persons/, `${f}: a new organization is shown Steeple's statement on this step`);
+    await s.save('post-organization-new');
 
-    // Import, answered here.
-    let asked = null;
-    s.rules.push(importing({ status: 200, contentType: 'application/json', body: JSON.stringify(imported(employer)) }, (req) => { asked = JSON.parse(req.postData()); }));
-    await s.type('#js-url', 'https://listing.example.org/job/director');
-    if (s.phone) await s.press('#js-import', { wait: 400 }); else await s.key('Enter', 400);
-    await s.until(() => window.__probe().step === 'check', 'the check screen');
-    t.eq(asked?.url, 'https://listing.example.org/job/director', `${f}: the link typed is what POST /jobs/import is sent`);
-    t.eq(await s.text('.js-office__title'), 'Check the role', `${f}: an imported role opens on the check screen`);
-    t.eq(await s.text('#js-listwrap .js-sub'), '5 things your listing did not say', `${f}: it opens with what the listing did not say`);
-    t.eq(await s.texts('#js-listwrap .js-placerow'), ['Kind of organization To answer', 'Kind of role To answer', 'Pay To answer', 'Closes To answer', 'Statement of faith To answer'],
-      `${f}: the list is the response's "missing", role fields as well as questions`);
-    if (s.phone) await aboveTheFold(t, s, 'the check screen', ['#js-listwrap .js-sub', '#js-jump-organization-kind', '#js-jump-sof', '#js-continue']);
-    if (s.phone) {
-      await s.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await s.settle(120);
-      t.eq(await s.inView('#js-continue'), true, `${f}: the way on is still on the screen at the foot of the role`);
-      await s.page.evaluate(() => window.scrollTo(0, 0));
-      await s.settle(120);
-    }
-    t.eq(await s.page.evaluate(() => {
-      const role = document.querySelector('.js-role--edit');
-      return [role.innerText.includes('Lead our ministry to <children> & their families.'), role.querySelectorAll('children').length, role.querySelectorAll('.js-points li').length];
-    }), [true, 0, 5], `${f}: imported text is shown as text, with "- " lines as a list`);
-    t.eq(await s.text('.js-role--edit .js-role__who'), `${employer}, Leesburg, VA`, `${f}: the role reads as a seeker will read it`);
-    await s.save('post-check');
-
-    // Each question has its own way past.
-    t.eq(await s.texts('.js-q__leave'), ['I don’t know yet', 'I don’t know yet', 'I don’t know'], `${f}: each of the three questions can be passed`);
-    t.eq(await s.text('#js-q-pay .js-q__ask'), 'Your listing does not state pay.', `${f}: a question the listing left out is worded that way`);
-    await s.press('#js-pay-add');
-    t.eq(await s.text('#js-q-pay .js-q__error'), 'Enter the lowest pay as a number, for example 60000.', `${f}: "Add pay" with no figure says what to enter`);
-    await s.press('#js-leave-pay');
-    t.match(await s.text('.js-fact--edit .js-fact__left'), /^Left for now Seekers will see “Pay not stated”\./, `${f}: pay left for now says what seekers will see`);
-    await s.press('#js-leave-closes');
-    await s.press('#js-answer-sof-yes');
-    t.eq(await s.texts('#js-listwrap .js-placerow__n'), ['To answer', 'To answer', 'Left for now', 'Left for now', 'Applicants must agree'], `${f}: the list follows the answers`);
-    const events = await s.events();
-    t.eq(events.filter((e) => e.name === 'job_post_started').map((e) => e.how), ['blank', 'import'], `${f}: job_post_started is sent for each start, saying how`);
-    t.eq(events.filter((e) => e.name === 'job_question_left').map((e) => e.question), ['pay', 'closes'], `${f}: job_question_left is sent for each question passed`);
-    t.ok(['pay', 'closes', 'sof'].every((id) => events.some((e) => e.name === 'job_question_shown' && e.form === 'post' && e.question === id)), `${f}: job_question_shown is sent for the three questions`);
-
-    // Every role field is editable in place.
-    await s.press('#js-edit-title');
-    t.eq(await s.focused(), '#js-f-title', `${f}: "Edit" puts the keyboard in the title`);
-    await s.type('#js-f-title', 'Director of Children’s Ministry (Suite)');
-    t.eq(await s.focused(), '#js-f-title', `${f}: typing keeps the keyboard in the field`);
-    if (s.phone) {
-      t.ok(!await s.exists('#js-continue'), `${f}: the way on is out of the way while a field has the keyboard`);
-      await s.page.evaluate(() => document.activeElement.blur());
-      t.eq(await s.inView('#js-continue'), true, `${f}: and is back at the foot of the screen after`);
-    }
-    await s.press('#js-done-title');
-    t.eq(await s.text('.js-role--edit .js-role__title'), 'Director of Children’s Ministry (Suite)', `${f}: the title reads as typed`);
-    await s.press('#js-edit-about');
+    // Next checks its own step.
+    await next(s);
+    t.eq(await stepNow(s), 'organization', `${f}: Next refuses an empty step`);
+    t.eq([await s.text('#js-err-employer'), await s.text('#js-err-kind'), await s.text('#js-err-confirm')],
+      ['Name the organization.', 'Choose a kind of organization from the list.', 'Confirm the statement to go on.'], `${f}: each field says what it needs, beside it`);
+    t.eq(await s.focused(), '#js-f-employer', `${f}: and the keyboard is in the first of them`);
+    await s.type('#js-f-employer', employer);
+    await s.press('#js-f-kind', { wait: 200 });
+    await s.press('#js-f-kind-opt-0', { wait: 250 });
+    t.eq(await s.value('#js-f-kind'), 'Church', `${f}: a tap on the list chooses`);
+    await s.type('#js-f-tradition', 'southern');
+    await s.key('Enter', 250);
+    t.eq(await s.value('#js-f-tradition'), 'Southern Baptist', `${f}: tradition is chosen from its list by typing`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('#js-f-tradition, #js-confirm, #js-org-more')].map((el) => el.id)),
+      ['js-f-tradition', 'js-confirm', 'js-org-more'], `${f}: the statement comes straight after the required answers, before anything optional`);
+    t.ok(!await s.exists('#js-f-website') && !await s.exists('#js-f-about'), `${f}: the website and About wait behind one press`);
+    await s.press('#js-org-more', { wait: 200 });
+    t.eq(await s.focused(), '#js-f-website', `${f}: which opens them, at the website`);
     await s.type('#js-f-website', 'not a web address');
-    await s.type('#js-f-about', 'A parish made by a suite.');
-    if (s.phone) await s.page.evaluate(() => document.activeElement.blur());
-
-    // What the role still needs is said beside each field, with nothing lost.
-    await s.press('#js-continue', { wait: 300 });
-    t.eq(await step(), 'check', `${f}: a role with required fields empty does not go on`);
-    t.eq([await s.text('#js-err-roleType'), await s.text('#js-err-kind')], ['Choose the kind of role.', 'Choose the kind of employer.'], `${f}: each empty field says what it needs, beside it`);
-    t.eq(await s.inView('#js-err-roleType'), true, `${f}: the first of them is brought into view`);
-    t.eq(await s.value('#js-f-about'), 'A parish made by a suite.', `${f}: nothing typed is lost`);
-    await s.pick('#js-f-roleType', 'children');
-    await s.pick('#js-f-kind', 'church');
-    t.eq(await s.page.evaluate(() => [document.getElementById('js-err-roleType').hidden, document.getElementById('js-err-kind').hidden]), [true, true], `${f}: answering a field clears what was said beside it`);
-
-    // The draft is kept until it is published.
-    await s.reload();
-    t.eq([await step(), await s.text('.js-role--edit .js-role__title')], ['check', 'Director of Children’s Ministry (Suite)'], `${f}: a reload returns to the role as it was left`);
-    t.eq(await s.page.evaluate(() => [Object.keys(window.sessionStorage).sort(), Object.keys(window.localStorage),
-      /token|bearer|@example\.org/i.test(JSON.stringify({ ...window.sessionStorage }))]), [['steeple-analytics-session', 'steeple-jobs-draft'], [], false],
-    `${f}: the browser's storage holds the draft and nothing about a person`);
-
-    await s.press('#js-continue', { wait: 300 });
-    t.eq(await step(), 'sign', `${f}: Continue leads to the publish step`);
-    t.eq(await s.text('.js-office__title'), 'Publish the role', `${f}: the step is headed "Publish the role"`);
-    if (s.phone) t.ok(!await s.exists('.js-role--preview'), `${f}: the sign-in step is alone on the screen`);
-    else t.eq(await s.text('.js-preview__say'), 'How seekers will see it', `${f}: the role is shown as seekers will see it`);
-    t.ok(!await s.exists('.js-statement'), `${f}: the statement is not shown before sign-in`);
-    await s.signIn(owner.email, owner.name);
-    await s.until('#js-publish', 'the publish button');
-    t.match(await s.text('.js-sign__ask'), new RegExp(`^Publishing as ${owner.name}\\. Applications are emailed to ${escaped(owner.email)}\\.$`), `${f}: it says who is publishing and where applications go`);
-    t.match(await s.text('.js-statement__text'), /^We worship one God in three persons/, `${f}: a new employer is shown the statement`);
-    t.eq(await s.page.evaluate(() => document.getElementById('js-publish').disabled), true, `${f}: publishing waits for the tick`);
-    await s.save('post-statement');
     await s.press('#js-confirm');
-    t.eq(await s.page.evaluate(() => [document.getElementById('js-confirm').getAttribute('aria-checked'), document.getElementById('js-publish').disabled]), ['true', false], `${f}: one tick allows publishing`);
-    t.eq(await s.focused(), '#js-confirm', `${f}: the tick keeps the keyboard`);
+    t.eq(await s.page.evaluate(() => document.getElementById('js-confirm').getAttribute('aria-checked')), 'true', `${f}: one tick confirms the statement`);
+    await next(s);
 
-    // The API refuses a field; the role comes back with the refusal beside it.
-    await s.press('#js-publish', { wait: 300 });
-    await s.until(() => window.__probe().step === 'check', 'the refused role to come back');
-    t.eq(await s.text('#js-err-website'), 'Enter a web address, such as https://www.example.org.', `${f}: the API's refusal is beside the field it names`);
-    t.eq(await s.inView('#js-err-website'), true, `${f}: and is in view`);
-    t.eq([await s.value('#js-f-website'), await s.value('#js-f-about')], ['not a web address', 'A parish made by a suite.'], `${f}: with everything typed still there`);
-    await s.save('post-refused');
+    // The role.
+    t.eq(await stepNow(s), 'role', `${f}: Next opens The role`);
+    await onStep(t, s, 'The role', 2);
+    t.eq(await s.focused(), '#js-step-title', `${f}: the keyboard starts at the step's heading`);
+    t.eq(await s.page.evaluate(() => document.querySelector('[aria-checked="true"][data-act="post-hours"]')?.id), 'js-hours-fullTime', `${f}: Full-time is chosen to begin with`);
+    t.ok(!await s.exists('#js-f-hoursNote'), `${f}: the hours note is not asked of a full-time role`);
+    await next(s);
+    t.eq([await stepNow(s), await s.focused()], ['role', '#js-f-title'], `${f}: an empty title is refused, with the keyboard in it`);
+    await s.type('#js-f-title', 'Director of Children’s Ministry (Suite)');
+    t.eq(await s.value('#js-f-roleType'), 'Children', `${f}: the kind of role is read from the title`);
+    await s.press('#js-hours-partTime', { wait: 200 });
+    t.ok(await s.exists('#js-f-hoursNote'), `${f}: a part-time role is asked for its hours in a few words`);
+    await s.type('#js-f-hoursNote', 'Sundays and two evenings');
+    await s.type('#js-f-city', 'Leesburg');
+    await s.pick('#js-f-state', 'VA');
+    await s.save('post-role');
+    await next(s);
+
+    // Browser Back walks back one step at a time, and a reload keeps the step.
+    t.eq(await stepNow(s), 'pay', `${f}: Next opens Pay and dates`);
+    await onStep(t, s, 'Pay and dates', 3);
+    await s.back();
+    t.eq([await stepNow(s), await s.value('#js-f-title')], ['role', 'Director of Children’s Ministry (Suite)'], `${f}: Back shows The role, as it was left`);
+    await s.back();
+    t.eq([await stepNow(s), await s.value('#js-f-employer')], ['organization', employer], `${f}: Back again shows Organization`);
+    await s.reload();
+    t.eq([await stepNow(s), await s.value('#js-f-employer'), await s.value('#js-f-kind')], ['organization', employer, 'Church'], `${f}: a reload keeps the step and what was typed`);
+    t.eq(await s.page.evaluate(() => [Object.keys(window.sessionStorage).sort(), Object.keys(window.localStorage),
+      /token|bearer|@example\.org/i.test(JSON.stringify({ ...window.sessionStorage }))]), [['steeple-analytics-session', 'steeple-jobs-draft-2'], [], false],
+    `${f}: the browser's storage holds the draft and nothing about a person`);
+    await next(s);
+    await next(s);
+    t.eq(await stepNow(s), 'pay', `${f}: Next goes on again`);
+
+    // Pay and dates: defaults that publish as not stated and open until filled.
+    t.eq(await s.page.evaluate(() => document.getElementById('js-f-sof').getAttribute('aria-checked')), 'true', `${f}: "Applicants must agree with … statement of faith" is ticked for a new role`);
+    t.eq(await s.text('#js-f-sof'), `Applicants must agree with ${employer}’s statement of faith`, `${f}: and names the organization`);
+    t.eq(await s.value('#js-pay-period'), 'hour', `${f}: a part-time role's pay is by the hour to begin with`);
+    await s.type('#js-pay-min', 'sixty');
+    await next(s);
+    t.eq([await stepNow(s), await s.text('#js-err-pay')], ['pay', 'Enter the pay as figures only, for example 25 or 60,000.'], `${f}: pay that is not a figure is refused in words`);
+    await s.type('#js-pay-min', '$25/hr');
+    await next(s);
+    t.eq(await s.text('#js-err-pay'), 'Enter the pay as figures only, for example 25 or 60,000.', `${f}: so is a figure with words in it`);
+    await s.type('#js-pay-min', '$25');
+    await s.pick('#js-pay-period', 'year');
+    await next(s);
+    t.eq([await stepNow(s), await s.text('#js-err-pay')], ['pay', 'That reads “$25 a year”. Choose how often it is paid, or check the figures.'],
+      `${f}: an hourly figure left on "a year" is caught`);
+    await s.type('#js-pay-min', '');
+    await s.save('post-pay');
+    await next(s);
+
+    // Description.
+    t.eq(await stepNow(s), 'description', `${f}: Next opens Description`);
+    await onStep(t, s, 'Description', 4);
+    t.eq(await s.text('label[for="js-f-summary"]'), 'Describe the role', `${f}: one box, "Describe the role"`);
+    await s.type('#js-f-summary', 'Lead our ministry to children & their families.\n- Plan the year\n- Train volunteers');
+    await next(s);
+
+    // Review, and a refusal from the API that names a field on an earlier step.
+    t.eq(await stepNow(s), 'review', `${f}: Next opens Review`);
+    await onStep(t, s, 'Review', 5);
+    t.eq(await s.text('#js-next'), 'Publish', `${f}: Review's button is Publish`);
+    t.eq(await s.text('.js-role--preview .js-role__who'), `${employer}, Leesburg, VA`, `${f}: the role reads as a seeker will read it`);
+    t.eq(await s.page.evaluate(() => document.querySelectorAll('.js-role--preview .js-points li').length), 2, `${f}: "- " lines read as a list`);
+    t.eq(await s.texts('.js-role--preview .js-fact__value'), ['Not stated', 'Part-time', 'Open until filled', 'Southern Baptist', 'Applicants must agree'], `${f}: blank pay and date read as not stated and open until filled`);
+    t.ok(!await s.exists('#js-needs'), `${f}: nothing is still needed`);
+    await s.save('post-review');
+    await s.press('#js-next', { wait: 400 });
+    await s.until(() => window.__probe().step === 'organization', 'the refused field');
+    t.eq(await s.text('#js-err-website'), 'Enter a web address, such as https://www.example.org.', `${f}: the API's refusal opens the step that owns the field, the sentence beside it`);
+    t.eq(await s.focused(), '#js-f-website', `${f}: with the keyboard in it`);
     await s.type('#js-f-website', 'suite.example.org');
-    if (s.phone) await s.page.evaluate(() => document.activeElement.blur());
-    await s.press('#js-continue', { wait: 300 });
-    await s.until('#js-publish', 'the publish step again');
-    t.eq(await s.page.evaluate(() => document.getElementById('js-confirm').getAttribute('aria-checked')), 'true', `${f}: the tick already given is kept`);
-    await s.press('#js-publish', { wait: 300 });
+    await next(s);
+    t.eq(await stepNow(s), 'role', `${f}: Next goes on from there`);
+    await next(s);
+    await next(s);
+    await next(s);
+    s.rules.push(publishing(NO_TOWN));
+    await s.press('#js-next', { wait: 400 });
+    await s.until(() => window.__probe().step === 'role', 'the town refused');
+    t.eq(await s.text('#js-err-city'), 'Steeple could not find that town in Virginia. Check the spelling.', `${f}: a refused town opens The role with the message beside the town`);
+    await next(s);
+    await next(s);
+    await next(s);
+    await s.press('#js-next', { wait: 400 });
     await s.until(() => window.__probe().step === 'published', 'the role to be published');
-    steps.push('published');
 
     const first = (await api('GET', '/me/jobs', { token: (await person(owner.email, owner.name)).token })).body.items[0];
-    t.eq([first.title, first.pay, first.closingDate, first.noClosingDate, first.statementOfFaith], ['Director of Children’s Ministry (Suite)', null, null, false, true],
-      `${f}: the role is published with pay and closing date not stated`);
+    t.eq([first.title, first.pay, first.closingDate, first.noClosingDate, first.statementOfFaith, first.hoursNote, first.housing],
+      ['Director of Children’s Ministry (Suite)', null, null, true, true, 'Sundays and two evenings', null],
+      `${f}: published with pay not stated, open until filled, the statement of faith asked and the hours note`);
     const sent = published[published.length - 1];
-    t.eq([sent.body.statementVersion, /^[0-9a-f-]{36}$/.test(sent.key), published.length === 2 && published[0].key !== sent.key], ['2026-11-21', true, true],
-      `${f}: publishing sends the statement version and a new Idempotency-Key for each attempt`);
-    t.eq(await s.text('#js-sheet .js-h1'), 'Published', `${f}: the published screen is shown`);
+    t.eq([sent.body.statementVersion, /^[0-9a-f-]{36}$/.test(sent.key), 'responsibilities' in sent.body], ['2026-11-21', true, false],
+      `${f}: publishing sends the statement version, an Idempotency-Key, and no removed field`);
+    t.eq(await s.text('#js-sheet .js-h1'), 'Published', `${f}: Publish ends on the published screen`);
     t.match(await s.text('.js-preview .js-row'), /^Director of Children’s Ministry \(Suite\) Pay not stated Part-time at /, `${f}: with the row as seekers see it`);
-    t.eq(await s.text('#js-role-link'), `${BASE}/role/${first.slug}`, `${f}: and the role's public address`);
-    await s.press('#js-copy-link');
-    t.eq([await s.text('#js-copy-link'), await s.page.evaluate(() => navigator.clipboard.readText())], ['Link copied', `${BASE}/role/${first.slug}`], `${f}: "Copy link" copies the address and says so`);
-    t.match(await s.text('.js-published'), /You left 2 questions open, so seekers will see “Pay not stated” and “Closing date not stated”\./, `${f}: it says what seekers will see for what was left`);
-    t.match(await s.text('.js-published'), /has confirmed the statement, so later roles are published without that step\./, `${f}: and that the statement is not asked again`);
-    t.eq(await s.page.evaluate(() => window.sessionStorage.getItem('steeple-jobs-draft')), null, `${f}: the draft is forgotten once published`);
+    t.match(await s.text('.js-published'), /has confirmed the statement, so later roles are published without that step\./, `${f}: and says the statement is not asked again`);
+    t.match(await s.text('.js-published'), new RegExp(`Applications arrive by email at ${owner.email}, and under Roles you posted\\.`), `${f}: and where applications arrive`);
+    t.eq(await s.page.evaluate(() => window.sessionStorage.getItem('steeple-jobs-draft-2')), null, `${f}: the draft is forgotten once published`);
     await s.save('post-published');
+    const events = await s.events();
+    t.eq(events.filter((e) => e.name === 'job_post_step_viewed').map((e) => e.step), ['start', 'organization', 'role', 'pay', 'description', 'review'],
+      `${f}: job_post_step_viewed is sent once for each step, in order`);
+    t.ok(!events.some((e) => e.name === 'job_question_shown' && e.form === 'post') && !events.some((e) => e.name === 'job_question_left'), `${f}: and no posting question events`);
 
-    // The role is on the board.
-    await s.press('#js-see-role', { wait: 400 });
-    await s.until('.js-applied', 'the published role');
-    let p = await s.probe();
-    t.eq([p.screen, p.openId], ['browse', first.slug], `${f}: "See the role" opens it`);
-    t.eq(await s.text('.js-applied__say'), 'This is your role', `${f}: its employer is told it is theirs, with no Apply`);
-    await s.goto('/?at=us');
-    t.ok((await s.page.evaluate((slug) => !!document.querySelector(`#js-listwrap .js-row[data-role="${slug}"]`), first.slug)), `${f}: the role is in the board's list`);
-    t.eq((await api('GET', `/jobs/${first.slug}`)).status, 200, `${f}: and public at its address`);
-
-    // A second role for the same employer: no statement step.
+    // A second role: the organization is known, its town comes along, and no statement.
     await s.press(s.phone ? '#js-top-post' : '#js-nav-post', { wait: 300 });
-    const before = steps.length;
-    t.eq(await step(), 'start', `${f}: "Post a role" starts a new role`);
+    t.eq(await stepNow(s), 'start', `${f}: "Post a role" starts a new role`);
     await s.press('#js-blank', { wait: 300 });
-    t.eq([await step(), await s.text('.js-office__title')], ['check', 'Write the role'], `${f}: a blank role opens on the form`);
-    t.eq([await s.value('#js-f-employer'), await s.value('#js-f-city'), await s.value('#js-f-state'), await s.value('#js-f-kind')], [employer, 'Leesburg', 'VA', 'church'],
-      `${f}: a second role starts with what is known of the employer`);
-    t.eq(await s.text('#js-listwrap .js-sub'), 'Three things seekers look for first', `${f}: a blank role lists the three questions`);
+    t.eq([await stepNow(s), await s.text('#js-role-for .js-lead'), await s.text('#js-role-change-org')], ['role', `For ${employer}`, 'Change'], `${f}: with one confirmed organization, a blank role opens at The role and names it`);
+    t.eq([await s.value('#js-f-city'), await s.value('#js-f-state')], ['Leesburg', 'VA'], `${f}: the town of its newest role is filled in`);
+    await s.press('#js-role-change-org', { wait: 300 });
+    t.eq(await stepNow(s), 'organization', `${f}: "Change" opens Organization`);
+    t.eq(await s.page.evaluate(() => document.querySelector('.js-radio[aria-checked="true"]')?.innerText), employer, `${f}: the organization is chosen already`);
+    t.eq(await s.text('.js-orgcard__meta'), 'Church · Southern Baptist · https://suite.example.org', `${f}: its details are one line, not a form`);
+    await s.press('#js-org-details', { wait: 200 });
+    t.eq([await s.text('#js-f-employer-static'), await s.value('#js-f-kind'), await s.value('#js-f-tradition'), await s.value('#js-f-website')],
+      [employer, 'Church', 'Southern Baptist', 'https://suite.example.org'], `${f}: "Edit its details" opens them, filled in, the name fixed`);
+    await s.key('Escape');
+    t.ok(!await s.exists('#js-statement'), `${f}: a confirmed organization is not shown the statement`);
+    await s.save('post-organization-known');
+    await next(s);
+    t.eq(await stepNow(s), 'role', `${f}: and Next comes back to The role`);
     await s.type('#js-f-title', 'Sexton');
+    t.eq(await s.value('#js-f-roleType'), 'Operations', `${f}: "Sexton" is read as Operations`);
+    await s.press('#js-f-roleType', { wait: 200 });
+    t.eq(await s.page.evaluate(() => document.querySelectorAll('#js-f-roleType-list [role="option"]').length), 15, `${f}: the kind of role list opens whole, the guess among the rest`);
+    await s.type('#js-f-roleType', 'oper');
+    await s.key('Enter', 250);
+    await next(s);
     await s.type('#js-pay-min', '52,000');
     await s.type('#js-pay-max', '60000');
-    await s.press('#js-pay-add');
-    t.eq(await s.text('#js-listwrap .js-placerow__n'), '$52,000 to $60,000 a year', `${f}: pay typed as figures reads as pay`);
-    await s.press('#js-answer-closes-none');
-    await s.press('#js-leave-sof');
-    await s.pick('#js-f-roleType', 'operations');
+    await s.press('#js-f-housing');
+    await s.press('#js-f-sof');
+    await next(s);
     await s.type('#js-f-summary', 'Keep the building open, warm and in repair.');
-    if (s.phone) await s.page.evaluate(() => document.activeElement.blur());
-    t.eq(await s.text('#js-continue'), 'Publish the role', `${f}: an employer that has confirmed the statement publishes from the role`);
-    await s.save('post-blank');
-    await s.press('#js-continue', { wait: 300 });
+    if (!s.phone) {
+      // A step already visited is a link; a required answer removed shows on Review as still needed.
+      await s.press('#js-goto-role', { wait: 300 });
+      await s.type('#js-f-title', '');
+      await s.press('#js-goto-description', { wait: 300 });
+      await s.press('#js-next', { wait: 300 });
+      t.eq(await s.texts('#js-needs .js-textbtn'), ['A title'], `${f}: Review lists what is still needed`);
+      t.eq(await s.page.evaluate(() => document.getElementById('js-next').disabled), true, `${f}: and Publish waits for it`);
+      await s.press('#js-need-title', { wait: 300 });
+      t.eq([await stepNow(s), await s.focused()], ['role', '#js-f-title'], `${f}: each item opens its step, at the field`);
+      await s.type('#js-f-title', 'Sexton');
+      await s.press('#js-goto-review', { wait: 300 });
+    } else {
+      await next(s);
+    }
+    t.eq(await stepNow(s), 'review', `${f}: the second role reaches Review`);
+    await s.press('#js-next', { wait: 400 });
     await s.until(() => window.__probe().step === 'published', 'the second role to be published');
-    steps.push('published');
-    t.ok(steps.slice(before).indexOf('sign') === -1 && !await s.exists('.js-statement'), `${f}: the second role is published with no statement step`);
-    t.ok(!/has confirmed the statement/.test(await s.text('.js-published')), `${f}: and the published screen does not mention the statement`);
-    t.eq(published[published.length - 1].body.pay, { min: 52000, max: 60000, period: 'year', text: null }, `${f}: pay is sent whole`);
+    t.ok(!/has confirmed the statement/.test(await s.text('.js-published')), `${f}: the second role does not mention the statement`);
+    t.eq([published[published.length - 1].body.pay, published[published.length - 1].body.housing, published[published.length - 1].body.statementOfFaith],
+      [{ min: 52000, max: 60000, period: 'year', text: null }, true, false], `${f}: pay is sent whole, housing ticked, the statement of faith unticked`);
 
-    // Roles you posted: edit, close, reopen.
+    // Roles you posted, then editing opens at Review.
     await s.press('#js-see-roles', { wait: 500 });
     await s.until('#js-listwrap .js-row', 'the roles posted');
-    t.eq(await s.text('.js-office__title'), employer, `${f}: the list is headed by the employer`);
     t.eq(await s.texts('#js-listwrap .js-row .js-row__title'), ['Sexton', 'Director of Children’s Ministry (Suite)'], `${f}: both roles are listed, newest first`);
-    t.eq(await s.text('#js-listwrap .js-row .js-row__pay'), 'Live, no applications yet', `${f}: each with its status and its applications`);
-    t.eq(await s.text('.js-account__who'), `Signed in as ${owner.name}`, `${f}: the list says who is signed in`);
-    if (s.phone) {
-      await s.save('posted-list');
-      await s.press('#js-posted-role-0', { wait: 300 });
-    }
+    if (s.phone) await s.press('#js-posted-role-0', { wait: 300 });
     const second = (await api('GET', '/me/jobs', { token: (await person(owner.email, owner.name)).token })).body.items[0];
-    p = await s.probe();
-    // On a phone the role has its own address; on desktop the newest is beside the list at /posted.
-    t.eq([await s.text('#js-sheet .js-h1'), s.phone ? p.address.split('?')[0] : `/posted/${second.id}`], ['Sexton', `/posted/${second.id}`], `${f}: a role opens with its applications`);
-    t.match(await s.text('#js-posted-status'), /^Live on Steeple\. No applications yet\.$/, `${f}: it says the role is live`);
-    await s.save('posted');
-
     await s.press('#js-posted-edit', { wait: 400 });
-    p = await s.probe();
-    t.eq([p.screen, p.address.split('&')[0], await s.text('.js-office__title')], ['post', `/post?edit=${second.id}`, 'Edit the role'], `${f}: "Edit the role" opens the same form on the role`);
-    await s.press('#js-edit-title');
-    t.ok(!await s.exists('#js-f-employer'), `${f}: the employer's name is not a field when editing`);
-    await s.type('#js-f-title', 'Sexton and Caretaker');
-    if (s.phone) await s.page.evaluate(() => document.activeElement.blur());
-    await s.press('#js-reopen-pay');
-    t.eq([await s.value('#js-pay-min'), await s.value('#js-pay-max')], ['52000', '60000'], `${f}: "Change" keeps the figures to change`);
-    await s.type('#js-pay-min', '55000');
-    await s.press('#js-pay-add');
-    await s.save('post-edit');
+    let p = await s.probe();
+    t.eq([p.screen, p.step, p.address.split('&')[0], await s.text('#js-next')], ['post', 'review', `/post?edit=${second.id}`, 'Save changes'], `${f}: editing opens at Review, with "Save changes"`);
+    await s.press('#js-review-pay', { wait: 300 });
+    t.eq([await stepNow(s), await s.value('#js-pay-min'), await s.value('#js-pay-max')], ['pay', '52,000', '60,000'], `${f}: an Edit link opens its step with the figures to change, as figures are written`);
+    await s.type('#js-pay-max', '26');
+    await s.page.evaluate(() => document.activeElement?.blur());
+    await s.press('#js-prev', { wait: 300 });
+    t.eq([await stepNow(s), await s.texts('#js-needs .js-textbtn')], ['review', ['The highest figure can’t be lower than the lowest.']],
+      `${f}: "Back to review" with pay out of order says what is wrong with it`);
+    await s.press('#js-need-pay', { wait: 300 });
+    t.eq([await stepNow(s), await s.focused(), await s.text('#js-err-pay')], ['pay', '#js-pay-max', 'The highest figure can’t be lower than the lowest.'],
+      `${f}: its item opens Pay and dates at the highest figure, the sentence beside it`);
+    await s.type('#js-pay-max', '60000');
+    t.eq([await s.text('#js-next'), await s.text('#js-prev')], ['Save changes', 'Back to review'], `${f}: an edited step saves from where it is`);
+    await s.type('#js-pay-min', '$55k');
     let patched = null;
     s.page.on('request', (req) => { if (req.method() === 'PATCH') patched = JSON.parse(req.postData()); });
-    await s.press('#js-continue', { wait: 300 });
+    await next(s, 400);
     await s.until('#js-posted-said', 'the edit to be saved');
     p = await s.probe();
-    t.eq([p.screen, p.address.split('?')[0], await s.text('#js-sheet .js-h1'), await s.text('#js-posted-said')], ['posted', `/posted/${second.id}`, 'Sexton and Caretaker', 'Your changes are saved.'],
-      `${f}: saving returns to the role, changed`);
+    t.eq([p.screen, await s.text('#js-posted-said')], ['posted', 'Your changes are saved.'], `${f}: saving returns to the role`);
     t.eq([patched.organization.name, patched.pay], [employer, { min: 55000, max: 60000, period: 'year', text: null }], `${f}: the edit sends pay whole and the employer's name unchanged`);
     const seen = (await api('GET', `/jobs/${second.slug}`)).body;
-    t.eq([seen.title, seen.pay.min], ['Sexton and Caretaker', 55000], `${f}: seekers see the change`);
+    t.eq([seen.slug, seen.pay.min], [second.slug, 55000], `${f}: the role keeps its address and seekers see the change`);
+  } finally {
+    await s.close();
+  }
+}
 
-    await s.press('#js-posted-shut', { wait: 300 });
-    await s.until('#js-posted-reopen', 'the role to close');
-    t.match(await s.text('#js-posted-status'), /^Closed on [A-Z][a-z]+ \d+, \d{4}\. It is off the board until you reopen it\./, `${f}: closing says the role is closed`);
-    if (!s.phone) t.match(await s.text('#js-posted-role-0 .js-row__pay'), /^Closed, /, `${f}: and the list says so`);
-    t.ok(!await s.exists('#js-posted-see'), `${f}: a closed role has no public page to see`);
-    t.eq((await api('GET', `/jobs/${second.slug}`)).status, 404, `${f}: a closed role is off the board`);
-    await s.save('posted-closed');
-    await s.press('#js-posted-reopen', { wait: 300 });
-    await s.until('#js-posted-shut', 'the role to reopen');
-    t.match(await s.text('#js-posted-status'), /^Live on Steeple\./, `${f}: reopening puts it back`);
-    t.eq((await api('GET', `/jobs/${second.slug}`)).status, 200, `${f}: a reopened role is on the board again`);
-    t.eq(await s.focused(), '#js-posted-shut', `${f}: the keyboard follows the control that replaced the one pressed`);
+/* An imported listing fills the steps, then Next on Organization goes to the first step still lacking an answer. */
+async function importing2(t, frame) {
+  const f = frame;
+  const owner = { email: `${unique('imp')}@example.org`, name: 'Suite Employer' };
+  const employer = `Suite Mission ${unique('m')}`;
+  const s = await open(frame, '/post', t);
+  try {
+    await s.signIn(owner.email, owner.name);
+    await s.until('#js-url', 'the start screen');
+    let asked = null;
+    s.rules.push(importing(json(imported(employer)), (req) => { asked = JSON.parse(req.postData()); }));
+    await s.type('#js-url', 'https://listing.example.org/job/director');
+    if (s.phone) await s.press('#js-import', { wait: 400 }); else await s.key('Enter', 400);
+    await s.until(() => window.__probe().step === 'organization', 'the first step');
+    t.eq(asked?.url, 'https://listing.example.org/job/director', `${f}: the link typed is what POST /jobs/import is sent`);
+    t.eq(await s.text('#js-post-said'), 'Filled in from listing.example.org. Next takes you to what still needs you, then to Review.', `${f}: an import opens Organization and says where it came from`);
+    t.eq([await s.value('#js-f-employer'), await s.value('#js-f-website')], [employer, 'https://www.example.org/'], `${f}: with the organization read from the page`);
+    await s.press('#js-f-kind', { wait: 200 });
+    await s.press('#js-f-kind-opt-0', { wait: 250 });
+    await s.press('#js-confirm');
+    await next(s);
+    t.eq(await stepNow(s), 'role', `${f}: Next opens the first step still lacking an answer (the kind of role)`);
+    t.eq([await s.value('#js-f-title'), await s.value('#js-f-city'), await s.page.evaluate(() => document.querySelector('[aria-checked="true"][data-act="post-hours"]')?.id)],
+      ['Director of Children’s Ministry', 'Leesburg', 'js-hours-partTime'], `${f}: filled in from the page`);
+    await s.type('#js-f-roleType', 'children');
+    await s.key('Enter', 250);
+    await next(s);
+    t.eq([await stepNow(s), await s.value('#js-pay-period')], ['pay', 'hour'], `${f}: then Pay and dates, where the statement of faith is chosen, the pay by the hour for a part-time role`);
+    await next(s);
+    t.eq(await stepNow(s), 'review', `${f}: Description, already filled, is passed over for Review`);
+    await s.press('#js-review-description', { wait: 300 });
+    t.eq(await s.page.evaluate(() => document.querySelectorAll('#js-f-summary').length && document.getElementById('js-f-summary').value.includes('- Plan the year')), true,
+      `${f}: the description holds the page's text, its lists as "- " lines`);
+
+    // A complete import goes from Organization straight to Review.
+    await s.press('#js-restart');
+    await s.press('#js-restart-yes', { wait: 300 });
+    s.rules.push(importing(json(imported(employer, { roleType: 'children', missing: ['organization.kind', 'pay', 'closes', 'sof'] }))));
+    await s.type('#js-url', 'https://listing.example.org/job/director-2');
+    await s.press('#js-import', { wait: 400 });
+    await s.until(() => window.__probe().step === 'organization', 'the first step');
+    await s.press('#js-f-kind', { wait: 200 });
+    await s.press('#js-f-kind-opt-0', { wait: 250 });
+    await s.press('#js-confirm');
+    await next(s);
+    t.eq(await stepNow(s), 'pay', `${f}: with nothing missing, Next on Organization still shows Pay and dates, since a page never says whether its statement of faith is asked`);
+    await next(s);
+    t.eq(await stepNow(s), 'review', `${f}: and then Review`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-role--preview .js-role__subhead')].map((h) => h.innerText)), ['Responsibilities'],
+      `${f}: a short line above a list is its heading`);
+    await s.save('post-import-review');
+
+    // A link without its https:// is read as one; text that is no address stays on Start.
+    await s.press('#js-restart');
+    await s.press('#js-restart-yes', { wait: 300 });
+    await s.type('#js-url', 'not a link');
+    await s.press('#js-import', { wait: 300 });
+    t.eq([await stepNow(s), await s.text('#js-url-error')], ['start', 'That is not a web address. Copy the link from the address bar of the role’s page.'], `${f}: text that is no address is refused on Start`);
+    s.rules.push(importing(json(imported(employer)), (req) => { asked = JSON.parse(req.postData()); }));
+    await s.type('#js-url', 'listing.example.org/job/director-3');
+    await s.press('#js-import', { wait: 400 });
+    await s.until(() => window.__probe().step === 'organization', 'the first step');
+    t.eq(asked?.url, 'https://listing.example.org/job/director-3', `${f}: a link without https:// is sent with it`);
+  } finally {
+    await s.close();
+  }
+}
+
+/* The searchable lists (design §16.6). */
+async function combos(t, frame) {
+  const f = frame;
+  const s = await open(frame, '/post', t);
+  try {
+    await s.signIn(`${unique('combo')}@example.org`, 'Suite Employer');
+    await s.until('#js-blank', 'the start screen');
+    await s.press('#js-blank', { wait: 300 });
+    await s.back();
+    t.eq(await stepNow(s), 'start', `${f}: Back from Organization shows Start, the page the address opened on`);
+    await s.press('#js-blank', { wait: 300 });
+    await s.press('#js-f-kind', { wait: 200 });
+    t.eq(await s.page.evaluate(() => document.getElementById('js-f-kind').getAttribute('aria-expanded')), 'true', `${f}: focus opens the list`);
+    t.eq(await s.page.evaluate(() => document.querySelectorAll('#js-f-kind-list [role="option"]').length), 8, `${f}: the whole list`);
+    if (s.phone) {
+      const placed = await s.page.evaluate(() => {
+        const list = document.getElementById('js-f-kind-list');
+        const box = document.getElementById('js-f-kind').getBoundingClientRect();
+        const rows = [...list.querySelectorAll('[role="option"]')].slice(0, 3).map((row) => row.getBoundingClientRect());
+        return { flow: getComputedStyle(list).position, under: Math.round(list.getBoundingClientRect().top - box.bottom), lowest: Math.round(rows[2].bottom), tall: Math.round(rows[0].height) };
+      });
+      t.eq(placed.flow, 'static', `${f}: the list is in the page flow, never floating`);
+      t.ok(placed.under >= 0 && placed.under <= 8, `${f}: directly under the box`, placed);
+      // A phone keyboard takes the lower part of the screen; the first rows stay above it.
+      t.ok(placed.lowest <= 844 * 0.55, `${f}: its first rows are in the top half of the screen, clear of a keyboard`, placed);
+      t.ok(placed.tall >= 44, `${f}: rows are at least 44px tall`, placed);
+    }
+    await s.page.keyboard.type('sch');
+    await s.settle(120);
+    t.eq(await s.texts('#js-f-kind-list [role="option"]'), ['Christian school, K–6', 'Christian school, 7–12', 'Christian school, K–12'], `${f}: typing keeps entries with a word that starts so`);
+    await s.type('#js-f-tradition', 'pres');
+    t.eq(await s.texts('#js-f-tradition-list [role="option"]'), ['Presbyterian (PCA)', 'Presbyterian (PCUSA)', 'Evangelical Presbyterian (EPC)', 'Use “pres”'],
+      `${f}: entries that begin with what was typed come first`);
+    await s.key('Escape');
+    await s.type('#js-f-tradition', '');
+    await s.type('#js-f-kind', 'sch');
+    t.eq(await s.page.evaluate(() => document.getElementById(document.getElementById('js-f-kind').getAttribute('aria-activedescendant'))?.innerText), 'Christian school, K–6', `${f}: the first match is highlighted as soon as something is typed`);
+    await s.key('ArrowDown');
+    await s.key('ArrowDown');
+    await s.key('ArrowUp');
+    t.eq(await s.page.evaluate(() => document.getElementById(document.getElementById('js-f-kind').getAttribute('aria-activedescendant'))?.innerText), 'Christian school, 7–12', `${f}: Up and Down move the highlight`);
+    await s.key('Enter', 250);
+    t.eq([await s.value('#js-f-kind'), await s.page.evaluate(() => document.getElementById('js-f-kind').getAttribute('aria-expanded'))], ['Christian school, 7–12', 'false'], `${f}: Enter chooses and closes`);
+    await s.type('#js-f-kind', 'chur');
+    await s.key('Escape');
+    t.eq([await s.page.evaluate(() => document.getElementById('js-f-kind').getAttribute('aria-expanded')), await stepNow(s)], ['false', 'organization'], `${f}: Escape closes the list and nothing else`);
+    await s.type('#js-f-kind', 'Chruch');
+    t.eq(await s.texts('#js-f-kind-list [role="option"]'), ['Church'], `${f}: a near spelling still finds its entry`);
+    await s.type('#js-f-kind', 'Synagogue');
+    t.eq([await s.text('#js-f-kind-list .js-combo__none'), (await s.texts('#js-f-kind-list [role="option"]')).length],
+      ['Nothing matches “Synagogue”. Choose one of these.', 8], `${f}: with nothing like it, the whole list is shown`);
+    await s.type('#js-f-employer', 'Suite Fellowship');
+    await next(s);
+    t.eq(await s.text('#js-err-kind'), 'Choose a kind of organization from the list.', `${f}: a closed list refuses text not on it`);
+    t.eq(await s.value('#js-f-kind'), 'Synagogue', `${f}: and keeps what was typed`);
+    await s.type('#js-f-tradition', 'calvery');
+    t.eq(await s.texts('#js-f-tradition-list [role="option"]'), ['Calvary Chapel', 'Use “calvery”'], `${f}: a misspelt tradition is offered its entry first`);
+    await s.key('Enter', 250);
+    t.eq(await s.value('#js-f-tradition'), 'Calvary Chapel', `${f}: and Enter takes it`);
+    await s.type('#js-f-tradition', 'Ãnglican');
+    t.eq(await s.texts('#js-f-tradition-list [role="option"]'), ['Anglican (ACNA)', 'Use “Ãnglican”'], `${f}: accents are ignored, and the open list offers what was typed`);
+    await s.type('#js-f-tradition', 'Anglican Mission in America');
+    t.eq((await s.texts('#js-f-tradition-list [role="option"]')).pop(), 'Use “Anglican Mission in America”', `${f}: any tradition may be used`);
+    await s.press('#js-f-tradition-opt-0', { wait: 250 });
+    t.eq(await s.value('#js-f-tradition'), 'Anglican Mission in America', `${f}: and is kept as typed`);
+    await s.save('post-combo');
+  } finally {
+    await s.close();
+  }
+}
+
+/* Design §16.11: at 390x844 with the keyboard put away, The role and Pay and dates each fit one screen, Next included. */
+async function measure(t) {
+  const s = await open('phone', '/post', t);
+  try {
+    await s.signIn(`${unique('measure')}@example.org`, 'Suite Employer');
+    await s.until('#js-blank', 'the start screen');
+    let presses = 0;
+    const go = async () => { presses += 1; await next(s); };
+    await s.press('#js-blank', { wait: 300 });
+    await s.type('#js-f-employer', 'Suite Measure Church');
+    await s.press('#js-f-kind', { wait: 200 });
+    await s.press('#js-f-kind-opt-0', { wait: 250 });
+    await s.press('#js-confirm');
+    await go();
+    const fits = () => s.page.evaluate(() => {
+      const bar = document.getElementById('js-step-go').getBoundingClientRect();
+      const fields = [...document.querySelectorAll('.js-step .js-input, .js-step .js-check, .js-step .js-seg')].map((el) => el.getBoundingClientRect().bottom);
+      return { scrolled: window.scrollY, lowest: Math.round(Math.max(...fields)), bar: Math.round(bar.top), next: Math.round(bar.bottom), height: window.innerHeight };
+    });
+    await s.page.evaluate(() => window.scrollTo(0, 0));
+    let m = await fits();
+    t.ok(m.lowest <= m.bar && m.next <= m.height, 'phone: The role fits one screen, Next included', m);
+    t.note(`The role: last field ends at ${m.lowest}px, Next bar from ${m.bar}px, screen ${m.height}px`);
+    await s.type('#js-f-title', 'Organist');
+    await s.type('#js-f-roleType', 'worship');
+    await s.key('Enter', 250);
+    await s.press('#js-hours-partTime', { wait: 200 });
+    await s.type('#js-f-city', 'Leesburg');
+    await s.pick('#js-f-state', 'VA');
+    await s.page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+    await s.settle(80);
+    m = await fits();
+    t.ok(m.lowest <= m.bar, 'phone: The role still fits with the hours note shown', m);
+    t.note(`The role, part-time: last field ends at ${m.lowest}px, Next bar from ${m.bar}px`);
+    await go();
+    await s.page.evaluate(() => window.scrollTo(0, 0));
+    m = await fits();
+    t.ok(m.lowest <= m.bar && m.next <= m.height, 'phone: Pay and dates fits one screen, Next included', m);
+    t.note(`Pay and dates: last field ends at ${m.lowest}px, Next bar from ${m.bar}px`);
+    await go();
+    await s.type('#js-f-summary', 'Play for Sunday worship.');
+    await go();
+    t.eq(await stepNow(s), 'review', 'phone: a blank role reaches Review');
+    t.ok(presses <= 5, `phone: in ${presses} Next presses from Start, at most 5, then Publish`, presses);
+    await s.press('#js-next', { wait: 400 });
+    await s.until(() => window.__probe().step === 'published', 'the role to be published');
   } finally {
     await s.close();
   }
@@ -308,6 +520,9 @@ const GROUPS = {};
 GROUPS.desktop = (t) => journey(t, 'desktop');
 GROUPS.phone = (t) => journey(t, 'phone');
 GROUPS.narrow = (t) => journey(t, 'narrow');
+GROUPS.import = async (t) => { for (const frame of ['desktop', 'phone']) await importing2(t, frame); };
+GROUPS.combo = async (t) => { for (const frame of ['desktop', 'phone', 'narrow']) await combos(t, frame); };
+GROUPS.measure = measure;
 
 /* A seeker applies; the employer follows the emailed link, signs in, and reads the application and its résumé. */
 GROUPS.mail = async (t) => {

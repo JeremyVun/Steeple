@@ -12,5 +12,6 @@ export const viewSwitched = (view) => track('job_view_switched', { view });
 export const roleShared = (slug, how) => track('job_shared', { slug, how });
 export const applyStarted = (slug) => track('job_apply_started', { slug });
 export const postStarted = (how) => track('job_post_started', { how });
+export const postStepViewed = (step) => track('job_post_step_viewed', { step });
 export const questionShown = (form, question) => track('job_question_shown', { form, question });
 export const questionLeft = (form, question) => track('job_question_left', { form, question });

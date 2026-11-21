@@ -52,6 +52,17 @@ export const HOURS_LABELS = [
   ['contract', 'Contract'],
 ];
 
+/* The posting form's list of traditions. An employer may type one not here. */
+export const TRADITIONS = [
+  'Anglican (ACNA)', 'Assemblies of God', 'Baptist', 'Baptist (BGAV)', 'Brethren', 'Calvary Chapel', 'Catholic',
+  'Christian and Missionary Alliance', 'Christian Reformed (CRCNA)', 'Church of Christ', 'Church of God',
+  'Church of the Nazarene', 'Episcopal', 'Evangelical', 'Evangelical Covenant', 'Evangelical Free',
+  'Evangelical Presbyterian (EPC)', 'Foursquare', 'Free Methodist', 'Global Methodist', 'Interdenominational',
+  'Lutheran (ELCA)', 'Lutheran (LCMS)', 'Mennonite', 'Non-denominational', 'Orthodox', 'Pentecostal',
+  'Presbyterian (PCA)', 'Presbyterian (PCUSA)', 'Reformed Church in America', 'Southern Baptist', 'United Methodist',
+  'Vineyard', 'Wesleyan',
+];
+
 export const STATES = [
   ['AL', 'Alabama'], ['AK', 'Alaska'], ['AZ', 'Arizona'], ['AR', 'Arkansas'], ['CA', 'California'], ['CO', 'Colorado'],
   ['CT', 'Connecticut'], ['DE', 'Delaware'], ['DC', 'District of Columbia'], ['FL', 'Florida'], ['GA', 'Georgia'],

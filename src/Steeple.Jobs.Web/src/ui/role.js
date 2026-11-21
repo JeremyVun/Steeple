@@ -33,12 +33,6 @@ export function factsHTML(j) {
     + '</dl>';
 }
 
-function listBlock(title, items) {
-  if (!items || !items.length) return '';
-  return '<h2 class="js-h2">' + title + '</h2><ul class="js-points">'
-    + items.map((item) => '<li>' + esc(item) + '</li>').join('') + '</ul>';
-}
-
 /* Every choice in the menu answers in place when pressed. Nothing here
    hands off to another program: "Email it" swaps the choices for the message
    itself, to read and copy. */
@@ -86,8 +80,13 @@ export function backRow(labelPhone, act, labelDesk) {
     + '</button></div>';
 }
 
-/* A summary is plain text: each line is a paragraph, and a line that starts
-   "- " is one item of a list (an imported listing arrives that way). */
+/* A summary is plain text: each line is a paragraph, a line that starts "- "
+   is one item of a list (an imported listing arrives that way), and a short
+   line just above a list is that list's heading. The server's role page
+   (RoleDocumentRenderer.AppendSummary) reads it the same way. */
+const ITEM = /^-\s+(.*)$/;
+const headsList = (row, next) => row.length <= 60 && !/[.!?,;]$/.test(row) && ITEM.test(next ?? '');
+
 export function summaryHTML(summary) {
   const out = [];
   let items = [];
@@ -95,12 +94,15 @@ export function summaryHTML(summary) {
     if (items.length) out.push('<ul class="js-points">' + items.map((item) => '<li>' + esc(item) + '</li>').join('') + '</ul>');
     items = [];
   };
-  String(summary || '').split('\n').forEach((raw) => {
-    const row = raw.trim();
-    const item = /^-\s+(.*)$/.exec(row);
+  const rows = String(summary || '').split('\n').map((raw) => raw.trim());
+  rows.forEach((row, at) => {
+    const item = ITEM.exec(row);
     if (item) { items.push(item[1]); return; }
     endList();
-    if (row) out.push('<p' + (out.length ? '' : ' class="js-role__lead"') + '>' + esc(row) + '</p>');
+    if (!row) return;
+    const next = rows.slice(at + 1).find(Boolean);
+    if (headsList(row, next)) out.push('<h3 class="js-role__subhead">' + esc(row.replace(/:$/, '')) + '</h3>');
+    else out.push('<p' + (out.length ? '' : ' class="js-role__lead"') + '>' + esc(row) + '</p>');
   });
   endList();
   return out.join('');
@@ -108,15 +110,10 @@ export function summaryHTML(summary) {
 
 /* The text of a role read in full, or written on the posting form. */
 export function bodyHTML(full) {
-  const about = (full.aboutEmployer || full.attendance)
-    ? '<h2 class="js-h2">About ' + esc(full.employer) + '</h2>'
-      + (full.aboutEmployer ? '<p>' + esc(full.aboutEmployer) + '</p>' : '')
-      + (full.attendance ? '<p>' + esc(full.attendance) + '</p>' : '') : '';
+  const about = full.aboutEmployer
+    ? '<h2 class="js-h2">About ' + esc(full.employer) + '</h2><p>' + esc(full.aboutEmployer) + '</p>' : '';
   return summaryHTML(full.summary)
-    + listBlock('Responsibilities', full.responsibilities)
-    + listBlock('Qualifications', full.qualifications)
     + about
-    + (full.benefitsText ? '<h2 class="js-h2">Benefits</h2><p>' + esc(full.benefitsText) + '</p>' : '')
     + (full.postedDate ? '<p class="js-role__posted">Posted ' + dateLong(full.postedDate) + '</p>' : '');
 }
 

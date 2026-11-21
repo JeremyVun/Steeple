@@ -392,14 +392,10 @@ public sealed class JobPostingService(
         job.PayPeriod = draft.PayPeriod;
         job.PayText = draft.PayText;
         job.Housing = draft.Housing;
-        job.BenefitsText = draft.BenefitsText;
         job.StatementOfFaith = draft.StatementOfFaith;
         job.ClosingDate = draft.ClosingDate;
         job.NoClosingDate = draft.NoClosingDate;
         job.Summary = draft.Summary;
-        job.Responsibilities = draft.Responsibilities;
-        job.Qualifications = draft.Qualifications;
-        job.Attendance = draft.Attendance;
         job.SourceUrl = draft.SourceUrl;
         job.Extra = draft.Extra;
         job.UpdatedAtUtc = now;

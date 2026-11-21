@@ -57,7 +57,7 @@ public class JobPostingServiceTests
         Assert.Equal(
             ["id", "slug", "status", "applicationCount", "title", "employer", "roleType", "employment", "hoursNote",
                 "place", "isRemote", "pay", "housing", "statementOfFaith", "closingDate", "noClosingDate",
-                "publishedAtUtc", "summary", "responsibilities", "qualifications", "benefitsText", "attendance", "extra",
+                "publishedAtUtc", "summary", "extra",
                 "sourceUrl", "expiresAtUtc", "closedAtUtc", "updatedAtUtc"],
             json.EnumerateObject().Select(property => property.Name));
         Assert.Equal(scenario.Jobs.Jobs[0].Id, role.Id);
@@ -456,7 +456,7 @@ public class JobPostingServiceTests
 
         var result = await scenario.EditAsync(job.Id, """
             { "title": "Director of Youth Ministry", "pay": null, "housing": true,
-              "responsibilities": ["Lead the youth group", "Recruit volunteers"],
+              "responsibilities": ["A field the wire no longer has is ignored"],
               "slug": "something-else", "id": "33333333-3333-4333-8333-333333333333" }
             """);
 
@@ -464,7 +464,6 @@ public class JobPostingServiceTests
         Assert.Equal("Director of Youth Ministry", job.Title);
         Assert.Equal((null, null, null), (job.PayMin, job.PayPeriod, job.PayText));
         Assert.True(job.Housing);
-        Assert.Equal("Lead the youth group\nRecruit volunteers", job.Responsibilities);
         Assert.Equal(("Sundays.", "Lead the youth ministry.", """{"relocation":"Help is available."}"""),
             (job.HoursNote, job.Summary, job.Extra));
         Assert.Equal(slug, job.Slug);

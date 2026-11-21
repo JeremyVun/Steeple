@@ -17,8 +17,7 @@ public static partial class JobPostingExtractor
     private const int MaxNameLength = 200;
     private const int MaxWebsiteLength = 300;
     private const int MaxTownLength = 120;
-    private const int MaxSummaryLength = 6000;
-    private const int MaxListLength = 4000;
+    private const int MaxSummaryLength = 10000;
     private const int MaxHeadingToClassify = 80;
     private const decimal MaxPayFigure = 9_999_999_999.99m;
     private const int MaxDepth = 6;
@@ -75,7 +74,7 @@ public static partial class JobPostingExtractor
                 continue;
             }
 
-            var (summary, responsibilities, qualifications) = ReadDescription(String(posting, "description"));
+            var summary = ReadDescription(String(posting, "description"));
             var isRemote = Strings(posting, "jobLocationType").Any(type => type.Equals("TELECOMMUTE", StringComparison.OrdinalIgnoreCase));
             return Build(
                 title,
@@ -85,9 +84,7 @@ public static partial class JobPostingExtractor
                 ReadPlace(posting),
                 ReadPay(posting),
                 ReadClosingDate(String(posting, "validThrough"), now),
-                summary,
-                responsibilities,
-                qualifications);
+                summary);
         }
 
         return null;
@@ -104,13 +101,12 @@ public static partial class JobPostingExtractor
         }
 
         var description = Clean(MetaContent(html, "og:description")) ?? Clean(MetaContent(html, "description"));
-        return Build(title, null, null, false, null, null, null, CutText(description, MaxSummaryLength), [], []);
+        return Build(title, null, null, false, null, null, null, CutText(description, MaxSummaryLength));
     }
 
     private static JobImportDto Build(
         string title, JobOrganizationRequest? organization, JobEmployment? employment, bool isRemote, JobPlaceRequest? place,
-        JobPayRequest? pay, DateOnly? closingDate, string? summary, IReadOnlyList<string> responsibilities,
-        IReadOnlyList<string> qualifications)
+        JobPayRequest? pay, DateOnly? closingDate, string? summary)
     {
         var roleType = RoleTypeGuess.For(title);
         var missing = new List<string>();
@@ -147,8 +143,6 @@ public static partial class JobPostingExtractor
             pay,
             closingDate,
             TypedText.Strip(summary),
-            responsibilities.Select(item => TypedText.Strip(item)!).ToList(),
-            qualifications.Select(item => TypedText.Strip(item)!).ToList(),
             SourceUrl: null,
             missing);
     }
@@ -438,50 +432,38 @@ public static partial class JobPostingExtractor
         return JobPostingRules.ClosingDateProblem(date, noClosingDate: false, now) is null ? date : null;
     }
 
-    private static (string? Summary, IReadOnlyList<string> Responsibilities, IReadOnlyList<string> Qualifications) ReadDescription(
-        string? description)
+    // One description box: the page's duties and qualifications sections stay in page order under
+    // their own heading line, their items as "- " bullets however the page drew them.
+    private static string? ReadDescription(string? description)
     {
         var blocks = HtmlBlocks.Read(description);
-        var kept = new List<HtmlBlock>();
-        var responsibilities = new List<string>();
-        var qualifications = new List<string>();
-
-        var index = 0;
-        while (index < blocks.Count)
+        var folded = new List<HtmlBlock>(blocks.Count);
+        var listRank = (int?)null;
+        foreach (var block in blocks)
         {
-            var block = blocks[index];
-            var list = block.Kind == HtmlBlockKind.Heading ? ListFor(block.Text, responsibilities, qualifications) : null;
-            if (list is not null)
+            if (block.Kind == HtmlBlockKind.Heading)
             {
-                var end = index + 1;
-                while (end < blocks.Count && !(blocks[end].Kind == HtmlBlockKind.Heading && blocks[end].Rank <= block.Rank))
+                if (listRank is null || block.Rank <= listRank)
                 {
-                    end++;
+                    listRank = IsListHeading(block.Text) ? block.Rank : null;
                 }
 
-                var items = blocks.Skip(index + 1).Take(end - index - 1).Select(item => item.Text).ToList();
-                // A section that does not fit its field stays in the summary, so nothing is dropped.
-                if (items.Count > 0 && list.Concat(items).Sum(item => item.Length + 1) <= MaxListLength)
-                {
-                    list.AddRange(items);
-                    index = end;
-                    continue;
-                }
+                folded.Add(block);
+                continue;
             }
 
-            kept.Add(block);
-            index++;
+            folded.Add(listRank is null ? block : block with { Kind = HtmlBlockKind.ListItem });
         }
 
-        return (CutText(HtmlBlocks.ToText(kept), MaxSummaryLength), responsibilities, qualifications);
+        return CutText(HtmlBlocks.ToText(folded), MaxSummaryLength);
     }
 
-    // The page's own headings decide; a heading that names both, or neither, moves nothing.
-    private static List<string>? ListFor(string heading, List<string> responsibilities, List<string> qualifications)
+    // The page's own headings decide; a heading that names both, or neither, makes no list.
+    private static bool IsListHeading(string heading)
     {
         if (heading.Length > MaxHeadingToClassify)
         {
-            return null;
+            return false;
         }
 
         var text = heading.ToLowerInvariant().Replace('’', '\'');
@@ -489,12 +471,7 @@ public static partial class JobPostingExtractor
             || text.Contains("what you'll be doing") || text.Contains("what you will do");
         var wanted = text.Contains("qualification") || text.Contains("requirements") || text.Contains("what you bring")
             || text.Contains("looking for") || text.Contains("education and experience") || text.Contains("education & experience");
-        return (duties, wanted) switch
-        {
-            (true, false) => responsibilities,
-            (false, true) => qualifications,
-            _ => null,
-        };
+        return duties != wanted;
     }
 
     private static string? MetaContent(string html, string name)
@@ -576,6 +553,11 @@ public static partial class JobPostingExtractor
         }
 
         var cut = text.LastIndexOf("\n\n", max, StringComparison.Ordinal);
+        if (cut < max / 2)
+        {
+            cut = text.LastIndexOf('\n', max);
+        }
+
         if (cut < max / 2)
         {
             cut = text.LastIndexOf(' ', max);

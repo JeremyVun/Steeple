@@ -237,19 +237,10 @@ public sealed class RoleDocumentRenderer : IRoleDocumentRenderer
             .Append("<div class=\"js-role__body\" id=\"js-role-body\">");
 
         AppendSummary(html, role.Summary, panel: true);
-        AppendList(html, "<h2 class=\"js-h2\">Responsibilities</h2>", role.Responsibilities, panel: true);
-        AppendList(html, "<h2 class=\"js-h2\">Qualifications</h2>", role.Qualifications, panel: true);
-        if (!string.IsNullOrWhiteSpace(employer.About) || !string.IsNullOrWhiteSpace(role.Attendance))
+        if (!string.IsNullOrWhiteSpace(employer.About))
         {
             html.Append("<h2 class=\"js-h2\">About ").Append(Text(employer.Name)).Append("</h2>");
             Paragraph(html, employer.About);
-            Paragraph(html, role.Attendance);
-        }
-
-        if (!string.IsNullOrWhiteSpace(role.BenefitsText))
-        {
-            html.Append("<h2 class=\"js-h2\">Benefits</h2>");
-            Paragraph(html, role.BenefitsText);
         }
 
         html.Append("<p class=\"js-role__posted\">Posted ")
@@ -270,41 +261,55 @@ public sealed class RoleDocumentRenderer : IRoleDocumentRenderer
     }
 
     /// <summary>
-    /// Each line of a summary is a paragraph, and a run of lines that start "- " is one list (an
-    /// imported listing arrives that way). <paramref name="panel"/> adds the role panel's classes.
+    /// Each line of a summary is a paragraph, a run of lines that start "- " is one list (an
+    /// imported listing arrives that way), and a short line just above a list is its heading. The
+    /// job site's summaryHTML reads it the same way. <paramref name="panel"/> adds the role panel's classes.
     /// </summary>
     private static void AppendSummary(StringBuilder html, string? summary, bool panel)
     {
         var items = new List<string>();
         var start = html.Length;
-        foreach (var raw in (summary ?? "").Split('\n'))
+        var rows = (summary ?? "").Split('\n').Select(raw => raw.Trim()).ToArray();
+        for (var at = 0; at < rows.Length; at++)
         {
-            var row = raw.Trim();
-            if (row.Length > 1 && row[0] == '-' && char.IsWhiteSpace(row[1]))
+            var row = rows[at];
+            if (IsItem(row))
             {
                 items.Add(row[1..].TrimStart());
                 continue;
             }
 
-            AppendList(html, "", items, panel);
+            AppendList(html, items, panel);
             items.Clear();
-            if (row.Length > 0)
+            if (row.Length == 0)
+            {
+                continue;
+            }
+
+            var next = rows.Skip(at + 1).FirstOrDefault(one => one.Length > 0);
+            if (row.Length <= 60 && !".!?,;".Contains(row[^1]) && next is not null && IsItem(next))
+            {
+                html.Append(panel ? "<h3 class=\"js-role__subhead\">" : "<h3>").Append(Text(row.TrimEnd(':'))).Append("</h3>");
+            }
+            else
             {
                 html.Append(panel && html.Length == start ? "<p class=\"js-role__lead\">" : "<p>").Append(Text(row)).Append("</p>");
             }
         }
 
-        AppendList(html, "", items, panel);
+        AppendList(html, items, panel);
     }
 
-    private static void AppendList(StringBuilder html, string heading, IReadOnlyList<string> items, bool panel)
+    private static bool IsItem(string row) => row.Length > 1 && row[0] == '-' && char.IsWhiteSpace(row[1]);
+
+    private static void AppendList(StringBuilder html, IReadOnlyList<string> items, bool panel)
     {
         if (items.Count == 0)
         {
             return;
         }
 
-        html.Append(heading).Append(panel ? "<ul class=\"js-points\">" : "<ul>");
+        html.Append(panel ? "<ul class=\"js-points\">" : "<ul>");
         foreach (var item in items)
         {
             html.Append("<li>").Append(Text(item)).Append("</li>");
@@ -420,9 +425,6 @@ public sealed class RoleDocumentRenderer : IRoleDocumentRenderer
         }
 
         Paragraph(html, role.HoursNote);
-        AppendList(html, "<p>Responsibilities</p>", role.Responsibilities, panel: false);
-        AppendList(html, "<p>Qualifications</p>", role.Qualifications, panel: false);
-        Paragraph(html, role.BenefitsText);
         return html.ToString();
     }
 

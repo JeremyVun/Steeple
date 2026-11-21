@@ -43,6 +43,7 @@ const CLIENT_EVENTS = new Set([
   'job_shared',
   'job_apply_started',
   'job_post_started',
+  'job_post_step_viewed',
   'job_question_shown',
   'job_question_left',
 ]);

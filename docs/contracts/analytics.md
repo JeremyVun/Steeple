@@ -41,7 +41,8 @@ accepted — everything else, plus batches over 50 events, names over 64 chars, 
 | `job_application_submitted` ✅ *(2026-11-21)* | server | jobId, organizationId, resumeType (`pdf` \| `docx` \| `doc`). Emitted after the application commits; a refused application emits nothing. It carries no note, no file name, no applicant name and no email address |
 | `job_import_attempted` ✅ *(2026-11-21)* | server | outcome (`read` \| `no_title` \| `refused` \| `failed`), host (the host name of the address sent, lower case; null when it was not an address). One per `POST /jobs/import` that passed Turnstile. `refused` is an address the fetch rules turn away, `failed` a page that could not be fetched, `no_title` a page with nothing to read. Never the path, the query or anything read from the page |
 | `job_board_viewed` ✅ / `job_viewed` ✅ / `job_where_changed` ✅ / `job_filter_changed` ✅ / `job_map_focused` ✅ / `job_view_switched` ✅ / `job_shared` ✅ *(2026-11-21)* | client (job board) | roles (count) / slug, from / kind, via / group, count / kind, level / view / slug, how — sent by `Steeple.Jobs.Web/src/data/events.js` through the shared batcher |
-| `job_apply_started` ✅ / `job_post_started` ✅ / `job_question_shown` ✅ / `job_question_left` ✅ *(2026-11-21)* | client (job board) | slug (once for a role in a visit, when its apply screen opens) / how: `import` or `blank` (a link that could not be read starts `blank`) / form: `apply` or `post`, question: the question's id from `data/questions.js` (`faith`, `note`, `replyEmail`, `resume`; `pay`, `closes`, `sof`), the first time it is drawn / form, question, when a posting question is passed with "I don't know"; no apply question can be passed, so `apply` never sends it. No job event carries a note, a résumé name or an email address — sent by `Steeple.Jobs.Web/src/data/events.js` |
+| `job_apply_started` ✅ / `job_post_started` ✅ / `job_question_shown` ✅ / `job_question_left` ✅ *(2026-11-21)* | client (job board) | slug (once for a role in a visit, when its apply screen opens) / how: `import` or `blank` (a link that could not be read starts `blank`) / form: `apply`, question: the question's id from `data/questions.js` (`faith`, `note`, `replyEmail`, `resume`), the first time it is drawn / retired: nothing can be passed since posting became steps (2026-11-22), so no client sends it. No job event carries a note, a résumé name or an email address — sent by `Steeple.Jobs.Web/src/data/events.js` |
+| `job_post_step_viewed` ✅ *(2026-11-22)* | client (job board) | step: `start`, `organization`, `role`, `pay`, `description` or `review` — the first time each step is drawn for a draft (the draft remembers the steps seen) |
 | `venue_verification_requested` ✅ | server | venueId, documentCount |
 | ~~`venue_verification_decided`~~ | retired 2026-08-05 (the separate verification decision is gone; the first-listing `listing_moderated` covers it) | — |
 | `listing_publish_requested` ✅ | server | roomId, venueId |
@@ -92,9 +93,9 @@ client-sourced rows in the table: the nine venue-site names — `map_interacted`
 `card_step_opened`, `payout_step_opened`, `arrival_settled` — and the eleven job-board names of
 2026-11-21 — `job_board_viewed`, `job_viewed`, `job_where_changed`, `job_filter_changed`,
 `job_map_focused`, `job_view_switched`, `job_shared`, `job_apply_started`, `job_post_started`,
-`job_question_shown`, `job_question_left`. Everything else is server-authoritative and silently
+`job_question_shown`, `job_question_left` — and `job_post_step_viewed` of 2026-11-22. Everything else is server-authoritative and silently
 rejected if a client attempts to submit it. Web's batcher (`CLIENT_EVENTS` in
-`Steeple.Web.v2/src/data/analytics.js`, which the job board shares) keeps the same twenty names;
+`Steeple.Web.v2/src/data/analytics.js`, which the job board shares) keeps the same twenty-one names;
 mobile currently emits the shared first four rows because the others are web-only surfaces.
 
 Naming: `snake_case`, past tense.

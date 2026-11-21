@@ -334,3 +334,60 @@ finished prototype (317 shots, probe findings zero):
 Defects left in the prototype that the build must not copy are answered in
 `docs/backlog/job-board/design.md` (a blank role cannot be published; the résumé viewer and
 import are real). The prototype is copied to `docs/backlog/job-board/comps/`.
+
+## Posting, streamlined — 22 November 2026
+
+Jeremy, after the deploy, verbatim:
+
+> ok, the write a role needs to be streamlined alot more. You need to be signed in to create
+> a role
+>
+> I'm thinking a two step process, but im not sure if this is industry standard or not (i've
+> never posted a job listing before, how does it usually work?)
+> 1) create an org
+> 2) create listings for the org
+> My biggest issue though is just how long the write the role page is. Too many inputs on one
+> page, too many input boxes, not user friendly enough.
+
+> for example, tradition should be a searchable drop down, and statement of faith shoudl be a
+> default on checkbox
+
+The live form measured that day (blank role, signed in, 390×844): about 3,250px tall, about
+four phone screens. It has 20 questions in 14 sections, 7 large text boxes, three
+separate "I don't know" escapes and a "Three things seekers look for first" panel above
+them.
+
+Proposed the same day: sign in first; the organization entered once and reused; the role cut
+to about eight questions. Jeremy's answers, 22 November 2026:
+
+1. Summary, Responsibilities, Qualifications and Benefits become **one description box**.
+2. The role is **steps with a Next button**, not one page.
+3. The default-on checkbox is the role's "Applicants must agree with our statement of
+   faith". Steeple's own statement, confirmed once per organization, stays a deliberate
+   tick.
+
+Tradition is a searchable list (his example).
+
+Jeremy, starting the build, verbatim:
+
+> make a plan and streamline the listing process according to industry standard. Use a
+> sonnet 5.5 critic agent to go through the flow and iterate. you may use ../playtest-light
+> as well if needed to help with the user stories. only use sonnet 5.5 for any user story
+> runs / testing
+
+How the big boards do it, checked 22 November 2026:
+- **Indeed:** an account with the company name, then job details (title, location,
+  employment type, on-site or remote), then pay and benefits, then the description, then
+  screening questions, then review and post.
+- **LinkedIn:** a free post must belong to a company Page. Title, company and location
+  come first, then the description and optional screening questions.
+- **Ministry boards (ChurchStaffing, MinistryJobs):** register as an employer with the
+  church's name, then post from the employer dashboard.
+
+The common shape is the one in design §16: sign in, the organization once, the role's
+basics, pay, one description, review. Steeple adds no screening questions; applying stays
+as built.
+
+`playtest-lite` (`../playtest-lite`) drives its stories with Codex models only, so it
+cannot honour "only use sonnet 5.5". The user story runs use a Sonnet 5.5 agent driving the
+site's own Playwright driver (`src/Steeple.Jobs.Web/tools/driver.mjs`) instead.

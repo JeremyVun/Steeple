@@ -69,10 +69,10 @@ GROUPS.signout = async (t) => {
     await s.goto('/post');
     await s.until('#js-blank', 'the start of posting');
     await s.press('#js-blank', { wait: 300 });
-    await s.until('#js-f-title', 'the blank form');
-    await s.type('#js-f-title', title);
+    await s.until('#js-f-employer', 'the first step');
+    await s.type('#js-f-employer', title);
     await s.settle(600);
-    const before = await s.page.evaluate(() => window.sessionStorage.getItem('steeple-jobs-draft') ?? '');
+    const before = await s.page.evaluate(() => window.sessionStorage.getItem('steeple-jobs-draft-2') ?? '');
     t.ok(before.includes(title), `${leaving}: the unpublished role is kept in the tab while it is written`);
     await s.goto('/posted');
     if (leaving === 'sign-out') {
@@ -133,9 +133,9 @@ GROUPS.longwords = async (t) => {
   const seeker = await person(`${'a'.repeat(40)}.${unique('s')}@${'b'.repeat(50)}.example.org`, 'Probe Seeker');
   const employer = unique('Probe Links Church');
   const linked = await publish(owner, roleBody(employer, 'Associate Pastor', {
-    hoursNote: `See ${LINK}`, pay: { min: 52000, period: 'year', text: LINK }, benefitsText: LINK,
-    summary: `Apply at ${LINK}\n\nA role made by a suite. It is published so that a page can read it with a long web address in it.`,
-    responsibilities: [LINK], extra: { relocation: LINK },
+    hoursNote: `See ${LINK}`, pay: { min: 52000, period: 'year', text: LINK },
+    summary: `Apply at ${LINK}\n\nA role made by a suite. It is published so that a page can read it with a long web address in it.\n- ${LINK}`,
+    extra: { relocation: LINK },
   }));
   const unbroken = 'Kirchengemeindeverwaltungsmitarbeiter'.repeat(4).slice(0, 140);
   const wordy = await publish(owner, roleBody(employer, unbroken));
@@ -216,9 +216,8 @@ GROUPS.hostile = async (t) => {
   const seeker = await person(`${unique('probe-seeker')}@example.org`, `Seeker ${mark}`.slice(0, 80));
   const role = await publish(owner, roleBody(`H ${unique('x')} ${mark}`, `T ${mark}${script}`, {
     organization: { name: `H ${unique('x')} ${mark}`, kind: 'church', tradition: `Tr ${mark}`, about: `Ab ${mark}${script}`, website: 'https://www.example.org/?q="><img src=x onerror=window.__ran=1>' },
-    hoursNote: `H ${mark}${script}`, pay: { min: 20, period: 'hour', text: `P ${mark}` }, benefitsText: `B ${mark}${script}`,
-    summary: `S ${mark}${script}\n\nSecond ${mark}`, responsibilities: [`R ${mark}${script}`], qualifications: [`Q ${mark}${script}`],
-    attendance: `At ${mark}${script}`, extra: { relocation: `E ${mark}${script}` },
+    hoursNote: `H ${mark}${script}`, pay: { min: 20, period: 'hour', text: `P ${mark}` },
+    summary: `S ${mark}${script}\n\nSecond ${mark}\n- R ${mark}${script}\n- Q ${mark}${script}`, extra: { relocation: `E ${mark}${script}` },
   }));
   const form = new FormData();
   form.append('note', `N ${mark}${script}`);
@@ -262,7 +261,12 @@ GROUPS.hostile = async (t) => {
     await s.until(() => document.getElementById('js-sheet')?.innerText.includes('N "'), 'the application');
     await judge(s, `${frame}, one application`);
     await s.goto(`/post?edit=${role.id}`);
-    await judge(s, `${frame}, the role being edited`);
+    await judge(s, `${frame}, the role being edited, at Review`);
+    for (const step of ['organization', 'role', 'pay', 'description']) {
+      await s.press(`#js-review-${step}`, { wait: 300 });
+      await judge(s, `${frame}, the role being edited, at ${step}`);
+      await s.back();
+    }
     await s.goto(`/post?edit=${encodeURIComponent(mark)}`);
     await judge(s, `${frame}, a hostile edit address`);
     await s.close();

@@ -105,8 +105,7 @@ public class JobReadServiceTests
             Employment = JobEmployment.PartTime, HoursNote = "Sundays.", IsRemote = false,
             PayMin = 34m, PayMax = 40m, PayPeriod = JobPayPeriod.Hour, PayText = "$34 to $40 an hour",
             Housing = false, StatementOfFaith = true, ClosingDate = new DateOnly(2026, 12, 10), NoClosingDate = false,
-            Summary = "Play on Sundays.", Responsibilities = "Play the organ\n\n  Lead the choir \r\n",
-            Qualifications = null, BenefitsText = "Health plan.", Attendance = "About 90.",
+            Summary = "Play on Sundays.\n- Play the organ\n- Lead the choir",
             SourceUrl = "https://www.example.org/not-on-the-wire", Extra = """{"relocation":"Help is available."}""",
             PublishedAtUtc = Now.AddDays(-1),
             Organization = new JobOrganization
@@ -123,14 +122,12 @@ public class JobReadServiceTests
         Assert.Equal(new JobEmployerDetailDto("Round Chapel", "seminaryCollege", "PCA", "https://www.example.org", "A chapel."), role.Employer);
         Assert.Equal(new JobPlaceDto("Ashburn", "VA", 39.044, -77.487, "dc-metro"), role.Place);
         Assert.Equal(new JobPayDto(34m, 40m, "hour", "$34 to $40 an hour"), role.Pay);
-        Assert.Equal(["Play the organ", "Lead the choir"], role.Responsibilities);
-        Assert.Empty(role.Qualifications);
+        Assert.Equal("Play on Sundays.\n- Play the organ\n- Lead the choir", role.Summary);
         Assert.Equal("Help is available.", Assert.Single(role.Extra).Value);
         var json = JsonSerializer.SerializeToElement(role, Web);
         Assert.Equal(
             ["slug", "title", "employer", "roleType", "employment", "hoursNote", "place", "isRemote", "pay",
-                "housing", "statementOfFaith", "closingDate", "noClosingDate", "publishedAtUtc", "summary",
-                "responsibilities", "qualifications", "benefitsText", "attendance", "extra"],
+                "housing", "statementOfFaith", "closingDate", "noClosingDate", "publishedAtUtc", "summary", "extra"],
             json.EnumerateObject().Select(p => p.Name));
         Assert.Equal(
             ["name", "kind", "tradition", "website", "about"],

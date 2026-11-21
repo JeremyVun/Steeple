@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Steeple.Persistence.Configurations;
 /// <summary>
-/// EF mapping for <see cref="Job"/> (mirrors 027-jobs.sql column-for-column). The check that a
+/// EF mapping for <see cref="Job"/> (mirrors 027-jobs.sql and 029 column-for-column). The check that a
 /// role without a place is remote lives in the SQL only.
 /// </summary>
 public class JobConfiguration : IEntityTypeConfiguration<Job>
@@ -25,12 +25,8 @@ public class JobConfiguration : IEntityTypeConfiguration<Job>
         builder.Property(j => j.PayMax).HasPrecision(12, 2);
         builder.Property(j => j.PayPeriod).HasConversion<int?>();
         builder.Property(j => j.PayText).HasMaxLength(200);
-        builder.Property(j => j.BenefitsText).HasMaxLength(1000);
         builder.Property(j => j.NoClosingDate).HasDefaultValue(false);
-        builder.Property(j => j.Summary).IsRequired().HasMaxLength(6000);
-        builder.Property(j => j.Responsibilities).HasMaxLength(4000);
-        builder.Property(j => j.Qualifications).HasMaxLength(4000);
-        builder.Property(j => j.Attendance).HasMaxLength(200);
+        builder.Property(j => j.Summary).IsRequired().HasMaxLength(10000);
         builder.Property(j => j.SourceUrl).HasMaxLength(500);
         builder.Property(j => j.Extra).IsRequired().HasColumnType("jsonb").HasDefaultValueSql("'{}'");
         builder.Property(j => j.Status).HasConversion<int>();

@@ -219,7 +219,7 @@ public class RoleDocumentRendererTests
     }
 
     [Fact]
-    public void The_description_is_the_roles_own_text_as_paragraphs_and_lists()
+    public void The_description_is_the_one_description_as_paragraphs_and_lists_with_the_hours()
     {
         var role = RoleFixtures.Role() with { Summary = "First line.\n- one\n- two\nLast line." };
 
@@ -227,11 +227,22 @@ public class RoleDocumentRendererTests
 
         Assert.Equal(
             "<p>First line.</p><ul><li>one</li><li>two</li></ul><p>Last line.</p>"
-            + "<p>Sundays and Wednesday nights.</p>"
-            + "<p>Responsibilities</p><ul><li>Teach on Wednesday nights</li><li>Plan two retreats a year</li></ul>"
-            + "<p>Qualifications</p><ul><li>Three years with students</li></ul>"
-            + "<p>Health plan and four weeks of leave.</p>",
+            + "<p>Sundays and Wednesday nights.</p>",
             description);
+    }
+
+    [Theory]
+    [InlineData("Lead us.\nResponsibilities:\n- one\n- two", "<p>Lead us.</p><h3>Responsibilities</h3><ul><li>one</li><li>two</li></ul>")]
+    [InlineData("Lead us.\nWhat you will do\n\n- one", "<p>Lead us.</p><h3>What you will do</h3><ul><li>one</li></ul>")]
+    [InlineData("Lead us.\nYou will do these things.\n- one", "<p>Lead us.</p><p>You will do these things.</p><ul><li>one</li></ul>")]
+    [InlineData("Lead us.\nBenefits\nHealth cover.", "<p>Lead us.</p><p>Benefits</p><p>Health cover.</p>")]
+    public void A_short_line_just_above_a_list_is_its_heading(string summary, string expected)
+    {
+        var role = RoleFixtures.Role() with { Summary = summary, HoursNote = null };
+
+        var description = RoleFixtures.Posting(RoleFixtures.Render(role)).GetProperty("description").GetString();
+
+        Assert.Equal(expected, description);
     }
 
     [Fact]
@@ -245,8 +256,8 @@ public class RoleDocumentRendererTests
                      "Youth Minister", "Four Mile Run Baptist Church, Arlington, VA", "$52,000 to $60,000 a year",
                      "“$52,000 to $60,000, depending on experience”", "Full-time", "“Sundays and Wednesday nights.”",
                      "December 15, 2026", "Southern Baptist", "Applicants must agree", "Apply on Steeple",
-                     "Lead our ministry to about forty students", "Teach on Wednesday nights", "Three years with students",
-                     "About Four Mile Run Baptist Church", "A congregation of about 300", "About 300 on a Sunday.",
+                     "Lead our ministry to about forty students", "Teach on Wednesday nights",
+                     "About Four Mile Run Baptist Church", "A congregation of about 300",
                      "Health plan and four weeks of leave.", "Posted November 20, 2026",
                  })
         {
@@ -267,11 +278,7 @@ public class RoleDocumentRendererTests
         {
             Title = hostile,
             Summary = hostile + "\n- " + hostile,
-            Responsibilities = [hostile],
-            Qualifications = [hostile],
             HoursNote = hostile,
-            BenefitsText = hostile,
-            Attendance = hostile,
             Pay = role.Pay! with { Text = hostile + " and more words here" },
             Employer = role.Employer with { Name = "Grace & Truth <b>Church</b>", About = hostile, Tradition = hostile },
         };
@@ -320,8 +327,7 @@ public class RoleDocumentRendererTests
         Assert.Equal(wire.GetRawText(), handed.GetRawText());
         Assert.Equal(
             ["slug", "title", "employer", "roleType", "employment", "hoursNote", "place", "isRemote", "pay",
-                "housing", "statementOfFaith", "closingDate", "noClosingDate", "publishedAtUtc", "summary",
-                "responsibilities", "qualifications", "benefitsText", "attendance", "extra"],
+                "housing", "statementOfFaith", "closingDate", "noClosingDate", "publishedAtUtc", "summary", "extra"],
             handed.EnumerateObject().Select(p => p.Name));
     }
 

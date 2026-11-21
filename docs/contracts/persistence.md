@@ -227,6 +227,10 @@ roles by organization, `IX_jobs_Retention (ExpiresAtUtc, Id)` for the retention 
 `lower(…)` unique indexes are expressions and exist in SQL only; the EF configurations do not
 declare them.
 
+`029-jobs-one-description.sql` (2026-11-22) folded each role's responsibilities,
+qualifications and benefits into `jobs.Summary` (now at most 10,000), then dropped those
+columns and `Attendance`. A role has one description.
+
 `028-jobs-dev-seed.sql` is a fixture like `002-seed.sql`: applied locally and by the
 integration fixture, excluded from the deployment bundle. `/health/ready` selects from `jobs`,
 so an API deployed ahead of 027 reports not ready.

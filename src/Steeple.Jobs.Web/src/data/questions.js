@@ -1,21 +1,16 @@
-// The two question lists. A form is drawn from its list: adding, removing or
-// rewording a question is one entry here and no API or schema change (design
-// §4, "Extending the forms"). Answers to questions beyond pay, closing date and
-// statement of faith travel in `extra`, keyed by question id.
+// The apply form is drawn from APPLY_QUESTIONS: adding, removing or rewording a
+// question is one entry here and no API or schema change (design §4). The
+// posting form's fields are fixed in its steps (design §16).
 
 /* What an entry can carry:
 
-      kind      what is drawn: longText, email, file, notice, payRange, date, choice
+      kind      what is drawn: longText, email, file, notice
       ask       the wording; {employer} is filled in
-      askFound  employer side: the wording when an imported listing left it out
       why       one line on why it is asked
       hint      placeholder or help under the field
       from      'accountEmail': filled in from the signed-in account, and editable
       mayLeave  true if the person may go on without answering
-      leave     the label of the way past it
-      leftSays  what the other side sees when it is left
       when      { role: <field>, is: <value> }: asked only for such roles
-      options   choice and date: fixed answers, each { value, label, says }
  */
 
 export const APPLY_QUESTIONS = [
@@ -36,34 +31,6 @@ export const APPLY_QUESTIONS = [
   {
     id: 'resume', kind: 'file', ask: 'Résumé', hint: 'One file, PDF or Word.', accept: '.pdf,.doc,.docx',
     mayLeave: false, missing: 'a résumé',
-  },
-];
-
-export const POST_QUESTIONS = [
-  {
-    id: 'pay', fact: 'Pay', kind: 'payRange',
-    ask: 'What does the role pay?', askFound: 'Your listing does not state pay.',
-    why: 'Seekers look at pay first.',
-    mayLeave: true, leave: 'I don’t know yet', leftSays: 'Pay not stated',
-  },
-  {
-    id: 'closes', fact: 'Closes', kind: 'date',
-    ask: 'When do applications close?', askFound: 'When do applications close?',
-    why: 'A date tells seekers how soon to apply.',
-    options: [{ value: 'none', label: 'No closing date', says: 'Open until filled' }],
-    mayLeave: true, leave: 'I don’t know yet', leftSays: 'Closing date not stated',
-  },
-  {
-    id: 'sof', fact: 'Statement of faith', kind: 'choice',
-    ask: 'Must the person you hire agree with a statement of faith?',
-    askFound: 'Must the person you hire agree with a statement of faith?',
-    why: 'Many churches and schools ask this of staff, and seekers want to know before they apply. If you are not sure, leave it and ask your pastor or elders.',
-    options: [
-      { value: 'yes', label: 'Yes', says: 'Applicants must agree' },
-      { value: 'no', label: 'No', says: 'Not required' },
-    ],
-    mayLeave: true, leave: 'I don’t know', leftSays: 'Not mentioned in the listing',
-    leftSaysLong: 'Statement of faith: not mentioned in the listing',
   },
 ];
 

@@ -31,11 +31,9 @@ internal static class RoleFixtures
             ClosingDate: new DateOnly(2026, 12, 15),
             NoClosingDate: false,
             PublishedAtUtc: Published,
-            Summary: "Lead our ministry to about forty students in grades 6 to 12.",
-            Responsibilities: ["Teach on Wednesday nights", "Plan two retreats a year"],
-            Qualifications: ["Three years with students"],
-            BenefitsText: "Health plan and four weeks of leave.",
-            Attendance: "About 300 on a Sunday.",
+            Summary: "Lead our ministry to about forty students in grades 6 to 12.\n"
+                + "Responsibilities\n- Teach on Wednesday nights\n- Plan two retreats a year\n"
+                + "Benefits\nHealth plan and four weeks of leave.",
             Extra: new Dictionary<string, string>());
 
     public static JobDetailDto Remote(JobPlaceDto? office = null) =>

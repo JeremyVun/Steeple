@@ -10,7 +10,7 @@ Read this before running or extending anything in `tools/`.
 | `compare.mjs` | Reads a `report.jsonl` and prints, for each shot that used `keep:`, whether the map's zoom, centre, marks and mark positions changed between probes. A reading aid, not a test. |
 | `browse-test.mjs` | The browsing suite: the owner's rulings in design §9, asserted by real presses. Exits 1 on any failed assertion. See "The browsing suite" below. |
 | `apply-test.mjs` | The applying suite: Apply through sign-in to "Application sent", "Roles you applied for", a role of one's own, sign out and delete account. See "The apply and post suites" below. |
-| `post-test.mjs` | The posting suite: a link read or a blank role, the check step, publishing, "Roles you posted", applications, the résumé, the emailed link. |
+| `post-test.mjs` | The posting suite. `desktop`, `phone` and `narrow` walk the steps with a blank role, then a second role and an edit. `import` reads a link, from a canned answer. `combo` covers the searchable lists, `measure` checks that steps fit at 390×844 and counts presses. `mail` and `states` cover "Roles you posted", applications, the résumé and the emailed link. On a phone the pinned Next hides while a box has focus, so the suite's `next()` blurs first. |
 | `suite.mjs` | What those two share: starting the servers, requests to the API, people, fixtures, `Group` and `Screen`. A new suite for an account screen starts from it. |
 | `driver.mjs` | What the tools share: finding Puppeteer, the four frame sizes, the expected 401, and `blockExternalProtocols`. Every new driver takes these from here. |
 

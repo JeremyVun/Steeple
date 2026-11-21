@@ -2631,22 +2631,17 @@ button.js-band:hover .js-disc {
     padding-bottom: 20px;
   }
 
-  /* On a phone the paste box comes before the explanation; on the check screen
-     the short list of what the listing left out comes before the role, and the
-     way on stays at the foot of the screen. */
-  .js[data-screen='post'][data-step='start'],
-  .js[data-screen='post'][data-step='check'] {
+  /* On a phone the paste box comes before the explanation. */
+  .js[data-screen='post'][data-step='start'] {
     display: flex;
     flex-direction: column;
   }
 
-  .js[data-screen='post'][data-step='start'] .js-left,
-  .js[data-screen='post'][data-step='check'] .js-left {
+  .js[data-screen='post'][data-step='start'] .js-left {
     display: contents;
   }
 
-  .js[data-screen='post'][data-step='start'] .js-head,
-  .js[data-screen='post'][data-step='check'] .js-head {
+  .js[data-screen='post'][data-step='start'] .js-head {
     order: 1;
     padding-bottom: 12px;
   }
@@ -2665,45 +2660,6 @@ button.js-band:hover .js-disc {
     padding-bottom: 28px;
   }
 
-  .js[data-screen='post'][data-step='check'] .js-listwrap {
-    order: 2;
-    padding-bottom: 16px;
-  }
-
-  .js[data-screen='post'][data-step='check'] .js-right {
-    order: 3;
-    flex: 1;
-    padding-bottom: 76px;
-    border-top: 1px solid var(--line);
-    background: var(--sheet);
-  }
-
-  .js[data-screen='post'][data-step='check'] .js-sheet {
-    border-top: 0;
-  }
-
-  .js[data-screen='post'][data-step='check'] .js-office__go--bar {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 5;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
-    background: var(--paper);
-  }
-
-  .js[data-screen='post'][data-step='check'] .js-office__go--bar .pill {
-    width: 100%;
-  }
-
-  /* The way on never sits over a field being typed in. A list of choices
-     brings up no keyboard, and the way on stays while one has the focus. */
-  .js[data-screen='post'][data-step='check']:has(.js-sheet :is(input, textarea):focus) .js-office__go--bar {
-    display: none;
-  }
-
-  .js[data-screen='post'][data-step='sign'] .js-right,
   .js[data-screen='post'][data-step='published'] .js-left,
   .js[data-screen='posted'][data-step='signin'] .js-left,
   .js[data-screen='applied'][data-step='signin'] .js-left {
@@ -3081,5 +3037,432 @@ a.js-viewer__save {
     overflow: visible;
     border: 0;
     background: none;
+  }
+}
+
+/* Posting in steps (ui/post.js, ui/combo.js; design §16). */
+.js-step {
+  max-width: 36rem;
+}
+
+.js .js-step__count {
+  display: none;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+}
+
+.js-step__title:focus {
+  outline: none;
+}
+
+.js .js-step__lead {
+  margin-bottom: 4px;
+}
+
+.js-step__go {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 28px;
+}
+
+.js-step__go .pill {
+  min-width: 9rem;
+}
+
+.js-step__quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 28px 0 0 -12px;
+}
+
+.js-step__quiet .js-note {
+  margin: 0 0 0 12px;
+}
+
+.js .js-field__note {
+  margin-top: 6px;
+}
+
+.js .js-field__note--above {
+  margin: -4px 0 8px;
+}
+
+.js-steps {
+  padding: 18px 0 8px;
+  list-style: none;
+}
+
+.js-steps__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px var(--gutter);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  text-align: left;
+}
+
+button.js-steps__row {
+  cursor: pointer;
+}
+
+button.js-steps__row:hover .js-steps__name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.js-steps__row.is-ahead {
+  color: var(--ink-faint);
+}
+
+.js-steps__n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.js-steps__item.is-current .js-steps__n {
+  border-color: var(--sage-deep);
+  background: var(--sage-deep);
+  color: #fff;
+}
+
+.js-steps__item.is-current .js-steps__name {
+  font-weight: 600;
+}
+
+.js-radios {
+  display: grid;
+  gap: 8px;
+}
+
+.js-radio {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-radio__dot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 50%;
+}
+
+.js-radio[aria-checked='true'] {
+  border-color: var(--sage);
+  background: var(--sage-tint);
+}
+
+.js-radio[aria-checked='true'] .js-radio__dot {
+  border: 6px solid var(--sage-deep);
+}
+
+.js-step__group {
+  margin-top: 8px;
+}
+
+.js-radios + .js-step__group {
+  margin-top: 18px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.js-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.js-seg__opt {
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.js-seg__opt:hover {
+  border-color: var(--sage);
+}
+
+.js-seg__opt[aria-checked='true'] {
+  border-color: var(--sage-deep);
+  background: var(--sage-deep);
+  color: #fff;
+}
+
+.js-combo__list {
+  max-height: calc(6 * 44px + 2px);
+  margin-top: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.js-combo__opt,
+.js-combo__none {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.js-combo__opt {
+  cursor: pointer;
+}
+
+.js-combo__opt + .js-combo__opt {
+  border-top: 1px solid var(--line);
+}
+
+.js-combo__opt:hover,
+.js-combo__opt.is-active {
+  background: var(--sage-tint);
+}
+
+.js-combo__none {
+  color: var(--ink-soft);
+}
+
+.js-payrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 9rem);
+  gap: 8px;
+}
+
+.js-payrow .js-input--num {
+  width: 100%;
+}
+
+.js-input--desc {
+  min-height: 18rem;
+  resize: vertical;
+}
+
+.js-step .js-input--date {
+  width: 12rem;
+}
+
+.js-review__block {
+  align-items: flex-start;
+}
+
+.js-review__block > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.js-review__block + .js-review__block {
+  margin-top: 4px;
+}
+
+.js-role--preview .js-role__body {
+  margin-top: 8px;
+}
+
+.js-needs {
+  margin-top: 24px;
+  padding: 12px 16px 10px;
+  border-radius: var(--radius-input);
+  background: var(--terracotta-tint);
+}
+
+.js .js-needs__say {
+  font-weight: 600;
+}
+
+.js-needs__list {
+  list-style: none;
+  margin: 2px 0 0 -12px;
+}
+
+@media (max-width: 860px) {
+  /* A step is the screen alone, its way on pinned to the foot (design §16.1).
+     The way on never sits over a field being typed in. */
+  .js-step {
+    padding-bottom: 96px;
+  }
+
+  .js-step__go {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    margin: 0;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .js-step__go .pill {
+    flex: 1;
+  }
+
+  .js[data-screen='post']:has(.js-step :is(input, textarea):focus) .js-step__go {
+    display: none;
+  }
+
+  .js .js-step__count {
+    display: block;
+  }
+
+  .js-payrow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .js-payrow .js-select {
+    grid-column: 1 / -1;
+  }
+}
+
+.js-orgcard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.js .js-orgcard__meta {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.js-orgcard .js-textbtn {
+  margin-right: -12px;
+}
+
+.js .js-role__body .js-role__subhead {
+  margin: 1.6em 0 0.5em;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.js-step__more {
+  margin: 14px 0 0 -12px;
+}
+
+.js-review__block--about {
+  margin-top: 28px;
+}
+
+.js .js-review__block--about .js-h2 {
+  margin-top: 0;
+}
+
+.js-step__more .js-textbtn {
+  color: var(--sage-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.js-step__for {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 4px;
+  margin-bottom: 4px;
+}
+
+.js-step__for .js-lead {
+  margin: 0;
+}
+
+.js-step__for .js-textbtn {
+  color: var(--sage-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.js .js-field__note--check {
+  margin-top: 6px;
+}
+
+.js-step__quiet .js-step__ask {
+  flex-basis: 100%;
+}
+
+.js .js-posted__said {
+  padding: 10px 14px;
+  border-radius: var(--radius-input);
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+  font-size: 15px;
+  font-weight: 550;
+}
+
+@media (min-width: 861px) {
+  /* A long Review keeps Publish in view as it scrolls. */
+  .js-step[data-step='review'] .js-step__go {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin-top: 20px;
+    padding: 14px 0 18px;
+    border-top: 1px solid var(--line);
+    background: var(--sheet);
+  }
+
+  .js-edit__what {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .js-step__quiet .js-textbtn {
+    scroll-margin-bottom: 96px;
+  }
+
+  /* On a phone the role keeps the full width, and each block's Edit sits under it, named. */
+  .js-review__block {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .js-review__block > .js-edit {
+    align-self: flex-start;
+    margin: -6px 0 6px -10px;
   }
 }

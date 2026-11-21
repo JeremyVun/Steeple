@@ -17,8 +17,7 @@ public class JobPostingRulesTests
                 Place = new JobPlaceRequest(" Leesburg ", "va"),
                 Pay = new JobPayRequest(52000.004m, 60000m, "year", " Depending on experience "),
                 ClosingDate = new DateOnly(2026, 12, 14),
-                Responsibilities = [" Lead the youth group ", "", "Plan the\nsummer camp"],
-                Qualifications = [],
+                Summary = " Lead the youth group.\n- Plan the summer camp ",
                 Extra = new Dictionary<string, string> { [" relocation "] = " Help is available. ", ["blank"] = "  " },
             },
             Now);
@@ -32,8 +31,7 @@ public class JobPostingRulesTests
         Assert.Equal(new JobDraftPlace("Leesburg", "VA"), draft.Place);
         Assert.Equal((52000m, 60000m, JobPayPeriod.Year, "Depending on experience"),
             (draft.PayMin, draft.PayMax, draft.PayPeriod, draft.PayText));
-        Assert.Equal("Lead the youth group\nPlan the summer camp", draft.Responsibilities);
-        Assert.Null(draft.Qualifications);
+        Assert.Equal("Lead the youth group.\n- Plan the summer camp", draft.Summary);
         Assert.Equal("""{"relocation":"Help is available."}""", draft.Extra);
     }
 
@@ -71,7 +69,7 @@ public class JobPostingRulesTests
     public void Read_NothingFilledIn_NamesEveryRequiredField()
     {
         var empty = new SaveJobRequest(
-            null, null, null, null, null, false, null, null, null, null, null, null, false, null, null, null, null, null, null);
+            null, null, null, null, null, false, null, null, null, null, null, false, null, null, null);
 
         var (_, errors) = JobPostingRules.Read(empty, Now);
 
@@ -160,12 +158,8 @@ public class JobPostingRulesTests
     [InlineData("organization.tradition", 80)]
     [InlineData("organization.about", 1500)]
     [InlineData("hoursNote", 300)]
-    [InlineData("summary", 6000)]
-    [InlineData("benefitsText", 1000)]
-    [InlineData("attendance", 200)]
+    [InlineData("summary", 10000)]
     [InlineData("place.town", 120)]
-    [InlineData("responsibilities", 4000)]
-    [InlineData("qualifications", 4000)]
     public void Read_TextAtItsLimitIsKept_AndOneCharacterMoreIsRefusedOnThatField(string field, int max)
     {
         SaveJobRequest With(string text) => field switch
@@ -176,11 +170,7 @@ public class JobPostingRulesTests
             "organization.about" => Role() with { Organization = Role().Organization! with { About = text } },
             "hoursNote" => Role() with { HoursNote = text },
             "summary" => Role() with { Summary = text },
-            "benefitsText" => Role() with { BenefitsText = text },
-            "attendance" => Role() with { Attendance = text },
-            "place.town" => Role() with { Place = new JobPlaceRequest(text, "VA") },
-            "responsibilities" => Role() with { Responsibilities = [text[..(max / 2)], text[(max / 2 + 1)..]] },
-            _ => Role() with { Qualifications = [text] },
+            _ => Role() with { Place = new JobPlaceRequest(text, "VA") },
         };
 
         Assert.Empty(JobPostingRules.Read(With(new string('x', max)), Now).Errors);
@@ -267,14 +257,10 @@ public class JobPostingRulesTests
             Place: new JobPlaceRequest("Leesburg", "VA"),
             Pay: null,
             Housing: null,
-            BenefitsText: null,
             StatementOfFaith: true,
             ClosingDate: null,
             NoClosingDate: false,
             Summary: "Lead the youth ministry.",
-            Responsibilities: ["Lead the youth group"],
-            Qualifications: ["Two years of ministry experience"],
-            Attendance: null,
             SourceUrl: null,
             Extra: null);
 }

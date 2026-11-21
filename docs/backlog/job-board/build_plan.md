@@ -15,6 +15,9 @@ November 2026; check a reference before leaning on it).
   builds. Fable hit its usage limit once on 20 November; if it does again, tell Jeremy
   rather than substituting. Subagents run in the foreground and run their commands in the
   foreground.
+  - Phases 12 to 14 (22 November 2026): Fable is limited until 25 November, so the main
+    session builds them itself with no build subagents. Jeremy ruled that user story runs
+    and testing use Sonnet 5.5 only (phase 13b).
 - Build started 21 November 2026 in the design session on Jeremy's instruction ("build it..
   fix anything you discover is wrong"). Work stays uncommitted in the main checkout; phases
   that share files run one after another.
@@ -563,6 +566,186 @@ Local: done 21 November 2026, with these departures.
 Deploy: steps 1 to 3 done 21 November 2026 (infra `b3ec76a`, then an API fix to town
 lookups). In step 4, the checks a signed-out visitor can make are done. The signed-in
 checks wait on the owner. Both lists are in `docs/runbooks/mvp-release.md`.
+
+Done: [ ]
+
+## Posting in steps (design §16, owner brief 22 November 2026)
+
+Three phases after phase 11. Phase 11's signed-in production checks can run before them or
+after; they do not depend on each other. Phases 12 and 13 can run in parallel once the
+wire change below is agreed. The wire change is the seam: phase 13 codes against it.
+
+**The wire change both phases share.**
+- `SaveJobRequest`, `JobDetailDto`, `MyJobDto` and `JobImportDto` lose `responsibilities`,
+  `qualifications`, `benefitsText` and `attendance`.
+- `summary` allows 10,000 characters.
+- Nothing else on the wire changes.
+
+## Phase 12 — API and data: one description
+
+Owns:
+- `db/changelog/029-jobs-one-description.sql` (new) and its line in
+  `db.changelog-master.yaml`;
+- `tests/Steeple.Integration.Tests/Fixtures/PostgresDatabaseFixture.cs`, whose changelog
+  list must gain 029 or every seeding test fails;
+- the `Job` entity and its EF configuration;
+- the four DTOs above;
+- `JobPostingRules`, `JobPostingService`, `JobPostingExtractor` and `JobPresentation`;
+- `RoleDocumentRenderer`;
+- their unit and integration tests;
+- `docs/contracts/jobs.md`, `persistence.md` and `seo.md`.
+
+Contract (design §16.9):
+- **029** folds `Responsibilities`, `Qualifications` and `BenefitsText` into `Summary` with
+  the stated layout. It then drops those three columns and `Attendance`, and widens
+  `Summary` to `character varying(10000)`. Never edit 027 or 028.
+- **The importer** folds the same layout and cuts at a line boundary at 10,000.
+- **`RoleDocumentRenderer`** builds the role body and the `JobPosting` description from
+  `summary` alone.
+
+Gate:
+- `docker compose up -d migrate` on a database holding the dev seed: 029 applies, and a
+  seeded role that had responsibilities shows them as "- " lines in `summary`.
+- `dotnet test Steeple.slnx` green, with `BookingIntegrityTests` among them.
+- New unit tests for:
+  - the extractor's fold and its cut at 10,000;
+  - a 10,000-character summary accepted and a 10,001-character one refused;
+  - the renderer reading `summary` only.
+- `python3 tools/check-deploy-migrations.py` fails only because the bundle lacks 029,
+  which phase 14 copies in.
+
+Done: [x] 22 November 2026. Liquibase applied 029 to a seeded development database. 39 of
+the 43 seed roles had their lists folded into `summary`, the four columns are gone, and
+`Summary` is 10,000 characters. `dotnet test`: 1,282 unit and 259 integration tests
+passed. Later, with phase 13b's list-heading cases, there are 1,286 unit tests.
+`check-deploy-migrations.py` fails only because the infra bundle does not yet carry 029;
+phase 14 adds it.
+
+## Phase 13 — Web: posting in steps
+
+Owns:
+- `src/Steeple.Jobs.Web/src/ui/post.js`, which may split into `ui/post/*.js` modules;
+- `ui/combo.js` (new);
+- in `data/`: `vocab.js` (`TRADITIONS`), `questions.js` (posting questions removed,
+  `STATEMENT` kept), `draft.js` (`step`), `events.js` (`job_post_step_viewed`) and
+  `jobsApi.js` (the wire change);
+- `ui/role.js` `bodyHTML`, which drops the four removed blocks;
+- the posting rules in `styles/app.css`;
+- `tools/post-test.mjs`, rewritten for steps;
+- `tools/probe-test.mjs`, only where a removed field is driven;
+- `tools/HARNESS.md`, `docs/contracts/web-jobs.md` and `docs/contracts/analytics.md`.
+
+Contract: design §16 in full.
+- §16.8 is the map from a server error to its step.
+- The ids `js-f-{field}` and `#js-blank` stay.
+
+Gate:
+- `npm run lint` and `npm run build` clean.
+- `post-test.mjs` asserts by real presses at desktop, phone and narrow:
+  - **Sign-in:** signed out, `/post` shows only the sign-in panel.
+  - **Order:** the five steps in order, "Step n of 5" on a phone, and the step list on
+    desktop.
+  - **Validation:** Next refuses an empty required field on its own step, and focus moves
+    to it.
+  - **Browser Back:** it walks back one step at a time, and a reload keeps the step.
+  - **Combobox:**
+    - word-start filtering;
+    - Up, Down, Enter and Escape;
+    - a tap chooses;
+    - closed lists refuse free text at Next;
+    - tradition offers "Use “…”";
+    - the list is never under the keyboard, judged by its rows staying inside the
+      visual viewport on a phone frame.
+  - **Defaults:** the statement-of-faith box is ticked on a new role. A blank closing
+    date publishes as open until filled, and blank pay publishes as "Pay not stated".
+  - **Organization:** an account with an organization sees it preselected with its
+    fields filled. The statement shows only for a new or unconfirmed organization.
+  - **Import:** it opens Organization, then the first incomplete step.
+  - **Review:** it lists "Still needed" items that link to their steps, and Publish
+    ends on the published screen.
+  - **Editing:** it opens at Review, and "Save changes" keeps the slug.
+  - **A server error:** a forced 422 on `place.town` opens The role with the message.
+- `npm run test:apply`, `test:probe` and the browse suite still green.
+- **Measurements** at 390×844 with the keyboard closed, recorded in this phase's Done
+  line:
+  - The role, and Pay and dates, each fit one screen with Next visible.
+  - The whole new-role path, counted from Start, is at most 5 Next presses plus
+    Publish.
+- **Screenshots** of every step at the three frame sizes, for a new organization and an
+  existing one, judged as a hostile design review and opened for Jeremy.
+
+Done: [x] 22 November 2026.
+- `npm run lint` and `npm run build` are clean.
+- Suites:
+  - `post-test`: 496 assertions in 8 groups, then 557 after the critic loop's round 1.
+  - `apply-test`: 284.
+  - `browse-test`: 2,481. Its `image` group needs the built image on :8084 and was not
+    run.
+  - `probe-test`: 178 across signout, longwords, hostile and address.
+- Measured at 390×844 with the keyboard closed:
+  - The role: the last field ends at 592px, or 681px for a part-time role.
+  - Pay and dates: 568px.
+  - The pinned Next bar starts at 779px.
+  - A blank role takes 4 Next presses, then Publish.
+- The hostile probe found Back to an address opened directly keeping the later step.
+  It is fixed by `markEntry`.
+
+## Phase 13b — Critic loop (owner ruling, 22 November 2026)
+
+Jeremy: "Use a sonnet 5.5 critic agent to go through the flow and iterate … only use sonnet
+5.5 for any user story runs / testing". This overrides the skill's Opus-only rule for user
+story runs and testing. Code fixes stay with Opus at high.
+
+- A Sonnet 5.5 agent walks the posting flow by real presses on the dev stack, as these
+  users:
+  1. a first-time church administrator, new organization, blank role, on a phone;
+  2. a returning poster with an organization, a second role, on a desktop;
+  3. an administrator who pastes a link to a role already posted elsewhere;
+  4. a poster who edits a published role's pay.
+- It reports, per story: where it hesitated, what it misread, what it could not find, how
+  many presses it took, and anything broken. Screenshots support each finding. It changes
+  no code.
+- The orchestrator triages each finding as a defect, a design change (owner's call when it
+  changes §16) or noise. An Opus agent fixes the defects, and the critic walks again.
+- Stop when a round finds no defect and no friction the critic ranks above minor, or after
+  three rounds, whichever is first.
+
+Done: [x] 22 November 2026. Three rounds by one Sonnet 5.5 critic, each walking all four
+stories in headless Chrome. Its scripts and screenshots are in
+`src/Steeple.Jobs.Web/runs/critic/`, which is not committed.
+- **Round 1** had 4 major findings and many minor ones. The worst: pay typed as "$25/hr"
+  published as "$25 to $30 a year".
+- **Round 2** found one defect, in edit mode: pay out of order was named vaguely on
+  Review.
+- **Round 3** found nothing new beyond polish, and the critic would not hold the release.
+
+Each change, and what was kept on purpose, is in design §16.12. The suite found an
+older defect on the way: Review swallowed "Start again". Final checks:
+- `post-test`: 563 assertions in 8 groups.
+- `apply-test`: 284.
+- `probe-test`: 178. Its `address` group needs the image on :8084.
+- `browse-test`: 2,481 after round 1. The image group was not run.
+- API unit tests: 1,286.
+- Lint and build are clean.
+
+A clean run takes:
+- a first-time poster on a phone: about 8 presses;
+- a returning poster: 5;
+- an import: 5;
+- a pay edit: 4.
+
+## Phase 14 — Ship posting in steps
+
+Load `deploy-stack`.
+1. Stop and tell Jeremy if `main` is dirty. Commit only with his go-ahead.
+2. Copy `029-jobs-one-description.sql` into the infra bundle and its manifest.
+   `check-deploy-migrations.py` must print PASS.
+3. Build and push `steeple-api` and `steeple-jobs-web`, then deploy with
+   `cli/deploy.sh steeple`.
+4. In production, signed out: `/post` shows only sign-in, and `GET /api/v1/jobs` still
+   answers.
+5. Signed in, with Jeremy, joined to phase 11's checks: one role posted through the
+   steps.
 
 Done: [ ]
 

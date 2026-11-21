@@ -10,7 +10,7 @@ import { account } from '../data/account.js';
 import { S } from '../state.js';
 import { appliedLeft } from './applied.js';
 import { applySheet, step as applyStep } from './apply.js';
-import { postLeft, postSheet, step as postStep } from './post.js';
+import { phonePane, postLeft, postSheet, step as postStep } from './post.js';
 import { postedLeft, postedSheet } from './posted.js';
 import * as signIn from './signIn.js';
 
@@ -32,7 +32,7 @@ export function officeStep() {
 
 /** Which column a phone shows: 'left', 'right', or 'both' one above the other. */
 export function officePane(hasSheet) {
-  if (S.screen === 'post') return 'both';
+  if (S.screen === 'post') return phonePane();
   if (!needsAccount(S.screen)) return hasSheet ? 'right' : 'left';
   if (!signIn.ready()) return 'both';
   if (S.screen === 'applied') return hasSheet ? 'right' : 'left';

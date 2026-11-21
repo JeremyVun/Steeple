@@ -570,3 +570,327 @@ an address the router cannot decode is the 404 page.
   (`AppleMapsGeocodingGateway`); the build checks ten real towns before relying on it.
 - The board opens empty. The 55 listings in the prototype were read from other boards and
   are not Steeple's to publish.
+
+## 16. Posting in steps (owner brief, 22 November 2026)
+
+Jeremy's words and answers are in `docs/JOB_BOARD_DESIGN.md` under "Posting, streamlined".
+His rulings:
+- sign in before anything else;
+- the organization first, then the role;
+- steps with a Next button;
+- one description box;
+- tradition as a searchable list;
+- the role's "Applicants must agree with our statement of faith" ticked by default.
+
+The live form this replaces measured about 3,250px on a 390×844 phone, roughly four
+screens. It had 20 questions and 7 large text boxes.
+
+This section overrides §9 and the prototype wherever they describe the posting form. The
+browsing, applying and "Roles you posted" screens are unchanged.
+
+### 16.1 Flow
+
+- **Signed out**, `/post` shows only this:
+  - the heading "Post a role";
+  - the existing three lines (free, public as soon as published, the statement asked
+    once);
+  - the sign-in panel, introduced with "Sign in to post a role."
+
+  After sign-in the same address shows the first step. Import, the blank form and every
+  step need an account.
+- **A new role** goes: Start, then Organization, The role, Pay and dates, Description,
+  Review. Start is the way in and is not counted, so "Step 1 of 5" is Organization.
+- **Editing** (`/post?edit={jobId}`) opens at Review with no Start. Its button is
+  "Save changes".
+- **Step names.** Each step's heading is its name, exactly as the step list says it:
+  "Organization", "The role", "Pay and dates", "Description", "Review".
+  - Desktop: the left panel lists the five steps. A step already visited is a link, and
+    the current one is marked.
+  - Phone: "Step 2 of 5" sits above the heading.
+- **Buttons.** "Next" is the primary button and "Back" is a text button beside it. On a
+  phone both are pinned to the foot of the screen, keeping §9 behaviour 7: the way on is
+  always reachable. Review's primary button is "Publish", or "Save changes" when editing.
+- **Browser Back.**
+  - Each step is a history entry on `/post`, with `history.pushState`, the state
+    `{ step }` and no new address. nginx needs no new route.
+  - Back from a step shows the one before it. Back from Organization shows Start.
+  - A reload restores the step held in the draft.
+- **Next** checks only its own step. Errors show beside their fields and focus moves to
+  the first one.
+- **Errors from the server.** An error at Publish opens the step that owns the field (the
+  table in 16.8), with the server's message beside the field.
+
+### 16.2 Start
+
+Start is unchanged: "Is the role already posted somewhere?", the link box, "Fill in from this
+link" and "Start with a blank role".
+- An import fills every step it can, then opens Organization.
+- Next on Organization opens the first later step that still lacks a required answer.
+  With none missing, it opens Review.
+- A blank role walks every step.
+
+### 16.3 Organization
+
+The account's organizations come from `GET /me/jobs` `organizations`.
+
+- **When it has any**, they are radio choices.
+  - Order: the one with the most recent role first (from that response's `items`), then
+    the rest by name. The last choice is "Another organization".
+  - Preselected: the organization whose name matches an import (compared without regard
+    to capitals), else the first.
+  - A chosen organization shows its fields filled in and editable, except the name. A
+    role keeps its employer (as built). Edits to those fields reach the organization at
+    Publish, as they do today (`JobPostingService.Describe`).
+- **With no organizations, or "Another organization":**
+  - "Organization name"
+  - "Kind of organization": a combobox, closed list (16.6)
+  - "Tradition": a combobox, open list (16.6)
+  - "Website (optional)"
+  - "About your organization (optional)": four rows, 1,500 characters
+- **Steeple's statement** shows on this step when the chosen organization is new or has
+  `statementConfirmed: false`. It is the statement text and its unticked confirm box, as
+  built (`STATEMENT` in `data/questions.js`). Next waits for the tick. It moves here from
+  above Publish. This is "create an org": the statement belongs to the organization.
+- "Its size" (`attendance`) is removed (16.9).
+
+No new organization endpoint. An organization is created or updated by the publish that
+uses it, exactly as today. The steps only make the organization the first thing asked.
+
+### 16.4 The role
+
+- "Role title"
+- "Kind of role": a combobox, closed list (`ROLE_LABELS`)
+- "Hours": one button per entry in `HOURS_LABELS`, in that order, one choice.
+  Not a select.
+- "Hours, in a few words (optional)", with the placeholder "For example, 25 hours a
+  week". Shown only when the hours are not Full-time.
+- "Town" and "State" on one row, and the checkbox "The role is remote" (as built).
+  - A blank role starts with the town and state of the chosen organization's most
+    recent role, when it has one.
+
+### 16.5 Pay and dates
+
+- **"Pay (optional)"**, with the line "Seekers look at pay first.":
+  - "From $", "To $" and the period select on one row. On a phone the period goes under
+    From and To.
+  - Blank means not stated; seekers see "Pay not stated", as built.
+  - The pay rule in §6 holds: no pay at all, or a minimum figure with a period, with
+    "To" not below "From".
+- **"Housing is provided"**: a checkbox. Ticked sends `housing: true`, unticked sends
+  `null` (not stated). An import that read housing ticks it.
+- **"Applications close (optional)"**: a date, with the line "Leave it blank if the role
+  is open until filled."
+  - Blank sends `closingDate: null, noClosingDate: true`. The date rules in §6 hold.
+  - The form never produces "closing date not stated". That state stays legal on the
+    wire for roles that already have it.
+- **"Applicants must agree with {organization}'s statement of faith"**: a checkbox.
+  - Ticked for a new role.
+  - An import that read `false` leaves it unticked. One that read nothing leaves it
+    ticked.
+  - Editing shows the stored value, with `null` unticked.
+  - The form sends `true` or `false`, never `null`.
+
+### 16.6 The combobox (`ui/combo.js`, one component for the three lists)
+
+- **Markup.** An input with `role="combobox"`, `aria-autocomplete="list"`,
+  `aria-expanded` and `aria-controls`. Its listbox is drawn in the page flow directly under
+  the input, never floating, so a phone keyboard cannot cover it. At most six rows are
+  visible and the rest scroll.
+- **Behaviour.**
+  - Focus opens the whole list.
+  - Typing keeps the entries with a word that starts with what was typed, ignoring case
+    and accents.
+  - Up and Down move the highlight, Enter chooses, Escape closes. A press or tap
+    chooses.
+  - Rows are at least 44px tall on a phone.
+- **Closed lists** (kind of organization, kind of role) hold tokens.
+  - Text that is not one of the entries stays in the box.
+  - Next answers "Choose a kind of role from the list." (or "…a kind of organization…").
+- **The open list** (tradition) holds the label text.
+  - When the typed text matches no entry exactly, the last row is "Use “{text}”".
+  - Any text up to 80 characters is accepted, as today.
+- **Tradition entries.** The list is `TRADITIONS` in `data/vocab.js`, alphabetical. Its
+  names cover every value in the prototype fixture, under their fuller names:
+  Anglican (ACNA), Assemblies of God, Baptist, Baptist (BGAV), Brethren, Calvary Chapel,
+  Catholic, Christian and Missionary Alliance, Christian Reformed (CRCNA), Church of
+  Christ, Church of God, Church of the Nazarene, Episcopal, Evangelical, Evangelical
+  Covenant, Evangelical Free, Evangelical Presbyterian (EPC), Foursquare, Free Methodist,
+  Global Methodist, Interdenominational, Lutheran (ELCA), Lutheran (LCMS), Mennonite,
+  Non-denominational, Orthodox, Pentecostal, Presbyterian (PCA), Presbyterian (PCUSA),
+  Reformed Church in America, Southern Baptist, United Methodist, Vineyard, Wesleyan.
+  - The browse filter's tradition list is unchanged: it lists what listed roles hold.
+
+### 16.7 Description and Review
+
+- **Description**: one box, "Describe the role", with the line "Start a line with a dash
+  (-) for a bullet point."
+  - Required, 10,000 characters.
+  - Drawn with the existing `summaryHTML`: a line is a paragraph, and a line starting
+    "- " is a bullet.
+  - On the wire it is `summary`. Only the label changes.
+- **Review** shows the role as a seeker will read it: the role page's facts and body,
+  under "Posting for {organization}".
+  - Each block has an "Edit" link to its step.
+  - A missing required answer is listed above the button, worded from the existing
+    `NEEDS` ("Still needed: the kind of role"). Each item links to its step, and Publish
+    waits until the list is empty.
+  - Publishing ends on the existing published screen.
+
+### 16.8 Which step owns which field (server errors and "Still needed" links)
+
+| Step | Wire fields |
+|---|---|
+| Organization | `organization.*`, `affirmStatementVersion` |
+| The role | `title`, `roleType`, `employment`, `hoursNote`, `place.*`, `isRemote` |
+| Pay and dates | `pay.*`, `housing`, `closingDate`, `noClosingDate`, `statementOfFaith` |
+| Description | `summary` |
+
+### 16.9 Removed
+
+The following leave the posting form:
+- the panel "Three things seekers look for first";
+- every "I don't know yet" and "I don't know" way past a question;
+- the Yes, No and I don't know statement-of-faith question;
+- the Responsibilities, Qualifications, Benefits and "Its size" boxes.
+
+The fields leave the wire and the database as well:
+- **Changeset `029-jobs-one-description.sql`** folds each role's `Responsibilities`,
+  `Qualifications` and `BenefitsText` into `Summary`, then drops those three columns and
+  `Attendance`, and widens `Summary` to 10,000 characters.
+  - Production held no roles on 22 November 2026; the fold is for development data.
+  - The fold's layout: a blank line, then the line "Responsibilities", then one "- " line
+    per item. Qualifications follow the same way, then a blank line, the line "Benefits"
+    and the text.
+- **`responsibilities`, `qualifications`, `benefitsText` and `attendance`** leave
+  `SaveJobRequest`, `JobDetailDto`, `MyJobDto` and `JobImportDto`. The web site is the
+  only client and changes in the same commit (CONTRACTS §1).
+- **The importer** folds what it reads into `summary` with the same layout. It cuts at a
+  line boundary at 10,000 characters.
+- **The role page and the `JobPosting` description** (`RoleDocumentRenderer`) read
+  `summary` alone.
+
+The posting questions `pay`, `closes` and `sof` in `data/questions.js` become fixed fields
+of their steps. Analytics:
+- `job_question_left` is retired for posting, because nothing can be passed now.
+- `job_question_shown` with `form: post` is replaced by `job_post_step_viewed { step }`,
+  sent the first time each step is drawn for a draft. `step` is one of `start`,
+  `organization`, `role`, `pay`, `description`, `review`.
+- Apply's question events are unchanged.
+
+### 16.10 Kept as built
+
+- The draft in `sessionStorage`, which now also holds `step`, and its clearing on
+  sign-out (§14a).
+- The 20-role limit, Turnstile on import and publish, the import's fetch rules, the
+  published screen, and "Roles you posted".
+- The field ids `js-f-{field}` and `#js-blank`. The probes drive them.
+
+### 16.11 Size, measured
+
+At 390×844, with the keyboard closed:
+- The role, and Pay and dates, each fit on one screen, Next included.
+- Description is its box.
+- Organization scrolls only when it carries the statement.
+
+### 16.12 As built, and the critic loop's changes (22 November 2026)
+
+These override 16.1–16.11 where they differ. The critic loop is build plan phase 13b. Its
+four stories were a first-time administrator on a phone, a returning poster on desktop,
+an import from a link, and editing pay.
+
+**How it was built**
+- **History.** The state key is `{ post: step }`, not `{ step }`. Before a step pushes a
+  new entry, the current entry is stamped with its own step (`markEntry`). This makes
+  Back to an address that was opened directly show the step it was on.
+- **Draft keys.** `steeple-jobs-draft-2` and `steeple-jobs-edit-2`. A draft from the old
+  one-page form is not read.
+- **Import, organization.** An import whose organization is not one of the account's
+  preselects "Another organization", with the name filled in.
+- **Known organization.** A known organization folds to one line: kind · tradition ·
+  website, with "Edit its details". It opens when asked, or when one of its fields has an
+  error.
+- **Closing date.** A native date input, with `min` set to today and `max` to today plus
+  366 days.
+- **Review.** Publish is disabled while "Still needed" has items.
+- **Request body.** Housing left unticked sends `null`. The hours note is dropped for a
+  full-time role.
+
+**Changed after round 1 of the critic**
+- **Pay** takes figures only:
+  - Accepted: "$60,000", "60k", "25.50". Refused: "$25/hr", "30 per hour", "sixty". The
+    refusal reads "Enter the pay as figures only, for example 25 or 60,000."
+  - The period starts as "an hour" for any hours other than full-time, until pay is
+    typed. An import with no pay does the same.
+  - A figure that cannot fit its period is refused. The limits: under $500 or over $10
+    million a year, under $100 a month, over $500 an hour. The refusal reads "That reads
+    “$25 a year”. Choose how often it is paid, or check the figures."
+- **Searchable lists:**
+  - Entries that begin with the typed text come first.
+  - Near spellings follow: from 4 typed characters, 1 edit is allowed, and 2 edits from
+    8. A swap of two neighbouring letters counts as one edit. So "calvery" offers
+    Calvary Chapel ahead of Use “calvery”, and "Chruch" offers Church.
+  - A closed list with nothing like the text shows every entry, under "Nothing matches
+    “…”. Choose one of these."
+  - Opening a box that holds a choice shows the whole list.
+  - On a phone, opening a list scrolls its box to the top of the screen.
+- **Organization order:**
+  - name, kind of organization, tradition;
+  - then the statement and its tick;
+  - then "Add a website and a few lines about {org}", which opens Website and About.
+    They open by themselves when they hold text or an error.
+- **Kind of role** is filled in from the title as it is typed, until the person picks
+  one. The table is the API's `RoleTypeGuess`, mirrored in `guessRoleType` in
+  `data/draft.js`.
+- **Statement of faith.** A line under the tick explains it: "Applicants say they agree
+  when they apply. Untick this if the role does not ask it."
+- **Description headings.** A short line (60 characters or fewer, not ending in . ! ? ,
+  or ;) just above bullet points is their heading. It renders as an h3, on Review and on
+  the server's role page alike (`summaryHTML`, `RoleDocumentRenderer.AppendSummary`).
+  The description's note says so.
+- **Review's About block** shows only with About text or a website. Otherwise a quiet
+  "Add a few lines about {org}" opens Organization at the About field.
+- **One organization.** A returning poster whose account has exactly one organization,
+  already confirmed and with a kind, starts a blank role on The role. That step shows
+  "For {org}" with "Change", which opens Organization.
+- **Import routing.** An import always stops at Pay and dates, because a page never says
+  whether applicants must agree with a statement of faith. Next then skips any later
+  step that is complete.
+  - The opening line reads "Filled in from {host}. Next takes you to what still needs
+    you, then to Review."
+  - A link without a scheme gets `https://` added.
+  - Text that is not an http(s) address with a dotted host stays on Start, with the
+    message "That is not a web address. Copy the link from the address bar of the role’s
+    page."
+- **Editing.** Every step's primary button is "Save changes", and it saves at once. When
+  another step still lacks an answer, it opens that step instead. The second button is
+  "Back to review", and Review has no Back. Enter in a box does not save.
+- **Published screen.** It adds "Applications arrive by email at {address}, and under
+  Roles you posted."
+- **Desktop Review.** Its Publish bar is sticky at the foot of the pane.
+- **Start again.** On Review, "Start again" now shows its question. Before, Review's
+  standing sheet swallowed it, a defect the suite caught. The question sits on its own
+  line.
+- **Saved notice.** "Your changes are saved." on "Roles you posted" is a tinted notice.
+
+**Changed after round 2**
+- **Still needed, wrong values.** On Review, "Still needed" gives the problem's own
+  sentence for a wrong pay or closing date, for example "The highest figure can’t be
+  lower than the lowest." A missing answer is still named from `NEEDS`.
+- **Phone Edit links.** Each Review block's Edit link sits under the block and names it,
+  for example "Edit the pay and dates". The facts table keeps the full width. On desktop
+  it stays "Edit" at the block's right.
+- **Desktop Publish bar.** It uses the sheet's background.
+- **About link.** "Add a few lines about …" shows only when Review has no About block.
+- **Pay figures.** Pay read from an import or a posted role is shown grouped, as in
+  "62,000".
+- **Still needed, the field.** After round 3, a "Still needed" item opens its step with
+  the same sentence beside the field. For pay out of order, the keyboard goes to the
+  highest figure.
+
+**Kept on purpose:**
+- the statement-of-faith note on Review, which is the public role page's own wording;
+- Organization's length for a first-time poster on a phone, which still runs past one
+  screen;
+- the town is left out of the byline when the organization's name already holds it;
+- Back after publishing opens Start;
+- Kind of role stays required, because browse filters on it.

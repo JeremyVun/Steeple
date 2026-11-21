@@ -35,8 +35,6 @@ public class Job
 
     public bool? Housing { get; set; }
 
-    public string? BenefitsText { get; set; }
-
     public bool? StatementOfFaith { get; set; }
 
     public DateOnly? ClosingDate { get; set; }
@@ -44,15 +42,8 @@ public class Job
     /// <summary>The employer said the role stays open until filled, as distinct from stating no date.</summary>
     public bool NoClosingDate { get; set; }
 
+    /// <summary>The one description: a line is a paragraph, a line starting "- " a bullet.</summary>
     public string Summary { get; set; } = "";
-
-    /// <summary>One item per line.</summary>
-    public string? Responsibilities { get; set; }
-
-    /// <summary>One item per line.</summary>
-    public string? Qualifications { get; set; }
-
-    public string? Attendance { get; set; }
 
     public string? SourceUrl { get; set; }
 
