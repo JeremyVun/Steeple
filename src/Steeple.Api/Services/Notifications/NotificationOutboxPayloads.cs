@@ -1,11 +1,15 @@
 namespace Steeple.Api.Services.Notifications;
 
-/// <summary>Durable email envelope stored in a notification outbox payload.</summary>
+/// <summary>
+/// Durable email envelope stored in a notification outbox payload. <paramref name="NotificationId"/>
+/// names the inbox row the email is about, so deleting that row can take its email with it.
+/// </summary>
 public sealed record EmailOutboxPayload(
     string ToEmail,
     string Subject,
     string TextBody,
-    string? HtmlBody);
+    string? HtmlBody,
+    string? NotificationId = null);
 
 /// <summary>
 /// Durable push envelope. Tokens are resolved at delivery time so a logout/unregister before the

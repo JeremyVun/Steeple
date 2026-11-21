@@ -17,3 +17,7 @@ variable "STEEPLE_ADMIN_VERSION" {
 variable "STEEPLE_FLAGS_VERSION" {
   default = GLOBAL_VERSION
 }
+
+variable "STEEPLE_JOBS_WEB_VERSION" {
+  default = GLOBAL_VERSION
+}

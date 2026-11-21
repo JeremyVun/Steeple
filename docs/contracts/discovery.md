@@ -114,6 +114,9 @@ stripped prefix, and only where it is unset does the request's own scheme/host s
 root-origin Development convenience — forwarded headers are never consulted, and a prefixed
 deployment must set the key; `seo.md`). The edge aliases `/sitemap.xml` onto this route — that is
 where `robots.txt` points, and `robots.txt` is rendered by the API too (`seo.md`).
+With the flag `jobs.front_door` on, the document lists the job board instead: the home page and
+every listed role's `/role/{slug}` with `lastmod`, and no venue room (`seo.md`, "Role pages").
+The JSON `sitemap` is venue rows in both states.
 
 Anonymous guest availability reads for a listing (`GET /listings/{roomId}/availability`,
 `POST /listings/{roomId}/availability/check`) are specified in `manage.md` alongside the rules

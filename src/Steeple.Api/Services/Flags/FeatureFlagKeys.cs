@@ -17,6 +17,9 @@ public static class FeatureFlagKeys
     public const string MobileManageEnabled = "mobile.manage_enabled";
     public const string MobileForceUpgrade = "mobile.force_upgrade";
 
+    /// <summary>The job board as the site's front door: sitemap and role pages. Server-side only.</summary>
+    public const string JobsFrontDoor = "jobs.front_door";
+
     public static readonly IReadOnlyList<string> All =
     [
         ListingAvailability,
@@ -28,6 +31,7 @@ public static class FeatureFlagKeys
         MobileApplyEnabled,
         MobileManageEnabled,
         MobileForceUpgrade,
+        JobsFrontDoor,
     ];
 
     public static readonly IReadOnlyList<string> Public =

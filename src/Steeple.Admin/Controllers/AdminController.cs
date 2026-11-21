@@ -5,7 +5,8 @@ namespace Steeple.Admin.Controllers;
 
 /// <summary>
 /// The whole operator surface: an overview, the review queue (first-listing decisions + review
-/// comments), the listing takedown lever, and venue-manager linking. No auth here by design —
+/// comments), the listing takedown lever, venue-manager linking, and the job-board roles with
+/// their takedown lever. No auth here by design —
 /// authelia gates /admin at the edge (`docs/ARCHITECTURE.md` → Admin).
 /// </summary>
 [Route("admin")]
@@ -85,6 +86,28 @@ public sealed class AdminController : Controller
     {
         _workspace.UnlinkVenueManager(id);
         return PartialView("_VenueManagersPanel", _workspace.Snapshot());
+    }
+
+    [HttpGet("jobs")]
+    public IActionResult Jobs([FromQuery] string? q, [FromQuery] int page = 1)
+    {
+        ViewData["Title"] = "Jobs";
+        ViewData["ActiveSection"] = "jobs";
+        return View(_workspace.Jobs(q, page));
+    }
+
+    [HttpPost("jobs/{jobId:guid}/take-down")]
+    public IActionResult TakeDownJob(Guid jobId, [FromQuery] string? q, [FromQuery] int page = 1)
+    {
+        ViewData["JobsError"] = _workspace.TakeDownJob(jobId, OperatorUser());
+        return PartialView("_JobsPanel", _workspace.Jobs(q, page));
+    }
+
+    [HttpPost("jobs/{jobId:guid}/restore")]
+    public IActionResult RestoreJob(Guid jobId, [FromQuery] string? q, [FromQuery] int page = 1)
+    {
+        ViewData["JobsError"] = _workspace.RestoreJob(jobId, OperatorUser());
+        return PartialView("_JobsPanel", _workspace.Jobs(q, page));
     }
 
     /// <summary>

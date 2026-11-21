@@ -84,7 +84,8 @@ public sealed class NotificationDispatcher : INotificationDispatcher
                         recipient.Email!,
                         composedEmail.Subject,
                         composedEmail.TextBody,
-                        composedEmail.HtmlBody),
+                        composedEmail.HtmlBody,
+                        row.Id.ToString()),
                     now));
             }
 

@@ -77,3 +77,26 @@ public sealed record AdminWorkspaceViewModel(
     IReadOnlyList<AdminListingRow> Listings,
     IReadOnlyList<AdminVenueManagerRow> VenueManagers,
     IReadOnlyList<AdminVenueOption> VenueOptions);
+
+/// <summary>
+/// A job-board role, for the takedown surface. Carries nothing an applicant wrote: no note, no
+/// reply address, no résumé.
+/// </summary>
+public sealed record AdminJobRow(
+    Guid Id,
+    string Title,
+    string Employer,
+    string Town,
+    DateTimeOffset PostedAt,
+    AdminJobStatus Status,
+    int Applications,
+    DateTimeOffset? StatementConfirmedAt,
+    string? TakenDownBy);
+
+/// <summary>One page of roles, newest first, with the search that produced it.</summary>
+public sealed record AdminJobsViewModel(
+    IReadOnlyList<AdminJobRow> Jobs,
+    string Query,
+    int Page,
+    int PageCount,
+    int TotalCount);

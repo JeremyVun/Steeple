@@ -1,0 +1,166 @@
+[
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-selected-list",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"]').scrollIntoView({block:'center'}) | wait:80 | tap:#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"] | waitfor:#js-back | tap:#js-back | wait:250",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-selected-map",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"]').scrollIntoView({block:'center'}) | wait:80 | tap:#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"] | waitfor:#js-back | tap:#js-back | wait:250 | tap:#js-view-map | wait:1300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-selected-role",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"]').scrollIntoView({block:'center'}) | wait:80 | tap:#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"] | waitfor:#js-back"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-selected-list-return",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"]').scrollIntoView({block:'center'}) | wait:80 | tap:#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"] | waitfor:#js-back | tap:#js-back | wait:250 | tap:#js-view-map | wait:1000 | tap:#js-view-list | wait:250",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-selected-map-cleared",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"]').scrollIntoView({block:'center'}) | wait:80 | tap:#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"] | waitfor:#js-back | tap:#js-back | wait:250 | tap:#js-view-map | wait:1000 | tap:[data-act=\"deselect\"] | wait:900"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-map-start",
+  "do": "tap:#js-view-map | wait:1100 | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-area",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-area-pill",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:#js-mapout | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-zoomed",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-town",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | wait:500 | tap:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-town-pill",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | wait:500 | tap:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500 | tap:#js-mapout | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-clear",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | wait:500 | tap:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500 | tap:#js-mapout | wait:500 | tap:#js-mapout | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-back",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | wait:500 | tap:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500 | back:1 | wait:500 | back:1 | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-area-band",
+  "do": "tap:.js-band[data-id='dc-metro'] | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-area-band-map",
+  "do": "tap:#js-view-map | wait:1100 | wait:300 | tap:#js-view-list | wait:250 | tap:.js-band[data-id='dc-metro'] | wait:300 | tap:#js-view-map | wait:1100 | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-zoomed-joined",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-cluster",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | wait:500 | tap:.js-mk[data-key=\"cluster:alexandria-va\"] .js-mk__hit | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-area-list",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:#js-view-list | wait:250",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-focus-town-list",
+  "do": "tap:#js-view-map | wait:1100 | tap:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | tap:.leaflet-control-zoom-in | wait:700 | wait:500 | tap:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500 | tap:#js-view-list | wait:250",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-role-where-from",
+  "do": "tap:#js-filters-open | eval:document.querySelector('.js-chip[data-key=\"youth\"]').scrollIntoView({block:'center'}) | wait:80 | tap:.js-chip[data-key=\"youth\"] | tap:#js-filters-done | wait:300 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"restoration-youth-ministries-associate-director-or-coordinator\"]').scrollIntoView({block:'center'}) | wait:80 | tap:#js-listwrap .js-row[data-role=\"restoration-youth-ministries-associate-director-or-coordinator\"] | waitfor:#js-back"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-role-where",
+  "do": "tap:#js-filters-open | eval:document.querySelector('.js-chip[data-key=\"youth\"]').scrollIntoView({block:'center'}) | wait:80 | tap:.js-chip[data-key=\"youth\"] | tap:#js-filters-done | wait:300 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"restoration-youth-ministries-associate-director-or-coordinator\"]').scrollIntoView({block:'center'}) | wait:80 | tap:#js-listwrap .js-row[data-role=\"restoration-youth-ministries-associate-director-or-coordinator\"] | waitfor:#js-back | eval:document.querySelector('#js-near').scrollIntoView({block:'center'}) | wait:80 | tap:#js-near | wait:1500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-role-where-zoom",
+  "do": "tap:#js-filters-open | eval:document.querySelector('.js-chip[data-key=\"youth\"]').scrollIntoView({block:'center'}) | wait:80 | tap:.js-chip[data-key=\"youth\"] | tap:#js-filters-done | wait:300 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"restoration-youth-ministries-associate-director-or-coordinator\"]').scrollIntoView({block:'center'}) | wait:80 | tap:#js-listwrap .js-row[data-role=\"restoration-youth-ministries-associate-director-or-coordinator\"] | waitfor:#js-back | eval:document.querySelector('#js-near').scrollIntoView({block:'center'}) | wait:80 | tap:#js-near | wait:1500 | tap:.leaflet-control-zoom-in | wait:900 | tap:.leaflet-control-zoom-in | wait:1400"
+ }
+]

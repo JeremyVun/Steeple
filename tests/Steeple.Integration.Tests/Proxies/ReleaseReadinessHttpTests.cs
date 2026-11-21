@@ -87,6 +87,7 @@ public sealed class ReleaseReadinessHttpTests(PostgresDatabaseFixture database)
     [InlineData("ALTER TABLE bookings DROP COLUMN \"QuotedPricePerHour\"")]
     [InlineData("ALTER TABLE applications DROP COLUMN \"QuotedHouseRules\"")]
     [InlineData("ALTER TABLE rooms DROP COLUMN \"AvailabilityConfiguredAtUtc\"")]
+    [InlineData("ALTER TABLE jobs DROP COLUMN \"TakenDownAtUtc\"")]
     public async Task ReadinessRejectsMissingRequiredSchema(string migrationGap)
     {
         await using var db = new SteepleDbContext(new DbContextOptionsBuilder<SteepleDbContext>()

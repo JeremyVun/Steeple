@@ -392,6 +392,117 @@ public sealed class PostgresAdminWorkspace : IAdminWorkspace
             ratingId);
     }
 
+    /// <inheritdoc />
+    public AdminJobsViewModel Jobs(string? query, int page)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SteepleDbContext>();
+
+        var search = (query ?? "").Trim();
+        var jobs = db.Jobs.AsNoTracking();
+        if (search.Length > 0)
+        {
+            var pattern = "%" + search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            jobs = jobs.Where(j =>
+                EF.Functions.ILike(j.Title, pattern, "\\") || EF.Functions.ILike(j.Organization!.Name, pattern, "\\"));
+        }
+
+        var totalCount = jobs.Count();
+        var pageCount = Math.Max(1, (totalCount + IAdminWorkspace.JobsPageSize - 1) / IAdminWorkspace.JobsPageSize);
+        var current = Math.Clamp(page, 1, pageCount);
+        var now = DateTimeOffset.UtcNow;
+
+        var rows = jobs
+            .OrderByDescending(j => j.PublishedAtUtc)
+            .ThenBy(j => j.Id)
+            .Skip((current - 1) * IAdminWorkspace.JobsPageSize)
+            .Take(IAdminWorkspace.JobsPageSize)
+            .Select(j => new
+            {
+                Job = j,
+                Employer = j.Organization!.Name,
+                j.Organization.AffirmedAtUtc,
+                Town = j.Place == null ? null : j.Place.Town + ", " + j.Place.State,
+                Applications = db.JobApplications.Count(a => a.JobId == j.Id),
+            })
+            .ToList()
+            .Select(r => new AdminJobRow(
+                r.Job.Id,
+                r.Job.Title,
+                r.Employer,
+                r.Town ?? "Remote",
+                r.Job.PublishedAtUtc,
+                AdminJobRule.StatusFor(r.Job, now),
+                r.Applications,
+                r.AffirmedAtUtc,
+                r.Job.TakenDownBy))
+            .ToList();
+
+        return new AdminJobsViewModel(rows, search, current, pageCount, totalCount);
+    }
+
+    /// <inheritdoc />
+    public string? TakeDownJob(Guid jobId, string operatorUser)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SteepleDbContext>();
+
+        var job = db.Jobs.FirstOrDefault(j => j.Id == jobId);
+        if (job is null)
+        {
+            return "That role is gone.";
+        }
+
+        if (job.TakenDownAtUtc is not null)
+        {
+            return $"{job.Title} is already taken down.";
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        job.TakenDownAtUtc = now;
+        job.TakenDownBy = operatorUser.Length > 100 ? operatorUser[..100] : operatorUser;
+        job.UpdatedAtUtc = now;
+        db.SaveChanges();
+
+        LogAnalytics(
+            "job_taken_down_by_operator",
+            now,
+            new { jobId = job.Id, organizationId = job.OrganizationId, actor = operatorUser });
+
+        return null;
+    }
+
+    /// <inheritdoc />
+    public string? RestoreJob(Guid jobId, string operatorUser)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SteepleDbContext>();
+
+        var job = db.Jobs.FirstOrDefault(j => j.Id == jobId);
+        if (job is null)
+        {
+            return "That role is gone.";
+        }
+
+        if (job.TakenDownAtUtc is null)
+        {
+            return $"{job.Title} isn't taken down.";
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        job.TakenDownAtUtc = null;
+        job.TakenDownBy = null;
+        job.UpdatedAtUtc = now; // sitemap lastmod
+        db.SaveChanges();
+
+        LogAnalytics(
+            "job_restored_by_operator",
+            now,
+            new { jobId = job.Id, organizationId = job.OrganizationId, actor = operatorUser });
+
+        return null;
+    }
+
     private void LogAnalytics(string eventType, DateTimeOffset at, object payload) =>
         _logger.LogInformation(
             "analytics_event {EventType} {OccurredAtUtc} {SessionId} {PayloadJson}",

@@ -18,6 +18,7 @@ Use these status markers consistently:
 |---|---|
 | [MVP release](../runbooks/mvp-release.md) | Current release gates, local fixes and verification. The previously indexed `reputation-and-launch.md` is absent from this checkout. |
 | Growth (no current plan file) | Trigger-gated expansion remains deferred; `phase-7-growth-seams.md` is absent from this checkout. |
+| `job-board/design.md`, `job-board/build_plan.md` | The ministry job board that becomes the front door, with the venue site switched off: eleven phases; 1 to 3 (schema, read API, posting API) done 21 November 2026. Owner's words and comp rounds in `../JOB_BOARD_DESIGN.md`. |
 | `payments.md` | Real guest payment setup, charging/refunds, payment webhooks, and live legal/policy work; sandbox host Connect onboarding is built. |
 | Booking modes | Current behavior is owned by `../contracts/applications.md` and `../contracts/payments.md`; the previously indexed plan is absent. |
 

@@ -7,18 +7,22 @@ namespace Steeple.Api.Services.Retention;
 /// Applies the owner-approved retention policy in bounded, oldest-first batches. Financial and
 /// legal rows are never deletion targets: correspondence cleanup removes user-authored text while
 /// preserving the application/booking/payment graph, and agreements are not queried at all.
+/// Job-board applications are the one class with stored files, which go with their rows.
 /// </summary>
 public sealed class DataRetentionService : IDataRetentionService
 {
     private const int MaximumBatchSize = 500;
 
     private readonly SteepleDbContext _db;
+    private readonly JobApplicationRemoval _jobApplications;
     private readonly DataRetentionOptions _options;
 
     /// <summary>Creates the scoped sweep.</summary>
-    public DataRetentionService(SteepleDbContext db, IOptions<DataRetentionOptions> options)
+    public DataRetentionService(
+        SteepleDbContext db, JobApplicationRemoval jobApplications, IOptions<DataRetentionOptions> options)
     {
         _db = db;
+        _jobApplications = jobApplications;
         _options = options.Value;
     }
 
@@ -29,31 +33,41 @@ public sealed class DataRetentionService : IDataRetentionService
     {
         var batchSize = Math.Clamp(_options.BatchSize, 1, MaximumBatchSize);
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        int refreshTokens, notifications, idempotency, correspondence, outbox;
+        await using (var transaction = await _db.Database.BeginTransactionAsync(ct).ConfigureAwait(false))
+        {
+            refreshTokens = await DeleteRefreshTokensAsync(
+                now - PositiveOrDefault(_options.RefreshTokenRetention, TimeSpan.FromDays(30)),
+                batchSize,
+                ct).ConfigureAwait(false);
+            notifications = await DeleteNotificationsAsync(
+                now - PositiveOrDefault(_options.NotificationRetention, TimeSpan.FromDays(365)),
+                batchSize,
+                ct).ConfigureAwait(false);
+            idempotency = await DeleteIdempotencyAsync(
+                now - PositiveOrDefault(_options.IdempotencyRetention, TimeSpan.FromDays(30)),
+                batchSize,
+                ct).ConfigureAwait(false);
+            correspondence = await DeleteCorrespondenceAsync(
+                now - PositiveOrDefault(_options.CorrespondenceRetention, TimeSpan.FromDays(730)),
+                batchSize,
+                ct).ConfigureAwait(false);
+            outbox = await DeleteNotificationOutboxAsync(
+                now - PositiveOrDefault(_options.NotificationOutboxRetention, TimeSpan.FromDays(30)),
+                batchSize,
+                ct).ConfigureAwait(false);
 
-        var refreshTokens = await DeleteRefreshTokensAsync(
-            now - PositiveOrDefault(_options.RefreshTokenRetention, TimeSpan.FromDays(30)),
-            batchSize,
-            ct).ConfigureAwait(false);
-        var notifications = await DeleteNotificationsAsync(
-            now - PositiveOrDefault(_options.NotificationRetention, TimeSpan.FromDays(365)),
-            batchSize,
-            ct).ConfigureAwait(false);
-        var idempotency = await DeleteIdempotencyAsync(
-            now - PositiveOrDefault(_options.IdempotencyRetention, TimeSpan.FromDays(30)),
-            batchSize,
-            ct).ConfigureAwait(false);
-        var correspondence = await DeleteCorrespondenceAsync(
-            now - PositiveOrDefault(_options.CorrespondenceRetention, TimeSpan.FromDays(730)),
-            batchSize,
-            ct).ConfigureAwait(false);
-        var outbox = await DeleteNotificationOutboxAsync(
-            now - PositiveOrDefault(_options.NotificationOutboxRetention, TimeSpan.FromDays(30)),
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+        }
+
+        // After the commit, on its own: a file store that is down must not undo the classes above.
+        var jobApplications = await DeleteJobApplicationsAsync(
+            now - PositiveOrDefault(_options.JobApplicationRetention, TimeSpan.FromDays(180)),
             batchSize,
             ct).ConfigureAwait(false);
 
-        await transaction.CommitAsync(ct).ConfigureAwait(false);
-        return new DataRetentionSweepResult(refreshTokens, notifications, idempotency, correspondence, outbox);
+        return new DataRetentionSweepResult(
+            refreshTokens, notifications, idempotency, correspondence, outbox, jobApplications);
     }
 
     private async Task<int> DeleteRefreshTokensAsync(
@@ -288,6 +302,25 @@ public sealed class DataRetentionService : IDataRetentionService
             ? 0
             : await _db.NotificationOutbox.Where(row => ids.Contains(row.Id))
                 .ExecuteDeleteAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task<int> DeleteJobApplicationsAsync(
+        DateTimeOffset cutoff,
+        int limit,
+        CancellationToken ct)
+    {
+        var longUnlisted = _db.Jobs.Where(JobListingRule.NotListedSince(cutoff)).Select(job => job.Id);
+        var resumes = await _db.JobApplications
+            .Where(application => longUnlisted.Contains(application.JobId))
+            .OrderBy(application => application.CreatedAtUtc)
+            .ThenBy(application => application.Id)
+            .Select(application => new StoredResume(application.Id, application.ResumeKey))
+            .Take(limit)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        await _jobApplications.RemoveAsync(resumes, ct).ConfigureAwait(false);
+        return resumes.Count;
     }
 
     private static TimeSpan PositiveOrDefault(TimeSpan value, TimeSpan fallback) =>

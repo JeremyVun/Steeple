@@ -351,6 +351,7 @@ public class IdentityServiceTests
             new FakeTurnstileVerifier(),
             new MemoryRefreshRotationGrace(options, clock, NullLogger<MemoryRefreshRotationGrace>.Instance),
             new NullAnalyticsSink(),
+            new NoJobsToRemove(),
             options,
             clock);
         var session = await service.CreateSessionAsync(Request(), remoteIp: null);
@@ -580,6 +581,7 @@ public class IdentityServiceTests
             turnstile,
             new MemoryRefreshRotationGrace(options, clock, NullLogger<MemoryRefreshRotationGrace>.Instance),
             new NullAnalyticsSink(),
+            new NoJobsToRemove(),
             options,
             clock);
     }
@@ -623,6 +625,49 @@ public class IdentityServiceTests
 
         public Task<bool> VerifyAsync(string? token, string? remoteIp, CancellationToken ct = default) =>
             Task.FromResult(ShouldPass);
+    }
+
+    [Fact]
+    public async Task DeleteMe_RemovesTheAccountsJobBoardDataBeforeTheAccountItself()
+    {
+        var repo = new FakeIdentityRepository(FixedNow);
+        var clock = new SteppableTimeProvider(FixedNow);
+        var options = Options.Create(new AuthOptions { RefreshTokenDays = 90 });
+        var user = new User { Id = Guid.NewGuid(), DisplayName = "Alex", Email = "alex@example.com", CreatedAtUtc = FixedNow };
+        repo.Users.Add(user);
+        var jobs = new RecordingJobCleanup(() => user.DeletedAtUtc);
+        var service = new IdentityService(
+            repo,
+            [],
+            new FakeAccessTokenIssuer(),
+            new FakeTurnstileVerifier(),
+            new MemoryRefreshRotationGrace(options, clock, NullLogger<MemoryRefreshRotationGrace>.Instance),
+            new NullAnalyticsSink(),
+            jobs,
+            options,
+            clock);
+
+        await service.DeleteMeAsync(user.Id);
+
+        // Null when the job data went: the account was still whole, so a failure there leaves it usable.
+        Assert.Equal([(user.Id, (DateTimeOffset?)null)], jobs.Calls);
+        Assert.NotNull(user.DeletedAtUtc);
+    }
+
+    private sealed class RecordingJobCleanup(Func<DateTimeOffset?> deletedAt) : IJobAccountCleanup
+    {
+        public List<(Guid UserId, DateTimeOffset? AccountDeletedAt)> Calls { get; } = [];
+
+        public Task RemoveAsync(Guid userId, CancellationToken ct = default)
+        {
+            Calls.Add((userId, deletedAt()));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class NoJobsToRemove : IJobAccountCleanup
+    {
+        public Task RemoveAsync(Guid userId, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private sealed class NullAnalyticsSink : IAnalyticsSink

@@ -1,0 +1,185 @@
+/* The venue site's rules this page relies on, carried over from
+   Steeple.Web.v2/src/styles/main.css and map.css. Nothing else from those
+   sheets is loaded. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper);
+  font-family: var(--sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  /* Employers and seekers type links and unbroken words; they wrap inside their column rather than widen it. */
+  overflow-wrap: anywhere;
+}
+
+.pill {
+  display: inline-block;
+  text-decoration: none;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--ink);
+  padding: 8px 15px;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), transform 120ms var(--ease);
+}
+
+.pill:hover {
+  border-color: var(--sage);
+  color: var(--sage-deep);
+}
+
+.pill:active {
+  transform: translateY(1px);
+}
+
+.pill:disabled {
+  cursor: default;
+  transform: none;
+}
+
+.pill--primary:disabled,
+.pill--primary:disabled:hover {
+  background: var(--line-strong);
+  border-color: var(--line-strong);
+  color: var(--ink-faint);
+}
+
+.pill--primary,
+.pill--primary:hover {
+  background: var(--terracotta-strong);
+  border-color: var(--terracotta-strong);
+  color: #fff;
+  font-size: 14px;
+  padding: 11px 22px;
+}
+
+.pill--primary:hover {
+  background: var(--terracotta-deep);
+  border-color: var(--terracotta-deep);
+}
+
+.pill--wide {
+  width: 100%;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  font-family: var(--serif);
+  font-size: 20px;
+  color: var(--ink);
+  border-radius: 4px;
+}
+
+.wordmark svg {
+  color: var(--terracotta);
+}
+
+.wordmark:hover svg {
+  color: var(--terracotta-deep);
+}
+
+.pill,
+.wordmark {
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+}
+
+/* Leaflet's own stylesheet claims `position` on this element, so the map fills
+   its box by height rather than by inset. */
+.dm-map {
+  height: 100%;
+  background: var(--dm-tile-wash);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.dm-map .leaflet-tile-pane {
+  filter: var(--dm-tile-filter);
+}
+
+.dm-map .dm-tiles {
+  opacity: var(--dm-tile-opacity);
+}
+
+.dm-map.leaflet-container {
+  font-family: var(--sans);
+  background: var(--dm-tile-wash);
+  outline-offset: -2px;
+}
+
+.dm-map .leaflet-control-attribution {
+  padding: 1px 7px;
+  border-radius: 5px 0 0 0;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  font-family: var(--sans);
+  font-size: 9.5px;
+  letter-spacing: 0.01em;
+  color: var(--ink-faint);
+}
+
+.dm-map .leaflet-control-attribution a {
+  color: var(--ink-soft);
+}
+
+.dm-map .leaflet-bar {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-chip);
+  overflow: hidden;
+}
+
+.dm-map .leaflet-bar a {
+  width: 26px;
+  height: 26px;
+  line-height: 26px;
+  border-bottom-color: var(--line);
+  background: var(--paper-sheet);
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.dm-map .leaflet-bar a:hover {
+  background: var(--paper-deep);
+  color: var(--terracotta-deep);
+}
+
+.dm-map .leaflet-control-zoom {
+  margin: 14px 14px 0 0;
+}
+
+.dm-pin__mark {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(42, 38, 32, 0.32));
+}
+
+.dm-pin__body {
+  fill: var(--dm-pin);
+  stroke: var(--dm-pin-stroke);
+  stroke-width: 2;
+  transition: fill 160ms var(--ease), stroke 160ms var(--ease);
+}
+
+.dm-pin__eye {
+  fill: var(--dm-pin-eye);
+}

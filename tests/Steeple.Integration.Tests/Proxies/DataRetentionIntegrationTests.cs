@@ -327,6 +327,10 @@ public sealed class DataRetentionIntegrationTests
         var services = new ServiceCollection();
         services.AddDbContext<SteepleDbContext>(builder => builder.UseNpgsql(_fixture.ConnectionString));
         services.AddSingleton<IOptions<DataRetentionOptions>>(Options.Create(options));
+        services.AddSingleton<IPrivateDocumentStore, NoDocuments>();
+        services.AddScoped<IJobApplicationRepository, EfJobApplicationRepository>();
+        services.AddScoped<INotificationRepository, EfNotificationRepository>();
+        services.AddScoped<JobApplicationRemoval>();
         services.AddScoped<IDataRetentionService, DataRetentionService>();
         await using var provider = services.BuildServiceProvider();
 
@@ -459,6 +463,15 @@ public sealed class DataRetentionIntegrationTests
         LocalDate = DateOnly.FromDateTime(start.UtcDateTime),
         Status = status,
     };
+
+    private sealed class NoDocuments : IPrivateDocumentStore
+    {
+        public Task PutAsync(string key, byte[] bytes, string contentType, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task<Stream?> OpenReadAsync(string key, CancellationToken ct = default) => Task.FromResult<Stream?>(null);
+
+        public Task DeleteAsync(IReadOnlyList<string> keys, CancellationToken ct = default) => Task.CompletedTask;
+    }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {

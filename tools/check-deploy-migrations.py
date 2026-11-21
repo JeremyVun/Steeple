@@ -9,7 +9,7 @@ parser.add_argument('--infra-root', type=Path, default=Path.home() / 'projects/p
 args = parser.parse_args()
 source = Path(__file__).resolve().parents[1] / 'db/changelog'
 target = args.infra_root / 'stacks/steeple/db/changelog'
-fixtures = {'002-seed.sql', '012-room-photo-curation.sql', '018-local-media-paths.sql'}
+fixtures = {'002-seed.sql', '012-room-photo-curation.sql', '018-local-media-paths.sql', '028-jobs-dev-seed.sql'}
 
 def manifest(directory):
     return re.findall(r'^\s+file:\s+(\S+)', (directory / 'db.changelog-master.yaml').read_text(), re.M)

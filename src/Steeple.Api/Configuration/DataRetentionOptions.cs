@@ -29,4 +29,10 @@ public sealed class DataRetentionOptions
 
     /// <summary>Time delivered or terminally failed outbox rows remain after their terminal stamp.</summary>
     public TimeSpan NotificationOutboxRetention { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Time job-board applications and their résumés remain after the role they were sent to
+    /// stops being listed (the privacy policy promises this figure).
+    /// </summary>
+    public TimeSpan JobApplicationRetention { get; set; } = TimeSpan.FromDays(180);
 }

@@ -1,0 +1,164 @@
+[
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-selected-list",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"] | waitfor:#js-sheet .js-role",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-selected-map",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"walnut-hills-office-manager\"] | waitfor:#js-sheet .js-role | click:#js-back | wait:1300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-role-open-list",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"] | waitfor:#js-sheet .js-role"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-role-open-shift",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"first-baptist-staunton-family-pastor\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"first-baptist-staunton-family-pastor\"] | waitfor:#js-sheet .js-role"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-role-open-mark",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"st-nicholas-germantown-rector\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"st-nicholas-germantown-rector\"] | waitfor:#js-sheet .js-role | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-role-open-pin",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"] | waitfor:#js-sheet .js-role | click:#js-back | wait:600 | click:.js-mk.is-pinned .js-mk__hit | waitfor:#js-sheet .js-role | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-role-open-zoomed",
+  "do": "click:.leaflet-control-zoom-in | wait:700 | click:.leaflet-control-zoom-in | wait:900 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"] | waitfor:#js-sheet .js-role | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-role-open-zoomed-before",
+  "do": "click:.leaflet-control-zoom-in | wait:700 | click:.leaflet-control-zoom-in | wait:900"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-map-start",
+  "do": "wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-focus-area",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-focus-area-pill",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | click:#js-mapout | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-focus-zoomed",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | click:.leaflet-control-zoom-in | wait:700 | click:.leaflet-control-zoom-in | wait:700 | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-focus-town",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | click:.leaflet-control-zoom-in | wait:700 | click:.leaflet-control-zoom-in | wait:700 | wait:500 | click:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-focus-town-pill",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | click:.leaflet-control-zoom-in | wait:700 | click:.leaflet-control-zoom-in | wait:700 | wait:500 | click:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500 | click:#js-mapout | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-focus-clear",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | click:.leaflet-control-zoom-in | wait:700 | click:.leaflet-control-zoom-in | wait:700 | wait:500 | click:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500 | click:#js-out | wait:500 | click:#js-mapout | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-focus-back",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | click:.leaflet-control-zoom-in | wait:700 | click:.leaflet-control-zoom-in | wait:700 | wait:500 | click:.js-mk[data-key=\"town:alexandria-va\"] .js-mk__hit | wait:500 | back:1 | wait:500 | back:1 | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-focus-area-band",
+  "do": "click:.js-band[data-id='dc-metro'] | wait:500",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-role-where-from",
+  "do": "click:#js-filters-open | click:.js-chip[data-key=\"youth\"] | click:#js-filters-done | wait:300 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"restoration-youth-ministries-associate-director-or-coordinator\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"restoration-youth-ministries-associate-director-or-coordinator\"] | waitfor:#js-sheet .js-role"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-back-start",
+  "do": "click:#js-filters-open | click:.js-chip[data-key=\"fullTime\"] | click:#js-filters-done | wait:300 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:150",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-back-open",
+  "do": "click:#js-filters-open | click:.js-chip[data-key=\"fullTime\"] | click:#js-filters-done | wait:300 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"] | waitfor:#js-sheet .js-role"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-back",
+  "do": "click:#js-filters-open | click:.js-chip[data-key=\"fullTime\"] | click:#js-filters-done | wait:300 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"] | waitfor:#js-sheet .js-role | back:1 | wait:600",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-back-focus",
+  "do": "click:.js-mk[data-key=\"place:dc-metro\"] .js-mk__hit | wait:500 | eval:document.querySelector('#js-listwrap .js-row[data-role=\"st-nicholas-germantown-rector\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"st-nicholas-germantown-rector\"] | waitfor:#js-sheet .js-role | back:1 | wait:900"
+ }
+]

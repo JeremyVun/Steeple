@@ -13,8 +13,10 @@ public sealed record DataRetentionSweepResult(
     int Notifications,
     int IdempotencyRecords,
     int Correspondence,
-    int NotificationOutbox)
+    int NotificationOutbox,
+    int JobApplications)
 {
     /// <summary>Total rows deleted or redacted in the pass.</summary>
-    public int Total => RefreshTokens + Notifications + IdempotencyRecords + Correspondence + NotificationOutbox;
+    public int Total =>
+        RefreshTokens + Notifications + IdempotencyRecords + Correspondence + NotificationOutbox + JobApplications;
 }

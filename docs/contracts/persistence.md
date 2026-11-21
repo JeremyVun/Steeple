@@ -189,3 +189,44 @@ unpriced bookings stay unpriced. Price presence is never a charge authorization.
 Existing rooms with open-hour or blackout rows are backfilled. Null preserves legacy no-rules
 behavior; an explicit empty configuration means closed. Scheduled occurrences retain their
 reservation independently of the parent booking status.
+
+## Job board (027, 2026-11-21)
+
+Wire and rules: `jobs.md`. Enum columns are integers (`Steeple.Persistence/Constants/Job*`).
+
+```
+users 1─* job_organizations (who is hiring; one owner; statement confirmation stamps)
+  job_organizations 1─* jobs *─0..1 job_places (a town and state, once, with its centre and AreaKey)
+    jobs 1─* job_applications *─1 users (applicant; the résumé's private store key and file facts)
+```
+
+Enforced by the database:
+
+- **An organization is one owner's use of one name:** unique `(OwnerUserId, lower(Name))`, so
+  the statement is confirmed once however the name is cased.
+- **One row per town:** unique `job_places (lower(Town), State)`; every role in a town shares
+  its point.
+- **A role has a place unless it is remote:** `CK_jobs_place_unless_remote`. A remote role may
+  still name one.
+- **Slugs never collide:** unique `jobs.Slug`.
+- **One application per person per role:** unique `job_applications (JobId, ApplicantUserId)`.
+- **No résumé is orphaned by a cascade:** both foreign keys of `job_applications` are
+  `ON DELETE RESTRICT` (Postgres answers SQLSTATE 23001), so a role or an applicant's account
+  cannot be deleted while an application row remains. The service that deletes either must
+  first delete each stored file and its row together. `users → job_organizations → jobs`
+  does cascade, so deleting an owner stops at the same guard.
+- **A used town stays:** `jobs.PlaceId` is `ON DELETE RESTRICT`.
+
+Judged in the service, not the database: whether a role is listed (`JobListingRule`; no
+worker flips `Status` at expiry), and a town's `AreaKey` (`JobAreas.KeyFor`, stored when the
+town is first seen and not recomputed on read).
+
+Indexes: open roles newest first (`IX_jobs_Open_PublishedAtUtc`, partial on `Status = 1`),
+roles by organization, `IX_jobs_Retention (ExpiresAtUtc, Id)` for the retention scan, and
+`job_applications (ApplicantUserId, CreatedAtUtc)` for a person's own applications. The two
+`lower(…)` unique indexes are expressions and exist in SQL only; the EF configurations do not
+declare them.
+
+`028-jobs-dev-seed.sql` is a fixture like `002-seed.sql`: applied locally and by the
+integration fixture, excluded from the deployment bundle. `/health/ready` selects from `jobs`,
+so an API deployed ahead of 027 reports not ready.

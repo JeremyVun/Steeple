@@ -1,0 +1,254 @@
+[
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-list",
+  "name": "s-browse-list",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=browse-map",
+  "name": "s-browse-map"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=selected-list",
+  "name": "s-selected-list-address",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=selected-map",
+  "name": "s-selected-map-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=filtered",
+  "name": "s-filtered",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=filters-open",
+  "name": "s-filters-open"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=filters-interim-pastor",
+  "name": "s-filters-interim-pastor-address",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=role",
+  "name": "s-role"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=role-long-employer",
+  "name": "s-role-long-employer"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=role-nopay",
+  "name": "s-role-nopay"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=no-results",
+  "name": "s-no-results"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=no-fixed-place",
+  "name": "s-no-fixed-place"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=focus-area",
+  "name": "s-focus-area-address",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=focus-town",
+  "name": "s-focus-town-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=focus-clear",
+  "name": "s-focus-clear-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=role-where",
+  "name": "s-role-where-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=back",
+  "name": "s-back-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=apply-signin",
+  "name": "s-apply-signin-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=apply-form",
+  "name": "s-apply-form-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=apply-sent",
+  "name": "s-apply-sent-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=role-applied",
+  "name": "s-role-applied"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=applied-list",
+  "name": "s-applied-list"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=post-start",
+  "name": "s-post-start"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=post-import",
+  "name": "s-post-import-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=post-publish",
+  "name": "s-post-publish-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=post-published",
+  "name": "s-post-published-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=post-unknown",
+  "name": "s-post-unknown-address"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=inbox",
+  "name": "s-inbox"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=deep-scroll",
+  "name": "s-deep-scroll",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=where",
+  "name": "s-where"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "query": "s=send",
+  "name": "s-send"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-role-url",
+  "query": "role=live-oaks-director-of-engagement"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-role-remote",
+  "query": "role=alpha-usa-confirmation-and-spanish-coordinator"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-role-faith",
+  "query": "role=st-joseph-herndon-director-of-youth-ministry"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-role-scrolled",
+  "query": "s=role",
+  "do": "scroll:window=720 | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-post-import-end",
+  "query": "s=post-import",
+  "do": "scroll:window=end | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-filters-open-end",
+  "query": "s=filters-open",
+  "do": "scroll:#js-filters=end | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-browse-list-full",
+  "query": "s=browse-list",
+  "full": true
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-role-full",
+  "query": "role=st-joseph-herndon-director-of-youth-ministry",
+  "full": true
+ },
+ {
+  "file": "s/index.html",
+  "frame": "phone",
+  "name": "s-post-import-full",
+  "query": "s=post-import",
+  "full": true
+ }
+]

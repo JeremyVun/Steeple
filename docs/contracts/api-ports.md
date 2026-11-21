@@ -42,12 +42,13 @@ project-wide global usings — `Namespace = Project.Folder`, no per-file usings.
 | Payments | method-on-file, per-occurrence charging + failure ladder, refunds, payout onboarding, the `PaymentSweeper` worker (`Controllers/Payments/` — `contracts/payments.md`) | `IPaymentService`, `IPaymentRepository`, `IPaymentGateway`, `IHostPaymentOnboardingService`, `IConnectOnboardingGateway`, `ChargePlanner` (pure) |
 | Notifications | inbox rows (= truth), cursor paging, transactional email/push outbox + delivery worker (`Controllers/Notifications/`) | `INotificationService`, `INotificationRepository`, `INotificationDispatcher`, `NotificationOutboxWorker`, `INotificationStream`, `IEmailGateway`, `IPushGateway`, `IDeviceRegistry` |
 | Reminders | the T−7d / T−1d upcoming-booking sweep + its sent-ledger (no controller; its worker is enabled by `ReminderOptions.Enabled`) | `IBookingReminderService`, `IBookingReminderRepository` |
-| Retention | daily bounded deletion/redaction of terminal tokens, notifications, replay keys, private correspondence, and terminal outbox rows (no controller) | `IDataRetentionService`, `DataRetentionService`, `DataRetentionWorker` |
+| Retention | daily bounded deletion/redaction of terminal tokens, notifications, replay keys, private correspondence, terminal outbox rows, and job applications with their résumé files (no controller) | `IDataRetentionService`, `DataRetentionService`, `DataRetentionWorker`; `IPrivateDocumentStore` for the files |
 | Manage | venue/room CRUD, verification requests, publish/moderation stamps (`Controllers/Manage/`) | `IManageService`, `IManageRepository`, `IVenueManagerRepository`, `IGeocodingGateway` |
 | Availability | open hours + blackouts; free-window computation for guests, hosts, and the publish gate | `IAvailabilityService`, `IAvailabilityRepository`, `AvailabilityCalculator` (pure) |
 | Media | photo upload pipeline + storage | `IMediaService`, `IMediaRepository`, `IImageProcessor`, `IMediaStore` |
 | Flags | config-backed flag reads + the public client allowlist (`Controllers/FlagsController.cs`) | `IFeatureFlags`, `IPublicFlagsService` |
 | Analytics | client event ingest + the stdout sink every module emits through | `IEventIngestService`, `IAnalyticsSink` |
+| Jobs | the job board, web-only: board, role and Where reads; publish, edit, close, reopen and the caller's own roles; import from a link; applying, the two lists of applications and the résumé download (`Controllers/Jobs/` — `contracts/jobs.md`) | `IJobReadService`, `IJobRepository`, `ITownGeocoder`, `JobListingRule` and `JobAreas` (pure), `JobWhereCache`; `IJobPostingService` over `IJobPostingRepository`, with `JobPostingRules` (pure field rules), `JobStatement`, `JobSlug`; also `ITurnstileVerifier`, `IEmailGateway` (the operator email, sent directly after commit, not through the notification outbox) and `IServiceTransaction`; `IJobApplicationService` over `IJobApplicationRepository` and `IPrivateDocumentStore`, with `ResumeFileRule` (pure: what a résumé may be) and `INotificationDispatcher` (the employer's notice, in the application's transaction); `IJobAccountCleanup`, which `IdentityService.DeleteMeAsync` calls before it anonymizes an account; `IJobImportService` over `IJobPageFetcher`, with `JobPostingExtractor`, `HtmlBlocks` and `RoleTypeGuess` (pure: a page's text in, role fields out) and `ITurnstileVerifier` |
 
 Availability is consumed by other modules **only** through `IAvailabilityService` (Manage's
 publish gate and Listings' public `openHours` both go through the port).
@@ -59,6 +60,9 @@ publish gate and Listings' public `openHours` both go through the port).
 | `IRoomRepository` | `RoomRepository` (EF, bounding-box query) |
 | `IGeofencePolicy` | `GeofencePolicy` (pure logic over the `Geofence` config section; singleton). **The served-area seam**: `Bounds`/`Center`/`AreaName`/`TimezoneId`/`IsServed`/`ResolveSearchBounds` are area-neutral by design — the single beachhead is this implementation's policy, and serving more areas (or the world) is a new implementation behind this port (SYSTEM_DESIGN §17, 2026-08-07) |
 | `IGeocodingGateway` | Explicit `Geocoding:Mode`: `apple` selects `AppleMapsGeocodingGateway` (geocode + autocomplete; ES256-JWT/access-token cache), `google` selects `GoogleGeocodingGateway`, and Development may select `StubGeocodingGateway` |
+| `ITownGeocoder` | The same adapter `Geocoding:Mode` selects for `IGeocodingGateway`, registered a second time under this port: it answers a United States town's canonical name, state and centre, which the address port does not return. Reached from a public route only behind `JobWhereCache` and the `jobs-where` policy |
+| `IJobRepository` | `EfJobRepository` (listed roles through `JobListingRule.Listed`; the board is a projection that never loads a role's long text) |
+| `IJobPostingRepository` | `EfJobPostingRepository` (an owner's roles of any status; `LockOwnerAsync` takes a transaction-scoped Postgres advisory lock per account, which is what makes "confirm once", the 20-role limit and one role per idempotency key hold under concurrent requests; a new town is inserted with `ON CONFLICT DO NOTHING` against the SQL-only unique index) |
 | `IAnalyticsSink` | `StdoutLogAnalyticsSink` (one structured JSON line → stdout → Promtail/Loki) |
 | `IIdTokenVerifier` ×2 (+1) | `GoogleIdTokenVerifier` / `AppleIdTokenVerifier` (JWKS via cached OIDC discovery, explicit enabled/disabled modes); `DevIdTokenVerifier` registered **only** when `Auth:DevLoginEnabled` |
 | `IIdentityRepository` | `EfIdentityRepository` (users, logins, refresh tokens, agreements) |
@@ -83,6 +87,8 @@ publish gate and Listings' public `openHours` both go through the port).
 | `IImageProcessor` | `ImageSharpImageProcessor` (metadata-first 12,000px/30 MP/single-frame gate, two-process concurrency cap, auto-orient, full metadata strip, 400/800/1600px JPEG variants, source SHA-256 retained for diagnostics only; ImageSharp 3.1.x) |
 | `IMediaRepository` | `EfMediaRepository` (manager-scoped room/photo rows) |
 | `IMediaStore` | Explicit `Media:Mode`: `objectStorage` selects `S3MediaStore`; Development local-disk mode selects `LocalDiskMediaStore` served at `/media` |
+| `IPrivateDocumentStore` | Put, open for reading, delete; it never returns a URL. The same `Media:Mode` switch: `objectStorage` selects `S3PrivateDocumentStore` (the media bucket and credentials, every object `private`, keys under `resumes/`); otherwise `LocalDiskPrivateDocumentStore`, which writes to `Jobs:PrivateDocumentRoot`, a folder the API does not serve. Production therefore always uses object storage. Résumés are its only use (`jobs.md` → Résumés) |
+| `IJobPageFetcher` | `GuardedPageFetcher`, the only adapter that requests an address a stranger supplies. `https` on 443 to a DNS name whose every address is public, the connection pinned to the checked address, at most three redirects each checked again, five seconds, 2 MB, `text/html`, no cookies or credentials (`jobs.md` → The fetch rules). It answers fetched, refused or failed and never says why. No setting; registered as a singleton. Tests hand it a fake resolver and connection |
 | `IFeatureFlags` | `ConfigFeatureFlags` (reads the `Flags:` config section — never a network call) |
 | `IPublicFlagsService` | `PublicFlagsService` (hardcoded public allowlist — see `infra.md`) |
 | `IEventIngestService` | `EventIngestService` (validate/allowlist/enrich, no persistence of its own) |
@@ -93,7 +99,9 @@ processor, media store, flags) are **singletons**. `NotificationOutboxWorker` op
 per bounded batch, so its transient email gateway and EF context live through every delivery stamp.
 `DataRetentionWorker` likewise opens a fresh scope for one config-backed daily pass;
 `DataRetentionService` processes each data class oldest-first with a hard ceiling of 500 rows per
-class per pass. Financial graph rows and legal acceptances are never deletion targets.
+class per pass. Financial graph rows and legal acceptances are never deletion targets. Job
+applications are the one class with files: their pass runs after the others have committed,
+deletes each batch's files and then its rows, and leaves the rows when the file store fails.
 
 ## Rate-limit policies (`Extensions/RateLimitingExtensions.cs`)
 
@@ -102,7 +110,11 @@ Fixed 1-minute windows: global 300/min per account/IP · `discovery` 120/min per
 (application submit/message/decision/withdraw/counter writes plus booking cancel, no-show and
 ratings) · `payments` 10/min per account (putting
 a card on file) · `manage` 30/min per account · `media` 12/min per account ·
-`availability` 30/min per IP · `events` 60/min per IP.
+`availability` 30/min per IP · `events` 60/min per IP · `jobs-where` 30/min per IP (the one
+public route that reaches the metered geocoder) · `jobs-post` 10/min per account, per-IP
+fallback (publishing, editing, closing and reopening a role; set on the controller class) ·
+`jobs-apply` 5/min per account, per-IP fallback (applying for a role) · `jobs-import` 6/min
+per IP (import from a link, the one route that fetches a stranger's address).
 All answer `429` + `Retry-After` with ProblemDetails `code: rate_limited`.
 
 `payments` was split out of `apply` on 2026-08-05: card setup is a two-call handshake in the

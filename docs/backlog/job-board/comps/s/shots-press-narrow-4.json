@@ -1,0 +1,23 @@
+[
+ {
+  "file": "s/index.html",
+  "frame": "narrow",
+  "query": "s=browse-list",
+  "name": "s-inbox-reply",
+  "do": "tap:#js-top-posted | waitfor:#js-sso-google | eval:document.querySelector('#js-sso-google').scrollIntoView({block:'center'}) | wait:80 | tap:#js-sso-google | wait:300 | tap:#js-inbox-role-0 | wait:300 | eval:document.querySelector('[data-act=\"reply\"][data-id=\"a1\"]').scrollIntoView({block:'center'}) | wait:80 | tap:[data-act=\"reply\"][data-id=\"a1\"] | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "narrow",
+  "query": "s=browse-list",
+  "name": "s-flow-applied-signin",
+  "do": "tap:#js-top-applied | waitfor:#js-sso-google"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "narrow",
+  "query": "s=browse-list",
+  "name": "s-flow-applied-empty",
+  "do": "tap:#js-top-applied | waitfor:#js-sso-google | eval:document.querySelector('#js-sso-google').scrollIntoView({block:'center'}) | wait:80 | tap:#js-sso-google | wait:300"
+ }
+]

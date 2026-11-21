@@ -1,0 +1,23 @@
+/* The development sign-in form; production builds never load it (ui/signIn.js). */
+
+.js-devsign {
+  max-width: 21rem;
+  margin-top: 26px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.js .js-devsign__title {
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.js-devsign .js-label {
+  margin-top: 14px;
+}
+
+.js-devsign .pill {
+  margin-top: 18px;
+}

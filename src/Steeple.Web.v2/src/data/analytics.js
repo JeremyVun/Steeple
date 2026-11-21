@@ -34,6 +34,17 @@ const CLIENT_EVENTS = new Set([
   'card_step_opened',
   'payout_step_opened',
   'arrival_settled',
+  'job_board_viewed',
+  'job_viewed',
+  'job_where_changed',
+  'job_filter_changed',
+  'job_map_focused',
+  'job_view_switched',
+  'job_shared',
+  'job_apply_started',
+  'job_post_started',
+  'job_question_shown',
+  'job_question_left',
 ]);
 
 /** The API drops batches over 50; go early rather than lose one. */

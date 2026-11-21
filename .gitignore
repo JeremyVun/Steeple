@@ -12,6 +12,9 @@ build/
 # Local-disk media store (dev-only; Spaces in prod)
 media-store/
 
+# Local-disk résumé store (dev-only; private object storage in prod). Real people's documents.
+private-documents/
+
 # Dev mailbox capture (Development only; real addresses/bodies never belong in git)
 dev-mailbox/
 runs/

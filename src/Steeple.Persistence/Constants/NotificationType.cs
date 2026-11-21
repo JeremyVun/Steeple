@@ -51,6 +51,9 @@ public enum NotificationType
     /// <summary>An instant booking landed at a venue the recipient manages (host-side notice).</summary>
     BookingReceived = 14,
 
+    /// <summary>Someone applied for a job-board role the recipient posted (docs/contracts/jobs.md).</summary>
+    JobApplicationReceived = 15,
+
     /// <summary>
     /// An upcoming booking occurrence is close (the reminder worker's "coming up" / "tomorrow"
     /// nudges; the payload's <c>reminderKind</c> says which). Deliberately numbered well clear of

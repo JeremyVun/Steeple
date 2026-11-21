@@ -50,6 +50,7 @@
     <Using Include="Steeple.Api.Services.Retention" />
     <Using Include="Steeple.Api.Services.Payments" />
     <Using Include="Steeple.Api.Services.Seo" />
+    <Using Include="Steeple.Api.Services.Jobs" />
     <Using Include="Steeple.Api.Proxies" />
     <Using Include="Steeple.Api.Proxies.Availability" />
     <Using Include="Steeple.Api.Proxies.Identity" />
@@ -61,6 +62,7 @@
     <Using Include="Steeple.Api.Proxies.Notifications" />
     <Using Include="Steeple.Api.Proxies.Reminders" />
     <Using Include="Steeple.Api.Proxies.Payments" />
+    <Using Include="Steeple.Api.Proxies.Jobs" />
     <Using Include="Steeple.Api.Extensions" />
     <Using Include="Steeple.Api.Utils" />
   </ItemGroup>

@@ -36,6 +36,23 @@ operating mode and can be disabled in Compose with `FIRST_LISTING_REVIEW_REQUIRE
 other server-side rollout flags default **off** in `appsettings.json`. Development enables all
 of them so the dev loop exercises each gated path.
 
+`jobs.front_door` (declared 2026-11-21; Compose `JOBS_FRONT_DOOR`, default off, not in the
+public set, off in Development too) is reserved for the job board's search visibility. No
+code reads it yet.
+
+The job board's settings. `Jobs:OperatorEmail` (Compose `JOBS_OPERATOR_EMAIL`) is the
+address told of each published role. Empty, the default, sends nothing. Development sets
+`operator@example.org`, so the email shows in the dev mailbox. `Jobs:PrivateDocumentRoot`
+(default `private-documents`, relative to the API's content root) is where résumés are
+written when `Media:Mode` is not `objectStorage`, which is Development only; the folder is
+in `.gitignore` and `.dockerignore` and is never served. With object storage, résumés go to
+the media bucket as private objects under `resumes/`, with the media credentials, so
+Production needs no new setting. `DataRetention:JobApplicationRetention` (default 180 days)
+is how long an application and its résumé are kept after the role stops being listed
+(`jobs.md` → Résumés). Import from a link has no setting. It makes the API open outbound
+`https` connections on port 443 to public addresses, straight from the API's host and
+never through a proxy, so the host's network must allow that (`jobs.md` → The fetch rules).
+
 ### Production configuration gate
 
 `ProductionConfigurationValidator` runs before adapter registration and reports every invalid

@@ -111,6 +111,10 @@ services:
       # Must be on whenever web.availability_picker is on (below) — the picker's calendar,
       # free windows, and live check all read this API surface (off → 404 → all-closed grid).
       Flags__listing.availability: "${LISTING_AVAILABILITY:-true}"
+      # Job board (docs/contracts/jobs.md): one email to this address per role published
+      # (empty sends none), and the gate that makes the board the site's front door.
+      Jobs__OperatorEmail: "${JOBS_OPERATOR_EMAIL:-}"
+      Flags__jobs.front_door: "${JOBS_FRONT_DOOR:-false}"
     # Loopback-only for mobile/direct API development; browser media goes through web/Admin.
     ports:
       - "127.0.0.1:${API_PORT:-8081}:8080"
@@ -149,6 +153,35 @@ services:
           target: TURNSTILE_SITE_KEY
     ports:
       - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - steeple
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # The job board (docs/contracts/web-jobs.md). Same API, same sign-in ids.
+  jobs-web:
+    container_name: steeple-jobs-web
+    build:
+      context: .
+      dockerfile: src/Steeple.Jobs.Web/Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+        VITE_APPLE_CLIENT_ID: "${APPLE_SERVICES_ID:?APPLE_SERVICES_ID must be set}"
+        VITE_APPLE_REDIRECT_URI: "${APPLE_REDIRECT_URI:?APPLE_REDIRECT_URI must be set}"
+        VITE_TURNSTILE_MODE: "${TURNSTILE_MODE:?TURNSTILE_MODE must be enabled or disabled}"
+      secrets:
+        - source: turnstile_site_key
+          target: TURNSTILE_SITE_KEY
+    ports:
+      - "${JOBS_WEB_PORT:-8084}:8080"
     depends_on:
       api:
         condition: service_healthy

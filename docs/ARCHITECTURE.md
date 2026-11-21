@@ -78,6 +78,8 @@ JwtBearer auth (`MapInboundClaims=false`) → rate limiting → ProblemDetails e
 | `IGeofencePolicy` | `GeofencePolicy` (pure logic over the `Geofence` config section, incl. the served area's IANA timezone). Area-neutral port (`Bounds`/`IsServed`/`TimezoneId`) — the single-beachhead scope lives in this implementation only (SYSTEM_DESIGN §17, 2026-08-07) |
 | `IGeocodingGateway` | Explicit `Geocoding:Mode`: `apple` selects `AppleMapsGeocodingGateway` (geocode + typeahead; ES256 team JWT/access-token cache), `google` selects `GoogleGeocodingGateway` (geocode only), and `development` selects `StubGeocodingGateway`; Production rejects the development adapter |
 | `IAnalyticsSink` | `StdoutLogAnalyticsSink` (structured JSON line → stdout → Promtail/Loki) |
+| `ITownGeocoder` / `IJobRepository` | The adapter `Geocoding:Mode` selects, registered again under the town port (a United States town's name, state and centre) / `EfJobRepository` (listed roles only, through `JobListingRule`) |
+| `IJobPostingRepository` | `EfJobPostingRepository` (an owner's roles of any status; a per-account advisory lock serializes publishing and reopening) |
 | `IIdTokenVerifier` ×2 | `GoogleIdTokenVerifier` / `AppleIdTokenVerifier` (JWKS via cached OIDC discovery; explicit enabled/disabled modes; Apple required in Production) |
 | `IIdentityRepository` | `EfIdentityRepository` (users, logins, refresh tokens, agreements) |
 | `IAccessTokenIssuer` | `JwtAccessTokenIssuer` (HS256; key required; known repository keys rejected in Production) |
@@ -94,6 +96,8 @@ JwtBearer auth (`MapInboundClaims=false`) → rate limiting → ProblemDetails e
 | `IVenueManagerRepository` / `IManageRepository` | `EfVenueManagerRepository` (read-only — Admin writes the venue↔manager links) / `EfManageRepository` (venue/room CRUD, venue-manager-scoped) |
 | `IImageProcessor` | `ImageSharpImageProcessor` (metadata-first 12,000px/30 MP/single-frame gate, two-slot processing cap, auto-orient, metadata strip, JPEG variants; ImageSharp 3.1.x) |
 | `IMediaStore` | Explicit `Media:Mode`: `objectStorage` selects `S3MediaStore` (DO Spaces, public-read/CDN); `development` selects `LocalDiskMediaStore` (served at `/media`); Production requires object storage |
+| `IPrivateDocumentStore` | Résumés only. The same `Media:Mode` switch: `S3PrivateDocumentStore` (the media bucket, private objects under `resumes/`, never a URL) or `LocalDiskPrivateDocumentStore` (`Jobs:PrivateDocumentRoot`, a folder the API does not serve) |
+| `IJobPageFetcher` | `GuardedPageFetcher`: the import route's fetch of one page from an address a stranger supplies, under the rules in `contracts/jobs.md` → The fetch rules |
 
 ## Modules (as built)
 
@@ -164,7 +168,11 @@ only at T−1d for the booking's first occurrence; recurring sessions do not pro
 **Data retention** — `DataRetentionWorker` runs one config-backed daily pass in a fresh scope,
 with at most 500 rows handled per class. It removes terminal refresh tokens after 30 days,
 notifications after 12 months, replay keys after 30 days, private correspondence two years after
-application/booking closure, and delivered/terminal outbox rows after 30 days. Closure is judged on
+application/booking closure, and delivered/terminal outbox rows after 30 days. Job applications
+and their résumé files go 180 days after their role stopped being listed
+(`JobListingRule.NotListedSince`: the earliest of expiry, closing and takedown), in a pass of
+their own after the others commit: files first, then rows, and the rows stay when the file store
+fails. Closure is judged on
 **effective** application status: an undecided row past `ExpiresAtUtc` is closed by its deadline
 even though only a read path's lazy sweep ever persists `expired`, so an abandoned application
 nobody opens again is still redacted on time. Correspondence
@@ -396,6 +404,50 @@ runtime. Canonical origins come only from `Seo:PublicBaseUrl` (`IPublicBaseResol
 request-origin fallback is a Development convenience — a prefix deployment requires the key).
 `public/terms.html` + `privacy.html` are real pages (founder's preview text —
 legal review is a launch gate).
+
+**Jobs** (reads and posting built 2026-11-21; `docs/contracts/jobs.md`; web-only, and no
+web page reads it yet) — the job board's tables (027: `job_organizations`, `job_places`, `jobs`,
+`job_applications`) and three anonymous reads: `GET /jobs` (every listed role, newest first,
+capped at 500, with the named areas), `GET /jobs/{slug}` (404 unless listed) and
+`GET /jobs/where?q=` (one United States town from the geocoder; found answers cached in
+process for a day; its own `jobs-where` rate policy). Whether a role is listed is one rule,
+`JobListingRule`, judged on read: open, not past `ExpiresAtUtc`, not taken down; no worker
+flips a status. A town's area is one rule, `JobAreas.KeyFor`, stored on the town's row.
+Posting is `JobPostingService`: `POST /jobs` (agreements-gated, Turnstile, honors
+`Idempotency-Key`), `PATCH /jobs/{id}`, close, reopen and `GET /me/jobs`, under the
+`jobs-post` rate policy. Publishing finds or creates the employer by (account, name),
+records its confirmation of the statement (`JobStatement.CurrentVersion`), finds or
+geocodes the town and stores the role in one transaction behind a per-account advisory
+lock, with at most 20 listed roles an account; afterwards it sends one plain email to
+`Jobs:OperatorEmail` (none when unset; a failure is logged and never fails the request).
+The field rules are `JobPostingRules`.
+The role page is `GET /role/{slug}` on `WebDocumentController` (`Services/Seo/RoleDocumentRenderer`,
+wording in `RoleText`; `docs/contracts/seo.md`, "Role pages"): the role in words, a `JobPosting`
+block and the wire role as inert JSON on the job site's own frame, or one designed 404 for any
+role that is not listed. It is served whatever the flag `jobs.front_door` says. The flag is off
+by default and read only by `sitemap.xml`, which with it on lists `/` and every listed role
+(`IJobRepository.GetListedAddressesAsync`) and no venue room.
+Applying is `JobApplicationService`: `POST /jobs/{slug}/applications` (multipart,
+agreements-gated, Turnstile, `jobs-apply` rate policy), `GET /me/job-applications`,
+`GET /me/jobs/{id}/applications` and `GET /me/job-applications/{id}/resume`. A résumé is
+accepted on its bytes (`ResumeFileRule`: PDF, `.docx` or `.doc`, at most 5 MB), written to
+`IPrivateDocumentStore` before the row, and removed again if the transaction fails; the row,
+the owner's `jobApplicationReceived` inbox row and its email work commit together. One
+application per person per role is the database's unique index, answered as
+`409 already_applied`. Anyone who is neither the sender nor the role's owner gets 404.
+`DELETE /me` first runs `JobAccountCleanup`: the account's open roles are closed, and every
+application it sent or its roles received is deleted, file first. Résumés are the first
+personal documents Steeple holds; `docs/contracts/jobs.md` → Résumés says who reads them,
+where they are kept and when they go.
+Import from a link is `POST /jobs/import` (anonymous, Turnstile, `jobs-import` rate policy):
+`GuardedPageFetcher` fetches the one page under the rules in `docs/contracts/jobs.md` → The
+fetch rules, the API's only outbound request to an address a stranger supplies, and
+`JobPostingExtractor` reads a schema.org `JobPosting` or the page's title tags into the
+fields `POST /jobs` takes. Nothing is stored and nothing unparsed is returned.
+Admin's takedown is the Jobs page described under Admin above. The web project's apply and
+post screens are not built (`docs/backlog/job-board/build_plan.md`, phases 6 to 11). `028-jobs-dev-seed.sql` is a
+local fixture of invented roles and is never deployed.
+
 ### Retired Web.v1 history
 
 The first web surface was an ASP.NET MVC + HTMX + Leaflet application with an encrypted-
@@ -424,7 +476,8 @@ config (see `mobile/README.md`).
 **Admin** — HTMX dashboard over Postgres via Persistence; no in-app auth **by design**
 (authelia at the edge; trusts the forwarded `Remote-User` header for audit attribution).
 Reduced 2026-08-05 to what an operator actually does (web-v2 migration D3) — three action
-surfaces plus one takedown lever, over four screens:
+surfaces plus one takedown lever, over four screens, and since 2026-11-21 a fifth for the
+job board:
 
 - **Review queue** (`/admin/review`) — the steady-state screen. One card per room with a
   pending `PublishRequestedAtUtc`: listing preview (photos, description, capacity, price),
@@ -442,8 +495,16 @@ surfaces plus one takedown lever, over four screens:
 - **Venue managers** (`/admin/venue-managers`) — linking by sign-in email, the concierge
   step that makes a church account a provider.
 - **Overview** (`/admin`) — four real counts and a pointer at the queue.
+- **Jobs** (`/admin/jobs`, 2026-11-21) — the job board's roles, newest first, 50 to a page from
+  a paged query (never `Snapshot()`), searched by title or employer in the database. Each row
+  shows title, employer, town, posted date, status, application count and when the employer
+  confirmed the statement. **Take down** stamps `TakenDownAtUtc`/`TakenDownBy` and **Restore**
+  clears them; both bump `UpdatedAtUtc`. The status shown is `AdminJobRule.StatusFor`, Admin's
+  copy of the API's `JobListingRule.StatusFor` (Admin cannot reference the API), held equal by
+  `AdminJobsIntegrationTests`. The page never shows a note, a reply address or a résumé.
 
-Decisions log `listing_moderated` / `listing_unlisted_by_operator` stdout lines in the same
+Decisions log `listing_moderated` / `listing_unlisted_by_operator` /
+`job_taken_down_by_operator` / `job_restored_by_operator` stdout lines in the same
 shape as `IAnalyticsSink`, attributed to the forwarded `Remote-User` header (falling back to
 `"local-dev"` locally). Admin proxies local-disk `media/...` photos from the API on its own
 origin; absolute CDN photos remain config-pinned in CSP `img-src` (`Admin:MediaImageOrigins`) —
@@ -556,7 +617,11 @@ Web: clean History-API routes (2026-08-08) — `/` · `/browse` · `/venue/{venu
 `/journal` · `/desk[/{venueSlug}]` · `/letter/{applicationId}`; old `#/…` shapes convert on
 boot (see `src/Steeple.Web.v2/README.md`, `docs/contracts/web.md`).
 Admin: `/admin` (overview), `/admin/review` (first-listing decisions + review-comment
-hide/unhide), `/admin/listings` (Unlist takedown), `/admin/venue-managers` (linking).
+hide/unhide), `/admin/listings` (Unlist takedown), `/admin/venue-managers` (linking),
+`/admin/jobs` (job-board roles: take down, restore). Those are the application's own paths.
+Production's edge strips one `/admin` and forwards `X-Forwarded-Prefix: /admin`, so there the
+overview is `/admin` and every other page is `/admin/admin/…` (the Jobs page is
+`/admin/admin/jobs`); links and form posts are built from the path base and follow it.
 
 API: full specs in `CONTRACTS.md` — Discovery §3, Identity §4, Applications /
 Notifications / Bookings §5, Manage §6.

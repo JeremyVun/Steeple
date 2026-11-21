@@ -1,0 +1,457 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
+using Steeple.Api.Contracts.Jobs;
+
+namespace Steeple.Api.Services.Seo;
+
+/// <summary>
+/// The job board's role page and its not-found counterpart (docs/contracts/seo.md, Role pages).
+/// A crawler reads this response and nothing else, so it carries the whole role in words and as
+/// a <c>JobPosting</c> before any script runs; the job site's own entry files then start the app
+/// on the same frame <c>src/Steeple.Jobs.Web/index.html</c> has.
+/// </summary>
+/// <remarks>
+/// Every value an employer typed, or an import read from another site, goes through
+/// <see cref="HtmlEncoder"/> as text and is never turned into a link; both script blocks are
+/// written by <see cref="JsonSerializer"/> with its HTML-safe encoder. The job site is hosted at
+/// the root of its origin only, so the base and the entry files are root addresses.
+/// </remarks>
+public sealed class RoleDocumentRenderer : IRoleDocumentRenderer
+{
+    private const string NoCache = "no-cache";
+    private const string SiteName = "Steeple";
+    private const int DescriptionMaxLength = 160;
+
+    /// <summary>The board lists United States roles only; neither a town nor pay carries a country or a currency.</summary>
+    private const string Country = "US";
+    private const string Currency = "USD";
+
+    private const string Icon =
+        "<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 21 14 25 14 25 17 23 17 23 30 19 30 19 24a3 3 0 0 0-6 0v6H9V17H7v-3h4Z' fill='%23C0623F'/%3E%3C/svg%3E\">";
+
+    private static readonly HtmlEncoder Encoder = HtmlEncoder.Create(UnicodeRanges.All);
+    private static readonly JsonSerializerOptions LinkedDataJson = new();
+
+    /// <summary>The handed-over role is the wire's <c>JobDetail</c> verbatim, so the app reads it as it reads the API.</summary>
+    private static readonly JsonSerializerOptions BootstrapJson = new(JsonSerializerDefaults.Web);
+
+    /// <inheritdoc />
+    public WebDocument RenderRole(PublicBase publicBase, JobRolePage page)
+    {
+        var role = page.Role;
+        var canonical = publicBase.Absolute(RolePath(role.Slug));
+        var title = RoleTitle(role);
+        var description = RoleDescription(role);
+
+        var html = new StringBuilder(16384);
+        html.Append("<!doctype html><html lang=\"en\" class=\"js-root\"><head><meta charset=\"utf-8\">")
+            .Append("<base href=\"/\">")
+            .Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+            .Append("<title>").Append(Text(title)).Append("</title>");
+        Meta(html, "name", "description", description);
+        html.Append("<link rel=\"canonical\" href=\"").Append(Text(canonical)).Append("\" data-steeple-role-meta>");
+        Meta(html, "name", "robots", "index,follow");
+        Meta(html, "property", "og:type", "website");
+        Meta(html, "property", "og:site_name", SiteName);
+        Meta(html, "property", "og:title", title);
+        Meta(html, "property", "og:description", description);
+        Meta(html, "property", "og:url", canonical);
+        Meta(html, "name", "twitter:card", "summary");
+        Meta(html, "name", "twitter:title", title);
+        Meta(html, "name", "twitter:description", description);
+        html.Append("<meta name=\"theme-color\" content=\"#fbf7f0\">")
+            .Append(Icon)
+            .Append("<link rel=\"stylesheet\" href=\"/app.css\">")
+            .Append("<script type=\"application/ld+json\" data-steeple-role-meta>")
+            .Append(JsonSerializer.Serialize(BuildJobPosting(page, canonical), LinkedDataJson))
+            .Append("</script>")
+            .Append("<script id=\"steeple-role-bootstrap\" type=\"application/json\">")
+            .Append(JsonSerializer.Serialize(role, BootstrapJson))
+            .Append("</script>")
+            .Append("</head><body>");
+
+        // The frame of the job site's index.html, in the state the app gives it for an open role,
+        // so its stylesheet lays the printed role out where the app's own panel will be.
+        html.Append("<div id=\"js\" class=\"js\" data-screen=\"browse\" data-view=\"list\" data-pane=\"right\" data-sheet=\"1\" data-kind=\"role\" data-board=\"loading\">")
+            .Append("<header class=\"js-top\" id=\"js-top\"></header>")
+            .Append("<section class=\"js-left\" id=\"js-left\">")
+            .Append("<div class=\"js-brand\" id=\"js-brand\"></div>")
+            .Append("<div class=\"js-head\" id=\"js-head\"></div>")
+            .Append("<div class=\"js-listwrap\" id=\"js-listwrap\"></div>")
+            .Append("</section>")
+            .Append("<section class=\"js-right\" id=\"js-right\">")
+            .Append("<nav class=\"js-nav js-nav--pane\" id=\"js-nav\" aria-label=\"Steeple\"></nav>")
+            .Append("<div class=\"js-mapwrap\" id=\"js-mapwrap\">")
+            .Append("<div class=\"js-map dm-map\" id=\"js-map\"></div>")
+            .Append("<div class=\"js-mapover\" id=\"js-mapover\"></div>")
+            .Append("</div>")
+            .Append("<div class=\"js-sheet\" id=\"js-sheet\" data-key=\"printed-role\">");
+        AppendRole(html, role);
+        html.Append("</div></section><div class=\"js-layer\" id=\"js-layer\"></div></div>")
+            .Append("<script type=\"module\" src=\"/app.js\"></script>")
+            .Append("</body></html>");
+
+        return new WebDocument(StatusCodes.Status200OK, html.ToString(), NoCache, Robots: null);
+    }
+
+    /// <inheritdoc />
+    public WebDocument RenderRoleNotFound()
+    {
+        // The job site's 404.html with a role's own words: self-contained, no script, nothing to index.
+        var html = new StringBuilder(2048)
+            .Append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
+            .Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+            .Append("<meta name=\"robots\" content=\"noindex\">")
+            .Append("<title>Role no longer listed | ").Append(SiteName).Append("</title>")
+            .Append("<meta name=\"theme-color\" content=\"#fbf7f0\">")
+            .Append(Icon)
+            .Append("<style>")
+            .Append("html{background:#fbf7f0}")
+            .Append("body{margin:0;background:#fbf7f0;color:#2a2620;")
+            .Append("font:16px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;")
+            .Append("-webkit-font-smoothing:antialiased}")
+            .Append(".nf{max-width:34rem;margin:0 auto;padding:22vh 20px 72px}")
+            .Append(".nf__brand{display:inline-flex;align-items:center;min-height:44px;")
+            .Append("font:400 20px/1.2 'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;color:#2a2620;text-decoration:none}")
+            .Append(".nf__title{margin:16px 0 6px;font:400 30px/1.2 'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;")
+            .Append("letter-spacing:-0.006em}")
+            .Append(".nf__prose{margin:0;color:#5c544a}")
+            .Append(".nf__actions{margin:30px 0 0}")
+            .Append(".nf__cta{display:inline-block;padding:11px 24px;border-radius:999px;background:#b0552f;color:#ffffff;")
+            .Append("font-size:15px;font-weight:550;text-decoration:none}")
+            .Append(".nf__cta:hover{background:#a44d2e}")
+            .Append(":focus-visible{outline:2px solid #46603f;outline-offset:2px;border-radius:4px}")
+            .Append("</style></head><body><div class=\"nf\">")
+            .Append("<a class=\"nf__brand\" href=\"/\">Steeple</a><main>")
+            .Append("<h1 class=\"nf__title\">This role is no longer listed</h1>")
+            .Append("<p class=\"nf__prose\">It may have been filled, or its closing date may have passed.</p>")
+            .Append("<p class=\"nf__actions\"><a class=\"nf__cta\" href=\"/\">Browse roles</a></p>")
+            .Append("</main></div></body></html>");
+
+        return new WebDocument(StatusCodes.Status404NotFound, html.ToString(), NoCache, Robots: "noindex");
+    }
+
+    /// <summary>A role's canonical path, relative to the deployment root; the sitemap's <c>loc</c> uses it too.</summary>
+    public static string RolePath(string slug) => $"role/{Uri.EscapeDataString(slug)}";
+
+    /// <summary><c>{Title} at {Employer}, {Town}, {ST} | Steeple</c>; a remote role says Remote where the town would be.</summary>
+    public static string RoleTitle(JobDetailDto role)
+    {
+        var where = role.IsRemote || role.Place is null ? "Remote" : $"{role.Place.Town}, {role.Place.State}";
+        return $"{SeoText.Squash(role.Title)} at {SeoText.Squash(role.Employer.Name)}, {where} | {SiteName}";
+    }
+
+    /// <summary>
+    /// The role, employer and town, then hours, pay and closing date when stated, then as much of
+    /// the summary as fits. One line, cut at a word.
+    /// </summary>
+    public static string RoleDescription(JobDetailDto role)
+    {
+        var remote = role.IsRemote || role.Place is null;
+        var facts = new StringBuilder()
+            .Append(SeoText.Squash(role.Title)).Append(" at ").Append(SeoText.Squash(role.Employer.Name));
+        if (!remote)
+        {
+            facts.Append(" in ").Append(role.Place!.Town).Append(", ").Append(role.Place.State);
+        }
+
+        var employment = RoleText.Employment(role.Employment);
+        facts.Append(". ").Append(remote ? "Remote, " + employment.ToLowerInvariant() : employment);
+        if (role.Pay is { } pay)
+        {
+            facts.Append(", ").Append(RoleText.Pay(pay));
+        }
+
+        facts.Append('.');
+        if (role.ClosingDate is { } closes)
+        {
+            facts.Append(" Closes ").Append(RoleText.Date(closes)).Append('.');
+        }
+
+        var summary = SeoText.Squash(role.Summary);
+        if (summary.Length > 0 && facts.Length + 32 < DescriptionMaxLength)
+        {
+            facts.Append(' ').Append(summary);
+        }
+
+        return SeoText.Clip(facts.ToString(), DescriptionMaxLength);
+    }
+
+    /// <summary>
+    /// The role in the role panel's own markup (<c>src/Steeple.Jobs.Web/src/ui/role.js</c>), with
+    /// links where the panel has buttons, so it reads and works before the app starts.
+    /// </summary>
+    private static void AppendRole(StringBuilder html, JobDetailDto role)
+    {
+        var employer = role.Employer;
+        html.Append("<div class=\"js-pane\">")
+            .Append("<div class=\"js-backrow\"><a class=\"js-back\" href=\"/\"><span>All roles</span></a></div>")
+            .Append("<article class=\"js-role\" data-role=\"").Append(Text(role.Slug)).Append("\">")
+            .Append("<header class=\"js-role__head\"><h1 class=\"js-role__title\">").Append(Text(role.Title)).Append("</h1>")
+            .Append("<p class=\"js-role__who\">").Append(Text(RoleText.Who(role))).Append("</p></header>")
+            .Append("<div class=\"js-role__cols\"><div class=\"js-role__main\"><dl class=\"js-facts\">");
+
+        if (role.IsRemote || role.Place is null)
+        {
+            Fact(html, "Workplace", "Remote", role.Place is { } office ? $"Head office in {office.Town}, {office.State}." : null);
+        }
+
+        Fact(html, "Pay", role.Pay is null ? "Not stated" : RoleText.Pay(role.Pay), Quoted(RoleText.PayQualifier(role.Pay)), none: role.Pay is null);
+        Fact(html, "Employment", RoleText.Employment(role.Employment), Quoted(role.HoursNote));
+        Fact(
+            html,
+            "Closes",
+            role.NoClosingDate ? "Open until filled" : role.ClosingDate is { } closes ? RoleText.Date(closes) : "Not stated",
+            note: null,
+            none: !role.NoClosingDate && role.ClosingDate is null);
+        Fact(html, "Tradition", employer.Tradition ?? "Not stated", note: null, none: employer.Tradition is null);
+        switch (role.StatementOfFaith)
+        {
+            case true:
+                Fact(
+                    html,
+                    "Statement of faith",
+                    "Applicants must agree",
+                    $"The listing asks applicants to agree with this employer’s beliefs. Steeple does not hold the statement; ask {employer.Name} for it.");
+                break;
+            case false:
+                Fact(html, "Statement of faith", "Not required", note: null);
+                break;
+            default:
+                Fact(html, "Statement of faith", "Not mentioned in the listing", note: null, none: true);
+                break;
+        }
+
+        if (role.Housing == true)
+        {
+            Fact(html, "Housing", "Offered", note: null);
+        }
+
+        html.Append("</dl><div class=\"js-act\"><div class=\"js-act__row\">")
+            .Append("<a class=\"pill pill--primary js-apply\" href=\"/").Append(Text(RolePath(role.Slug))).Append("/apply\">Apply on Steeple</a>")
+            .Append("</div><p class=\"js-act__next\">You sign in, write a short note and attach one résumé. ")
+            .Append(Text(employer.Name)).Append(" reads it on Steeple.</p></div>")
+            .Append("<div class=\"js-role__body\" id=\"js-role-body\">");
+
+        AppendSummary(html, role.Summary, panel: true);
+        AppendList(html, "<h2 class=\"js-h2\">Responsibilities</h2>", role.Responsibilities, panel: true);
+        AppendList(html, "<h2 class=\"js-h2\">Qualifications</h2>", role.Qualifications, panel: true);
+        if (!string.IsNullOrWhiteSpace(employer.About) || !string.IsNullOrWhiteSpace(role.Attendance))
+        {
+            html.Append("<h2 class=\"js-h2\">About ").Append(Text(employer.Name)).Append("</h2>");
+            Paragraph(html, employer.About);
+            Paragraph(html, role.Attendance);
+        }
+
+        if (!string.IsNullOrWhiteSpace(role.BenefitsText))
+        {
+            html.Append("<h2 class=\"js-h2\">Benefits</h2>");
+            Paragraph(html, role.BenefitsText);
+        }
+
+        html.Append("<p class=\"js-role__posted\">Posted ")
+            .Append(Text(RoleText.Date(JobListingRule.ClosingDay(role.PublishedAtUtc))))
+            .Append("</p></div></div></div></article></div>");
+    }
+
+    private static void Fact(StringBuilder html, string label, string value, string? note, bool none = false)
+    {
+        html.Append("<div class=\"js-fact\"><dt>").Append(label).Append("</dt><dd><span class=\"js-fact__value")
+            .Append(none ? " is-none" : "").Append("\">").Append(Text(value)).Append("</span>");
+        if (note is not null)
+        {
+            html.Append("<span class=\"js-fact__note\">").Append(Text(note)).Append("</span>");
+        }
+
+        html.Append("</dd></div>");
+    }
+
+    /// <summary>
+    /// Each line of a summary is a paragraph, and a run of lines that start "- " is one list (an
+    /// imported listing arrives that way). <paramref name="panel"/> adds the role panel's classes.
+    /// </summary>
+    private static void AppendSummary(StringBuilder html, string? summary, bool panel)
+    {
+        var items = new List<string>();
+        var start = html.Length;
+        foreach (var raw in (summary ?? "").Split('\n'))
+        {
+            var row = raw.Trim();
+            if (row.Length > 1 && row[0] == '-' && char.IsWhiteSpace(row[1]))
+            {
+                items.Add(row[1..].TrimStart());
+                continue;
+            }
+
+            AppendList(html, "", items, panel);
+            items.Clear();
+            if (row.Length > 0)
+            {
+                html.Append(panel && html.Length == start ? "<p class=\"js-role__lead\">" : "<p>").Append(Text(row)).Append("</p>");
+            }
+        }
+
+        AppendList(html, "", items, panel);
+    }
+
+    private static void AppendList(StringBuilder html, string heading, IReadOnlyList<string> items, bool panel)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        html.Append(heading).Append(panel ? "<ul class=\"js-points\">" : "<ul>");
+        foreach (var item in items)
+        {
+            html.Append("<li>").Append(Text(item)).Append("</li>");
+        }
+
+        html.Append("</ul>");
+    }
+
+    private static void Paragraph(StringBuilder html, string? text)
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            html.Append("<p>").Append(Text(text)).Append("</p>");
+        }
+    }
+
+    /// <summary>
+    /// One <c>JobPosting</c>, with the properties Google's job posting documentation lists as
+    /// required and recommended (docs/contracts/seo.md records them and the date they were read).
+    /// A remote role states no workplace: it is <c>TELECOMMUTE</c> for applicants in the country.
+    /// </summary>
+    private static Dictionary<string, object?> BuildJobPosting(JobRolePage page, string canonical)
+    {
+        var role = page.Role;
+        var organization = new Dictionary<string, object?>
+        {
+            ["@type"] = "Organization",
+            ["name"] = role.Employer.Name,
+        };
+        if (Uri.TryCreate(role.Employer.Website, UriKind.Absolute, out var website)
+            && (website.Scheme == Uri.UriSchemeHttp || website.Scheme == Uri.UriSchemeHttps))
+        {
+            organization["sameAs"] = role.Employer.Website;
+        }
+
+        var posting = new Dictionary<string, object?>
+        {
+            ["@context"] = "https://schema.org",
+            ["@type"] = "JobPosting",
+            ["title"] = role.Title,
+            ["description"] = JobDescription(role),
+            ["datePosted"] = Instant(role.PublishedAtUtc),
+            ["validThrough"] = Instant(page.ExpiresAtUtc),
+            ["employmentType"] = EmploymentType(role.Employment),
+            ["hiringOrganization"] = organization,
+        };
+
+        if (role.IsRemote || role.Place is null)
+        {
+            posting["jobLocationType"] = "TELECOMMUTE";
+            posting["applicantLocationRequirements"] = new Dictionary<string, object?>
+            {
+                ["@type"] = "Country",
+                ["name"] = "USA",
+            };
+        }
+        else
+        {
+            posting["jobLocation"] = new Dictionary<string, object?>
+            {
+                ["@type"] = "Place",
+                ["address"] = new Dictionary<string, object?>
+                {
+                    ["@type"] = "PostalAddress",
+                    ["addressLocality"] = role.Place.Town,
+                    ["addressRegion"] = role.Place.State,
+                    ["addressCountry"] = Country,
+                },
+            };
+        }
+
+        if (role.Pay is { } pay && SalaryUnit(pay.Period) is { } unit)
+        {
+            var amount = new Dictionary<string, object?> { ["@type"] = "QuantitativeValue" };
+            if (pay.Max is { } max)
+            {
+                amount["minValue"] = pay.Min;
+                amount["maxValue"] = max;
+            }
+            else
+            {
+                amount["value"] = pay.Min;
+            }
+
+            amount["unitText"] = unit;
+            posting["baseSalary"] = new Dictionary<string, object?>
+            {
+                ["@type"] = "MonetaryAmount",
+                ["currency"] = Currency,
+                ["value"] = amount,
+            };
+        }
+
+        posting["identifier"] = new Dictionary<string, object?>
+        {
+            ["@type"] = "PropertyValue",
+            ["name"] = role.Employer.Name,
+            ["value"] = role.Slug,
+        };
+        posting["directApply"] = true;
+        posting["url"] = canonical;
+        return posting;
+    }
+
+    /// <summary>The role's own text as the paragraphs and lists a job description is read in.</summary>
+    private static string JobDescription(JobDetailDto role)
+    {
+        var html = new StringBuilder(4096);
+        AppendSummary(html, role.Summary, panel: false);
+        if (role.IsRemote || role.Place is null)
+        {
+            html.Append("<p>This role is remote.</p>");
+        }
+
+        Paragraph(html, role.HoursNote);
+        AppendList(html, "<p>Responsibilities</p>", role.Responsibilities, panel: false);
+        AppendList(html, "<p>Qualifications</p>", role.Qualifications, panel: false);
+        Paragraph(html, role.BenefitsText);
+        return html.ToString();
+    }
+
+    private static string EmploymentType(string employment) => employment switch
+    {
+        "fullTime" => "FULL_TIME",
+        "partTime" => "PART_TIME",
+        "bivocational" => "PART_TIME",
+        "interim" => "TEMPORARY",
+        "contract" => "CONTRACTOR",
+        _ => "OTHER",
+    };
+
+    private static string? SalaryUnit(string period) => period switch
+    {
+        "year" => "YEAR",
+        "month" => "MONTH",
+        "hour" => "HOUR",
+        _ => null,
+    };
+
+    private static string Instant(DateTimeOffset instant) =>
+        instant.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    private static string? Quoted(string? text) => string.IsNullOrWhiteSpace(text) ? null : $"“{text}”";
+
+    private static string Text(string? value) => Encoder.Encode(value ?? string.Empty);
+
+    private static void Meta(StringBuilder html, string attribute, string name, string content) =>
+        html.Append("<meta ").Append(attribute).Append("=\"").Append(name).Append("\" content=\"").Append(Text(content))
+            .Append("\" data-steeple-role-meta>");
+}

@@ -5,10 +5,10 @@ namespace Steeple.Api.Controllers;
 
 /// <summary>
 /// The crawler-facing documents the API renders at the root of the public origin
-/// (docs/contracts/seo.md SEO-D3): the listing document, and the crawl policy that names its
-/// sitemap. Deliberately outside <c>/api/v1</c> — these are web documents at the addresses the
-/// public asks for, not a new JSON wire contract. nginx proxies these two paths and serves every
-/// other clean route as a static file itself.
+/// (docs/contracts/seo.md SEO-D3): the listing document, the job board's role page, and the
+/// crawl policy that names the sitemap. Deliberately outside <c>/api/v1</c> — these are web
+/// documents at the addresses the public asks for, not a new JSON wire contract. Each site's
+/// nginx proxies its own of these paths and serves every other clean route as a static file.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,6 +34,9 @@ public sealed class WebDocumentController : ControllerBase
     /// repository and the logs.
     /// </summary>
     private const int MaxSlugLength = 150;
+
+    /// <summary>The width of <c>jobs.Slug</c>.</summary>
+    private const int MaxRoleSlugLength = 160;
 
     private readonly IListingService _listings;
     private readonly IWebDocumentRenderer _renderer;
@@ -86,6 +89,41 @@ public sealed class WebDocumentController : ControllerBase
     }
 
     /// <summary>
+    /// The job board's role page (docs/contracts/seo.md, Role pages). Resolves through the listed
+    /// rule, so a closed, expired, taken-down or unknown role is one indistinguishable 404. It is
+    /// served whatever <c>jobs.front_door</c> says: the flag decides only what the sitemap lists.
+    /// </summary>
+    /// <remarks>
+    /// The two services arrive on the action so the venue routes' constructor stays as it was.
+    /// </remarks>
+    [HttpGet("/role/{slug}")]
+    public async Task<IActionResult> Role(
+        string slug,
+        [FromServices] IJobReadService jobs,
+        [FromServices] IRoleDocumentRenderer renderer,
+        CancellationToken ct)
+    {
+        if (!IsSlugShaped(slug, MaxRoleSlugLength))
+        {
+            return Document(renderer.RenderRoleNotFound());
+        }
+
+        var page = await jobs.GetRolePageAsync(slug, ct);
+        if (page is null)
+        {
+            return Document(renderer.RenderRoleNotFound());
+        }
+
+        var publicBase = _publicBase.Resolve(Request);
+        if (Request.Path.Value?.EndsWith('/') == true)
+        {
+            return RedirectPermanent(publicBase.Absolute(RoleDocumentRenderer.RolePath(page.Role.Slug)) + Request.QueryString);
+        }
+
+        return Document(renderer.RenderRole(publicBase, page));
+    }
+
+    /// <summary>
     /// The crawl policy. Rendered here rather than shipped in the bundle because its
     /// <c>Sitemap:</c> line has to be a fully-qualified URL — a relative one is ignored by every
     /// crawler, and autodiscovery is the only sitemap-discovery mechanism this deployment has
@@ -119,9 +157,9 @@ public sealed class WebDocumentController : ControllerBase
         };
     }
 
-    private static bool IsSlugShaped(string? slug)
+    private static bool IsSlugShaped(string? slug, int maxLength = MaxSlugLength)
     {
-        if (string.IsNullOrEmpty(slug) || slug.Length > MaxSlugLength)
+        if (string.IsNullOrEmpty(slug) || slug.Length > maxLength)
         {
             return false;
         }

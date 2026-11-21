@@ -1,0 +1,1934 @@
+/* Steeple design tokens — web binding of steeple docs/DESIGN_SYSTEM.md.
+   Every UI element derives from these; no raw color values in components. */
+
+:root {
+  --paper: #fbf7f0;
+  --paper-deep: #f3ece0;
+  --card: #ffffff;
+  --ink: #2a2620;
+  --ink-soft: #5c544a;
+  --ink-faint: #6b6253;
+  --sage: #5b7553;
+  --sage-deep: #46603f;
+  --sage-tint: #e7eee3;
+  --terracotta: #c0623f;
+  --terracotta-strong: #b0552f;
+  --terracotta-deep: #a44d2e;
+  --terracotta-tint: #f6e4db;
+  --line: #e6decf;
+  --line-strong: #d8ceba;
+
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+
+  --touch-target: 44px;
+  --radius-card: 14px;
+  --radius-input: 9px;
+  --radius-pill: 999px;
+}
+
+/* ── Interface layer tokens ─────────────────────────────────────────────── */
+
+#ui {
+  --rail-width: 400px;
+  --rail-inset: 34px;
+  --sheet-radius: 8px;
+  --paper-sheet: rgba(251, 247, 240, 0.965);
+  --shadow-sheet: 0 18px 40px -22px rgba(42, 38, 32, 0.5),
+    0 3px 10px -6px rgba(42, 38, 32, 0.22);
+  --shadow-chip: 0 8px 20px -14px rgba(42, 38, 32, 0.55);
+  --ease: cubic-bezier(0.22, 0.7, 0.28, 1);
+  --dur: 200ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper);
+  font-family: var(--sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The opening frame as a photograph, on the page before WebGL has drawn a
+   thing (tools/poster.mjs makes it; index.html carries it). The canvas sits
+   over it transparent until its first real frame, then takes the page in one
+   soft crossfade — main.js retires the poster once the fade has landed. */
+#poster img {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  display: block;
+  opacity: 0;
+  /* A finger on the title page is drawing the page up, and the browser must be
+     told so: left to guess, it reads the first move as a scroll it owns, takes
+     the gesture back with a pointercancel, and the roll gets one frame of a
+     drag that was going to be a whole one. */
+  touch-action: none;
+}
+
+#scene.is-live {
+  opacity: 1;
+  transition: opacity 480ms ease;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none; /* interactive children opt back in */
+  font-family: var(--sans);
+  color: var(--ink);
+}
+
+#ui button,
+#ui a,
+.sheet,
+.nav,
+.porch {
+  pointer-events: auto;
+}
+
+/* Anything the visitor cannot see must not be in the way of the pointer. */
+.arrival:not(.is-open),
+.nav:not(.is-open),
+.porch:not(.is-open) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ── The roll ───────────────────────────────────────────────────────────────
+   Two acts, one scroll (core/bus.js, journey/roll.js). The village cranes down
+   onto its own ground while the browse surface rises off the foot of the page,
+   and the two are the same motion: the ground becomes the paper the map is
+   printed on. ui/browse.js publishes the numbers; everything below reads them.
+
+     --roll        0..1, the roll as it stands
+     --roll-fall   1..0, how far the surface still has to rise
+     --roll-title  1..0, how much of the title page is left
+     --roll-sheet  1..0, how much of an overlay sheet is still on the page   */
+
+.browse {
+  --browse-bar: 72px;
+  /* The column beside the map is a column of pictures now, two across. It needs
+     less width to say more, so the map takes what it gives up. */
+  --browse-map: 64%;
+
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--paper);
+  pointer-events: none;
+  /* The lifted edge of a sheet of paper drawn up over the world behind it. */
+  box-shadow: 0 -30px 64px -34px rgba(42, 38, 32, 0.6);
+  transform: translateY(calc(var(--roll-fall, 1) * 100%));
+  will-change: transform;
+}
+
+/* At rest nothing is transformed: the map measures a plain page, and the paper
+   takes its own pointer events instead of passing them to the world behind. */
+.browse.is-landed {
+  transform: none;
+  pointer-events: auto;
+}
+
+/* A letter, a desk or a listing is laid over the surface — the page beneath
+   goes quiet so the correspondence is the only thing being read. */
+.browse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: var(--paper);
+  opacity: 0;
+  transition: opacity 260ms var(--ease);
+}
+
+.browse.is-under::after {
+  opacity: 0.86;
+}
+
+/* An open sheet — a desk, an inbox, a letter, the listing flow — is laid over
+   the surface rather than inside it, so it has to be told to leave. It rides
+   --roll-sheet, which starts moving on the first frame of a roll-up: the sheet
+   goes down and out ahead of the paper and is clear of it well before it lands.
+   Anything that sits still over a moving roll reads as a page that has hung.
+
+   At rest the transform is dropped entirely — a transformed ancestor is the
+   containing block for everything `position: fixed` inside it, and the sheets
+   are laid out against the viewport when they are being read. */
+:root:not(.roll-landed) .guest,
+:root:not(.roll-landed) .hostdesk {
+  transform: translateY(calc((1 - var(--roll-sheet, 1)) * 62vh));
+  opacity: var(--roll-sheet, 1);
+  will-change: transform, opacity;
+}
+
+/* The top line rides the roll with everything else: `position: fixed` inside a
+   transformed surface is fixed to the surface. It stands above the veil too —
+   the way out of a letter must never be dimmed along with what is under it. */
+.browse .nav,
+.browse .porch {
+  z-index: 7;
+}
+
+.browse .nav {
+  top: 15px;
+}
+
+.browse .nav::before {
+  display: none;
+}
+
+.browse .porch {
+  top: 19px;
+}
+
+/* ── Browse ambience ────────────────────────────────────────────────────────
+   The title page has weather over it; the product should not feel as though it
+   moved indoors. Two cloud shadows cross the paper over three or four minutes,
+   and now and then a bird passes along the top line, between the wordmark and
+   the porch. CSS only — the village's renderer stays asleep behind all of this
+   — and none of it is meant to be noticed. The map is opaque, so what this
+   actually washes is the top line and the paper the results are set on. */
+
+.browse__sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* A cloud shadow is drawn as one tile, repeated across the page, and moved by
+   exactly one tile. Two rules keep it a shadow rather than a shape, and both
+   are load-bearing — breaking either one is the grey band that used to sweep
+   across the search view (wave 6):
+
+     1. Every gradient reaches `transparent` well inside its own tile, in both
+        axes. A gradient still carrying ink where its box ends leaves the box's
+        own edge printed on the paper as a step of a few units of grey, and the
+        animation then walks that step across the page. Keep
+        centre ± radius × stop inside 0–100%, and check it when you retune.
+     2. The travel is exactly one tile, so the loop closes on itself: no snap
+        back to a full sky every few minutes.
+
+   The element is one tile wider than the page and offset by one tile, so its
+   own edges are never on screen either — and the tile is measured in vw so that
+   the layer stays the same size relative to the page it is washing. A fixed
+   pixel tile makes a phone carry a composited layer ten screens wide, and the
+   page pays for it in dropped taps. */
+.browse__cloud {
+  --cloud-tile: 150vw;
+
+  position: absolute;
+  top: -40%;
+  left: calc(var(--cloud-tile) * -1);
+  width: calc(100% + var(--cloud-tile));
+  height: 180%;
+  background-repeat: repeat-x;
+  background-size: var(--cloud-tile) 100%;
+  background-image:
+    radial-gradient(
+      33% 30% at 26% 26%,
+      color-mix(in srgb, var(--ink) 7%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      23% 21% at 50% 66%,
+      color-mix(in srgb, var(--ink) 5.5%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      33% 26% at 74% 40%,
+      color-mix(in srgb, var(--ink) 6%, transparent),
+      transparent 70%
+    );
+  animation: browse-clouds 190s linear infinite;
+}
+
+/* A second, thinner layer the other way, on a wider tile: two speeds and two
+   periods is what stops a drift from reading as one image being slid across. */
+.browse__cloud--high {
+  --cloud-tile: 190vw;
+
+  top: -66%;
+  height: 150%;
+  opacity: 0.66;
+  animation-duration: 355s;
+  animation-direction: reverse;
+}
+
+@keyframes browse-clouds {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(var(--cloud-tile), 0, 0);
+  }
+}
+
+/* Three minutes apart, and it takes twenty seconds to cross: at this size and
+   this weight it is a mark on the paper you catch out of the corner of an eye. */
+.browse__bird {
+  position: absolute;
+  top: 21px;
+  left: 0;
+  width: 15px;
+  height: 9px;
+  opacity: 0;
+  background: center / contain no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 8'%3E%3Cpath d='M1 6.2c2.4-.2 3.9-1.6 5-4.1.4-.9 1.6-.9 2 0 1.1 2.5 2.6 3.9 5 4.1' fill='none' stroke='%232a2620' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E");
+  animation: browse-bird 187s linear infinite;
+}
+
+@keyframes browse-bird {
+  0%,
+  84% {
+    transform: translate3d(19vw, 11px, 0);
+    opacity: 0;
+  }
+  86% {
+    opacity: 0.16;
+  }
+  95% {
+    opacity: 0.16;
+  }
+  97%,
+  100% {
+    transform: translate3d(76vw, -5px, 0);
+    opacity: 0;
+  }
+}
+
+/* The porch: shared top-right shelf where the wave-2 entry affordances stand —
+   journal tab (guest), the quiet mode switch (host), map toggle if wanted. */
+.porch {
+  position: fixed;
+  top: 24px;
+  right: var(--rail-inset);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease),
+    visibility 0s linear var(--dur);
+}
+
+.porch.is-open {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* ── the account on the porch ───────────────────────────────────────────── */
+
+/* The same chip the other two doors on the shelf are cut from (.letters,
+   .porchswitch), with a monogram where they have a word. Signed out it keeps
+   its place and carries the word instead: the way in is always on the shelf. */
+.account__wrap {
+  position: relative;
+}
+
+.account__wrap[hidden] {
+  display: none;
+}
+
+/* Signed out there is no monogram to set, so the chip is a word like its
+   neighbours — and padded like them, not around a mark that is not there. */
+.account__wrap.is-out .account {
+  padding: 6px 14px;
+}
+
+.account__mark[hidden] {
+  display: none;
+}
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper-sheet);
+  box-shadow: var(--shadow-chip);
+  font: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  cursor: pointer;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease);
+}
+
+.account:hover,
+.account__wrap.is-open .account {
+  border-color: var(--sage);
+  color: var(--sage-deep);
+}
+
+.account__mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+/* A layer of its own, above a letter and a desk, under the modal — set under
+   the button by measurement (ui/account.js). */
+.account__card {
+  position: fixed;
+  z-index: 8;
+  min-width: 200px;
+  max-width: min(280px, calc(100vw - 2 * var(--rail-inset)));
+  padding: 13px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper-sheet);
+  box-shadow: var(--shadow-sheet);
+}
+
+.account__card[hidden] {
+  display: none;
+}
+
+.account__name {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.account__email {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+/* The money half of an account: a brand and four digits, which is the whole of
+   what Steeple knows about a card (docs/contracts/payments.md). */
+.account__payment {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.account__paylabel {
+  margin: 0;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.account__method {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.account__method.is-none {
+  color: var(--ink-faint);
+}
+
+.account__cardedit {
+  margin-top: 5px;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+}
+
+.account__out {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  text-align: left;
+}
+
+.rail,
+.arrival {
+  pointer-events: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+:where(#ui) :focus-visible {
+  outline: 2px solid var(--terracotta-strong);
+  outline-offset: 3px;
+}
+
+/* ── Type primitives ────────────────────────────────────────────────────── */
+
+.eyebrow {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.prose {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.prose--sm {
+  font-size: 13.5px;
+  line-height: 1.58;
+}
+
+.linkish {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  color: var(--ink-faint);
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.linkish:hover {
+  color: var(--terracotta-deep);
+}
+
+.price {
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  font-family: var(--serif);
+  color: var(--ink);
+  line-height: 1;
+}
+
+.price__amount {
+  font-size: 32px;
+  letter-spacing: -0.01em;
+}
+
+.price__unit {
+  font-size: 16px;
+  color: var(--ink-faint);
+}
+
+.price--free .price__amount {
+  color: var(--sage-deep);
+}
+
+.price--sm .price__amount {
+  font-size: 17px;
+}
+
+.price--sm .price__unit {
+  font-size: 12px;
+}
+
+/* ── Buttons & chips ────────────────────────────────────────────────────── */
+
+/* Worn by <button> and, on the printed title page, by the two <a> that are real
+   links to the routes they mean (index.html, src/core/intent.js): the shape is
+   the pill's either way. */
+.pill {
+  display: inline-block;
+  text-decoration: none;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--ink);
+  padding: 8px 15px;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), transform 120ms var(--ease);
+}
+
+.pill:hover {
+  border-color: var(--sage);
+  color: var(--sage-deep);
+}
+
+.pill:active {
+  transform: translateY(1px);
+}
+
+/* A pill that cannot be pressed does not pretend it can. */
+.pill:disabled {
+  cursor: default;
+  transform: none;
+}
+
+/* DESIGN_SYSTEM §8.1: disabled = borderStrong fill, tertiary label, any variant. */
+.pill--primary:disabled,
+.pill--primary:disabled:hover {
+  background: var(--line-strong);
+  border-color: var(--line-strong);
+  color: var(--ink-faint);
+}
+
+.pill--primary,
+.pill--primary:hover {
+  background: var(--terracotta-strong);
+  border-color: var(--terracotta-strong);
+  color: #fff;
+  font-size: 14px;
+  padding: 11px 22px;
+}
+
+.pill--primary:hover {
+  background: var(--terracotta-deep);
+  border-color: var(--terracotta-deep);
+}
+
+.pill--wide {
+  width: 100%;
+}
+
+.pill--filter.is-on,
+.pill--filter.is-on:hover {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: #fff;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  font-size: 11.5px;
+  line-height: 1;
+  padding: 5px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--ink-soft);
+  background: var(--card);
+}
+
+.chip--activity {
+  background: var(--sage-tint);
+  border-color: transparent;
+  color: var(--sage-deep);
+}
+
+/* ── Arrival ────────────────────────────────────────────────────────────── */
+
+.arrival {
+  --arrival-gutter: clamp(2rem, 4.45vw, 4rem);
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow-y: auto;
+  overflow-x: hidden;
+  opacity: 0;
+  transition: opacity 320ms var(--ease), visibility 0s linear 330ms;
+}
+
+.arrival.is-scrollable {
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+
+.arrival::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(90deg,
+    var(--paper) 0% 31%,
+    color-mix(in srgb, var(--paper) 98%, transparent) 37%,
+    color-mix(in srgb, var(--paper) 75%, transparent) 45%,
+    transparent 66%);
+}
+
+.arrival.is-open {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.arrival.is-going {
+  transition: none;
+}
+
+.arrival.is-going::before {
+  opacity: var(--roll-wash, 1);
+}
+
+.arrival.is-going .arrival__sheet {
+  opacity: var(--roll-title, 1);
+}
+
+.arrival__sheet {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.arrival__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 2rem var(--arrival-gutter);
+}
+
+.arrival__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.arrival__brand svg {
+  flex: none;
+  width: 1.5625rem;
+  height: 1.5625rem;
+  color: var(--terracotta);
+}
+
+.arrival__brand span {
+  font-family: var(--serif);
+  font-size: 1.9375rem;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.arrival__copy {
+  position: relative;
+  padding: clamp(2rem, 8vh, 5rem) var(--arrival-gutter) 2rem;
+  width: min(100%, 46rem);
+}
+
+.arrival__eyebrow {
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+}
+
+.arrival__title {
+  margin: 1.625rem 0 0;
+  max-width: 7.8em;
+  font-family: var(--serif);
+  font-size: clamp(3.25rem, 5.4vw, 5rem);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+
+.arrival__title span {
+  display: block;
+}
+
+.arrival__line {
+  margin: 1.5625rem 0 0;
+  max-width: 19rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.arrival .pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0.8125rem 1.375rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.arrival__cta {
+  gap: 1.375rem;
+  margin-top: 1.875rem;
+  box-shadow: none;
+}
+
+.arrival__arrow::before {
+  content: '→';
+  font-size: 1.25rem;
+  font-weight: 400;
+}
+
+.arrival__host {
+  background: var(--paper);
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.arrival__host:hover {
+  background: var(--paper);
+  border-color: var(--terracotta);
+  color: var(--terracotta-deep);
+}
+
+.arrival__footer {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  padding: 2rem var(--arrival-gutter);
+}
+
+.arrival__scroll {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.arrival__down::before {
+  content: '↓';
+  font-size: 24px;
+  line-height: 1;
+}
+
+.arrival a:focus-visible {
+  outline: 3px solid var(--sage-deep);
+  outline-offset: 4px;
+}
+
+@media (max-width: 700px) {
+  .arrival {
+    --arrival-gutter: 24px;
+  }
+
+  .arrival::before {
+    background: none;
+  }
+
+  .arrival__header {
+    padding: 1.5rem var(--arrival-gutter);
+    background: var(--paper);
+  }
+
+  .arrival__brand span {
+    font-size: 1.75rem;
+  }
+
+  .arrival .arrival__host {
+    min-height: var(--touch-target);
+    padding: 0.625rem 1rem;
+    font-size: 0.75rem;
+  }
+
+  .arrival__copy {
+    width: 100%;
+    padding: 2rem var(--arrival-gutter) 1.5rem;
+    background: var(--paper);
+  }
+
+  .arrival__copy::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 11rem;
+    background: linear-gradient(var(--paper), transparent);
+    pointer-events: none;
+  }
+
+  .arrival__eyebrow {
+    font-size: 0.625rem;
+  }
+
+  .arrival__title {
+    margin-top: 1.375rem;
+    font-size: 3.25rem;
+  }
+
+  .arrival__line {
+    margin-top: 1.25rem;
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .arrival .arrival__cta {
+    margin-top: 1.5rem;
+    padding: 0.8125rem 18px;
+    gap: 1rem;
+  }
+
+  .arrival__footer {
+    justify-content: flex-end;
+    min-height: 10rem;
+    padding: 1.5rem var(--arrival-gutter);
+  }
+}
+
+@media (max-width: 350px) {
+  .arrival {
+    --arrival-gutter: 20px;
+  }
+
+  .arrival__title {
+    font-size: 2.875rem;
+  }
+}
+
+/* A press that landed before the product did. It is not an error and not a
+   wait anybody asked about, so it is one slow breath on the control that was
+   pressed — enough that the page has plainly heard, quiet enough that it reads
+   as the page opening rather than as something going wrong. Set by
+   src/core/intent.js from the frame of the press; the roll takes the sheet away
+   a moment later. */
+.arrival [data-working='on'] {
+  cursor: progress;
+  animation: arrival-working 1.15s var(--ease) infinite;
+}
+
+@keyframes arrival-working {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ── Wordmark + breadcrumb ──────────────────────────────────────────────── */
+
+.nav {
+  position: fixed;
+  top: 26px;
+  left: var(--rail-inset);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease),
+    visibility 0s linear var(--dur);
+}
+
+.nav.is-open {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* A soft wash of paper so the wordmark stays readable over any sky. */
+.nav::before {
+  content: '';
+  position: absolute;
+  left: -60px;
+  top: -60px;
+  width: 460px;
+  height: 230px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    58% 58% at 26% 34%,
+    rgba(251, 247, 240, 0.86),
+    rgba(251, 247, 240, 0) 72%
+  );
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  font-family: var(--serif);
+  font-size: 20px;
+  color: var(--ink);
+  border-radius: 4px;
+}
+
+.wordmark svg {
+  color: var(--terracotta);
+}
+
+.wordmark:hover svg {
+  color: var(--terracotta-deep);
+}
+
+/* The way back out of the product: small enough to be quiet, present enough to
+   be found. */
+.wordmark__up {
+  width: 7px;
+  height: 7px;
+  margin-right: 1px;
+  border-left: 1.4px solid var(--ink-faint);
+  border-top: 1.4px solid var(--ink-faint);
+  transform: translateY(1px) rotate(45deg);
+  transition: border-color 160ms var(--ease), transform 200ms var(--ease);
+}
+
+.wordmark:hover .wordmark__up {
+  border-color: var(--terracotta-deep);
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crumbs__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.crumb {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.015em;
+  color: var(--ink-faint);
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.crumb:hover {
+  color: var(--terracotta-deep);
+}
+
+.crumb--current {
+  color: var(--ink);
+  font-weight: 600;
+  cursor: default;
+}
+
+.crumbs__sep {
+  font-size: 11px;
+  color: var(--line-strong);
+}
+
+/* ── Segmented controls (host surfaces build on these) ──────────────────── */
+
+.segments {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 3px 3px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper-sheet);
+  box-shadow: var(--shadow-chip);
+}
+
+.segment {
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 5px 13px;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+  color: var(--ink-faint);
+  cursor: pointer;
+  transition: background 150ms var(--ease), color 150ms var(--ease);
+}
+
+.segment:hover {
+  color: var(--ink);
+}
+
+.segment.is-on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* ── The printed layer's stacking order, said once ──────────────────────────
+   The browse surface is the page (z 1, set with .browse). The title sheet
+   lies over it while the roll is still up top; a letter, a
+   desk or a listing lies over all of it; the demo modal over everything. */
+
+.guest,
+.hostdesk {
+  z-index: 4;
+}
+
+/* ── Demo modal ─────────────────────────────────────────────────────────── */
+
+.modal__layer {
+  position: fixed;
+  z-index: 9;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(42, 38, 32, 0.42);
+  opacity: 0;
+  transition: opacity 180ms var(--ease);
+  /* A closed modal must not exist for hit-testing: it covers the whole
+     viewport, and every pointer event in the experience passes through here. */
+  pointer-events: none;
+}
+
+.modal__layer[hidden] {
+  display: none;
+}
+
+.modal__layer.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal {
+  width: min(460px, 100%);
+  padding: 26px 28px 22px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 40px 80px -40px rgba(42, 38, 32, 0.65);
+  transform: translateY(10px);
+  transition: transform 220ms var(--ease);
+}
+
+.modal__layer.is-open .modal {
+  transform: none;
+}
+
+.modal > .eyebrow {
+  color: var(--terracotta-deep);
+}
+
+.modal__title {
+  margin: 8px 0 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 27px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.modal__prose {
+  margin-top: 14px;
+  display: grid;
+  gap: 11px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.modal__prose p {
+  margin: 0;
+}
+
+.modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+/* ── Signing in from the shelf ───────────────────────────────────────────────
+   The identity panel, lifted out of the flow that usually carries it
+   (ui/signIn.js). It is the same sheet with the same rules; what it needs here
+   is the paper vocabulary the guest surface would have given it, and a place to
+   stand of its own rather than centred inside a letter. */
+
+.signin {
+  width: min(430px, 100%);
+  transform: translateY(10px);
+  transition: transform 220ms var(--ease);
+
+  --sheet: color-mix(in srgb, var(--card) 84%, var(--paper));
+  --rule: var(--line);
+  --rule-firm: var(--line-strong);
+  --ink-wash: color-mix(in srgb, var(--ink) 8%, transparent);
+  --lift: 0 34px 64px -34px color-mix(in srgb, var(--ink) 55%, transparent),
+    0 4px 14px -8px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.modal__layer.is-open .signin {
+  transform: none;
+}
+
+.signin .identity {
+  position: static;
+  transform: none;
+  width: 100%;
+  max-height: min(78vh, 660px);
+}
+
+.signin .identity > .eyebrow,
+.signin .identity__title {
+  text-align: center;
+}
+
+/* ── The card on file, reachable ─────────────────────────────────────────────
+   The request sheet's card step, lifted out of the sheet the same way the
+   identity panel is (ui/cardPanel.js). Same paper, same rules; brand and last
+   four digits and nothing else, here as everywhere. */
+
+.cardpanel {
+  width: min(430px, 100%);
+  transform: translateY(10px);
+  transition: transform 220ms var(--ease);
+
+  --sheet: color-mix(in srgb, var(--card) 84%, var(--paper));
+  --rule: var(--line);
+  --rule-firm: var(--line-strong);
+  --ink-wash: color-mix(in srgb, var(--ink) 8%, transparent);
+  --lift: 0 34px 64px -34px color-mix(in srgb, var(--ink) 55%, transparent),
+    0 4px 14px -8px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.modal__layer.is-open .cardpanel {
+  transform: none;
+}
+
+.cardpanel .identity {
+  position: static;
+  transform: none;
+  width: 100%;
+  max-height: min(78vh, 660px);
+}
+
+/* The card Steeple already holds, above the fields that would replace it. */
+.cardheld {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid var(--rule, var(--line));
+  border-radius: 8px;
+  background: var(--sheet, var(--card));
+}
+
+.cardheld__mark {
+  width: 30px;
+  height: 20px;
+  flex: none;
+  border-radius: 3px;
+  background: linear-gradient(140deg, var(--sage) 0%, var(--sage-deep) 100%);
+  opacity: 0.85;
+}
+
+.cardheld__body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cardheld__brand {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.cardheld__note {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+/* ── Shared chrome ───────────────────────────────────────────────────────────
+   Everything under this heading is worn by markup that mounts OUTSIDE both
+   `.guest` and `.hostdesk`, or by markup both surfaces render: the shelf's
+   sign-in and card modals (ui/signIn.js, ui/cardPanel.js — children of #ui),
+   the porch (ui/index.js), and the form primitives the desk borrows from the
+   request sheet. postcss.config.js scopes every rule authored in guest.css and
+   host.css to its surface root, so a rule for shared markup can only reach it
+   from an unscoped sheet — this one. Rendering a class on a second surface
+   means moving its base here; tools/surface-scope-test.mjs is what notices when
+   that has not been done, because the failure is silent everywhere else. */
+
+/* Fields: a printed form, not a web form. The base the request sheet
+   (guest/letter.js) and the desk (host/desk.js) both write on; each surface
+   refines it in its own sheet, and host.css deliberately blockifies `.field`
+   into a grid. */
+.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: block;
+}
+
+.field + .field,
+.field + .field--choices,
+.field--choices + .field {
+  margin-top: 18px;
+}
+
+.field__label {
+  display: block;
+  margin: 0 0 7px;
+  padding: 0;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.field__input {
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  border: 1px solid var(--rule-firm);
+  border-radius: 3px;
+  padding: 11px 13px;
+  width: 100%;
+  transition: border-color 150ms var(--ease), background 150ms var(--ease);
+}
+
+.field__input::placeholder {
+  color: color-mix(in srgb, var(--ink-faint) 62%, transparent);
+}
+
+.field__input:focus {
+  outline: none;
+  border-color: var(--terracotta-strong);
+  background: var(--card);
+}
+
+.field__input:focus-visible {
+  outline: 2px solid var(--terracotta-strong);
+  outline-offset: 2px;
+}
+
+.field__input--note {
+  resize: vertical;
+  min-height: 92px;
+}
+
+/* ── The identity beat ───────────────────────────────────────────────────────
+   One panel (ui/guest/sso.js), rendered in three places: inside the request
+   sheet, inside the listing flow, and alone in the shelf's modal. The absolute
+   centring below is the in-a-letter case; `.signin .identity` and
+   `.cardpanel .identity` above stand it up on its own instead. */
+
+.identity {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(430px, calc(100% - 56px));
+  /* Above the foot, which is sticky and carries a z-index of its own. */
+  z-index: 2;
+  max-height: 78vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 26px 22px;
+  border: 1px solid var(--rule-firm);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: var(--lift);
+}
+
+.identity[hidden] {
+  display: none;
+}
+
+.identity:focus {
+  outline: none;
+}
+
+.identity__title {
+  margin: 7px 0 10px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 25px;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.identity__card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 16px 0 0;
+  padding: 13px 15px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+}
+
+.identity__initials {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+  font-family: var(--serif);
+  font-size: 16px;
+}
+
+.identity__name {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.identity__org {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.identity__since {
+  margin: 3px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--ink-faint);
+}
+
+.identity .verified {
+  width: 100%;
+  justify-content: center;
+  margin-top: 15px;
+}
+
+.identity__actions {
+  display: grid;
+  justify-items: center;
+  gap: 11px;
+  margin-top: 18px;
+}
+
+.identity.is-signing .identity__card {
+  opacity: 0.6;
+}
+
+/* Signing in: the people this village already knows, offered by name, and a
+   plain pair of fields for anyone else. Three rows of the same card the signed
+   -in state shows, so choosing one is visibly choosing who the host will see. */
+.identity__eyebrow {
+  margin: 18px 0 8px;
+}
+
+.identity__people {
+  display: grid;
+  gap: 7px;
+}
+
+.identity__person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 13px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms var(--ease), background 150ms var(--ease),
+    transform 150ms var(--ease);
+}
+
+.identity__person:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--card);
+}
+
+.identity__person:focus-visible {
+  outline: 2px solid var(--terracotta-strong);
+  outline-offset: 2px;
+}
+
+.identity__person:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.identity__person .identity__initials {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+
+.identity__person .identity__name {
+  font-size: 15.5px;
+}
+
+.identity__personwords {
+  display: grid;
+}
+
+.identity__form {
+  display: grid;
+  gap: 12px;
+}
+
+.identity__form .pill {
+  justify-self: start;
+}
+
+.identity__fineprint {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+}
+
+.identity__problem {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--terracotta-deep);
+}
+
+/* The providers. Two buttons at most, stacked at Google's 200px control width
+   and centred in the card. Google renders its own button; Apple's is ours to
+   draw to the same measure, with its own brand weight and colour. */
+.identity__providers {
+  display: grid;
+  grid-template-columns: minmax(0, 200px);
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.identity__google {
+  display: grid;
+  justify-items: center;
+  min-height: 40px;
+}
+
+.identity__google > div {
+  max-width: 100%;
+}
+
+.provider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 14.5px;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+}
+
+.provider--apple {
+  background: #000;
+  color: #fff;
+}
+
+.provider--apple svg {
+  margin-top: -2px;
+}
+
+.provider:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.provider:focus-visible {
+  outline: 2px solid var(--terracotta-strong);
+  outline-offset: 2px;
+}
+
+.provider:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The two documents, said where they are agreed to. */
+.identity__legal {
+  margin: 14px 0 0;
+  color: var(--ink-soft);
+}
+
+/* Turnstile's own widget, in the only part of this panel that never redraws. */
+.identity__check {
+  display: grid;
+  justify-items: center;
+  margin-top: 16px;
+}
+
+.identity__check[hidden] {
+  display: none;
+}
+
+.identity__actions--quiet {
+  margin-top: 14px;
+}
+
+/* ── The porch ───────────────────────────────────────────────────────────────
+   The top-right shelf (ui/index.js) stands in `.browse`, on neither surface,
+   and carries an affordance from each: the letters tab the guest surface fills
+   and the mode switch the desk owns. */
+
+.letters {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper-sheet);
+  box-shadow: var(--shadow-chip);
+  font: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  cursor: pointer;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease);
+}
+
+.letters:hover {
+  border-color: var(--sage);
+  color: var(--sage-deep);
+}
+
+.letters.is-on {
+  border-color: var(--ink);
+}
+
+.letters[hidden] {
+  display: none;
+}
+
+.letters__count {
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--terracotta);
+  color: var(--card);
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.letters__count[hidden] {
+  display: none;
+}
+
+.porchswitch {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper-sheet);
+  box-shadow: var(--shadow-chip);
+  padding: 7px 15px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  cursor: pointer;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease);
+}
+
+.porchswitch:hover {
+  border-color: var(--terracotta);
+  color: var(--terracotta-deep);
+}
+
+.porchswitch.is-host {
+  color: var(--ink-faint);
+}
+
+/* ── A word about something that happened to you ─────────────────────────────
+   Set in the same hand as the request sheet's confirmation slip (.sent), which
+   is the one other thing on the page that speaks without being asked. */
+
+/* Down in the corner, over the map: the shelf it concerns is at the top right
+   and so is the search pill, and a word about your account must not stand on
+   the controls somebody is using. */
+.slip {
+  position: fixed;
+  z-index: 8;
+  bottom: 26px;
+  left: var(--rail-inset);
+  width: min(288px, calc(100vw - 2 * var(--rail-inset)));
+  padding: 13px 16px 14px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--terracotta);
+  border-radius: 4px;
+  background: var(--paper-sheet);
+  box-shadow: var(--shadow-sheet);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 220ms var(--ease), transform 220ms var(--ease);
+}
+
+.slip[hidden] {
+  display: none;
+}
+
+.slip.is-open {
+  opacity: 1;
+  transform: none;
+}
+
+.slip__line {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+/* ── Narrow viewports ───────────────────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  .browse {
+    --browse-map: 58%;
+  }
+}
+
+/* Below this the map takes the top of the page and the list runs under it, so
+   a property sheet has nowhere to sit but over the whole of it. */
+@media (max-width: 900px) {
+  .browse {
+    --browse-bar: 60px;
+  }
+
+  .browse .nav {
+    top: 11px;
+  }
+
+  .browse .porch {
+    top: 14px;
+  }
+
+  /* A phone's top line already has three things on it and no sky between them.
+     The cloud shadow stays — the results run the whole width here, so there is
+     more paper for it, not less. */
+  .browse__bird {
+    display: none;
+  }
+}
+
+/* A phone-width page has one line across the top and everything must fit on it:
+   the wordmark, the inbox, and the way in for a church with space to share. */
+@media (max-width: 560px) {
+  #ui {
+    --rail-inset: 20px;
+  }
+
+  .browse .nav {
+    top: 13px;
+  }
+
+  .browse .porch {
+    top: 15px;
+  }
+
+  /* One line, three things, and the two on the right are doors that have to be
+     read to be used. The brand gives up its word and keeps its mark — with the
+     chevron still on it, that is the whole affordance. */
+  .browse .wordmark__word,
+  .browse .crumbs {
+    display: none;
+  }
+
+  .porch {
+    gap: 5px;
+  }
+
+  .porch > * {
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+
+  /* The account keeps its monogram and gives up its name — the shelf has three
+     things on it here and the two words have to be readable. */
+  .porch > .account__wrap {
+    padding: 0;
+  }
+
+  .account {
+    padding: 4px;
+    font-size: 11px;
+  }
+
+  .account__who {
+    display: none;
+  }
+
+  /* Signed out there is no monogram to keep — the word is the whole button. */
+  .account__wrap.is-out .account__who {
+    display: inline;
+  }
+
+  .account__mark {
+    width: 23px;
+    height: 23px;
+  }
+}
+
+/* ── Reduced motion ─────────────────────────────────────────────────────── */
+
+/* No scrub, no crane, nothing sliding: the two acts simply cross over, and the
+   roll's short tween drives the fade instead of a transition. */
+@media (prefers-reduced-motion: reduce) {
+  .browse {
+    transform: none;
+    opacity: calc(1 - var(--roll-fall, 1));
+  }
+
+  /* The sheets cross over with the surface rather than falling away from it. */
+  :root:not(.roll-landed) .guest,
+  :root:not(.roll-landed) .hostdesk {
+    transform: none;
+  }
+
+  .browse .dm-mapwrap,
+  .browse .dm-head,
+  .browse .dm-list,
+  .browse .dm-filters,
+  .arrival__sheet {
+    transform: none;
+  }
+
+  .arrival__scroll {
+    animation: none;
+  }
+
+  /* The blanket rule below would run a breath at 1ms and strobe it: a press
+     that is still being answered dims and holds instead. */
+  .arrival [data-working='on'] {
+    animation: none;
+    opacity: 0.62;
+  }
+
+  #ui *,
+  #ui *::before,
+  #ui *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}
+
+.reduced-motion #ui *,
+.reduced-motion #ui *::before,
+.reduced-motion #ui *::after {
+  transition-duration: 1ms !important;
+  animation-duration: 1ms !important;
+}
+
+/* The weather is nothing but drift, so with drift refused there is no weather —
+   and the blanket rule above would otherwise run it at a thousand times speed. */
+@media (prefers-reduced-motion: reduce) {
+  .browse__sky {
+    display: none;
+  }
+}
+
+.reduced-motion .browse__sky {
+  display: none;
+}
+
+/* Shared controls retain a full touch area on every surface. */
+.pill,
+button.linkish,
+a.linkish,
+.account,
+.letters,
+.porchswitch,
+.wordmark {
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+}
+
+.signin__host-guide {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.signin__host-guide[hidden] { display: none; }
+.signin__host-title {
+  margin: 0 0 12px;
+  color: var(--ink);
+  font: 600 26px / 1.2 var(--serif);
+}
+.signin__host-guide p { margin: 12px 0 0; }
+.signin--host .identity:not(.is-verified) > .eyebrow,
+.signin--host .identity:not(.is-verified) > .identity__title { display: none; }
+
+.signin--host .identity.is-verified .signin__host-guide { display: none; }
+
+.booking-terms { margin-block: 1rem; overflow-wrap: anywhere; }
+.booking-terms p { margin-block: 0.65em; white-space: pre-line; }
+.booking-support { display: inline-flex; align-items: center; min-height: var(--touch-target); margin-block: 1rem; }
+.booking-review { max-width: 100%; white-space: normal; }

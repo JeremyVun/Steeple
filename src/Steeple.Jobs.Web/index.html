@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" class="js-root">
+<head>
+<meta charset="utf-8">
+<!-- First on purpose: the shared request modules use document-relative
+     addresses (api/v1), and a role lives at /role/{slug}. -->
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steeple: ministry roles in Virginia, DC and Maryland</title>
+<meta name="description" content="Ministry roles at churches, Christian schools, seminaries, mission boards and faith-based non-profits in Virginia, DC and Maryland. Browse without an account and apply on Steeple.">
+<meta name="theme-color" content="#fbf7f0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 21 14 25 14 25 17 23 17 23 30 19 30 19 24a3 3 0 0 0-6 0v6H9V17H7v-3h4Z' fill='%23C0623F'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/src/styles/main.css">
+</head>
+<body>
+<div id="js" class="js" data-screen="browse" data-view="list" data-pane="left">
+  <header class="js-top" id="js-top"></header>
+  <section class="js-left" id="js-left">
+    <div class="js-brand" id="js-brand"></div>
+    <div class="js-head" id="js-head"></div>
+    <div class="js-listwrap" id="js-listwrap"></div>
+  </section>
+  <section class="js-right" id="js-right">
+    <nav class="js-nav js-nav--pane" id="js-nav" aria-label="Steeple"></nav>
+    <div class="js-mapwrap" id="js-mapwrap">
+      <div class="js-map dm-map" id="js-map"></div>
+      <div class="js-mapover" id="js-mapover"></div>
+    </div>
+    <div class="js-sheet" id="js-sheet"></div>
+  </section>
+  <div class="js-layer" id="js-layer"></div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -105,6 +105,34 @@ public class EfNotificationRepository : INotificationRepository
     }
 
     /// <inheritdoc />
+    public async Task DeleteAboutAsync(
+        NotificationType type, string payloadProperty, IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var kind = (int)type;
+        var wanted = ids.Select(id => id.ToString()).ToArray();
+
+        // The CASE keeps the jsonb cast to rows of this type, whatever order the planner tests in.
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $$"""
+            WITH gone AS (
+                DELETE FROM notifications
+                WHERE "Type" = {{kind}}
+                  AND CASE WHEN "Type" = {{kind}} THEN "PayloadJson"::jsonb ->> {{payloadProperty}} END = ANY({{wanted}})
+                RETURNING "Id"
+            )
+            DELETE FROM notification_outbox
+            WHERE "Kind" = {{kind}}
+              AND "PayloadJson" ->> 'notificationId' IN (SELECT "Id"::text FROM gone)
+            """,
+            ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task MarkReadAsync(Guid userId, IReadOnlyList<Guid> ids, CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;

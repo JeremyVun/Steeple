@@ -47,6 +47,14 @@ public interface INotificationRepository
     Task<IReadOnlyList<Notification>> GetPageAsync(
         Guid userId, DateTimeOffset? beforeCreatedAtUtc, Guid? beforeId, int limit, CancellationToken ct = default);
 
+    /// <summary>
+    /// Deletes the inbox rows of <paramref name="type"/> whose payload holds one of
+    /// <paramref name="ids"/> under <paramref name="payloadProperty"/>, and every delivery queued
+    /// or made for those rows. For when the thing a notification was about is itself deleted.
+    /// </summary>
+    Task DeleteAboutAsync(
+        NotificationType type, string payloadProperty, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
     /// <summary>Sets ReadAtUtc on the user's unread rows among <paramref name="ids"/>.</summary>
     Task MarkReadAsync(Guid userId, IReadOnlyList<Guid> ids, CancellationToken ct = default);
 }

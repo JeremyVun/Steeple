@@ -58,6 +58,30 @@ public static class RateLimitPolicies
     /// in one pass and leave every person behind the same NAT unable to search.
     /// </summary>
     public const string Documents = "documents";
+
+    /// <summary>
+    /// Per-IP limiter for the job board's Where lookup (<c>GET /jobs/where</c>). Its own, small
+    /// budget because each uncached answer is a call to the metered geocoder.
+    /// </summary>
+    public const string JobsWhere = "jobs-where";
+
+    /// <summary>
+    /// Per-account limiter for an employer's job-board writes: publish, edit, close and reopen.
+    /// Publishing can reach the metered geocoder, which is why this is tighter than <see cref="Manage"/>.
+    /// </summary>
+    public const string JobsPost = "jobs-post";
+
+    /// <summary>
+    /// Per-account limiter for applying to a role. Each attempt can carry a 5 MB file, and nobody
+    /// applies for more than a few roles in a minute.
+    /// </summary>
+    public const string JobsApply = "jobs-apply";
+
+    /// <summary>
+    /// Per-IP limiter for reading a role from a link. It is anonymous and each call makes the API
+    /// fetch a page from the internet, so it is the tightest public policy.
+    /// </summary>
+    public const string JobsImport = "jobs-import";
 }
 
 /// <summary>
@@ -79,6 +103,10 @@ public static class RateLimitingExtensions
     // Four documents a second sustained — far above any crawler's polite rate, so a full sitemap
     // pass never 429s, and still under the global per-IP ceiling that backstops everything.
     private const int DocumentsPermitLimit = 240;
+    private const int JobsWherePermitLimit = 30;
+    private const int JobsPostPermitLimit = 10;
+    private const int JobsApplyPermitLimit = 5;
+    private const int JobsImportPermitLimit = 6;
     private const int GlobalPermitLimit = 300;
 
     // Both policies share a 1-minute window, which keeps the single OnRejected Retry-After honest.
@@ -217,6 +245,46 @@ public static class RateLimitingExtensions
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = DocumentsPermitLimit,
+                        Window = Window,
+                        QueueLimit = 0,
+                    }));
+
+            options.AddPolicy(RateLimitPolicies.JobsWhere, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: ClientIp(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = JobsWherePermitLimit,
+                        Window = Window,
+                        QueueLimit = 0,
+                    }));
+
+            options.AddPolicy(RateLimitPolicies.JobsImport, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: ClientIp(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = JobsImportPermitLimit,
+                        Window = Window,
+                        QueueLimit = 0,
+                    }));
+
+            options.AddPolicy(RateLimitPolicies.JobsPost, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: context.User.FindFirst("sub")?.Value ?? ClientIp(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = JobsPostPermitLimit,
+                        Window = Window,
+                        QueueLimit = 0,
+                    }));
+
+            options.AddPolicy(RateLimitPolicies.JobsApply, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: context.User.FindFirst("sub")?.Value ?? ClientIp(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = JobsApplyPermitLimit,
                         Window = Window,
                         QueueLimit = 0,
                     }));

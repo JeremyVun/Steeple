@@ -215,7 +215,7 @@ no background worker.
 `type` ∈ `applicationReceived | applicationMessage | applicationApproved |
 applicationDeclined | bookingCancelled | renewalDue | ratingReceived | listingApproved |
 listingDeclined | counterOfferReceived | counterOfferAccepted | counterOfferDeclined |
-paymentFailed | occurrenceRefunded | bookingReceived |
+paymentFailed | occurrenceRefunded | bookingReceived | jobApplicationReceived |
 bookingReminder` (additive; `paymentFailed`/`occurrenceRefunded` go to the
 organizer, `bookingReceived` is the host-side instant-booking notice, and
 `bookingReminder` is the reminder worker's nudge — payments payloads carry the
@@ -235,7 +235,12 @@ one row per party per occurrence, deduped by the `booking_reminders` ledger; for
 moderation decision, `manage.md`): `{roomId, roomName, venueName, venueSlug, roomSlug,
 status: "published" | "declined", note?, deepLink}` (`note` is the operator's optional
 decline/approve comment; `deepLink` is `/space/{venueSlug}/{roomSlug}` on approval, `/inbox`
-on decline).
+on decline); for `jobApplicationReceived` (the job board, `jobs.md` → Applying; sent to the
+role's owner in the application's transaction): `{jobId, applicationId, jobTitle, employerName,
+applicantName, deepLink: "/posted/{jobId}/applications/{applicationId}"}`. It never carries
+the note, the reply address or the résumé, and neither does its email (subject
+`New application: {jobTitle}`, button "Read the application"). The deep link is a job-site
+address; the venue site prints the row and has no screen behind it.
 `POST /api/v1/me/notifications/read` — `{ids: […]}` (at most 100 ids, matching the maximum
 inbox page; foreign/unknown ids ignored). More than 100 → `400 too_many_notification_ids`;
 the request body is capped at 8 KiB. FCM pushes

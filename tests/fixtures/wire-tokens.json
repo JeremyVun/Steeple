@@ -72,6 +72,51 @@
       "superseded",
       "lapsed"
     ],
+    "jobEmployerKinds": [
+      "church",
+      "denomination",
+      "seminaryCollege",
+      "schoolK6",
+      "school712",
+      "schoolK12",
+      "missionBoard",
+      "nonprofit"
+    ],
+    "jobEmployments": [
+      "fullTime",
+      "partTime",
+      "interim",
+      "bivocational",
+      "contract"
+    ],
+    "jobPayPeriods": [
+      "year",
+      "month",
+      "hour"
+    ],
+    "jobRoleTypes": [
+      "seniorPastor",
+      "interimPastor",
+      "associatePastor",
+      "worship",
+      "youth",
+      "children",
+      "chaplain",
+      "missions",
+      "teacher",
+      "faculty",
+      "schoolLeader",
+      "administration",
+      "operations",
+      "communications",
+      "other"
+    ],
+    "jobStatuses": [
+      "open",
+      "closed",
+      "expired",
+      "takenDown"
+    ],
     "notificationTypes": [
       "applicationReceived",
       "applicationMessage",
@@ -88,6 +133,7 @@
       "paymentFailed",
       "occurrenceRefunded",
       "bookingReceived",
+      "jobApplicationReceived",
       "bookingReminder"
     ],
     "occurrenceStatuses": [
@@ -155,7 +201,8 @@
       "payments.onboarding",
       "mobile.apply_enabled",
       "mobile.manage_enabled",
-      "mobile.force_upgrade"
+      "mobile.force_upgrade",
+      "jobs.front_door"
     ],
     "public": [
       "payments.enabled",

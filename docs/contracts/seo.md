@@ -4,7 +4,8 @@
 > `lastmod` truth, clean web routes, listing documents, site metadata/JSON-LD, and which URL
 > families are indexable. The sitemap *wire* endpoints belong to `discovery.md`. The clean-route
 > listing-document build shipped 2026-08-08; its durable design decisions and as-built contract
-> are consolidated here. The former `docs/SEO.md` was dissolved the same day.
+> are consolidated here. The former `docs/SEO.md` was dissolved the same day. The job board's
+> role pages and its sitemap are the section "Role pages" near the end.
 
 Why this surface is load-bearing: the PRD's demand thesis is share-driven, install-free
 discovery. Organic hyperlocal search ("church hall hire near me", "{suburb} hall hire") creates
@@ -284,6 +285,91 @@ know nginx, or duplicate listing visibility rules.
 `route-test.mjs`, `seo-route-test.mjs`, `listing-test.mjs` and `metadata-test.mjs` pin clean
 routing, transport/handoff, bootstrap behavior and metadata parity. The production route matrix
 must also pass at root and under a stripped prefix.
+
+## Role pages: the job board (✅ built 21 November 2026)
+
+The job board (`src/Steeple.Jobs.Web`, `web-jobs.md`) is a second site on its own origin, at
+the root of that origin only. Its crawler surface is one page per listed role and the sitemap.
+It reuses this file's public-base resolver, cache policy and failure rules; what differs is here.
+
+**Route.** `GET /role/{slug}` on `WebDocumentController`, rate policy `documents`. It resolves
+through the listed rule (`jobs.md`, "The listed rule"), so a closed, expired, taken-down or
+unknown role is one indistinguishable 404: the designed page "This role is no longer listed",
+`X-Robots-Tag: noindex`, no canonical and no structured data. A slug that is not letters, digits
+and hyphens, or is longer than 160, is refused without a lookup. A trailing slash is a 301 to
+the bare address, keeping the query. An outage is a 5xx, never a 404.
+
+**The flag.** The route is served whatever `jobs.front_door` says: the page is harmless on the
+venue origin (nothing links to it) and gating it would break role addresses on every API where
+the flag is off. The flag is read in one place, the sitemap:
+
+| `jobs.front_door` | `sitemap.xml` |
+|---|---|
+| off (default) | the venue sitemap, exactly as above |
+| on | `/` and every listed role, each with `lastmod`; no venue room |
+
+A role's `lastmod` is the later of the role's and its organization's `UpdatedAtUtc`, as a UTC
+date, because the page prints the employer's own text too. `robots.txt` and the JSON
+`GET /api/v1/sitemap` (venue rows) are the same in both states.
+
+**The document** (`RoleDocumentRenderer`, wording in `RoleText`):
+
+- `<base href="/">`, `<link rel="stylesheet" href="/app.css">` and
+  `<script type="module" src="/app.js">`: the job site's fixed-name entry files, so the page
+  needs no build hash. The body is the frame of the job site's `index.html` (same elements,
+  ids and classes, held by `RoleDocumentRendererTests`) in the state the app gives it for an
+  open role, with the role printed in the role panel's own markup inside `#js-sheet`. It reads
+  and its two links work with no script.
+- Title `{Title} at {Employer}, {Town}, {ST} | Steeple`; a remote role says `Remote` where the
+  town would be. The separator is the job site's own, so the title does not change when the
+  app starts.
+- Description, at most 160 characters, cut at a word: role, employer and town, then
+  employment, pay and closing date when stated, then the summary if room is left.
+- Canonical `{public base}/role/{slug}`, `robots: index,follow`, Open Graph (`website`) and a
+  `summary` Twitter card. There is no image.
+- Every head node that describes the role carries `data-steeple-role-meta`; the app removes
+  them when the address leaves the role (`core/roleDocument.js`).
+- `<script id="steeple-role-bootstrap" type="application/json">` is the wire's `JobDetail`
+  (`GET /api/v1/jobs/{slug}`), so the app does not ask for the role again.
+- Text an employer typed, or an import read from another site, is HTML-encoded everywhere and
+  never made a link: an email address or a URL in a summary is printed as text.
+
+**`JobPosting`.** One JSON-LD block. Google's documentation
+(<https://developers.google.com/search/docs/appearance/structured-data/job-posting>) was read on
+**21 November 2026**. It lists as required: `datePosted`, `description`, `hiringOrganization`,
+`jobLocation` (not required for a fully remote job that states `applicantLocationRequirements`)
+and `title`; and as recommended: `applicantLocationRequirements`, `baseSalary`, `directApply`,
+`employmentType`, `identifier`, `jobLocationType` and `validThrough`.
+`RoleDocumentRendererTests` holds the required set for a placed and a remote role.
+
+| Property | What is written |
+|---|---|
+| `title` | the role's title alone |
+| `description` | HTML of `<p>`, `<ul>` and `<li>` only: summary, hours note, responsibilities, qualifications, benefits; employer text encoded inside it |
+| `datePosted` | `PublishedAtUtc`, UTC |
+| `validThrough` | the stored `ExpiresAtUtc`: every role leaves the board then and its address answers 404 |
+| `employmentType` | `fullTime` `FULL_TIME`, `partTime` and `bivocational` `PART_TIME`, `interim` `TEMPORARY`, `contract` `CONTRACTOR`, anything else `OTHER` |
+| `hiringOrganization` | `Organization` with `name`; `sameAs` only when the website is an absolute http(s) address |
+| `jobLocation` | `Place` with a `PostalAddress` of town, state and `addressCountry: US` (placed roles only; the board is US-only) |
+| `jobLocationType`, `applicantLocationRequirements` | `TELECOMMUTE` and `Country` `USA`, for a remote role, which states no `jobLocation` even when it names a head office |
+| `baseSalary` | only when pay is stated: `MonetaryAmount` in `USD`, `minValue` and `maxValue` for a range or `value` for one figure, `unitText` `YEAR`, `MONTH` or `HOUR` |
+| `identifier` | `PropertyValue`: the employer's name and the slug |
+| `directApply` | `true`: applying happens on Steeple |
+| `url` | the canonical |
+
+**Serving.** The job site's nginx proxies `^/role/[^/]+$` to the API. A 404 reaches the
+browser as the API's page with status 404. On 502, 503 or 504 nginx answers with `index.html`
+and keeps the upstream status, so a person still gets the app (which asks the API itself) and a
+crawler is not told the role is gone. The job site's dev server passes on only a 200 HTML
+answer; `web-jobs.md` says why.
+
+**Verification.** `RoleDocumentRendererTests`, `RoleTextTests`, `RoleDocumentControllerTests`,
+`JobsSitemapXmlTests` and `RolePageIntegrationTests` (seed roles over HTTP, both flag values).
+Google's Rich Results Test needs a public address and is run at the deploy phase.
+
+Known limits: the role panel's wording is written twice (`RoleText` and the job site's
+`vocab.js`, `ui/browse.js`, `ui/role.js`), so a change to one is a change to both. The sitemap is
+still one flat `<urlset>`.
 
 ## Recorded gaps (accepted 2026-08-08, not oversights)
 

@@ -54,7 +54,46 @@ public static class ServiceCollectionExtensions
         services.AddSteepleReminders(configuration);
         services.AddSteepleRetention(configuration);
         services.AddSteepleSeo(configuration);
+        services.AddSteepleJobs(configuration);
         services.AddSteepleRateLimiting();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Job board (docs/contracts/jobs.md): the public reads, an employer's posting, and applying.
+    /// The town geocoder behind the Where lookup and the place of a new role is chosen with the
+    /// other geocoding adapters in <see cref="AddSteepleManage"/>. Résumés follow <c>Media:Mode</c>:
+    /// the private object store wherever photos use object storage, which Production requires.
+    /// </summary>
+    private static IServiceCollection AddSteepleJobs(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<JobsOptions>(configuration.GetSection(JobsOptions.SectionName));
+
+        services.AddScoped<IJobReadService, JobReadService>();
+        services.AddScoped<IJobRepository, EfJobRepository>();
+        services.AddScoped<IJobPostingService, JobPostingService>();
+        services.AddScoped<IJobPostingRepository, EfJobPostingRepository>();
+        services.AddScoped<IJobApplicationService, JobApplicationService>();
+        services.AddScoped<IJobApplicationRepository, EfJobApplicationRepository>();
+        services.AddScoped<JobApplicationRemoval>();
+        services.AddScoped<IJobAccountCleanup, JobAccountCleanup>();
+        services.AddScoped<IJobImportService, JobImportService>();
+        services.AddSingleton<IJobPageFetcher>(provider =>
+            new GuardedPageFetcher(provider.GetRequiredService<ILogger<GuardedPageFetcher>>()));
+
+        var media = configuration.GetSection(MediaOptions.SectionName).Get<MediaOptions>() ?? new MediaOptions();
+        if (media.UseObjectStorage)
+        {
+            services.AddSingleton<IPrivateDocumentStore, S3PrivateDocumentStore>();
+        }
+        else
+        {
+            services.AddSingleton<IPrivateDocumentStore, LocalDiskPrivateDocumentStore>();
+        }
+
+        // Singleton on purpose: the remembered answers must outlive the request that fetched them.
+        services.AddSingleton<JobWhereCache>();
 
         return services;
     }
@@ -70,6 +109,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IPublicBaseResolver, PublicBaseResolver>();
         services.AddSingleton<IWebDocumentRenderer, WebDocumentRenderer>();
+        services.AddSingleton<IRoleDocumentRenderer, RoleDocumentRenderer>();
 
         return services;
     }
@@ -139,14 +179,17 @@ public static class ServiceCollectionExtensions
         {
             services.AddSingleton<AppleMapsTokenProvider>();
             services.AddHttpClient<IGeocodingGateway, AppleMapsGeocodingGateway>();
+            services.AddHttpClient<ITownGeocoder, AppleMapsGeocodingGateway>();
         }
         else if (geocoding.UseGoogle)
         {
             services.AddHttpClient<IGeocodingGateway, GoogleGeocodingGateway>();
+            services.AddHttpClient<ITownGeocoder, GoogleGeocodingGateway>();
         }
         else
         {
             services.AddScoped<IGeocodingGateway, StubGeocodingGateway>();
+            services.AddScoped<ITownGeocoder, StubGeocodingGateway>();
         }
 
         return services;

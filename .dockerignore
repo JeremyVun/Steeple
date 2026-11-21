@@ -5,6 +5,7 @@
 **/node_modules/
 **/dist/
 **/dist-flat/
+**/dist-debug/
 
 # VCS & editor/tooling
 .git/
@@ -28,6 +29,7 @@ versions.hcl
 
 # Runtime/test data must never enter an image layer.
 **/media-store/
+**/private-documents/
 **/dev-mailbox/
 **/runs/
 **/test-results/

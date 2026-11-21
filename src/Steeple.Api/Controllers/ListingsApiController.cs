@@ -143,9 +143,8 @@ public sealed class ListingsApiController : ControllerBase
     /// </remarks>
     [HttpGet("sitemap.xml")]
     [ResponseCache(Duration = 3600)]
-    public async Task<IActionResult> SitemapXml(CancellationToken ct)
+    public async Task<IActionResult> SitemapXml(CancellationToken ct, [FromServices] IJobReadService? jobs = null)
     {
-        var entries = await _listings.GetSitemapEntriesAsync(ct);
         var publicBase = _publicBase.Resolve(Request);
 
         XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
@@ -156,6 +155,21 @@ public sealed class ListingsApiController : ControllerBase
                 new XElement(ns + "changefreq", "daily"),
                 new XElement(ns + "priority", "1.0")),
         };
+
+        // With the job board as the front door the site is the board and its roles; venue rooms
+        // are no longer served, so none is advertised (docs/contracts/seo.md, Role pages).
+        if (jobs is not null && _flags.IsEnabled(FeatureFlagKeys.JobsFrontDoor))
+        {
+            var roles = await jobs.GetListedAddressesAsync(ct);
+            urls.AddRange(roles.Select(role => new XElement(ns + "url",
+                new XElement(ns + "loc", publicBase.Absolute(RoleDocumentRenderer.RolePath(role.Slug))),
+                new XElement(ns + "lastmod", role.LastModifiedUtc.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                new XElement(ns + "changefreq", "weekly"),
+                new XElement(ns + "priority", "0.8"))));
+            return Sitemap(ns, urls);
+        }
+
+        var entries = await _listings.GetSitemapEntriesAsync(ct);
         // The same path builder the listing document's canonical uses, so a loc and the canonical
         // it leads to cannot be spelled differently (SEO-D9).
         urls.AddRange(entries.Select(entry => new XElement(ns + "url",
@@ -164,6 +178,11 @@ public sealed class ListingsApiController : ControllerBase
             new XElement(ns + "changefreq", "weekly"),
             new XElement(ns + "priority", "0.8"))));
 
+        return Sitemap(ns, urls);
+    }
+
+    private ContentResult Sitemap(XNamespace ns, IReadOnlyList<XElement> urls)
+    {
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), new XElement(ns + "urlset", urls));
         return Content(document.Declaration + Environment.NewLine + document, "application/xml", Encoding.UTF8);
     }

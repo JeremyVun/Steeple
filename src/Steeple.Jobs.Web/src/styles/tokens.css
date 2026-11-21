@@ -1,0 +1,30 @@
+/* Steeple design tokens: the :root block of Steeple.Web.v2/src/styles/main.css,
+   copied on 21 November 2026 (docs/DESIGN_SYSTEM.md owns the values; that sheet
+   declares no font faces, both stacks are system fonts). */
+
+:root {
+  --paper: #fbf7f0;
+  --paper-deep: #f3ece0;
+  --card: #ffffff;
+  --ink: #2a2620;
+  --ink-soft: #5c544a;
+  --ink-faint: #6b6253;
+  --sage: #5b7553;
+  --sage-deep: #46603f;
+  --sage-tint: #e7eee3;
+  --terracotta: #c0623f;
+  --terracotta-strong: #b0552f;
+  --terracotta-deep: #a44d2e;
+  --terracotta-tint: #f6e4db;
+  --line: #e6decf;
+  --line-strong: #d8ceba;
+
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+
+  --touch-target: 44px;
+  --radius-card: 14px;
+  --radius-input: 9px;
+  --radius-pill: 999px;
+}

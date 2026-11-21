@@ -1,0 +1,99 @@
+@using Steeple.Admin.Services.Admin
+@model Steeple.Admin.ViewModels.Admin.AdminJobsViewModel
+@{
+    var jobsError = ViewData["JobsError"] as string;
+    var query = Model.Query.Length > 0 ? Model.Query : null;
+    string? Here(int page) => Url.Action("Jobs", "Admin", new { q = query, page = page > 1 ? page : (int?)null });
+    string? ActionFor(string action, Guid jobId) => Url.Action(action, "Admin", new { jobId, q = query, page = Model.Page });
+    string StatusLabel(AdminJobStatus status) => status switch
+    {
+        AdminJobStatus.Open => "Open",
+        AdminJobStatus.Closed => "Closed",
+        AdminJobStatus.Expired => "Expired",
+        _ => "Taken down",
+    };
+}
+
+@* Takedown and restore only, and nothing an applicant wrote: no note, reply address or résumé
+   is ever shown here (docs/backlog/job-board/design.md §11). *@
+<div id="admin-jobs-panel" class="admin-stack">
+    @if (jobsError is not null)
+    {
+        <p class="admin-error" role="alert">@jobsError</p>
+    }
+
+    @if (Model.Jobs.Count == 0)
+    {
+        <p class="admin-empty">@(Model.Query.Length > 0 ? $"No roles match “{Model.Query}”." : "No roles have been posted yet.")</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Role</th>
+                        <th>Town</th>
+                        <th>Posted</th>
+                        <th>Status</th>
+                        <th>Applications</th>
+                        <th>Statement confirmed</th>
+                        <th><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var job in Model.Jobs)
+                {
+                    <tr>
+                        <td>
+                            <strong>@job.Title</strong>
+                            <span>@job.Employer</span>
+                        </td>
+                        <td>@job.Town</td>
+                        <td>@job.PostedAt.ToString("d MMM yyyy")</td>
+                        <td>
+                            <span class="admin-status">@StatusLabel(job.Status)</span>
+                            @if (job.TakenDownBy is not null)
+                            {
+                                <span>by @job.TakenDownBy</span>
+                            }
+                        </td>
+                        <td>@job.Applications</td>
+                        <td>@(job.StatementConfirmedAt?.ToString("d MMM yyyy") ?? "Not confirmed")</td>
+                        <td>
+                            @if (job.Status == AdminJobStatus.TakenDown)
+                            {
+                                <button type="button" class="admin-link-button"
+                                        hx-post="@ActionFor("RestoreJob", job.Id)"
+                                        hx-target="#admin-jobs-panel" hx-swap="outerHTML">Restore</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="admin-link-danger"
+                                        hx-post="@ActionFor("TakeDownJob", job.Id)"
+                                        hx-target="#admin-jobs-panel" hx-swap="outerHTML"
+                                        hx-confirm="Take down @job.Title at @job.Employer? It leaves the board and its page stops loading. The employer sees that Steeple took it down and can't reopen it.">Take down</button>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (Model.PageCount > 1)
+    {
+        <nav class="admin-inline-form" aria-label="Pages">
+            @if (Model.Page > 1)
+            {
+                <a class="admin-link-button" href="@Here(Model.Page - 1)" rel="prev">Newer</a>
+            }
+            <span class="admin-muted">Page @Model.Page of @Model.PageCount, @Model.TotalCount roles</span>
+            @if (Model.Page < Model.PageCount)
+            {
+                <a class="admin-link-button" href="@Here(Model.Page + 1)" rel="next">Older</a>
+            }
+        </nav>
+    }
+</div>

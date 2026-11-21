@@ -12,4 +12,7 @@ public static class IdempotencyScopes
 
     /// <summary><c>POST /manage/venues/{id}/rooms</c>.</summary>
     public const string ManageRoomCreate = "manage.room.create";
+
+    /// <summary><c>POST /jobs</c>.</summary>
+    public const string JobPost = "jobs.post";
 }

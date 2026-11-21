@@ -74,13 +74,15 @@ public sealed class DataRetentionWorker : BackgroundService
             _logger.LogInformation(
                 "Data retention pass removed {Total} row(s): {RefreshTokens} refresh tokens, " +
                 "{Notifications} notifications, {IdempotencyRecords} idempotency records, " +
-                "{Correspondence} correspondence rows, {NotificationOutbox} outbox rows.",
+                "{Correspondence} correspondence rows, {NotificationOutbox} outbox rows, " +
+                "{JobApplications} job applications.",
                 result.Total,
                 result.RefreshTokens,
                 result.Notifications,
                 result.IdempotencyRecords,
                 result.Correspondence,
-                result.NotificationOutbox);
+                result.NotificationOutbox,
+                result.JobApplications);
         }
 
         return result;

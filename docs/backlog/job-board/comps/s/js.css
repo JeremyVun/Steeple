@@ -1,0 +1,2742 @@
+/* Round 3 synthesis. Colour and type are the product's tokens
+   (product-css/main.css). The product scopes its interface variables to #ui,
+   .guest and .discovery, so the ones this page uses are declared again here. */
+
+.js {
+  --ease: cubic-bezier(0.22, 0.7, 0.28, 1);
+  --dur: 200ms;
+  --paper-sheet: rgba(251, 247, 240, 0.965);
+  --shadow-sheet: 0 18px 40px -22px rgba(42, 38, 32, 0.5), 0 3px 10px -6px rgba(42, 38, 32, 0.22);
+  --shadow-chip: 0 8px 20px -14px rgba(42, 38, 32, 0.55);
+  --sheet: color-mix(in srgb, var(--card) 84%, var(--paper));
+  --dm-pin: var(--terracotta-strong);
+  --dm-pin-stroke: var(--paper);
+  --dm-pin-eye: #fff;
+  --dm-tile-wash: var(--paper-deep);
+  --dm-tile-filter: saturate(0.56) sepia(0.22) hue-rotate(-6deg) brightness(1.06) contrast(0.92);
+  --dm-tile-opacity: 0.93;
+  --gutter: 28px;
+  --col: clamp(430px, 37.8vw, 544px);
+  --bar: 48px;
+
+  display: grid;
+  grid-template-columns: var(--col) minmax(0, 1fr);
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.js [hidden] {
+  display: none !important;
+}
+
+.js h1,
+.js h2,
+.js p,
+.js dl,
+.js dd,
+.js ul,
+.js ol,
+.js fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+.js h1,
+.js h2 {
+  font-weight: 400;
+}
+
+.js fieldset {
+  border: 0;
+  min-width: 0;
+}
+
+.js button,
+.js input,
+.js select,
+.js textarea {
+  font-family: inherit;
+}
+
+.js :focus-visible {
+  outline: 2px solid var(--sage-deep);
+  outline-offset: 2px;
+}
+
+.js-short {
+  display: none;
+}
+
+/* ── frame: the list on the left, always; the map on the right ───────── */
+
+.js-top {
+  display: none;
+}
+
+.js-left {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.js-right {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: var(--bar) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+}
+
+.js-brand {
+  display: flex;
+  align-items: center;
+  height: var(--bar);
+  padding: 0 var(--gutter);
+}
+
+.js-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.js-nav--pane {
+  justify-content: flex-end;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.js-navlink {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.js-navlink:hover {
+  color: var(--ink);
+}
+
+.js-navlink.is-current {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 6px;
+}
+
+.js .js-navpost {
+  margin-left: 8px;
+}
+
+.js .js-navpost.is-current {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.js-mapwrap,
+.js-sheet {
+  grid-row: 2;
+  grid-column: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.js-mapwrap {
+  position: relative;
+  isolation: isolate;
+}
+
+.js-sheet {
+  position: relative;
+  z-index: 2;
+  display: none;
+  overflow-y: auto;
+  background: var(--sheet);
+}
+
+.js[data-sheet='1'] .js-sheet {
+  display: block;
+}
+
+.js-pane {
+  max-width: 62rem;
+  padding: 6px 48px 110px;
+}
+
+/* An open role is a panel beside the list. The map stays where it was, in view
+   to the right, and what sits over the map moves clear of the panel. */
+@media (min-width: 861px) {
+  .js {
+    --rolew: clamp(360px, 30vw, 440px);
+  }
+
+  .js[data-kind='role'] .js-sheet {
+    justify-self: start;
+    width: var(--rolew);
+    border-right: 1px solid var(--line-strong);
+    box-shadow: 18px 0 30px -26px rgba(42, 38, 32, 0.55);
+  }
+
+  .js[data-kind='role'] .js-sheet {
+    overflow-x: hidden;
+  }
+
+  .js[data-kind='role'] .js-pane {
+    padding: 4px 28px 72px;
+  }
+
+  /* The menu opens toward the list, inside the panel. */
+  .js[data-kind='role'] .js-menu {
+    right: 0;
+    left: auto;
+  }
+
+  .js[data-kind='role'] .js-mapover {
+    left: var(--rolew);
+  }
+
+  .js[data-kind='role'] .js-role__title {
+    font-size: 28px;
+    line-height: 1.13;
+    letter-spacing: -0.006em;
+  }
+
+  .js[data-kind='role'] .js-role__who {
+    margin-top: 8px;
+  }
+
+  .js[data-kind='role'] .js-facts {
+    margin-top: 16px;
+  }
+
+  .js[data-kind='role'] .js-fact {
+    grid-template-columns: 8.25rem minmax(0, 1fr);
+    column-gap: 12px;
+  }
+}
+
+.js .pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.js .pill--primary {
+  padding: 11px 24px;
+  font-size: 15px;
+}
+
+.js-textbtn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-textbtn:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.js-textbtn:disabled {
+  color: var(--line-strong);
+  text-decoration: none;
+  cursor: default;
+}
+
+.js-iconbtn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.js-iconbtn:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+/* ── where, count, filters ────────────────────────────────────────────── */
+
+.js-head {
+  position: relative;
+  z-index: 5;
+  padding: 2px var(--gutter) 10px;
+}
+
+.js-where {
+  position: relative;
+}
+
+.js .js-where__h {
+  font: inherit;
+}
+
+.js-where__box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  color: var(--ink);
+  text-align: left;
+}
+
+.js-where__rest {
+  cursor: pointer;
+}
+
+.js-where__rest:hover {
+  border-color: var(--ink-faint);
+}
+
+.js-where__box .js-ico-pin {
+  flex: none;
+  color: var(--terracotta-strong);
+}
+
+.js-where__label,
+.js-where__input {
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.js .js-where__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--serif);
+  outline: none;
+}
+
+.js-where__input::placeholder {
+  color: var(--ink-faint);
+  opacity: 0.75;
+}
+
+.js-where.is-open .js-where__box {
+  border-color: var(--sage-deep);
+  box-shadow: 0 0 0 1px var(--sage-deep);
+}
+
+.js-suggest {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 3;
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  box-shadow: var(--shadow-sheet);
+}
+
+.js .js-suggest {
+  padding: 6px;
+}
+
+.js-suggest__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-suggest__item:hover,
+.js-suggest__item.is-active {
+  background: var(--paper-deep);
+}
+
+.js-suggest__note {
+  flex: none;
+  font-size: 14px;
+  color: var(--ink-faint);
+}
+
+.js-suggest__none {
+  padding: 12px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+.js .js-count {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.js-count__of {
+  color: var(--ink-soft);
+}
+
+.js-count a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.js-count a:hover {
+  color: var(--ink);
+}
+
+.js-filterbtn {
+  gap: 8px;
+}
+
+.js .js-filterbtn.is-set {
+  border-color: var(--sage);
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+}
+
+.js-filterbtn__n {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--sage-deep);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.js-switch {
+  display: none;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.js-switch__option {
+  display: flex;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.js-switch__option span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+}
+
+.js-switch__option.is-on span {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.js-active {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -6px -8px;
+}
+
+.js-active__chip {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.js-active__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 11px 0 13px;
+  border-radius: var(--radius-pill);
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.js-active__chip:hover .js-active__pill {
+  background: color-mix(in srgb, var(--sage) 26%, var(--paper));
+}
+
+/* ── the layer: panels that open at one fixed place ───────────────────── */
+
+.js-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.js-layer > * {
+  pointer-events: auto;
+}
+
+.js-filters {
+  position: absolute;
+  top: calc(var(--bar) + 14px);
+  left: calc(var(--col) + 15px);
+  display: flex;
+  flex-direction: column;
+  width: min(724px, calc(100vw - var(--col) - 30px));
+  max-height: calc(100vh - var(--bar) - 28px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-sheet);
+}
+
+.js-filters__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 0 22px;
+}
+
+.js .js-filters__title {
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.js-filters__body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px 32px;
+  min-height: 0;
+  padding: 4px 22px 18px;
+  overflow-y: auto;
+}
+
+.js-fg--wide {
+  grid-column: 1 / -1;
+}
+
+.js-fg legend,
+.js-fg__label {
+  display: block;
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.js-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.js-chip {
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.js-chip:hover {
+  border-color: var(--sage);
+}
+
+.js-chip.is-on {
+  border-color: var(--sage-deep);
+  background: var(--sage-deep);
+  color: #fff;
+}
+
+/* One control in three parts: the whole, and its two halves. */
+.js-chipset {
+  display: inline-flex;
+}
+
+.js-chipset .js-chip {
+  border-radius: 0;
+}
+
+.js-chipset .js-chip + .js-chip {
+  margin-left: -1px;
+}
+
+.js-chipset .js-chipset__main {
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+
+.js-chipset .js-chip:last-child {
+  padding-right: 17px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+.js-chipset__part {
+  min-width: 56px;
+  padding: 0 12px;
+  color: var(--ink-soft);
+}
+
+.js-chipset.is-on:not(.is-narrowed) .js-chipset__part {
+  border-color: var(--sage-deep);
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+}
+
+.js-chipset .js-chip:hover,
+.js-chipset .js-chip.is-on {
+  position: relative;
+}
+
+.js-filters__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 12px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.js-viewer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--col);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--paper-deep);
+}
+
+.js-viewer__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--bar);
+  padding: 4px 20px 4px 48px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+
+.js .js-viewer__name {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.js-viewer__page {
+  flex: 1;
+  width: min(40rem, calc(100% - 96px));
+  margin: 28px 48px;
+  padding: 52px 56px;
+  overflow-y: auto;
+  background: var(--card);
+  box-shadow: var(--shadow-sheet);
+}
+
+.js .js-viewer__who {
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.js .js-viewer__mail {
+  margin-bottom: 26px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js .js-viewer__line {
+  margin-bottom: 0.9em;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+/* ── the list ─────────────────────────────────────────────────────────── */
+
+.js-listwrap {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 40px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.js-list {
+  list-style: none;
+}
+
+.js-item {
+  border-bottom: 1px solid var(--line);
+}
+
+/* A place in the list: its name and its count, as on the map. */
+.js-bandwrap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 34px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-deep);
+}
+
+.js-band {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 var(--gutter);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-band--still {
+  cursor: default;
+}
+
+.js-band__name {
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+button.js-band:hover .js-band__name {
+  color: var(--terracotta-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.js-band:hover .js-disc {
+  background: var(--terracotta-strong);
+}
+
+.js-disc {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.js-disc--out {
+  background: none;
+  color: var(--ink-soft);
+  box-shadow: inset 0 0 0 1.5px var(--ink-faint);
+}
+
+.js-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px var(--gutter) 11px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-row:hover {
+  background: color-mix(in srgb, var(--paper-deep) 50%, transparent);
+}
+
+.js-row.is-current {
+  background: var(--paper-deep);
+  box-shadow: inset 3px 0 0 var(--terracotta-strong);
+}
+
+.js-row--static,
+.js-row--static:hover {
+  background: none;
+  cursor: default;
+}
+
+.js-row__title {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.25;
+}
+
+.js-row__pay {
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.25;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.js-row__pay.is-none {
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+.js-row__meta {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.js-row--quiet .js-row__title,
+.js-row--quiet .js-row__pay {
+  color: var(--ink-soft);
+}
+
+.js .js-sub {
+  padding: 26px var(--gutter) 10px;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.js-empty {
+  padding: 24px var(--gutter) 26px;
+  border-bottom: 1px solid var(--line);
+}
+
+.js .js-empty__say {
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.28;
+}
+
+.js-empty .pill {
+  margin-top: 16px;
+}
+
+.js-outrow {
+  display: none;
+}
+
+.js-placerow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px var(--gutter);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-placerow:hover {
+  background: color-mix(in srgb, var(--paper-deep) 50%, transparent);
+}
+
+.js-placerow__name {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.25;
+}
+
+.js-placerow__n {
+  flex: none;
+  max-width: 58%;
+  font-size: 14px;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.js-placerow__n.is-open {
+  color: var(--terracotta-deep);
+  font-weight: 550;
+}
+
+.js-placerow__n.is-left {
+  color: var(--ink-faint);
+}
+
+.js .js-foot {
+  padding: 26px var(--gutter) 8px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js-foot a,
+.js-mapnote a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+/* ── the map: a mark is a place, a count in a disc and its name ───────── */
+
+.js-map {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+
+.js .dm-map .leaflet-top.leaflet-right {
+  top: 0;
+}
+
+.js .dm-map .leaflet-bar a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 19px;
+}
+
+.js-mk {
+  overflow: visible;
+}
+
+.js-mk__hit {
+  position: absolute;
+  top: -22px;
+  left: -22px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.js-mk__hit--pin {
+  top: -46px;
+  height: 46px;
+  place-items: end center;
+}
+
+.js-mk__disc {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 2px solid var(--paper);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 2px 6px -2px rgba(42, 38, 32, 0.6);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.js-mk__tag {
+  position: absolute;
+  top: -13px;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 176px;
+  padding: 4px 9px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--paper);
+  box-shadow: 0 5px 12px -8px rgba(42, 38, 32, 0.75);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.js-mk__name {
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.16;
+}
+
+.js-mk__who {
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+.js-mk__more {
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-faint);
+}
+
+.js-mk.is-bare .js-mk__tag {
+  visibility: hidden;
+}
+
+.js-mk.is-bare.is-hover .js-mk__tag {
+  visibility: visible;
+  z-index: 3;
+}
+
+.js-mk.is-away .js-mk__disc {
+  background: var(--ink-faint);
+  box-shadow: none;
+}
+
+.js-mk.is-away .js-mk__tag {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  box-shadow: none;
+  color: var(--ink-soft);
+}
+
+/* Places with only roles the filters leave out are drawn in outline. */
+.js-mk.is-hidden .js-mk__disc {
+  border: 1.5px solid var(--ink-soft);
+  background: var(--paper);
+  color: var(--ink-soft);
+  box-shadow: none;
+}
+
+.js-mk.is-hidden .js-mk__tag {
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--ink-soft);
+}
+
+.js-mk.is-focus .js-mk__disc {
+  box-shadow: 0 0 0 2px var(--ink), 0 2px 6px -2px rgba(42, 38, 32, 0.6);
+}
+
+.js-mk.is-focus .js-mk__tag {
+  border-color: var(--ink);
+}
+
+.js-mk.is-pinned .js-mk__disc,
+.js-mk.is-hover .js-mk__disc {
+  background: var(--terracotta-strong);
+  color: #fff;
+}
+
+.js-mk.is-hidden.is-hover .js-mk__disc {
+  border-color: var(--terracotta-strong);
+}
+
+.js-mk.is-pinned .js-mk__tag,
+.js-mk.is-hover .js-mk__tag {
+  border-color: var(--terracotta);
+  color: var(--ink);
+}
+
+.js-mk .dm-pin__body {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.js-mapover {
+  position: absolute;
+  inset: 0;
+  z-index: 1100;
+  pointer-events: none;
+}
+
+.js-mapover > *,
+.js-mapfoot > * {
+  pointer-events: auto;
+}
+
+.js-mapout {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: calc(100% - 80px);
+  padding: 0 16px 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  box-shadow: var(--shadow-chip);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-mapout:hover {
+  border-color: var(--ink-faint);
+}
+
+.js-mapout svg {
+  flex: none;
+}
+
+.js-mapfoot {
+  position: absolute;
+  right: 14px;
+  bottom: 24px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.js .js-mapnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 9px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--paper-sheet);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.js-mapnote a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -12px 0;
+  white-space: nowrap;
+}
+
+.js .js-mapnote--keyed {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.js-mapnote__key {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 3px 3px 0 0;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.js-mapcard {
+  display: none;
+}
+
+/* ── the role ─────────────────────────────────────────────────────────── */
+
+.js-backrow {
+  margin: 0 0 2px -12px;
+}
+
+.js[data-screen='posted'] .js-backrow {
+  display: none;
+}
+
+.js-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-back__phone {
+  display: none;
+}
+
+.js-back__desk {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.js-back svg {
+  flex: none;
+}
+
+.js-back:hover {
+  color: var(--ink);
+}
+
+.js .js-role__title {
+  max-width: 21em;
+  font-family: var(--serif);
+  font-size: 38px;
+  line-height: 1.1;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+.js .js-role__who {
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  text-wrap: balance;
+}
+
+.js-role__side {
+  margin-top: 14px;
+}
+
+/* Where it is, and the one press to the roles near it. */
+.js-locator {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-locator:hover {
+  border-color: var(--ink-faint);
+}
+
+.js-locator__text {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 10px;
+  align-items: center;
+  padding: 8px 14px 10px;
+}
+
+.js-locator__text .js-ico-pin {
+  grid-row: 1 / 3;
+  color: var(--terracotta-strong);
+}
+
+.js-locator__town {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.25;
+}
+
+.js-locator__go {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.js-locator:hover .js-locator__go {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+.js .js-facts {
+  border-top: 1px solid var(--line-strong);
+}
+
+.js-fact {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: baseline;
+  padding: 10px 0 11px;
+  border-bottom: 1px solid var(--line);
+}
+
+.js-fact dt {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
+.js-fact__value {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.js-fact__value.is-none {
+  color: var(--ink-faint);
+}
+
+.js-fact__note {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.js-act {
+  margin-top: 24px;
+}
+
+.js-act__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.js .js-act__next {
+  max-width: 34rem;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.js-send {
+  position: relative;
+}
+
+.js-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 4;
+  width: 304px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  box-shadow: var(--shadow-sheet);
+  scroll-margin: 12px 0 88px;
+}
+
+.js-menu__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.js-menu__item:hover {
+  background: var(--paper-deep);
+}
+
+.js-menu__item.is-said,
+.js .js-pill--said.is-said {
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+  font-weight: 550;
+}
+
+.js .js-pill--said.is-said {
+  border-color: var(--sage);
+}
+
+/* What an email would carry, laid out to copy. Nothing leaves the page. */
+.js-menu__item[aria-expanded='true'] {
+  background: var(--paper-deep);
+  font-weight: 550;
+}
+
+.js-draft {
+  padding: 10px 12px 8px;
+  border-radius: 6px;
+  background: var(--paper-deep);
+}
+
+.js-draft__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.js .js-draft__label {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.js .js-draft__main {
+  margin-top: 2px;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.js .js-draft__more {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.js-draft--reply .pill {
+  margin-top: 10px;
+}
+
+.js-draft--reply {
+  flex-basis: 100%;
+  max-width: 30rem;
+  margin: 4px 0 0;
+  padding-bottom: 12px;
+}
+
+.js-applied {
+  padding: 13px 18px 15px;
+  border-radius: var(--radius-input);
+  background: var(--sage-tint);
+}
+
+.js .js-applied__say {
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--sage-deep);
+}
+
+.js .js-applied__more {
+  max-width: 36rem;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.js-applied + .js-act__row {
+  margin-top: 12px;
+}
+
+.js-role__body {
+  margin-top: 36px;
+}
+
+.js .js-role__body p {
+  margin-bottom: 1em;
+  font-size: 16px;
+  line-height: 1.62;
+}
+
+.js .js-role__body .js-role__lead {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.js .js-h2 {
+  margin: 34px 0 10px;
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.js .js-points {
+  margin-bottom: 1em;
+  padding-left: 1.15em;
+}
+
+.js-points li {
+  margin-bottom: 0.5em;
+  padding-left: 0.2em;
+  font-size: 16px;
+  line-height: 1.58;
+}
+
+.js-points li::marker {
+  color: var(--ink-faint);
+}
+
+.js .js-role__body .js-role__posted {
+  margin-top: 34px;
+  font-size: 14px;
+  color: var(--ink-faint);
+}
+
+.js-stick {
+  display: none;
+}
+
+/* ── pages in the right pane: apply, post, sign, applications ─────────── */
+
+.js-page {
+  max-width: 36rem;
+}
+
+.js-page--top {
+  padding-top: 20px;
+}
+
+.js .js-h1 {
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -0.006em;
+  text-wrap: balance;
+}
+
+.js .js-lead {
+  max-width: 34rem;
+  margin-top: 12px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.js .js-lead--second {
+  margin-top: 36px;
+  color: var(--ink);
+}
+
+.js-page__row {
+  margin-top: 14px;
+}
+
+.js-page__row--pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 22px;
+}
+
+.js-page > .pill {
+  margin-top: 24px;
+}
+
+.js .js-apply__for {
+  margin-top: 14px;
+  padding: 12px 0 13px;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.js-apply__for span {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--sans);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js-sso {
+  display: grid;
+  gap: 10px;
+  max-width: 21rem;
+  margin-top: 22px;
+}
+
+.js-sso__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-size: 16px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.js-sso__btn--google {
+  border: 1px solid #747775;
+  background: #fff;
+  color: #1f1f1f;
+}
+
+.js-sso__btn--apple {
+  border: 1px solid #000;
+  background: #000;
+  color: #fff;
+}
+
+.js .js-note {
+  max-width: 32rem;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.js .js-note--slot {
+  min-height: 1.5em;
+}
+
+.js-notice {
+  margin-top: 22px;
+  padding: 13px 16px 14px;
+  border-radius: var(--radius-input);
+  background: var(--paper-deep);
+}
+
+.js .js-notice__say {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.js .js-notice__why {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.js .js-label {
+  display: block;
+  margin: 24px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.js .js-label--tight {
+  margin-top: 14px;
+}
+
+.js-input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.js-input::placeholder {
+  color: var(--ink-faint);
+  opacity: 0.8;
+}
+
+.js-input--note {
+  min-height: 168px;
+  resize: vertical;
+}
+
+.js .js-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.js .js-file .js-note {
+  margin-top: 0;
+}
+
+.js-file__name {
+  font-family: var(--serif);
+  font-size: 19px;
+}
+
+.js-submit {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.js .js-privacy {
+  max-width: 32rem;
+  margin-bottom: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* the left column when it is not the list of roles */
+
+.js-head--office {
+  padding-bottom: 12px;
+}
+
+.js .js-office__title {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.js .js-office__intro {
+  max-width: 31rem;
+  padding-bottom: 4px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.js-prose {
+  max-width: 31rem;
+  padding: 20px var(--gutter) 4px;
+}
+
+.js-prose--after {
+  padding-top: 18px;
+}
+
+.js .js-prose p {
+  margin-bottom: 1em;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.js .js-prose--after p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.js-office__go {
+  padding: 20px var(--gutter);
+}
+
+.js-office__go--quiet {
+  padding: 8px calc(var(--gutter) - 12px) 20px;
+}
+
+/* the role page while its employer is checking it */
+
+.js-role--edit {
+  max-width: 37.5rem;
+  padding-top: 20px;
+}
+
+.js-role--edit .js-facts {
+  margin-top: 24px;
+}
+
+.js-fact--edit {
+  align-items: center;
+}
+
+.js-fact--edit dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.js-fact--ask {
+  align-items: start;
+}
+
+.js-fact--ask dt {
+  padding-top: 16px;
+}
+
+.js-fact__left {
+  display: block;
+}
+
+.js-q {
+  padding: 4px 0 6px;
+}
+
+.js-q--found {
+  padding: 13px 16px 15px;
+  border-radius: var(--radius-input);
+  background: var(--terracotta-tint);
+}
+
+.js .js-q__ask {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.js .js-q__why {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.js .js-q__error {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--terracotta-deep);
+}
+
+.js-q__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.js .js-q__leave {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-faint);
+  text-underline-offset: 3px;
+}
+
+.js-input--num {
+  width: 7.5rem;
+}
+
+.js-input--date {
+  width: 10rem;
+}
+
+.js-select--short {
+  width: auto;
+  min-width: 8rem;
+}
+
+.js-edit {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--sage-deep);
+  font-size: 14px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.js-sect__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.js-role__body .js-sect__head .js-h2 {
+  margin-top: 28px;
+}
+
+.js-sect--bare {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.js-sect--bare p {
+  flex: 1;
+}
+
+.js-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: 12px;
+}
+
+.js .js-done {
+  margin-top: 12px;
+}
+
+/* the last step before publishing: sign in, and the statement, once */
+
+.js-sign {
+  padding: 22px var(--gutter) 0;
+}
+
+.js .js-sign__ask {
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.js-sign .js-sso {
+  margin-top: 14px;
+}
+
+.js-check {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-check__box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 5px;
+  color: transparent;
+}
+
+.js-check[aria-checked='true'] {
+  border-color: var(--sage);
+  background: var(--sage-tint);
+}
+
+.js-check[aria-checked='true'] .js-check__box {
+  border-color: var(--sage-deep);
+  background: var(--sage-deep);
+  color: #fff;
+}
+
+.js-statement {
+  margin-top: 20px;
+}
+
+.js .js-statement__why {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.js .js-statement__text {
+  margin: 10px 0 16px;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--terracotta-strong);
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.js .js-statement__note {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+
+.js .js-sign__go {
+  margin-top: 20px;
+}
+
+.js .js-office__note {
+  margin: 0;
+  padding: 14px var(--gutter) 0;
+}
+
+/* how seekers will see it */
+
+.js-role--preview {
+  max-width: 37.5rem;
+  padding-top: 20px;
+}
+
+.js .js-preview__say {
+  margin-bottom: 14px;
+  font-size: 14px;
+  color: var(--ink-faint);
+}
+
+.js-role--preview .js-facts {
+  margin-top: 24px;
+}
+
+.js-preview {
+  margin-top: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.js-preview .js-list {
+  list-style: none;
+}
+
+/* applications */
+
+.js-inbox {
+  max-width: 41rem;
+  padding-top: 20px;
+}
+
+.js .js-apps {
+  margin-top: 24px;
+  border-top: 1px solid var(--line-strong);
+  list-style: none;
+}
+
+.js-app {
+  padding: 20px 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.js-app__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.js .js-app__name {
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.js .js-app__when {
+  flex: none;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js .js-app__email {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js .js-app__note {
+  max-width: 38rem;
+  margin: 10px 0 14px;
+  font-size: 16px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.js-app__act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── phone: one column, a list or a map ───────────────────────────────── */
+
+@media (max-width: 860px) {
+  /* The product pins html and body to the viewport; this page scrolls. */
+  html.js-root,
+  html.js-root body {
+    height: auto;
+    overflow: visible;
+  }
+
+  .js {
+    --gutter: 16px;
+    display: block;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .js[data-pane='right'] {
+    background: var(--sheet);
+  }
+
+  .js-long {
+    display: none;
+  }
+
+  .js-short {
+    display: inline;
+  }
+
+  .js-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 2px 12px 0 16px;
+  }
+
+  .js-top .js-nav {
+    gap: 0;
+  }
+
+  .js-navlink {
+    padding: 0 8px;
+  }
+
+  .js .js-navpost {
+    margin-left: 4px;
+    padding-right: 13px;
+    padding-left: 13px;
+  }
+
+  .js-brand,
+  .js-nav--pane {
+    display: none;
+  }
+
+  .js-left {
+    display: block;
+  }
+
+  .js-right {
+    display: block;
+    border-left: 0;
+  }
+
+  .js[data-pane='left'] .js-sheet,
+  .js[data-pane='right'] .js-left,
+  .js[data-pane='right'] .js-mapwrap,
+  .js[data-pane='both'] .js-mapwrap,
+  .js[data-pane='left'][data-view='list'] .js-right {
+    display: none;
+  }
+
+  .js-sheet {
+    overflow: visible;
+  }
+
+  .js[data-pane='both'] .js-sheet {
+    border-top: 1px solid var(--line);
+  }
+
+  .js-pane {
+    max-width: none;
+    padding: 0 16px;
+  }
+
+  .js[data-pane='both'] .js-pane {
+    padding-top: 6px;
+  }
+
+  .js-head {
+    position: sticky;
+    top: 0;
+    padding: 6px 16px 5px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .js-where__box {
+    min-height: 46px;
+    padding: 1px 14px;
+  }
+
+  .js-where__label,
+  .js-where__input {
+    font-size: 22px;
+  }
+
+  .js-controls {
+    margin-top: 4px;
+  }
+
+  .js-count__of {
+    display: none;
+  }
+
+  .js-switch {
+    display: flex;
+  }
+
+  .js-listwrap {
+    padding-bottom: 48px;
+    overflow: visible;
+    border-top: 0;
+  }
+
+  .js-bandwrap {
+    position: relative;
+  }
+
+  .js-outrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    color: var(--ink-soft);
+    font-size: 14px;
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .js-row {
+    column-gap: 12px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .js-row__title {
+    font-size: 17px;
+  }
+
+  .js-row__pay {
+    font-size: 14px;
+  }
+
+  .js-placerow__name {
+    font-size: 17px;
+  }
+
+  /* map view holds the viewport: bar, where, map */
+  .js[data-view='map'][data-pane='left'] {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .js[data-view='map'] .js-listwrap {
+    display: none;
+  }
+
+  .js[data-view='map'] .js-head {
+    position: relative;
+  }
+
+  .js[data-view='map'][data-pane='left'] .js-right {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .js[data-view='map'][data-pane='left'] .js-mapwrap {
+    flex: 1;
+  }
+
+  .js-mapout {
+    top: 10px;
+    left: 10px;
+  }
+
+  .js-mapfoot {
+    right: 10px;
+    bottom: 24px;
+    left: 10px;
+    --gutter: 14px;
+  }
+
+  .js-mapcard {
+    display: block;
+    align-self: stretch;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-card);
+    background: var(--card);
+    box-shadow: var(--shadow-sheet);
+  }
+
+  .js-mapcard__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 2px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .js .js-mapcard__name {
+    font-family: var(--serif);
+    font-size: 16px;
+  }
+
+  .js-mapcard__rows {
+    max-height: 186px;
+    overflow-y: auto;
+  }
+
+  .js-mapcard__rows .js-row + .js-row {
+    border-top: 1px solid var(--line);
+  }
+
+  .js-mapcard--one .js-row.is-current,
+  .js[data-screen='applied'] .js-row.is-current,
+  .js[data-screen='posted'] .js-row.is-current {
+    background: none;
+    box-shadow: none;
+  }
+
+  .js-mapcard--one {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .js-mapcard--one .js-row {
+    padding-right: 4px;
+    border-radius: 13px 0 0 13px;
+  }
+
+  .js-mapcard--one .js-iconbtn {
+    margin: 4px 2px 0 0;
+  }
+
+  .js-mapcard__more {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 13px 13px;
+    background: none;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 550;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .js .js-mapcard__none {
+    padding: 14px;
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+
+  .js-filters {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: auto;
+    max-height: none;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: none;
+  }
+
+  .js-filters__head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 4px 6px 4px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .js-filters__body {
+    display: block;
+    min-height: calc(100vh - 122px);
+    min-height: calc(100dvh - 122px);
+    padding: 16px 16px 24px;
+    overflow: visible;
+  }
+
+  .js-fg + .js-fg {
+    margin-top: 20px;
+  }
+
+  .js-filters__foot {
+    position: sticky;
+    bottom: 0;
+    padding: 10px 16px 10px 4px;
+    border-top-color: var(--line-strong);
+    background: var(--paper);
+  }
+
+  .js-viewer {
+    position: fixed;
+    inset: 0;
+    border-left: 0;
+  }
+
+  .js-viewer__bar {
+    padding: 4px 12px 4px 16px;
+  }
+
+  .js-viewer__page {
+    width: auto;
+    margin: 12px;
+    padding: 28px 22px;
+  }
+
+  .js-backrow,
+  .js[data-screen='posted'] .js-backrow {
+    display: block;
+    margin: 0 -12px 2px;
+  }
+
+  .js-back__phone {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .js-back__desk {
+    display: none;
+  }
+
+  .js .js-role__title {
+    max-width: none;
+    font-size: 26px;
+    line-height: 1.14;
+    letter-spacing: -0.006em;
+  }
+
+  .js .js-role__who {
+    margin-top: 8px;
+  }
+
+  .js-locator__town {
+    font-size: 17px;
+  }
+
+  .js .js-facts {
+    margin-top: 16px;
+  }
+
+  .js-fact {
+    grid-template-columns: 7.75rem minmax(0, 1fr);
+    column-gap: 12px;
+    padding: 9px 0 10px;
+  }
+
+  .js-fact__value {
+    font-size: 17px;
+  }
+
+  .js-act {
+    margin-top: 18px;
+  }
+
+  .js-act .js-apply {
+    flex: 1;
+  }
+
+  .js .js-act__row .pill {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .js-menu {
+    right: 0;
+    left: auto;
+  }
+
+  .js-role__body {
+    margin-top: 28px;
+  }
+
+  .js .js-h2 {
+    margin-top: 28px;
+  }
+
+  /* The foot carries Apply only once the button above has scrolled away. */
+  .js-stick {
+    position: sticky;
+    bottom: 0;
+    display: block;
+    visibility: hidden;
+    margin: 28px -16px 0;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--sheet);
+  }
+
+  .js-stick.is-shown {
+    visibility: visible;
+  }
+
+  .js-page {
+    max-width: none;
+    padding-bottom: 56px;
+  }
+
+  .js-page--top {
+    padding-top: 16px;
+  }
+
+  .js-sso {
+    max-width: none;
+  }
+
+  .js-submit .pill {
+    width: 100%;
+  }
+
+  .js-head--office {
+    position: static;
+    padding-top: 6px;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .js .js-office__title {
+    min-height: 44px;
+  }
+
+  .js-prose {
+    padding-top: 6px;
+  }
+
+  .js[data-screen='post'] .js-listwrap,
+  .js[data-screen='posted'] .js-listwrap,
+  .js[data-screen='applied'] .js-listwrap {
+    padding-bottom: 20px;
+  }
+
+  /* On a phone the paste box comes before the explanation; on the check screen
+     the short list of what the listing left out comes before the role, and the
+     way on stays at the foot of the screen. */
+  .js[data-screen='post'][data-step='start'],
+  .js[data-screen='post'][data-step='check'] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .js[data-screen='post'][data-step='start'] .js-left,
+  .js[data-screen='post'][data-step='check'] .js-left {
+    display: contents;
+  }
+
+  .js[data-screen='post'][data-step='start'] .js-head,
+  .js[data-screen='post'][data-step='check'] .js-head {
+    order: 1;
+    padding-bottom: 12px;
+  }
+
+  .js[data-screen='post'][data-step='start'] .js-right {
+    order: 2;
+  }
+
+  .js[data-screen='post'][data-step='start'] .js-listwrap {
+    order: 3;
+    flex: 1;
+    border-top: 1px solid var(--line);
+  }
+
+  .js[data-screen='post'][data-step='start'] .js-page {
+    padding-bottom: 28px;
+  }
+
+  .js[data-screen='post'][data-step='check'] .js-listwrap {
+    order: 2;
+    padding-bottom: 16px;
+  }
+
+  .js[data-screen='post'][data-step='check'] .js-right {
+    order: 3;
+    flex: 1;
+    padding-bottom: 76px;
+    border-top: 1px solid var(--line);
+    background: var(--sheet);
+  }
+
+  .js[data-screen='post'][data-step='check'] .js-sheet {
+    border-top: 0;
+  }
+
+  .js[data-screen='post'][data-step='check'] .js-office__go--bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .js[data-screen='post'][data-step='check'] .js-office__go--bar .pill {
+    width: 100%;
+  }
+
+  /* The way on never sits over a field being typed in. */
+  .js[data-screen='post'][data-step='check']:has(.js-sheet :is(input, textarea, select):focus) .js-office__go--bar {
+    display: none;
+  }
+
+  .js[data-screen='post'][data-step='sign'] .js-right,
+  .js[data-screen='post'][data-step='published'] .js-left,
+  .js[data-screen='posted'][data-step='signin'] .js-left,
+  .js[data-screen='applied'][data-step='signin'] .js-left {
+    display: none;
+  }
+
+  .js[data-step='sent'] .js-sheet,
+  .js[data-step='published'] .js-sheet,
+  .js[data-step='signin'] .js-sheet {
+    border-top: 0;
+  }
+
+  .js-role--edit {
+    padding-top: 16px;
+    padding-bottom: 28px;
+  }
+
+  .js-fact--ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .js-fact--ask dt {
+    padding: 0 0 6px;
+  }
+
+  .js[data-screen='post'] .js-sub {
+    padding-top: 16px;
+  }
+
+  .js-inbox {
+    padding-top: 0;
+  }
+}
+
+@media print {
+  html.js-root,
+  html.js-root body {
+    height: auto;
+    overflow: visible;
+  }
+
+  .js {
+    display: block;
+    height: auto;
+  }
+
+  .js .js-left,
+  .js .js-top,
+  .js .js-nav,
+  .js .js-mapwrap,
+  .js .js-layer,
+  .js .js-act,
+  .js .js-stick,
+  .js .js-role__side,
+  .js .js-backrow {
+    display: none;
+  }
+
+  .js .js-right,
+  .js .js-sheet {
+    display: block;
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+}

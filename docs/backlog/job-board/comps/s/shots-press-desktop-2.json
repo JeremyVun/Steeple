@@ -1,0 +1,160 @@
+[
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-filters-interim-pastor-open",
+  "do": "click:#js-filters-open | click:.js-chip[data-key=\"interimPastor\"] | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-filters-interim-pastor",
+  "do": "click:#js-filters-open | click:.js-chip[data-key=\"interimPastor\"] | wait:200 | click:#js-filters-done | wait:1000",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-filters-schools",
+  "do": "click:#js-filters-open | click:.js-chipset__main | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-filters-schools-grade",
+  "do": "click:#js-filters-open | click:.js-chipset__main | wait:200 | click:.js-chipset__part[data-key=\"k6\"] | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-filters-schools-list",
+  "do": "click:#js-filters-open | click:.js-chipset__main | wait:200 | click:#js-filters-done | wait:1000",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-where-remote",
+  "do": "click:#js-where | type:#js-where-input=remote | wait:250"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-where-remote-picked",
+  "do": "click:#js-where | type:#js-where-input=remote | press:Enter | wait:400",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-where-college",
+  "do": "click:#js-where | type:#js-where-input=liberty | press:Enter | wait:1400",
+  "count": "#js-listwrap .js-row"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-apply-signin",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"] | waitfor:#js-sheet .js-role | click:#js-apply | waitfor:#js-sso-google"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-apply-form",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"] | waitfor:#js-sheet .js-role | click:#js-apply | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-q-note | type:#js-q-note=I have led worship and a connections team for six years and would be glad to talk. | eval:(function(){var i=document.getElementById('js-file-input');var dt=new DataTransfer();dt.items.add(new File(['x'],'Sam-Carter-resume.pdf',{type:'application/pdf'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));})() | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-apply-sent",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"] | waitfor:#js-sheet .js-role | click:#js-apply | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-q-note | type:#js-q-note=I have led worship and a connections team for six years and would be glad to talk. | eval:(function(){var i=document.getElementById('js-file-input');var dt=new DataTransfer();dt.items.add(new File(['x'],'Sam-Carter-resume.pdf',{type:'application/pdf'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));})() | wait:200 | click:#js-send-application | waitfor:#js-see-applied"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-applied-list",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"] | waitfor:#js-sheet .js-role | click:#js-apply | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-q-note | type:#js-q-note=I have led worship and a connections team for six years and would be glad to talk. | eval:(function(){var i=document.getElementById('js-file-input');var dt=new DataTransfer();dt.items.add(new File(['x'],'Sam-Carter-resume.pdf',{type:'application/pdf'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));})() | wait:200 | click:#js-send-application | waitfor:#js-see-applied | click:#js-see-applied | wait:1000"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-role-applied",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"] | waitfor:#js-sheet .js-role | click:#js-apply | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-q-note | type:#js-q-note=I have led worship and a connections team for six years and would be glad to talk. | eval:(function(){var i=document.getElementById('js-file-input');var dt=new DataTransfer();dt.items.add(new File(['x'],'Sam-Carter-resume.pdf',{type:'application/pdf'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));})() | wait:200 | click:#js-send-application | waitfor:#js-see-applied | click:#js-apply-done | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-apply-back",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"oakland-associate-pastor-worship-connections\"] | waitfor:#js-sheet .js-role | click:#js-apply | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-q-note | type:#js-q-note=I have led worship and a connections team for six years and would be glad to talk. | eval:(function(){var i=document.getElementById('js-file-input');var dt=new DataTransfer();dt.items.add(new File(['x'],'Sam-Carter-resume.pdf',{type:'application/pdf'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));})() | wait:200 | click:#js-send-application | waitfor:#js-see-applied | back:1 | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-send-copy",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"] | waitfor:#js-sheet .js-role | click:#js-send | wait:150 | click:#js-send-copy | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-send-menu",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"] | waitfor:#js-sheet .js-role | click:#js-send | wait:150"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-send-email",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"] | waitfor:#js-sheet .js-role | click:#js-send | wait:150 | click:#js-send-email | wait:250"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-send-email-copied",
+  "do": "eval:document.querySelector('#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"]').scrollIntoView({block:'center'}) | wait:80 | click:#js-listwrap .js-row[data-role=\"christ-the-king-childrens-ministry-director\"] | waitfor:#js-sheet .js-role | click:#js-send | wait:150 | click:#js-send-email | wait:250 | click:#js-send-draft-copy | wait:200"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-post-start",
+  "do": "click:#js-nav-post | waitfor:#js-url"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-import",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-answered",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-pay-min=95000 | type:#js-pay-max=115000 | click:[data-act=\"post-answer\"][data-q=\"pay\"][data-value=\"range\"] | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"none\"] | click:[data-act=\"post-answer\"][data-q=\"sof\"][data-value=\"yes\"] | wait:150"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-signin",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-pay-min=95000 | type:#js-pay-max=115000 | click:[data-act=\"post-answer\"][data-q=\"pay\"][data-value=\"range\"] | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"none\"] | click:[data-act=\"post-answer\"][data-q=\"sof\"][data-value=\"yes\"] | wait:150 | click:#js-continue | waitfor:#js-sso-google"
+ }
+]

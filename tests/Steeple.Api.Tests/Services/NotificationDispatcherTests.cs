@@ -114,6 +114,22 @@ public class NotificationDispatcherTests
     }
 
     [Fact]
+    public async Task NotifyAsync_JobApplication_LinksToTheApplicationUnderItsOwnLabel()
+    {
+        var (dispatcher, repository, _) = CreateDispatcher("https://steeple.example");
+
+        await dispatcher.NotifyAsync(
+            [new NotificationRecipient(Guid.NewGuid(), "employer@example.com")],
+            NotificationType.JobApplicationReceived,
+            new { deepLink = "/posted/7/applications/9" },
+            new EmailContent("Subject", "Body"));
+
+        Assert.Equal(
+            "Body\n\nRead the application: https://steeple.example/?goto=%2Fposted%2F7%2Fapplications%2F9",
+            EmailPayload(repository).TextBody);
+    }
+
+    [Fact]
     public async Task NotifyAsync_PayloadWithoutDeepLink_CtaFallsBackToTheInbox()
     {
         var (dispatcher, repository, _) = CreateDispatcher("https://steeple.example/steeple");
@@ -214,6 +230,10 @@ public class NotificationDispatcherTests
             Task.FromResult<IReadOnlyList<NotificationOutbox>>([]);
 
         public Task MarkDeliveredAsync(Guid id, DateTimeOffset deliveredAtUtc, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task DeleteAboutAsync(
+            NotificationType type, string payloadProperty, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
             Task.CompletedTask;
 
         public Task RecordFailureAsync(

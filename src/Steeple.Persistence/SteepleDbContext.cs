@@ -96,6 +96,18 @@ public class SteepleDbContext : DbContext
     /// <summary>Spent <c>Idempotency-Key</c> values for create endpoints that honor them.</summary>
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
+    /// <summary>Employers on the job board (one owner's use of one name).</summary>
+    public DbSet<JobOrganization> JobOrganizations => Set<JobOrganization>();
+
+    /// <summary>Towns that have had a role, geocoded once.</summary>
+    public DbSet<JobPlace> JobPlaces => Set<JobPlace>();
+
+    /// <summary>Job-board roles.</summary>
+    public DbSet<Job> Jobs => Set<Job>();
+
+    /// <summary>Applications to job-board roles; each owns one stored résumé.</summary>
+    public DbSet<JobApplication> JobApplications => Set<JobApplication>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

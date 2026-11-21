@@ -3,7 +3,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Steeple.Api.Proxies;
 
-/// <summary>Checks database connectivity and the booking schema required by this binary.</summary>
+/// <summary>Checks database connectivity and the booking and job-board schema required by this binary.</summary>
 public sealed class DatabaseReadinessCheck(SteepleDbContext db) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(
@@ -19,6 +19,8 @@ public sealed class DatabaseReadinessCheck(SteepleDbContext db) : IHealthCheck
             await db.Rooms.Select(r => new { r.Id, r.AvailabilityConfiguredAtUtc }).Take(1)
                 .ToListAsync(deadline.Token).ConfigureAwait(false);
             await db.Applications.Select(a => new { a.Id, a.QuotedPricePerHour, a.QuotedCurrency, a.QuotedHouseRules }).Take(1)
+                .ToListAsync(deadline.Token).ConfigureAwait(false);
+            await db.Jobs.Select(j => new { j.Id, j.ExpiresAtUtc, j.TakenDownAtUtc }).Take(1)
                 .ToListAsync(deadline.Token).ConfigureAwait(false);
             return HealthCheckResult.Healthy();
         }

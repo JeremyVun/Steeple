@@ -152,6 +152,36 @@ public class SecurityConfigurationTests
     }
 
     [Fact]
+    public void AddSteepleApi_ProductionKeepsResumesInThePrivateObjectStore()
+    {
+        var services = new ServiceCollection();
+
+        services.AddSteepleApi(ProductionConfiguration(), new TestHostEnvironment("Production"));
+
+        Assert.Equal(
+            typeof(Steeple.Api.Proxies.Jobs.S3PrivateDocumentStore),
+            Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IPrivateDocumentStore)).ImplementationType);
+    }
+
+    [Fact]
+    public void AddSteepleApi_DevelopmentWithoutObjectStorageKeepsResumesOnLocalDisk()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Auth:Jwt:SigningKey"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            })
+            .Build();
+        var services = new ServiceCollection();
+
+        services.AddSteepleApi(configuration, new TestHostEnvironment("Development"));
+
+        Assert.Equal(
+            typeof(Steeple.Api.Proxies.Jobs.LocalDiskPrivateDocumentStore),
+            Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IPrivateDocumentStore)).ImplementationType);
+    }
+
+    [Fact]
     public void DevelopmentOnlyActionConvention_RemovesMarkedActionsOutsideDevelopment()
     {
         var application = new ApplicationModel();

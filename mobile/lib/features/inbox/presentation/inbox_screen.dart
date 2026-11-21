@@ -245,6 +245,7 @@ class _NotificationTile extends StatelessWidget {
       Icons.event_available_rounded,
       colors.info,
     ),
+    NotificationType.jobApplicationReceived => (Icons.mail_rounded, colors.info),
     NotificationType.unknown => (
       Icons.notifications_none_rounded,
       colors.neutral,
@@ -286,6 +287,8 @@ class _NotificationTile extends StatelessWidget {
         'New booking for ${n.payload.roomName ?? 'your space'}',
       NotificationType.bookingReminder =>
         '${n.payload.roomName ?? 'Your booking'} at ${venue ?? 'the venue'} is coming up',
+      NotificationType.jobApplicationReceived =>
+        'Someone applied for a role you posted',
       NotificationType.unknown => wireTokenLabel(n.type),
     };
   }

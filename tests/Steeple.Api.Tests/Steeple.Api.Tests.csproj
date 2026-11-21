@@ -26,6 +26,11 @@
     <ProjectReference Include="..\..\src\Steeple.Api\Steeple.Api.csproj" />
   </ItemGroup>
 
+  <!-- Real files the job-board rules are tested on: résumés, and pages for the import extractor. -->
+  <ItemGroup>
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Folder-matched namespaces exposed project-wide, mirroring the other projects' convention. -->
   <ItemGroup>
     <Using Include="Xunit" />
@@ -45,6 +50,7 @@
     <Using Include="Steeple.Api.Services.Manage" />
     <Using Include="Steeple.Api.Services.Media" />
     <Using Include="Steeple.Api.Services.Seo" />
+    <Using Include="Steeple.Api.Services.Jobs" />
     <Using Include="Steeple.Api.Controllers" />
     <Using Include="Steeple.Api.Contracts" />
     <Using Include="Steeple.Api.Contracts.Availability" />
@@ -53,6 +59,7 @@
     <Using Include="Steeple.Api.Contracts.Bookings" />
     <Using Include="Steeple.Api.Contracts.Notifications" />
     <Using Include="Steeple.Api.Contracts.Manage" />
+    <Using Include="Steeple.Api.Contracts.Jobs" />
     <Using Include="Steeple.Api.Tests.Support" />
     <Using Include="Steeple.Api.Proxies" />
     <Using Include="Steeple.Api.Proxies.Identity" />

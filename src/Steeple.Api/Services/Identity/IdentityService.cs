@@ -15,6 +15,7 @@ public sealed class IdentityService : IIdentityService
     private readonly ITurnstileVerifier _turnstile;
     private readonly IRefreshRotationGrace _grace;
     private readonly IAnalyticsSink _analytics;
+    private readonly IJobAccountCleanup _jobs;
     private readonly AuthOptions _options;
     private readonly TimeProvider _clock;
 
@@ -26,6 +27,7 @@ public sealed class IdentityService : IIdentityService
         ITurnstileVerifier turnstile,
         IRefreshRotationGrace grace,
         IAnalyticsSink analytics,
+        IJobAccountCleanup jobs,
         IOptions<AuthOptions> options,
         TimeProvider clock)
     {
@@ -35,6 +37,7 @@ public sealed class IdentityService : IIdentityService
         _turnstile = turnstile;
         _grace = grace;
         _analytics = analytics;
+        _jobs = jobs;
         _options = options.Value;
         _clock = clock;
     }
@@ -293,6 +296,8 @@ public sealed class IdentityService : IIdentityService
     /// <inheritdoc />
     public async Task DeleteMeAsync(Guid userId, CancellationToken ct = default)
     {
+        // Before the account goes: if this fails the person can still sign in and ask again.
+        await _jobs.RemoveAsync(userId, ct).ConfigureAwait(false);
         await _repository.AnonymizeUserAsync(userId, ct).ConfigureAwait(false);
         _grace.ForgetUser(userId);
     }

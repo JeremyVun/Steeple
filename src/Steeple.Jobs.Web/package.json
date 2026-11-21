@@ -1,0 +1,27 @@
+{
+  "name": "steeple-jobs-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:debug": "VITE_DEBUG=on vite build --outDir dist-debug",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "shoot": "node tools/shoot.mjs",
+    "test:browse": "node tools/browse-test.mjs",
+    "test:apply": "node tools/apply-test.mjs",
+    "test:post": "node tools/post-test.mjs",
+    "test:probe": "node tools/probe-test.mjs"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "vite": "^8.2.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.8.1",
+    "globals": "^17.9.0"
+  }
+}

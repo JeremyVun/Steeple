@@ -7,7 +7,7 @@ namespace Steeple.Api.Proxies;
 /// beachhead center and returns a small set of canned suggestions. A real provider
 /// (Google Places / Apple MapKit) drops in later behind this same port.
 /// </summary>
-public class StubGeocodingGateway : IGeocodingGateway
+public class StubGeocodingGateway : IGeocodingGateway, ITownGeocoder
 {
     private readonly GeofenceOptions _geofence;
     private readonly ILogger<StubGeocodingGateway> _logger;
@@ -33,6 +33,26 @@ public class StubGeocodingGateway : IGeocodingGateway
 
         var center = new GeoPoint(_geofence.CenterLatitude, _geofence.CenterLongitude);
         return Task.FromResult<GeoPoint?>(center);
+    }
+
+    /// <summary>
+    /// Answers any text that has a letter with the beachhead center, echoing the typed town and
+    /// the state after a comma ("Ashburn, VA"), else DC. Text with no letter is "not found", so
+    /// the dev loop can reach that path too.
+    /// </summary>
+    public Task<GeocodedTown?> GeocodeTownAsync(string text, CancellationToken ct = default)
+    {
+        if (!text.Any(char.IsLetter))
+        {
+            return Task.FromResult<GeocodedTown?>(null);
+        }
+
+        var parts = text.Split(',', 2, StringSplitOptions.TrimEntries);
+        var state = parts.Length == 2 && parts[1].Length == 2 && parts[1].All(char.IsAsciiLetter)
+            ? parts[1].ToUpperInvariant()
+            : "DC";
+        var center = new GeoPoint(_geofence.CenterLatitude, _geofence.CenterLongitude);
+        return Task.FromResult<GeocodedTown?>(new GeocodedTown(parts[0], state, center));
     }
 
     /// <inheritdoc />

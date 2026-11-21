@@ -9,7 +9,7 @@ namespace Steeple.Api.Proxies;
 /// flow — a metered, per-team-quota API must never sit on a hot public path. Failures return
 /// null/empty (the manage flow turns that into a friendly "check the address" error).
 /// </summary>
-public sealed class AppleMapsGeocodingGateway : IGeocodingGateway
+public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
 {
     private const string BaseUrl = "https://maps-api.apple.com";
 
@@ -60,6 +60,47 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway
         return first.Coordinate is { Latitude: double latitude, Longitude: double longitude }
             ? new GeoPoint(latitude, longitude)
             : null;
+    }
+
+    /// <inheritdoc />
+    public async Task<GeocodedTown?> GeocodeTownAsync(string text, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        // Always the United States, whatever Geocoding:LimitToCountries says: the job board's
+        // places are US towns keyed by state.
+        var url = $"{BaseUrl}/v1/geocode?q={Uri.EscapeDataString(text)}&limitToCountries=US&lang=en-US";
+        var response = await GetAsync<GeocodeResponse>(url, ct).ConfigureAwait(false);
+        return response is null ? null : ParseTown(response);
+    }
+
+    /// <summary>
+    /// Reads a <c>geocode</c> fixture through the production wire model: the first United States
+    /// result that names a locality and a two-letter state, or null.
+    /// </summary>
+    public static GeocodedTown? ParseTown(string json) =>
+        ParseTown(JsonSerializer.Deserialize<GeocodeResponse>(json)
+            ?? throw new JsonException("Apple Maps geocode response was null."));
+
+    private static GeocodedTown? ParseTown(GeocodeResponse response)
+    {
+        foreach (var result in response.Results ?? [])
+        {
+            if (result is
+                {
+                    CountryCode: "US",
+                    Coordinate: { Latitude: double latitude, Longitude: double longitude },
+                    StructuredAddress: { Locality: { Length: > 0 } town, AdministrativeAreaCode: { Length: 2 } state },
+                })
+            {
+                return new GeocodedTown(town, state.ToUpperInvariant(), new GeoPoint(latitude, longitude));
+            }
+        }
+
+        return null;
     }
 
     /// <inheritdoc />
@@ -171,6 +212,12 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway
     {
         [JsonPropertyName("coordinate")]
         public Coordinate? Coordinate { get; init; }
+
+        [JsonPropertyName("structuredAddress")]
+        public StructuredAddress? StructuredAddress { get; init; }
+
+        [JsonPropertyName("countryCode")]
+        public string? CountryCode { get; init; }
     }
 
     private sealed class Coordinate
@@ -224,6 +271,9 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway
 
         [JsonPropertyName("locality")]
         public string? Locality { get; init; }
+
+        [JsonPropertyName("administrativeAreaCode")]
+        public string? AdministrativeAreaCode { get; init; }
 
         [JsonPropertyName("postCode")]
         public string? PostCode { get; init; }

@@ -39,4 +39,25 @@ public interface IAdminWorkspace
 
     /// <summary>Hides or restores a review comment from public rating reads and aggregates.</summary>
     void SetRatingHidden(Guid ratingId, bool hidden, string operatorUser);
+
+    /// <summary>
+    /// One page of job-board roles, newest first, <see cref="JobsPageSize"/> to a page, optionally
+    /// narrowed to those whose title or employer contains <paramref name="query"/>. A page past the
+    /// end answers the last page.
+    /// </summary>
+    AdminJobsViewModel Jobs(string? query, int page);
+
+    /// <summary>
+    /// Takes a role off the board, its page and the sitemap at once, and stops its owner reopening
+    /// it. Returns a human-readable error, or null on success.
+    /// </summary>
+    string? TakeDownJob(Guid jobId, string operatorUser);
+
+    /// <summary>
+    /// Clears a takedown. The role is listed again only if it is still open and not expired.
+    /// Returns a human-readable error, or null on success.
+    /// </summary>
+    string? RestoreJob(Guid jobId, string operatorUser);
+
+    public const int JobsPageSize = 50;
 }

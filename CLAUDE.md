@@ -20,6 +20,9 @@ Each doc owns one concern; **update the owning doc in the same PR as the change*
 | `docs/DESIGN_SYSTEM.md` | Design tokens + component/UX specs — never hardcode values |
 | `docs/UX_REVIEW_2026-10-01.md` | Current web UX/UI review, Jeremy's trust brief, evidence and recommendations |
 | `docs/APP_REVIEW_2026-10-02.md` | App review brief, correctness and usability findings, verification evidence |
+| `docs/JOB_BOARD_DESIGN.md` | Job board: Jeremy's brief and rulings, comp rounds; the build spec is `docs/backlog/job-board/` |
+| `docs/contracts/jobs.md` | Job board wire (web-only): the reads, posting, import from a link, applying and résumés, the listed rule, areas, the dev seed and its sign-in accounts |
+| `docs/contracts/web-jobs.md` | Job board website (`src/Steeple.Jobs.Web`): addresses, modules, serving, hazards — **read it before touching that project** |
 | `docs/STARTING_SCREEN_DESIGN.md` | Starting-screen brief, comp rounds and owner design decisions |
 | `docs/runbooks/` | Third-party services in production (Resend, SSO, Turnstile) |
 
@@ -54,6 +57,8 @@ docker compose up -d --build      # full stack · Web :8080 · Admin :8082/admin
 docker compose up -d postgres migrate   # DB only, then:
 dotnet run --project src/Steeple.Api    # http://localhost:5200
 npm run dev --prefix src/Steeple.Web.v2 # http://localhost:5173 (vite; proxies /api → :5200)
+STEEPLE_API_ORIGIN=http://localhost:5200 npm run dev --prefix src/Steeple.Jobs.Web  # job board · http://localhost:5174
+docker compose up -d --build jobs-web   # job board image · :8084
 docker compose down -v && docker compose up -d   # full DB reset (re-runs migrate + seed)
 ```
 
@@ -115,6 +120,15 @@ and hazards — **read it before touching web code**. The project's own `README.
 **Design taste (Jeremy):** calm, sophisticated, professional — never childish or tacky.
 A/B alternatives behind query params, never branches. Copy says venue/space/host,
 never church.
+
+## Steeple.Jobs.Web
+
+The job board website: plain JS modules + Leaflet, no Three.js, hosted at the site root
+only. A second web project beside v2; it imports v2's sign-in modules
+(`src/Steeple.Web.v2/src/data/{session,api,providers,turnstile,agreements,analytics}.js`)
+through a Vite alias, so a change to those six files is a change to both sites.
+`npm run build` + `npm run lint` in the project are part of done. Browser checks:
+**read `src/Steeple.Jobs.Web/tools/HARNESS.md` first**. A press never moves the map.
 
 ## Working agreements
 

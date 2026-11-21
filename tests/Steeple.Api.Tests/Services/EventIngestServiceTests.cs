@@ -26,8 +26,32 @@ public class EventIngestServiceTests
     }
 
     [Theory]
+    [InlineData("job_board_viewed")]
+    [InlineData("job_viewed")]
+    [InlineData("job_where_changed")]
+    [InlineData("job_filter_changed")]
+    [InlineData("job_map_focused")]
+    [InlineData("job_view_switched")]
+    [InlineData("job_shared")]
+    [InlineData("job_apply_started")]
+    [InlineData("job_post_started")]
+    [InlineData("job_question_shown")]
+    [InlineData("job_question_left")]
+    public async Task IngestAsync_JobBoardClientEvent_IsForwarded(string name)
+    {
+        var (service, sink) = CreateService();
+
+        await service.IngestAsync(Request(Event(name)), userId: null, userAgent: null);
+
+        Assert.Equal(name, Assert.Single(sink.Events).EventType);
+    }
+
+    [Theory]
     [InlineData("search_performed")] // server-authoritative — must never be client-acceptable
     [InlineData("application_submitted")]
+    [InlineData("job_posted")]
+    [InlineData("job_application_submitted")]
+    [InlineData("job_import_attempted")]
     [InlineData("not_a_real_event")]
     [InlineData("")]
     [InlineData(null)]

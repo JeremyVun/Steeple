@@ -235,6 +235,7 @@ public class RefreshRotationIntegrationTests
             new AlwaysPassesTurnstile(),
             grace,
             new NullAnalyticsSink(),
+            new NoJobsToRemove(),
             options,
             time);
     }
@@ -326,6 +327,11 @@ public class RefreshRotationIntegrationTests
     {
         public Task<bool> VerifyAsync(string? token, string? remoteIp, CancellationToken ct = default) =>
             Task.FromResult(true);
+    }
+
+    private sealed class NoJobsToRemove : IJobAccountCleanup
+    {
+        public Task RemoveAsync(Guid userId, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private sealed class NullAnalyticsSink : IAnalyticsSink

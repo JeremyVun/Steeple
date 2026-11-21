@@ -1,0 +1,135 @@
+[
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-statement",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-pay-min=95000 | type:#js-pay-max=115000 | click:[data-act=\"post-answer\"][data-q=\"pay\"][data-value=\"range\"] | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"none\"] | click:[data-act=\"post-answer\"][data-q=\"sof\"][data-value=\"yes\"] | wait:150 | click:#js-continue | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-confirm"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-publish",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-pay-min=95000 | type:#js-pay-max=115000 | click:[data-act=\"post-answer\"][data-q=\"pay\"][data-value=\"range\"] | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"none\"] | click:[data-act=\"post-answer\"][data-q=\"sof\"][data-value=\"yes\"] | wait:150 | click:#js-continue | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-confirm | click:#js-confirm | wait:150"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-published",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-pay-min=95000 | type:#js-pay-max=115000 | click:[data-act=\"post-answer\"][data-q=\"pay\"][data-value=\"range\"] | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"none\"] | click:[data-act=\"post-answer\"][data-q=\"sof\"][data-value=\"yes\"] | wait:150 | click:#js-continue | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-confirm | click:#js-confirm | wait:100 | click:#js-publish | waitfor:#js-see-roles"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-published-role",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-pay-min=95000 | type:#js-pay-max=115000 | click:[data-act=\"post-answer\"][data-q=\"pay\"][data-value=\"range\"] | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"none\"] | click:[data-act=\"post-answer\"][data-q=\"sof\"][data-value=\"yes\"] | wait:150 | click:#js-continue | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-confirm | click:#js-confirm | wait:100 | click:#js-publish | waitfor:#js-see-roles | click:#js-see-role | waitfor:#js-sheet .js-role | wait:900"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-posted",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-pay-min=95000 | type:#js-pay-max=115000 | click:[data-act=\"post-answer\"][data-q=\"pay\"][data-value=\"range\"] | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"none\"] | click:[data-act=\"post-answer\"][data-q=\"sof\"][data-value=\"yes\"] | wait:150 | click:#js-continue | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-confirm | click:#js-confirm | wait:100 | click:#js-publish | waitfor:#js-see-roles | click:#js-see-roles | wait:400"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-unknown-check",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | click:[data-act=\"post-leave\"][data-q=\"pay\"] | click:[data-act=\"post-leave\"][data-q=\"closes\"] | click:[data-act=\"post-leave\"][data-q=\"sof\"] | wait:150"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-unknown",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | click:[data-act=\"post-leave\"][data-q=\"pay\"] | click:[data-act=\"post-leave\"][data-q=\"closes\"] | click:[data-act=\"post-leave\"][data-q=\"sof\"] | wait:150 | click:#js-continue | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-confirm | click:#js-confirm | wait:100 | click:#js-publish | waitfor:#js-see-roles"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-fewest",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | click:#js-continue | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-confirm | click:#js-confirm | wait:100 | click:#js-publish | waitfor:#js-see-roles"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-second-check",
+  "do": "click:#js-nav-posted | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-post-another | click:#js-post-another | waitfor:#js-url | click:#js-blank | waitfor:#js-f-title | type:#js-f-title=Worship Leader | type:#js-f-summary=Leads sung worship on Sundays and trains the volunteer band. | eval:document.activeElement.blur() | wait:150 | scroll:#js-sheet=0 | wait:150"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-second",
+  "do": "click:#js-nav-posted | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-post-another | click:#js-post-another | waitfor:#js-url | click:#js-blank | waitfor:#js-f-title | type:#js-f-title=Worship Leader | type:#js-f-summary=Leads sung worship on Sundays and trains the volunteer band. | eval:document.activeElement.blur() | wait:150 | click:#js-continue | waitfor:#js-see-roles"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-posted-two",
+  "do": "click:#js-nav-posted | waitfor:#js-sso-google | click:#js-sso-google | waitfor:#js-post-another | click:#js-post-another | waitfor:#js-url | click:#js-blank | waitfor:#js-f-title | type:#js-f-title=Worship Leader | type:#js-f-summary=Leads sung worship on Sundays and trains the volunteer band. | eval:document.activeElement.blur() | wait:150 | click:#js-continue | waitfor:#js-see-roles | click:#js-see-roles | wait:400"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-blank",
+  "do": "click:#js-nav-post | waitfor:#js-url | click:#js-blank | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-back",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-pay-min=95000 | type:#js-pay-max=115000 | click:[data-act=\"post-answer\"][data-q=\"pay\"][data-value=\"range\"] | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"none\"] | click:[data-act=\"post-answer\"][data-q=\"sof\"][data-value=\"yes\"] | wait:150 | click:#js-continue | waitfor:#js-sso-google | back:1 | wait:500"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-post-date-error",
+  "do": "click:#js-nav-post | waitfor:#js-url | type:#js-url=https://justchurchjobs.com/job/7529/executive-pastor | click:#js-import | waitfor:#js-q-pay | type:#js-closes=next spring | click:[data-act=\"post-answer\"][data-q=\"closes\"][data-value=\"date\"] | wait:150"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-inbox",
+  "do": "click:#js-nav-posted | waitfor:#js-sso-google | click:#js-sso-google | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-inbox-resume",
+  "do": "click:#js-nav-posted | waitfor:#js-sso-google | click:#js-sso-google | wait:300 | click:[data-act=\"resume-open\"][data-id=\"a1\"] | wait:250"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-inbox-reply",
+  "do": "click:#js-nav-posted | waitfor:#js-sso-google | click:#js-sso-google | wait:300 | click:[data-act=\"reply\"][data-id=\"a1\"] | wait:300"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-applied-signin",
+  "do": "click:#js-nav-applied | waitfor:#js-sso-google"
+ },
+ {
+  "file": "s/index.html",
+  "frame": "desktop",
+  "query": "s=browse-list",
+  "name": "s-flow-applied-empty",
+  "do": "click:#js-nav-applied | waitfor:#js-sso-google | click:#js-sso-google | wait:300"
+ }
+]

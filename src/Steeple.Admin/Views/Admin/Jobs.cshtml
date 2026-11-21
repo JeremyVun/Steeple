@@ -1,0 +1,26 @@
+@model Steeple.Admin.ViewModels.Admin.AdminJobsViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Robots"] = "noindex,nofollow";
+}
+
+<section class="admin-page wrap">
+    @await Html.PartialAsync("_AdminNav")
+
+    <section class="admin-panel" id="admin-jobs" aria-labelledby="admin-jobs-heading">
+        <div class="admin-panel-header">
+            <div>
+                <p class="admin-eyebrow">Job board</p>
+                <h2 id="admin-jobs-heading">Jobs</h2>
+            </div>
+            <form class="admin-inline-form" method="get" action="@Url.Content("~/admin/jobs")" role="search">
+                <label class="admin-field">
+                    <span class="sr-only">Search by title or employer</span>
+                    <input type="search" name="q" value="@Model.Query" placeholder="Title or employer" maxlength="160" />
+                </label>
+                <button type="submit">Search</button>
+            </form>
+        </div>
+        @await Html.PartialAsync("_JobsPanel", Model)
+    </section>
+</section>

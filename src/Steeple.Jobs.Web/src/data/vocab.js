@@ -1,0 +1,178 @@
+// Wire tokens to words, and the formatters every screen shares. A token this
+// file does not know is shown as it arrived (docs/contracts/jobs.md).
+
+export const ROLE_LABELS = [
+  ['seniorPastor', 'Senior pastor'],
+  ['interimPastor', 'Interim pastor'],
+  ['associatePastor', 'Associate pastor'],
+  ['worship', 'Worship and music'],
+  ['youth', 'Youth and students'],
+  ['children', 'Children'],
+  ['chaplain', 'Chaplain'],
+  ['missions', 'Missions'],
+  ['teacher', 'Teacher'],
+  ['faculty', 'Faculty'],
+  ['schoolLeader', 'School leadership'],
+  ['administration', 'Administration'],
+  ['operations', 'Operations'],
+  ['communications', 'Communications'],
+  ['other', 'Other'],
+];
+
+export const EMPLOYER_LABELS = [
+  ['church', 'Churches'],
+  ['denomination', 'Denominations'],
+  ['seminaryCollege', 'Seminaries and colleges'],
+  ['school', 'Christian schools'],
+  ['missionBoard', 'Mission boards'],
+  ['nonprofit', 'Faith-based non-profits'],
+];
+
+/* One employer, as the posting form names its kind. */
+export const KIND_LABELS = [
+  ['church', 'Church'],
+  ['denomination', 'Denomination'],
+  ['seminaryCollege', 'Seminary or college'],
+  ['schoolK6', 'Christian school, K–6'],
+  ['school712', 'Christian school, 7–12'],
+  ['schoolK12', 'Christian school, K–12'],
+  ['missionBoard', 'Mission board'],
+  ['nonprofit', 'Faith-based non-profit'],
+];
+
+export const SCHOOL_TYPES = ['schoolK6', 'school712', 'schoolK12'];
+export const GRADE_LABELS = [['k6', 'K–6'], ['712', '7–12']];
+export const GRADE_TYPES = { k6: ['schoolK6', 'schoolK12'], 712: ['school712', 'schoolK12'] };
+
+export const HOURS_LABELS = [
+  ['fullTime', 'Full-time'],
+  ['partTime', 'Part-time'],
+  ['interim', 'Interim'],
+  ['bivocational', 'Bivocational'],
+  ['contract', 'Contract'],
+];
+
+export const STATES = [
+  ['AL', 'Alabama'], ['AK', 'Alaska'], ['AZ', 'Arizona'], ['AR', 'Arkansas'], ['CA', 'California'], ['CO', 'Colorado'],
+  ['CT', 'Connecticut'], ['DE', 'Delaware'], ['DC', 'District of Columbia'], ['FL', 'Florida'], ['GA', 'Georgia'],
+  ['HI', 'Hawaii'], ['ID', 'Idaho'], ['IL', 'Illinois'], ['IN', 'Indiana'], ['IA', 'Iowa'], ['KS', 'Kansas'],
+  ['KY', 'Kentucky'], ['LA', 'Louisiana'], ['ME', 'Maine'], ['MD', 'Maryland'], ['MA', 'Massachusetts'],
+  ['MI', 'Michigan'], ['MN', 'Minnesota'], ['MS', 'Mississippi'], ['MO', 'Missouri'], ['MT', 'Montana'],
+  ['NE', 'Nebraska'], ['NV', 'Nevada'], ['NH', 'New Hampshire'], ['NJ', 'New Jersey'], ['NM', 'New Mexico'],
+  ['NY', 'New York'], ['NC', 'North Carolina'], ['ND', 'North Dakota'], ['OH', 'Ohio'], ['OK', 'Oklahoma'],
+  ['OR', 'Oregon'], ['PA', 'Pennsylvania'], ['RI', 'Rhode Island'], ['SC', 'South Carolina'], ['SD', 'South Dakota'],
+  ['TN', 'Tennessee'], ['TX', 'Texas'], ['UT', 'Utah'], ['VT', 'Vermont'], ['VA', 'Virginia'], ['WA', 'Washington'],
+  ['WV', 'West Virginia'], ['WI', 'Wisconsin'], ['WY', 'Wyoming'],
+];
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+  'September', 'October', 'November', 'December'];
+
+export function labelOf(pairs, key) {
+  for (let i = 0; i < pairs.length; i += 1) if (pairs[i][0] === key) return pairs[i][1];
+  return key;
+}
+
+export function hoursLabel(job) {
+  return labelOf(HOURS_LABELS, job.employment);
+}
+
+export function esc(text) {
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function slug(text) {
+  return String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+export function plural(n, one, many) {
+  return n === 1 ? '1 ' + one : n + ' ' + (many || one + 's');
+}
+
+export function cap(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function money(n) {
+  const fixed = Number.isInteger(n) ? String(n) : n.toFixed(2);
+  return '$' + fixed.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+const PERIOD = { year: 'a year', hour: 'an hour', month: 'a month' };
+
+function isFloor(pay) {
+  return pay.max == null && /or higher|at least|minimum|from\b|\+/i.test(pay.text || '');
+}
+
+/* The list's short form: a yearly figure needs no unit, the others carry theirs. */
+export function payShort(pay) {
+  if (!pay) return null;
+  let figure = pay.max == null ? money(pay.min) : money(pay.min) + '–' + money(pay.max);
+  if (isFloor(pay)) figure = 'From ' + figure;
+  return pay.period === 'year' ? figure : figure + ' ' + (PERIOD[pay.period] || pay.period);
+}
+
+export function payLong(pay) {
+  if (!pay) return null;
+  let figure = pay.max == null ? money(pay.min) : money(pay.min) + ' to ' + money(pay.max);
+  if (isFloor(pay)) figure = 'From ' + figure;
+  return figure + ' ' + (PERIOD[pay.period] || pay.period);
+}
+
+/* The employer's own sentence about pay is shown only when it says more than
+   the figures do. */
+export function payQualifier(pay) {
+  if (!pay || !pay.text) return null;
+  const words = pay.text.toLowerCase()
+    .replace(/[$\d.,*:;()\-–—/]+k?/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !/^(salary|range|annual|annually|per|year|hour|hourly|to|the|for|this|position|is|k)$/.test(w));
+  return words.length >= 3 ? pay.text : null;
+}
+
+/* US order: "December 10, 2026". */
+export function dateLong(iso) {
+  if (!iso) return null;
+  const p = iso.split('-');
+  return MONTHS[Number(p[1]) - 1] + ' ' + Number(p[2]) + ', ' + p[0];
+}
+
+export function dateShort(iso) {
+  if (!iso) return null;
+  const p = iso.split('-');
+  return MONTHS[Number(p[1]) - 1] + ' ' + Number(p[2]);
+}
+
+const pad = (n) => (n < 10 ? '0' : '') + n;
+
+/* An instant as the day it fell on where the reader is. */
+export function localDay(instant) {
+  const at = new Date(instant);
+  if (Number.isNaN(at.getTime())) return null;
+  return at.getFullYear() + '-' + pad(at.getMonth() + 1) + '-' + pad(at.getDate());
+}
+
+export function today() {
+  return localDay(Date.now());
+}
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+export function numberWord(n) {
+  return NUMBER_WORDS[n] || String(n);
+}
+
+/* "a, b and c" */
+export function listed(items) {
+  return items.length > 1 ? items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1] : items[0] || '';
+}
+
+export function km(a, b) {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+    + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 12742 * Math.asin(Math.sqrt(h));
+}

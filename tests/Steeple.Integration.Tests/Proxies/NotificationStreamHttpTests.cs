@@ -183,7 +183,8 @@ public sealed class NotificationStreamHttpTests(PostgresDatabaseFixture database
                 BaseAddress = new Uri(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(10),
             };
         }
-        public static async Task<SocketHost> Start(string connectionString, bool listen = false)
+        public static async Task<SocketHost> Start(
+            string connectionString, bool listen = false, IReadOnlyDictionary<string, string?>? settings = null)
         {
             var key = RandomNumberGenerator.GetBytes(32);
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
@@ -195,6 +196,7 @@ public sealed class NotificationStreamHttpTests(PostgresDatabaseFixture database
                 ["Auth:Jwt:Issuer"] = "sse-socket-tests",
                 ["Auth:Jwt:Audience"] = "sse-socket-tests",
             });
+            if (settings is not null) builder.Configuration.AddInMemoryCollection(settings);
             builder.Logging.ClearProviders();
             builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
             builder.Services.AddControllers().AddApplicationPart(typeof(NotificationsController).Assembly);
@@ -238,11 +240,13 @@ public sealed class NotificationStreamHttpTests(PostgresDatabaseFixture database
             if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             return await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         }
-        public async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
+        public async Task<HttpResponseMessage> Send(
+            HttpMethod method, string path, string? token = null, object? body = null, Guid? idempotencyKey = null)
         {
             using var request = new HttpRequestMessage(method, path);
             if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            if (body is not null) request.Content = System.Net.Http.Json.JsonContent.Create(body);
+            if (idempotencyKey is { } key) request.Headers.Add("Idempotency-Key", key.ToString());
+            if (body is not null) request.Content = body as HttpContent ?? System.Net.Http.Json.JsonContent.Create(body);
             return await _client.SendAsync(request);
         }
         public async ValueTask DisposeAsync()

@@ -35,6 +35,13 @@ accepted — everything else, plus batches over 50 events, names over 64 chars, 
 | `notification_sent` ✅ / `notification_opened` ✅ | server / client | type, channel, recipientCount (`notification_sent` means durable inbox/outbox commit; provider terminal failures are worker error logs) |
 | `booking_reminder_sent` ✅ | server | bookingId, kind (`comingUp` \| `tomorrow`), recipientCount — one per claimed reminder, both parties counted together |
 | `venue_created` ✅ / `room_created` ✅ | server | venueId, suburb / roomId, venueId |
+| `job_posted` ✅ *(2026-11-21)* | server | jobId, organizationId, roleType, employment, employerKind, state (null when the role has no place), isRemote, payStated, closingDateStated, imported. Not emitted for an idempotent replay |
+| `organization_affirmed` ✅ *(2026-11-21)* | server | organizationId, statementVersion — one each time an employer confirms the job board's statement, emitted just before that publish's `job_posted` |
+| `job_edited` ✅ / `job_closed` ✅ / `job_reopened` ✅ *(2026-11-21)* | server | jobId. `job_closed` is not emitted for a role that was already closed. No job event carries a title, an employer name or an email address |
+| `job_application_submitted` ✅ *(2026-11-21)* | server | jobId, organizationId, resumeType (`pdf` \| `docx` \| `doc`). Emitted after the application commits; a refused application emits nothing. It carries no note, no file name, no applicant name and no email address |
+| `job_import_attempted` ✅ *(2026-11-21)* | server | outcome (`read` \| `no_title` \| `refused` \| `failed`), host (the host name of the address sent, lower case; null when it was not an address). One per `POST /jobs/import` that passed Turnstile. `refused` is an address the fetch rules turn away, `failed` a page that could not be fetched, `no_title` a page with nothing to read. Never the path, the query or anything read from the page |
+| `job_board_viewed` ✅ / `job_viewed` ✅ / `job_where_changed` ✅ / `job_filter_changed` ✅ / `job_map_focused` ✅ / `job_view_switched` ✅ / `job_shared` ✅ *(2026-11-21)* | client (job board) | roles (count) / slug, from / kind, via / group, count / kind, level / view / slug, how — sent by `Steeple.Jobs.Web/src/data/events.js` through the shared batcher |
+| `job_apply_started` ✅ / `job_post_started` ✅ / `job_question_shown` ✅ / `job_question_left` ✅ *(2026-11-21)* | client (job board) | slug (once for a role in a visit, when its apply screen opens) / how: `import` or `blank` (a link that could not be read starts `blank`) / form: `apply` or `post`, question: the question's id from `data/questions.js` (`faith`, `note`, `replyEmail`, `resume`; `pay`, `closes`, `sof`), the first time it is drawn / form, question, when a posting question is passed with "I don't know"; no apply question can be passed, so `apply` never sends it. No job event carries a note, a résumé name or an email address — sent by `Steeple.Jobs.Web/src/data/events.js` |
 | `venue_verification_requested` ✅ | server | venueId, documentCount |
 | ~~`venue_verification_decided`~~ | retired 2026-08-05 (the separate verification decision is gone; the first-listing `listing_moderated` covers it) | — |
 | `listing_publish_requested` ✅ | server | roomId, venueId |
@@ -46,6 +53,7 @@ accepted — everything else, plus batches over 50 events, names over 64 chars, 
 | `counter_offer_responded` ✅ | server | applicationId, decision, timeToResponseHours |
 | `listing_moderated` ✅ | Admin (stdout, same log-line shape) **and** server (`IAnalyticsSink`, for automatic listing publication) | roomId, venueId, outcome (approved/declined), actor — `actor` is the operator's `Remote-User`, `"auto:trusted_host"` for later listings, or `"auto:review_disabled"` when the first-listing gate is off |
 | `listing_unlisted_by_operator` ✅ | Admin (stdout only) | roomId, venueId, actor — the abuse/DMCA takedown lever |
+| `job_taken_down_by_operator` ✅ / `job_restored_by_operator` ✅ *(2026-11-21)* | Admin (stdout only) | jobId, organizationId, actor — the job board's takedown lever and its undo; `actor` is the operator's `Remote-User`. No title, employer name or email address |
 | `application_submitted` gains additive `instant` ✅ *(2026-08-05)* | server | (dimension on the existing row above) |
 | `payment_method_saved` ✅ | server | brand |
 | `payment_succeeded` ✅ / `payment_failed` ✅ | server | bookingId, occurrenceId, amount, currency / bookingId, occurrenceId, failureCode |
@@ -78,11 +86,15 @@ rows in the inbox and the event is emitted when one is opened (`channel: 'web'`)
 read receipt. It previously fired when a corner slip appeared — an impression, not an opening —
 so web counts before and after that date are not comparable. Mobile's push channel is unchanged.
 
-The Ingest allowlist (`EventIngestService.AllowedEventNames`) is exactly the nine **built**
-client-sourced rows in the table — `map_interacted`, `application_started`, `sso_started`,
-`notification_opened`, `inbox_opened`, `decision_pressed`, `card_step_opened`,
-`payout_step_opened`, `arrival_settled`. Everything else is server-authoritative and silently
-rejected if a client attempts to submit it. Web keeps the same nine-name list; mobile currently
-emits the shared first four rows because the other five are web-only surfaces.
+The Ingest allowlist (`EventIngestService.AllowedEventNames`) is exactly the **built**
+client-sourced rows in the table: the nine venue-site names — `map_interacted`,
+`application_started`, `sso_started`, `notification_opened`, `inbox_opened`, `decision_pressed`,
+`card_step_opened`, `payout_step_opened`, `arrival_settled` — and the eleven job-board names of
+2026-11-21 — `job_board_viewed`, `job_viewed`, `job_where_changed`, `job_filter_changed`,
+`job_map_focused`, `job_view_switched`, `job_shared`, `job_apply_started`, `job_post_started`,
+`job_question_shown`, `job_question_left`. Everything else is server-authoritative and silently
+rejected if a client attempts to submit it. Web's batcher (`CLIENT_EVENTS` in
+`Steeple.Web.v2/src/data/analytics.js`, which the job board shares) keeps the same twenty names;
+mobile currently emits the shared first four rows because the others are web-only surfaces.
 
 Naming: `snake_case`, past tense.

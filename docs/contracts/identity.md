@@ -119,16 +119,21 @@ refresh clients and clients without the coordinator.
 
 ### `GET /api/v1/me` ✅ — profile + `agreements: [{docType, version, acceptedAtUtc}]`.
 ### `DELETE /api/v1/me` ✅ — account deletion (anonymize + revoke all sessions; Apple 5.1.1(v) requirement).
+Before the account is anonymized its job-board data is removed (`IJobAccountCleanup`, since
+2026-11-21): the roles it posted are closed, and every application it sent or its roles
+received is deleted with its résumé file. If a file cannot be deleted the request fails and
+the account is left as it was (`jobs.md` → Résumés).
 ### `DELETE /api/v1/me/sessions` ✅ — revoke every session ("sign out everywhere"). Accepts
 either a bearer token or the refresh cookie, expires that cookie, and answers `401` only when
 neither credential is present.
 ### `POST /api/v1/me/agreements` ✅ — `{docType: "tos"|"privacy", version}` acceptance record;
-Only the current versions in `CurrentAgreements` are accepted (both **2026-09-20**).
+Only the current versions in `CurrentAgreements` are accepted (both **2026-11-21**).
 Unknown types, old versions and invented future versions return `400 invalid_agreement`.
 Acceptance remains explicit and idempotent per (user, document, version).
 
-Booking submission, approval, counter-offer creation/acceptance, venue/room creation and room
-updates require both current acceptances at the HTTP boundary. Missing acceptance returns
+Booking submission, approval, counter-offer creation/acceptance, venue/room creation, room
+updates and publishing a role on the job board (`POST /jobs`, `jobs.md`) require both current
+acceptances at the HTTP boundary. Missing acceptance returns
 `403 agreements_required` with `requiredAgreements: [{docType, version}]`. Reads, agreement
 acceptance, declines, withdrawal, unlisting, cancellation and account deletion remain available.
 Web holds the agreement prompt open when the acceptance read fails. Mobile checks before

@@ -92,6 +92,55 @@ public class AppleMapsGatewayTests
         Assert.Null(second.Postcode);
     }
 
+    [Fact]
+    public void ParseTown_TakesTheFirstUnitedStatesResultThatNamesATownAndState()
+    {
+        var json = """
+        {
+          "results": [
+            {
+              "coordinate": { "latitude": 51.5, "longitude": -0.12 },
+              "structuredAddress": { "locality": "Ashburn", "administrativeAreaCode": "EN" },
+              "countryCode": "GB"
+            },
+            {
+              "coordinate": { "latitude": 37.4316, "longitude": -78.6569 },
+              "structuredAddress": { "administrativeArea": "Virginia", "administrativeAreaCode": "VA" },
+              "countryCode": "US"
+            },
+            {
+              "coordinate": { "latitude": 39.0437, "longitude": -77.4875 },
+              "name": "Ashburn",
+              "formattedAddressLines": ["Ashburn, VA", "United States"],
+              "structuredAddress": {
+                "administrativeArea": "Virginia",
+                "administrativeAreaCode": "va",
+                "locality": "Ashburn"
+              },
+              "country": "United States",
+              "countryCode": "US"
+            },
+            {
+              "coordinate": { "latitude": 31.7, "longitude": -83.65 },
+              "structuredAddress": { "administrativeAreaCode": "GA", "locality": "Ashburn" },
+              "countryCode": "US"
+            }
+          ]
+        }
+        """;
+
+        var town = AppleMapsGeocodingGateway.ParseTown(json);
+
+        Assert.Equal(new GeocodedTown("Ashburn", "VA", new GeoPoint(39.0437, -77.4875)), town);
+    }
+
+    [Theory]
+    [InlineData("""{ "results": [] }""")]
+    [InlineData("""{ "results": [ { "structuredAddress": { "locality": "Ashburn", "administrativeAreaCode": "VA" }, "countryCode": "US" } ] }""")]
+    [InlineData("""{ "results": [ { "coordinate": { "latitude": 1, "longitude": 2 }, "structuredAddress": { "locality": "Ashburn", "administrativeAreaCode": "VA" } } ] }""")]
+    public void ParseTown_WithoutAPointATownAStateAndTheUnitedStates_IsNull(string json) =>
+        Assert.Null(AppleMapsGeocodingGateway.ParseTown(json));
+
     private static byte[] FromBase64Url(string value)
     {
         var padded = value.Replace('-', '+').Replace('_', '/');
