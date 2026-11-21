@@ -165,6 +165,18 @@ public class JobPostingServiceTests
     }
 
     [Fact]
+    public async Task Publish_GuessThatNamesAnotherTownInTheState_Is422PlaceNotFound()
+    {
+        var scenario = new Scenario();
+        scenario.Towns.Answer = new GeocodedTown("Richmond", "VA", new GeoPoint(37.541, -77.436));
+
+        var result = await scenario.PublishAsync(Role() with { Place = new JobPlaceRequest("Qwxyzton", "VA") });
+
+        Assert.Equal(JobPostingErrorCodes.PlaceNotFound, result.Error!.Code);
+        scenario.AssertNothingHappened();
+    }
+
+    [Fact]
     public async Task Publish_TownFoundOnlyInAnotherState_Is422PlaceNotFound()
     {
         var scenario = new Scenario();

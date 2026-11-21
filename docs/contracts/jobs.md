@@ -155,6 +155,14 @@ answers with the same shape as a role's `place`, so the page can treat it as a p
 
 - `town` and `state` are the provider's canonical name and two-letter state, not the text
   typed. `areaKey` is what the area rule gives that point.
+- An answer counts only when it names the town typed (`Services/Jobs/TownMatch.cs`): the
+  town's words appear in the text, or a run of the text's words is within one edit in five
+  letters of them, ignoring case, accents and punctuation, with "Saint", "Mount" and
+  "Fort" read as "St", "Mt" and "Ft". Text holding a ZIP code accepts any found town.
+  Providers answer nonsense with a guess (Apple turned "zzqx nowhere" into Fort Cobb, OK);
+  a guess is a miss.
+- Apple is asked with the geofence centre as `searchLocation`. Of the results that name a
+  town, the first in Virginia, DC or Maryland wins, so "Arlington" is Arlington, VA.
 - `q` is trimmed and its runs of whitespace collapsed. Fewer than 2 or more than 80
   characters, a missing `q`, a place the provider cannot resolve to a town and state in
   the United States, and a provider failure all answer `404`. The page says the same
@@ -411,7 +419,8 @@ as the request answers. Body: the role, plus `statementVersion` and `turnstileTo
   read, whatever it holds. `GET /me/jobs` says which employers have confirmed.
 - **The place.** A town the board already has in that state, matched on the name typed
   whatever its capitals, is used as it is. Otherwise the API geocodes `"{town}, {state}"`.
-  No answer, or an answer in another state, is `422 place_not_found`. A found town is
+  No answer, an answer in another state, or one that does not name the town typed (the
+  Where rule above) is `422 place_not_found`. A found town is
   stored under the provider's spelling with its centre and its area (see Areas), so the
   role may answer with a town spelled differently from what was typed.
 - **The limit.** A caller may have 20 roles listed at once. The 21st is

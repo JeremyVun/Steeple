@@ -56,7 +56,7 @@ public sealed partial class JobReadService(
         }
 
         var town = await towns.GeocodeTownAsync(query, ct).ConfigureAwait(false);
-        if (town is null)
+        if (town is null || !TownMatch.Names(query, town.Town))
         {
             // Not remembered: the port cannot tell "no such town" from a provider outage.
             return null;

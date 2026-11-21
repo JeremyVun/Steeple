@@ -71,15 +71,18 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
         }
 
         // Always the United States, whatever Geocoding:LimitToCountries says: the job board's
-        // places are US towns keyed by state.
-        var url = $"{BaseUrl}/v1/geocode?q={Uri.EscapeDataString(text)}&limitToCountries=US&lang=en-US";
+        // places are US towns keyed by state. The hint makes "Arlington" the one near the board.
+        var searchLocation = FormattableString.Invariant($"{_geofence.CenterLatitude},{_geofence.CenterLongitude}");
+        var url = $"{BaseUrl}/v1/geocode?q={Uri.EscapeDataString(text)}&limitToCountries=US&lang=en-US" +
+            $"&searchLocation={searchLocation}";
         var response = await GetAsync<GeocodeResponse>(url, ct).ConfigureAwait(false);
         return response is null ? null : ParseTown(response);
     }
 
     /// <summary>
-    /// Reads a <c>geocode</c> fixture through the production wire model: the first United States
-    /// result that names a locality and a two-letter state, or null.
+    /// Reads a <c>geocode</c> fixture through the production wire model: of the United States
+    /// results that name a locality and a two-letter state, the first in the board's region, else
+    /// the first; or null.
     /// </summary>
     public static GeocodedTown? ParseTown(string json) =>
         ParseTown(JsonSerializer.Deserialize<GeocodeResponse>(json)
@@ -87,6 +90,7 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
 
     private static GeocodedTown? ParseTown(GeocodeResponse response)
     {
+        var towns = new List<GeocodedTown>();
         foreach (var result in response.Results ?? [])
         {
             if (result is
@@ -96,11 +100,11 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
                     StructuredAddress: { Locality: { Length: > 0 } town, AdministrativeAreaCode: { Length: 2 } state },
                 })
             {
-                return new GeocodedTown(town, state.ToUpperInvariant(), new GeoPoint(latitude, longitude));
+                towns.Add(new GeocodedTown(town, state.ToUpperInvariant(), new GeoPoint(latitude, longitude)));
             }
         }
 
-        return null;
+        return towns.FirstOrDefault(t => JobAreas.RegionStates.Contains(t.State)) ?? towns.FirstOrDefault();
     }
 
     /// <inheritdoc />

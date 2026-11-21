@@ -223,6 +223,18 @@ public class JobReadServiceTests
     }
 
     [Fact]
+    public async Task FindWhereAsync_GuessThatNamesAnotherTown_IsNullAndIsNotRemembered()
+    {
+        var scenario = new Scenario();
+        scenario.Towns.Answer = new GeocodedTown("Fort Cobb", "OK", new GeoPoint(35.159, -98.442));
+
+        Assert.Null(await scenario.Service.FindWhereAsync("zzqx nowhere"));
+        Assert.Null(await scenario.Service.FindWhereAsync("zzqx nowhere"));
+
+        Assert.Equal(2, scenario.Towns.Asked.Count);
+    }
+
+    [Fact]
     public async Task FindWhereAsync_NoTown_IsNullAndIsNotRemembered()
     {
         var scenario = new Scenario();

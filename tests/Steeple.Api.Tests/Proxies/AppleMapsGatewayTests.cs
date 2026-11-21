@@ -134,6 +134,29 @@ public class AppleMapsGatewayTests
         Assert.Equal(new GeocodedTown("Ashburn", "VA", new GeoPoint(39.0437, -77.4875)), town);
     }
 
+    [Fact]
+    public void ParseTown_PrefersATownInTheBoardsRegion()
+    {
+        var json = """
+        {
+          "results": [
+            {
+              "coordinate": { "latitude": 32.7356, "longitude": -97.1083 },
+              "structuredAddress": { "locality": "Arlington", "administrativeAreaCode": "TX" },
+              "countryCode": "US"
+            },
+            {
+              "coordinate": { "latitude": 38.8816, "longitude": -77.091 },
+              "structuredAddress": { "locality": "Arlington", "administrativeAreaCode": "VA" },
+              "countryCode": "US"
+            }
+          ]
+        }
+        """;
+
+        Assert.Equal("VA", AppleMapsGeocodingGateway.ParseTown(json)!.State);
+    }
+
     [Theory]
     [InlineData("""{ "results": [] }""")]
     [InlineData("""{ "results": [ { "structuredAddress": { "locality": "Ashburn", "administrativeAreaCode": "VA" }, "countryCode": "US" } ] }""")]

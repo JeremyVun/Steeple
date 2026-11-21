@@ -324,7 +324,10 @@ public sealed class JobPostingService(
         var found = await towns.GeocodeTownAsync($"{typed.Town}, {typed.State}", ct).ConfigureAwait(false);
 
         // A town of that name in another state is not the one the employer chose.
-        if (found is null || found.State != typed.State || found.Town.Length is 0 or > MaxTownLength)
+        if (found is null
+            || found.State != typed.State
+            || found.Town.Length is 0 or > MaxTownLength
+            || !TownMatch.Names(typed.Town, found.Town))
         {
             var message = "We couldn't find that town. Check the spelling.";
             return (null, new JobPostingError(JobPostingErrorCodes.PlaceNotFound, message, FieldErrors("place.town", message)));
