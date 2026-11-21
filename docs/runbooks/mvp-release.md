@@ -33,8 +33,9 @@ The job board (`docs/backlog/job-board/`) replaced the venue site at
 `https://steeple.jeremyvun.com/`. Infra commit `b3ec76a` added `027-jobs.sql`, switched the
 `steeple-web` service to the `steeple-jobs-web` image and set `jobs.front_door` on. Rollback:
 set the image back to `steeple-web:latest`, which was not rebuilt, and the flag back to
-false. Migration 027 is additive. Image digests before the deploy are in
-`runs/predeploy-digests-2026-11-21.txt`.
+false. Migration 027 is additive. Images before the deploy: `steeple-api`
+`sha256:047c50bb5562…ab59181`, `steeple-admin` `sha256:7aaf07dbf92d…ab55aa9`,
+`steeple-web` `sha256:784528dadaa7…eb930c5`.
 
 Checked in production:
 - The board loads at the root, empty, with map tiles. The real Google button renders
