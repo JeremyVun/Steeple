@@ -502,6 +502,18 @@ Kept on purpose:
 - In the Reopen prompt the button is "Reopen" under the question it answers; "Reopen the
   role" is the button that opens the prompt.
 
+**Round 16 (the second hands-on pass, employer's side) (design §17.27).**
+
+- The sign-in line names each document by its own title: "By continuing you agree to
+  Steeple’s Terms & safety and Privacy policy." (was "Terms and Privacy policy"; settles
+  Questions #2).
+- Import from a link that never reaches Steeple: "Couldn’t reach Steeple. Check your
+  connection and try again." (was "Couldn’t reach that page right now. Try again, or fill in
+  the form below.", which a 5xx keeps).
+- Location's list says "Searching" while a slow search is out, and a failed search says
+  "Couldn’t reach Steeple. Check your connection and try again." or "Too many attempts. Try
+  again in a minute." in place of "Nothing found for …" (F17, F18).
+
 **Round 15 (the second hands-on pass, seeker's side) (design §17.26).**
 
 No new sentence. One existing sentence in a new place:
@@ -699,7 +711,7 @@ One thing has one name everywhere on the site.
 | Header sign-in overlay (new, §17.1) | *(new)* | Sign in | §17.2: one heading, no sentence under it. |
 | `signIn.js` `#js-sso-apple` | Continue with Apple | (unchanged) | Matches Apple button guidelines; Google button is rendered by Google. |
 | `signIn.js` `draw` `.js-note` (signed out) | Steeple takes your name and email address from {from}. There is nothing more to set up. | (removed) | §17.2. |
-| `signIn.js` `draw` (new terms line under provider buttons) | *(new)* | By continuing you agree to Steeple’s Terms and Privacy policy. | §17.2: links on `Terms` and `Privacy policy`. See Questions #2. |
+| `signIn.js` `draw` (new terms line under provider buttons) | *(new)* | By continuing you agree to Steeple’s Terms & safety and Privacy policy. | Links on `Terms & safety` and `Privacy policy`, each document's own title (Round 16, Questions #2). |
 | `office.js` / `post.js` (fallback agree heading) | Agree to the terms | (unchanged) | Shown only if auto-accept fails or returning user owes a newer version (§17.2). |
 | `signIn.js` `agreementsHTML` `.js-lead` | Signed in as {displayName}. | (unchanged) | |
 | `signIn.js` `agreementsHTML` `.js-note` | Continuing accepts Steeple’s {links}. | By continuing you agree to Steeple’s {links}. | Matches the main sign-in terms line. |
@@ -820,7 +832,8 @@ One thing has one name everywhere on the site.
 | `post.js` `UNREADABLE` (`422 import_unreadable`) | We couldn’t read that page. You can fill it in here. | Couldn’t read that page. Fill in the form below instead. | §17.5: stays on step; removes false “we”. |
 | `post.js` `SOON` (`429`) | Try again in a minute. | Too many attempts. Try again in a minute. | States what happened and what to do. |
 | `post.js` `NOT_CHECKED` (`turnstile_failed`) | Steeple could not check that a person is sending this. Wait a moment and try again. | Couldn’t confirm you’re a person. Wait a moment and try again. | Active voice. |
-| `post.js` `importLink` (`status === 0` or `>= 500`) | Steeple could not read the page just now. Try again in a moment, or start with a blank role. | Couldn’t reach that page right now. Try again, or fill in the form below. | User is already on the form. |
+| `post.js` `importLink` (`>= 500`) | Steeple could not read the page just now. Try again in a moment, or start with a blank role. | Couldn’t reach that page right now. Try again, or fill in the form below. | User is already on the form. |
+| `post.js` `importLink` (`status === 0`) | — | Couldn’t reach Steeple. Check your connection and try again. | As Publish says (Round 16). |
 
 #### Step chrome (shared across steps 1–5)
 
@@ -1108,7 +1121,7 @@ Strings and elements not removed by §17 that appear unneeded:
 ## 4. Questions
 
 1. **Signed-out `/post` heading (§17.2 vs §17.5):** §17.2 lists the three sign-in headings as `Sign in to apply`, `Sign in to post a role`, and `Sign in`. §17.5 says signed-out `/post` is the heading `Post a role for free` and the sign-in panel. Should signed-out `/post` show one heading (and if so, which one), or `Post a role for free` on the page and `Sign in to post a role` above the buttons?
-2. **Terms link label (`agreements.js` is shared with `Steeple.Web.v2`):** `src/Steeple.Web.v2/src/data/agreements.js` and `terms.html` both title the document `Terms & safety`, while §17.2 writes `By continuing you agree to Steeple's Terms and Privacy policy`. Should the job board label the link `Terms` (diverging from `terms.html`’s `<title>`), or `Terms & safety`, or is `terms.html` being retitled `Terms`?
+2. **Terms link label (`agreements.js` is shared with `Steeple.Web.v2`):** `src/Steeple.Web.v2/src/data/agreements.js` and `terms.html` both title the document `Terms & safety`, while §17.2 writes `By continuing you agree to Steeple's Terms and Privacy policy`. Should the job board label the link `Terms` (diverging from `terms.html`’s `<title>`), or `Terms & safety`, or is `terms.html` being retitled `Terms`? **Settled in Round 16:** `Terms & safety`, the page’s own title.
 3. **Apply submit button:** §17.4 refers to the button as `Send` (`and Send`, `Send is always enabled`), while `apply.js` currently uses `Send application`. Confirm whether to ship `Send` or keep `Send application`.
 4. **Apply form when an Apple account has no email address:** §17.4 uses `Sending as {name}, {email}.` with `Change email`. When `user.email` is empty, should the screen show `Sending as {name}.` with the `Reply email` input already open?
 5. **Published screen when an Apple account has no email address:** §17.5 specifies `Applications will be emailed to {address}.`, which `post.js` currently omits when `user.email` is empty. When an account has no email, should Published show `Applications appear under Roles you posted.` or omit the sentence?

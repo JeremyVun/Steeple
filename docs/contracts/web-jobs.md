@@ -623,8 +623,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `in`; `onState(watch)` reports changes; `recheck()` asks again what the person still has
   to accept, after the API answers `agreements_required`. The signed-out panel is the
   provider buttons, the bot check and one line, "By continuing you agree to Steeple's
-  Terms and Privacy policy" (links from `DOCUMENTS` in the shared `agreements.js`, new
-  tab); the dev form sits under it in development. A sign-in started from the panel
+  Terms & safety and Privacy policy" (links from `DOCUMENTS` in the shared `agreements.js`,
+  each named by its own `label`, the title its page shows; new tab); the dev form sits under it in development. A sign-in started from the panel
   accepts whatever the API says is owed (`accept`) before `state()` leaves `checking`, so
   the person goes straight on. The "Agree and continue" screen (`agree`) remains for when
   that acceptance fails and for a restored session that owes a newer version.
@@ -940,11 +940,18 @@ Shared with the venue site, imported through the alias `@steeple-data`
   it is empty (`problems()`; the API's `place`, `place.town` and `place.state` errors land on
   the same box through `FIELD_OF`). With nothing found the list is one line that is not an
   option, `li.js-combo__none`: "Nothing found for “{text}”. Try the street address, or the
-  town and state." A request that fails is shown the same way. That one line is drawn in the
+  town and state." A request that fails says so in the same place instead (`spec.failed`,
+  design §17.27 F17): "Too many attempts. Try again in a minute." for a 429, otherwise
+  "Couldn’t reach Steeple. Check your connection and try again."; `findPlaces` rejects, and
+  still records that the page holds no rows for those words, so `settleLocation` reads a
+  typed town and state as before. That one line is drawn in the
   page's flow (`combo.js` marks the list `.is-none`, which the stylesheet lays out static and
   without a shadow) and stays drawn when the box
   loses focus, so it never lies over Next and Next does not move under a press; a list of
-  rows floats on desktop as every list does.
+  rows floats on desktop as every list does. While an answer is more than 400 ms in coming
+  (`SLOW_AFTER`) and no rows are shown, the list is the one line "Searching"
+  (`spec.searching`, F18; `found.passing`): it floats as rows do and goes when the box
+  loses the focus. Rows already shown stay until the new answer is in.
 - **Typed town and state, when the list has nothing** (`settleLocation`, on Next and on
   "Save changes"): if the role is not remote, the box has no answer and the page holds no
   rows for exactly the words in it (the answer was empty, the request failed, or none has
@@ -965,7 +972,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
   still needed.
 - **The draft's place** (`draft.js`): `location` (the answer or null) and `locationText` (the
   words in the box), both kept in `localStorage` with the rest. "Another organization"
-  empties both along with the organization's own fields (E5). A draft kept before
+  empties both along with the organization's own fields (E5). **Each choice on the
+  Organization step keeps its own answers** (§17.27 F10; `S.post.orgTyped`, in memory for
+  as long as the form stands): pressing another radio puts away the name, the
+  organization's fields, whether its details were open, and the location under the choice
+  being left, and brings back what was last under the one pressed, or for a first press
+  the account's organization with its newest role's place ("Another organization": empty).
+  A press on the radio already chosen does nothing. A draft kept before
   10 December 2026 with `city` and `state` is read as that town (`current()`: `townAnswer`,
   then the old keys, `stateGuessed`, `sof` and `confirmed` are deleted), in the draft and in
   an edit's `was` alike. `withLocation(place)` makes both from a role's or an import's place.
@@ -1062,6 +1075,16 @@ Shared with the venue site, imported through the alias `@steeple-data`
   in an open list puts back the answer the box had before the typing began
   (`answer.hold` and `answer.putBack`, which post.js gives `combo.install`: the draft's
   value, the shown text and the kind guesses), so half-typed text is never kept.
+  **A mouse press on a box that holds a choice selects it again after the click**
+  (§17.27 F1): the press ends by setting the caret where it landed, over the selection
+  `open` made, and what was typed next was added to the choice. **On a phone the question
+  is raised to the top whatever the page's height** (F2; `raise`): a step shorter than the
+  screen, or a page with the keyboard's height gone, could not scroll that far, and
+  Location's rows opened behind the pinned bar. The sheet's floor is raised by what is
+  missing first (measured twice, as a screen taller than its step takes up the first of
+  it), `lowerFloor` gives it up as before, a searched box is raised again when its rows
+  first show, and nothing scrolls while a press is down (`state.down`): the raise waits
+  for the press to end.
 - **Nothing under the person moves while they type or press.** No control below a box may
   move while it is typed in, and nothing may move between a press's down and up (the rule
   `combo.js` keeps). Kind of role: while the title is typed only the box's text follows what
@@ -1070,6 +1093,53 @@ Shared with the venue site, imported through the alias `@steeple-data`
   is drawn after the title, and after a press's `click`, so a press on Employment as the
   title is left lands on the pill it was aimed at. A press on the kind box itself keeps it a
   list (`kindOpen`).
+- **What the second hands-on pass settled on the employer's side** (design §17.27):
+  - *Where the keyboard starts.* A step shown by the browser's Back or Forward, or by
+    "Back to review" (which goes through history), has the focus on its title
+    (`#js-step-title`; `post.js` listens to `popstate` after `app.js` has drawn), as a step
+    shown by Next has: `render()` would otherwise put it back on the button with the same
+    id, and Enter on Review published (F4). Leaving an edit by "Save changes" or "Discard
+    changes" puts it on the role's title (`#js-posted-title`, F14). A screen chosen from
+    the account menu ("Roles you posted", "Roles you applied for") lands with `land(true)`
+    (`fromMenu` in `app.js`), since the closing menu has already given the focus back to
+    the account button; the two headings carry ids (`#js-posted-heading`,
+    `#js-applied-heading`) so a redraw keeps them. "Not on this account" takes the focus
+    the first time it is drawn when nothing else holds it (`posted.js` `settle`).
+  - *The pay period follows the amount* until a pill is pressed (`draft.periodChosen`,
+    kept with the draft, set only by a pill). On leaving "From" or "To", an amount refused
+    under the shown period moves the pills to `periodThatFits` (`data/draft.js`): "Per
+    year" or "Per hour", whichever alone accepts it ("Per month" accepts most yearly figures
+    as well, so it is never moved to). The pills change in place, not by a redraw, so a
+    press that leaves the box on a pill lands on that pill. Changing Employment no longer
+    resets a pressed period.
+  - *A link read that never reaches Steeple* (`status === 0`) says what Publish says,
+    "Couldn’t reach Steeple. Check your connection and try again."; a 5xx keeps "Couldn’t
+    reach that page right now. …".
+  - *Published.* For 400 ms after Published is drawn no press on it does anything (a
+    capture-phase `click` listener on the sheet, F7): the second Enter or tap of a double
+    on Publish opened "See the role". "Link copied" reads "Copy link" again after 2 s (F5).
+  - *While a role is on its way* (`sending`): Back, Review's Edit links, the step list and
+    "Discard changes" do nothing (F6); a step opened then lost what was typed in it when
+    the answer came.
+  - *The role step's lead.* "For {organization}", with the link offer and no Back, is the
+    role step of a role that begins there: the trail of steps walked is not kept with the
+    draft, so `forWhom` also asks `firstStepFor(draft)`, and a reload of The role reached
+    from Organization keeps Back (F8).
+  - *A link being read can be let go* (F9): Cancel and Escape work while "Reading", and the
+    answer of a read that was let go is dropped (`linkTurn`).
+  - *The known organization's line* shows its website as Review does, the host without
+    `www.` (`siteShown`, F12); "Edit details" is drawn as "Change" is (F13) and puts the
+    focus in Kind of organization with its list closed (`combo.calm`, F11).
+  - *A role begun before the account had an organization* (another tab kept a blank one
+    while the first role was being written) has `pick` null: untouched, `postSheet` begins
+    it again (`chooseOrganization`, without counting `job_post_started` twice); written
+    in, it is "Another organization" (F16).
+  - *About keeps its lines* (F3): `white-space: pre-line` on Review's
+    `.js-role__about` and on the paragraph after "About {organization}" in
+    `.js-role__body`, which is the markup of the role's page and of the API's page for it.
+  - *A résumé that cannot be opened* is said once, by the viewer while it is open; the
+    application's own line is for a failure the viewer was not there to say (a Word file,
+    a phone's new tab, a viewer closed while the file was on its way) (F19).
 - **A role's row in "Roles you posted"** (`statusLine`): "{Status}, {n} applications", or
   for a role with none "Live, no applications yet" while it is listed and "{Status}. No
   applications." once it is not ("Closed. No applications.").

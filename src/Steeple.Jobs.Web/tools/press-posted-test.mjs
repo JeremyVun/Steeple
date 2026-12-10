@@ -572,4 +572,93 @@ GROUPS.see = async (t) => {
   }
 };
 
+/* F14 (§17.27): leaving an edit by "Save changes" or by "Discard changes" puts the keyboard on the role's title, not on nothing. */
+GROUPS.editFocus = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const { owner, role } = await roleWith([], { title: 'Verger' });
+    const s = await open(frame, `/posted/${role.id}`, t);
+    try {
+      await signIn(s, owner);
+      await s.until('#js-posted-edit', 'the role');
+      await s.press('#js-posted-edit', { wait: 400 });
+      await s.until('#js-review-role', 'Review of the role being edited');
+      await s.press('#js-review-role', { wait: 300 });
+      await s.until('#js-f-title', 'the title box');
+      await s.press('#js-f-title', { wait: 60 });
+      await s.key('End', 60);
+      await s.page.keyboard.type(' and Sexton', { delay: 0 });
+      await s.settle(450);
+      await s.press('#js-next', { wait: 400 });
+      await s.until('#js-posted-said', '"Your changes are saved."');
+      t.eq([await s.text('#js-posted-said'), await s.text('#js-posted-title'), await s.focused()], ['Your changes are saved.', 'Verger and Sexton', '#js-posted-title'],
+        `${frame}: after "Save changes" the keyboard is on the role's title`);
+      await s.press('#js-posted-edit', { wait: 400 });
+      await s.until('#js-edit-discard', 'the edit again');
+      await s.press('#js-edit-discard', { wait: 400 });
+      await s.until('#js-posted-edit', 'the role after "Discard changes"');
+      t.eq(await s.focused(), '#js-posted-title', `${frame}: after "Discard changes" too`);
+    } finally { await s.close(); }
+  }
+};
+
+/* F19: a résumé that cannot be opened is said once, by the viewer; closed, the application says nothing and the button tries again. */
+GROUPS.resumeFails = async (t) => {
+  const { owner, role, sent } = await roleWith(['Ann Viewer']);
+  const id = sent['Ann Viewer'].id;
+  const s = await open('desktop', `/posted/${role.id}/applications/${id}`, t);
+  const said = () => s.page.evaluate(() => [...document.querySelectorAll('#js [role="alert"]')]
+    .filter((el) => !el.hidden && el.getBoundingClientRect().height > 0 && el.innerText.trim()).map((el) => el.innerText.trim()));
+  try {
+    await signIn(s, owner);
+    await s.until(`#js-resume-${id}`, 'the résumé button');
+    s.expect(/status of 500/);
+    s.rules.push({
+      match: (url, req) => req.method() === 'GET' && url.endsWith(`/me/job-applications/${id}/resume`), once: true,
+      answer: { status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500 }) },
+    });
+    await s.press(`#js-resume-${id}`, { wait: 400 });
+    await s.until('#js-viewer [role="alert"]', 'the viewer saying it could not open the file');
+    t.eq(await said(), ['Couldn’t open the résumé. Try again in a moment.'], 'a résumé that cannot be opened is said once, in the viewer');
+    await s.save('F19-resume-failed');
+    await s.press('#js-viewer-close', { wait: 300 });
+    t.eq([await s.exists('#js-viewer'), await said(), await s.focused()], [false, [], `#js-resume-${id}`],
+      'closed, the application says nothing more, the keyboard back on the résumé');
+    await s.press(`#js-resume-${id}`, { wait: 400 });
+    await s.until('#js-viewer-save', 'the résumé on a second try');
+    t.eq(await said(), [], 'and the button opens the résumé the next time');
+  } finally { await s.close(); }
+};
+
+/* §17.27 (4d): a screen chosen from the account menu, and "Not on this account" opened by its address, start the keyboard at the screen's title. */
+GROUPS.arriveTitle = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const { owner, role, sent } = await roleWith(['Ann Applicant'], { title: 'Sacristan' });
+    const menu = async (s, item) => {
+      await s.press(frame === 'phone' ? '#js-top-account' : '#js-nav-account', { wait: 200 });
+      await s.press(`#js-acct-${item}`, { wait: 500 });
+    };
+    const s = await open(frame, '/', t);
+    try {
+      await signIn(s, owner);
+      await menu(s, 'posted');
+      await s.until('#js-posted-heading', 'Roles you posted');
+      await s.settle(400);
+      t.eq(await s.focused(), '#js-posted-heading', `${frame}: "Roles you posted" from the account menu puts the keyboard on the screen's title`);
+    } finally { await s.close(); }
+
+    const ann = await open(frame, '/', t);
+    try {
+      await signIn(ann, { email: sent['Ann Applicant'].who.email, name: 'Ann Applicant' });
+      await menu(ann, 'applied');
+      await ann.until('#js-applied-heading', 'Roles you applied for');
+      await ann.settle(400);
+      t.eq(await ann.focused(), '#js-applied-heading', `${frame}: so does "Roles you applied for"`);
+      await ann.goto(`/posted/${role.id}`);
+      await ann.until('#js-posted-elsewhere', '"Not on this account"');
+      await ann.settle(300);
+      t.eq(await ann.focused(), '#js-posted-elsewhere', `${frame}: "Not on this account" opened by its address puts the keyboard on its title`);
+    } finally { await ann.close(); }
+  }
+};
+
 main('press-posted-test', GROUPS);

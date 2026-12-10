@@ -70,10 +70,13 @@ export function exact(options, typed) {
  * @property {(text:string)=>Promise<Array<{label:string}>>} [search]  finds the rows for a text, in place of `options`
  * @property {()=>boolean} [chosen]   whether a searched box's text is a row that was chosen
  * @property {(text:string)=>string} [nothing]  the one line a searched box shows when nothing is found
+ * @property {string} [searching]  the one line it shows while an answer is slow to come
+ * @property {(error:unknown)=>string} [failed]  the one line it shows when the search could not be made
  */
 
 export const SEARCH_FROM = 3;
 const SEARCH_WAIT = 250;
+const SLOW_AFTER = 400;
 
 function rows(spec, typed) {
   const found = matching(spec.options, typed);
@@ -92,7 +95,7 @@ const optionHTML = (spec, i, active, value, label, say) => '<li class="js-combo_
 
 /* A searched box's rows: what was found, or the one line saying nothing was. A row's value is its place among them. */
 function foundHTML(spec, found, active) {
-  if (!found.rows.length) return '<li class="js-combo__none" role="presentation">' + esc(spec.nothing(found.text)) + '</li>';
+  if (!found.rows.length) return '<li class="js-combo__none" role="presentation">' + esc(found.say ?? spec.nothing(found.text)) + '</li>';
   return found.rows.map((row, i) => optionHTML(spec, i, active, i, row.label, row.label)).join('');
 }
 
@@ -133,8 +136,12 @@ export function install(root, specOf, picked, typed, answer) {
   // `whole`: the box was opened, not typed in, so a choice already made shows among all the others.
   // `pressing`: the box was given the focus by a press still under way, so its list waits for the press to end.
   // `held`: the answer the open box had, while it is typed in.
-  // `found`: what a searched box's last answer was, and for which text. `asked` counts the questions, so an older answer is dropped.
-  const state = { field: null, active: -1, quiet: null, whole: false, pressing: null, held: null, found: null, asked: 0, timer: 0 };
+  // `found`: what a searched box's last answer was, and for which text; `say` is its one line when that is not "nothing found",
+  // and `passing` marks the line that only waits for the answer. `asked` counts the questions, so an older answer is dropped.
+  // `down`: a press is under way, so the page is not scrolled under it; `raise` is the box whose question waits for the press to end.
+  const state = {
+    field: null, active: -1, quiet: null, whole: false, pressing: null, held: null, found: null, asked: 0, timer: 0, slow: 0, down: false, raise: null,
+  };
 
   const phone = () => window.matchMedia('(max-width: 860px)').matches;
 
@@ -161,19 +168,39 @@ export function install(root, specOf, picked, typed, answer) {
   const inputOf = (field) => root.querySelector('#js-f-' + field);
   const listOf = (field) => root.querySelector('#js-f-' + field + '-list');
 
+  /* On a phone the keyboard takes the lower half of the screen and the way on is pinned above it: the question goes to the
+     top, its label still in view, so its rows are in the room that is left. A page too short to scroll that far is given the height. */
+  function raise(field) {
+    if (!phone()) return;
+    if (state.down) { state.raise = field; return; }
+    const label = root.querySelector('label[for="js-f-' + field + '"]') || inputOf(field);
+    if (!label) return;
+    const by = label.getBoundingClientRect().top - 12;
+    const short = () => by - (document.documentElement.scrollHeight - window.innerHeight - window.scrollY);
+    // Twice: a screen taller than its step takes up the first of the height before the page grows.
+    for (let turn = 0; turn < 2 && short() > 0; turn += 1) {
+      root.style.minHeight = root.offsetHeight + short() + 'px';
+      window.addEventListener('scroll', lowerFloor, { passive: true });
+    }
+    window.scrollBy(0, by);
+  }
+
   function draw(field) {
     const input = inputOf(field);
     const list = listOf(field);
     const spec = specOf(field);
     if (!input || !list || !spec) return;
     if (spec.search && !state.found) { shut(field); return; }
+    const closed = list.hidden;
     list.innerHTML = spec.search ? foundHTML(spec, state.found, state.active)
       : rowsHTML(spec, state.whole && exact(spec.options, input.value) ? '' : input.value, state.active);
     // The one line saying nothing was found is drawn in the page's flow, so it never lies over the step's way on.
-    list.classList.toggle('is-none', !!spec.search && !state.found.rows.length);
+    list.classList.toggle('is-none', !!spec.search && !state.found.rows.length && !state.found.passing);
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     holdFloor();
+    // A searched box's rows come after the box was opened, and may be the first thing under it.
+    if (closed && spec.search) raise(field);
     const active = list.querySelector('.is-active');
     if (active) {
       input.setAttribute('aria-activedescendant', active.id);
@@ -197,10 +224,11 @@ export function install(root, specOf, picked, typed, answer) {
   /* `leaving`: the box lost the focus. A line saying nothing was found stays under it then: taken away, whatever is
      below would move up from under the press that took the focus, and the press would land on nothing. */
   function close(field, leaving = false) {
-    const stays = leaving && state.field === field && state.found?.rows.length === 0 && !!specOf(field)?.search;
+    const stays = leaving && state.field === field && state.found?.rows.length === 0 && !state.found.passing && !!specOf(field)?.search;
     if (stays) inputOf(field)?.setAttribute('aria-expanded', 'false');
     else shut(field);
     window.clearTimeout(state.timer);
+    window.clearTimeout(state.slow);
     state.asked += 1;
     state.found = null;
     if (state.field === field) state.field = null;
@@ -208,21 +236,33 @@ export function install(root, specOf, picked, typed, answer) {
     state.held = null;
   }
 
-  /* Ask for a searched box's rows once the typing has paused for `wait`. The rows shown stay until the answer is in. */
+  /* Ask for a searched box's rows once the typing has paused for `wait`. The rows shown stay until the answer is in;
+     with none to show, an answer slow to come is waited for in words. A search that could not be made says so: it found nothing out. */
   function ask(field, wait) {
     const spec = specOf(field);
     const text = (inputOf(field)?.value ?? '').trim();
     window.clearTimeout(state.timer);
+    window.clearTimeout(state.slow);
     state.asked += 1;
     const turn = state.asked;
     if (text.length < SEARCH_FROM) { state.found = null; return; }
+    const mine = () => turn === state.asked && state.field === field;
+    const show = (found) => {
+      window.clearTimeout(state.slow);
+      if (!mine()) return;
+      state.found = found;
+      state.active = found.rows.length && !state.whole ? 0 : -1;
+      draw(field);
+    };
     state.timer = window.setTimeout(() => {
-      spec.search(text).catch(() => []).then((rows) => {
-        if (turn !== state.asked || state.field !== field) return;
-        state.found = { text, rows };
-        state.active = rows.length && !state.whole ? 0 : -1;
-        draw(field);
-      });
+      if (spec.searching) {
+        state.slow = window.setTimeout(() => {
+          if (!mine() || state.found?.rows.length) return;
+          state.found = { text, rows: [], say: spec.searching, passing: true };
+          draw(field);
+        }, SLOW_AFTER);
+      }
+      spec.search(text).then((rows) => show({ text, rows }), (error) => show({ text, rows: [], say: spec.failed?.(error) }));
     }, wait);
   }
 
@@ -237,9 +277,7 @@ export function install(root, specOf, picked, typed, answer) {
     const spec = specOf(field);
     if (spec?.search) ask(field, 0);
     draw(field);
-    // On a phone the keyboard takes the lower half of the screen; the question goes to the top, its label still in view, so the rows stay above the keyboard.
-    const label = root.querySelector('label[for="js-f-' + field + '"]') || input;
-    if (label && phone()) window.scrollBy(0, label.getBoundingClientRect().top - 12);
+    raise(field);
     // A choice already made is replaced by what is typed next. The caret is set otherwise: after a tap Chrome can leave its selection in the last box typed in, and drop what is typed here.
     if (!input || !spec) return;
     if (settled(spec, input)) input.select();
@@ -268,12 +306,30 @@ export function install(root, specOf, picked, typed, answer) {
     state.pressing = field && event.target.tagName === 'INPUT' && document.activeElement !== event.target ? field : null;
   });
 
+  document.addEventListener('pointerdown', () => { state.down = true; }, true);
+  for (const kind of ['pointerup', 'pointercancel']) {
+    document.addEventListener(kind, () => {
+      state.down = false;
+      const waiting = state.raise;
+      state.raise = null;
+      if (waiting && state.field === waiting) raise(waiting);
+    }, true);
+  }
+
   // A press on a box whose list is closed opens it, whether the press gave the box the focus or found it there.
   root.addEventListener('click', (event) => {
     const field = event.target.getAttribute?.('data-combo');
-    if (!field || event.target.tagName !== 'INPUT') return;
+    const input = event.target;
+    if (!field || input.tagName !== 'INPUT') return;
     state.pressing = null;
-    if (state.field !== field && document.activeElement === event.target) open(field);
+    if (state.field === field || document.activeElement !== input) return;
+    open(field);
+    // A mouse press ends by putting the caret where it landed, after the click and over the selection `open` made: the
+    // choice is selected again, so what is typed next replaces it as it does after a tap or Tab.
+    window.setTimeout(() => {
+      const spec = specOf(field);
+      if (spec && state.field === field && document.activeElement === input && input.selectionStart === input.selectionEnd && settled(spec, input)) input.select();
+    }, 0);
   });
 
   root.addEventListener('focusin', (event) => {

@@ -2621,9 +2621,9 @@ GROUPS.signin = async (t) => {
     t.eq(await s.text('#js-signpop-title'), 'Sign in', `${frame}: headed "Sign in"`);
     t.eq((await s.probe()).address, '/', `${frame}: without changing the address`);
     t.ok(await s.page.evaluate(() => !!document.activeElement?.closest('#js-signpop')), `${frame}: the focus is in the panel`);
-    t.eq(await s.text('#js-signin-terms'), 'By continuing you agree to Steeple’s Terms and Privacy policy.', `${frame}: one line says what continuing agrees to`);
+    t.eq(await s.text('#js-signin-terms'), 'By continuing you agree to Steeple’s Terms & safety and Privacy policy.', `${frame}: one line says what continuing agrees to`);
     t.eq(await s.page.evaluate(() => [...document.querySelectorAll('#js-signin-terms a')].map((a) => [a.textContent, a.getAttribute('href'), a.target])),
-      [['Terms', 'terms.html', '_blank'], ['Privacy policy', 'privacy.html', '_blank']], `${frame}: "Terms" and "Privacy policy" open the documents in a new tab`);
+      [['Terms & safety', 'terms.html', '_blank'], ['Privacy policy', 'privacy.html', '_blank']], `${frame}: "Terms & safety" and "Privacy policy", the documents' own titles, open the documents in a new tab`);
     t.ok(!/nothing more to set up|takes your name/.test(await s.text('#js-signin')), `${frame}: the sentence about what Google and Apple give is gone`);
     if (!t.ok(await s.exists('#js-devsign'), `${frame}: the dev server shows its sign-in form`)) { await s.close(); continue; }
     await s.save('signin-panel');

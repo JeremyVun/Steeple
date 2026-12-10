@@ -36,9 +36,12 @@ const ELSEWHERE = 'This role was changed somewhere else while you were editing. 
 let places = { text: null, rows: [] };
 
 function findPlaces(text) {
-  return jobsApi.placeSuggestions(text).then((rows) => rows ?? [], () => []).then((rows) => {
-    places = { text, rows };
-    return rows;
+  return jobsApi.placeSuggestions(text).then((rows) => {
+    places = { text, rows: rows ?? [] };
+    return places.rows;
+  }, (error) => {
+    places = { text, rows: [] };
+    throw error;
   });
 }
 
@@ -53,6 +56,8 @@ const COMBOS = {
     field: 'location', label: 'Location', placeholder: 'Street address or town', search: findPlaces,
     chosen: () => !!S.post?.draft?.location,
     nothing: (text) => 'Nothing found for “' + text + '”. Try the street address, or the town and state.',
+    searching: 'Searching',
+    failed: (error) => (error?.status === 429 ? SOON : UNREACHED),
   },
 };
 
@@ -74,7 +79,7 @@ function fresh() {
     linkOpen: false, linkAsk: false, linkCopied: false, seen: [], trail: [], shown: {}, reviewAt: 0, drawn: 0,
     orgOpen: false, kindOpen: false, base: null, orgBase: null,
     owner: null, was: null, elsewhere: false, fresh: false, reading: false, openedAt: Date.now(), saved: false,
-    posting: window.crypto.randomUUID(), before: null, fromReview: false, keptAt: 0, shownAt: 0,
+    posting: window.crypto.randomUUID(), before: null, fromReview: false, keptAt: 0, shownAt: 0, linkTurn: 0, orgTyped: {},
   };
 }
 
@@ -141,8 +146,10 @@ function isFirst(p) {
   return p.step === 'organization' || (p.step === 'role' && forWhom(p));
 }
 
-/* The role step names the organization when Organization was passed over on the way in. */
-const forWhom = (p) => p.mode !== 'edit' && !!p.draft.employer.trim() && p.trail.indexOf('organization') === -1;
+/* The role step names the organization when Organization was passed over on the way in. The steps walked are not kept with
+   the draft, so after a reload the draft itself says whether the role began there. */
+const forWhom = (p) => p.mode !== 'edit' && !!p.draft.employer.trim() && p.trail.indexOf('organization') === -1
+  && firstStepFor(p.draft) === 'role';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -315,7 +322,7 @@ export function begin() {
 
 /* A new role begins once the account is read, on the first step it needs. The
    history entry it is drawn in becomes that step's entry, so Back from it leaves posting. */
-function begun() {
+function begun(again) {
   const p = S.post;
   const draft = draftStore.blankDraft();
   const orgs = organizations();
@@ -327,8 +334,19 @@ function begun() {
   p.base = draftStore.answersOf(draft);
   p.drawn += 1;
   p.keptAt = draftStore.save('new', p);
-  events.postStarted('blank');
+  if (!again) events.postStarted('blank');
   try { window.history.replaceState(Object.assign({}, window.history.state || {}, { post: first, posting: p.posting }), ''); } catch { /* the address still reads */ }
+}
+
+/* A role begun before the account had an organization (another tab kept it while the first role was still being
+   written) names none of them. Untouched, it begins again with the organization; written in, it is another organization's. */
+function chooseOrganization(p) {
+  if (p.mode === 'edit' || p.draft.pick != null || !organizations().length) return false;
+  if (!touched(p)) { begun(true); return true; }
+  p.draft.pick = '';
+  p.drawn += 1;
+  host.keep();
+  return true;
 }
 
 /** The posting the screen shows, which names its history entries. */
@@ -395,6 +413,12 @@ function orgFieldsHTML(named) {
     + inputHTML('about', 'About your organization (optional)', { rows: 3 });
 }
 
+/* A website as Review and the role page show it: the host alone. Text that is no address yet stays as typed. */
+function siteShown(typed) {
+  const site = webAddress(draftStore.webLink(typed));
+  return site ? site.hostname.replace(/^www\./i, '') : typed.trim();
+}
+
 function organizationHTML() {
   const p = S.post;
   const d = p.draft;
@@ -420,7 +444,7 @@ function organizationHTML() {
   const folded = chosen && !p.orgOpen && !ORG_FIELDS.some((key) => p.errors[key]) && !!d.kind;
   const details = folded
     ? '<div class="js-orgcard" id="js-orgcard"><p class="js-orgcard__meta">'
-      + esc([labelOf(KIND_LABELS, d.kind), d.tradition.trim(), d.website.trim()].filter(Boolean).join(', ')) + '</p>'
+      + esc([labelOf(KIND_LABELS, d.kind), d.tradition.trim(), siteShown(d.website)].filter(Boolean).join(', ')) + '</p>'
       + '<button type="button" class="js-textbtn" id="js-org-details" data-act="post-org-details">Edit details</button></div>'
     : orgFieldsHTML(!!chosen);
   return (orgs.length ? '<p class="js-label">Which organization is hiring?</p>' + choices : '')
@@ -575,7 +599,7 @@ function organizationBlockHTML(d, facts) {
   return '<h3 class="js-h2" id="js-review-org-name">' + esc(name) + '</h3>'
     + '<p class="js-review__kind" id="js-review-org-kind">' + esc(labelOf(KIND_LABELS, d.kind)) + '</p>'
     + facts
-    + (about ? '<p>' + esc(about) + '</p>' : '')
+    + (about ? '<p class="js-role__about">' + esc(about) + '</p>' : '')
     + (site ? '<p class="js-role__site"><a href="' + esc(site.href) + '" target="_blank" rel="noopener nofollow">'
       + esc(site.hostname.replace(/^www\./i, '')) + '</a></p>' : '');
 }
@@ -799,7 +823,7 @@ export function postSheet() {
     return { key: 'post-edit-wait', html: '<div class="js-page js-page--top"><p class="js-lead" role="status">Loading the role</p></div>' };
   }
   if (!p.draft) begun();
-  else if (followOrganization(p)) {
+  else if (!chooseOrganization(p) && followOrganization(p)) {
     p.drawn += 1;
     p.reviewAt = Date.now();
     host.keep();
@@ -813,6 +837,7 @@ export function postSheet() {
 
 export function install(page) {
   let saving = 0;
+  let copiedFor = 0;
 
   /* Draw the step again: a posting form stands through every other render (`postSheet`). */
   function redraw() {
@@ -912,11 +937,17 @@ export function install(page) {
     if (S.screen === 'post' && (theirs || back)) redraw();
   });
 
+  /* Back at the role, the keyboard starts from its title: the button that was pressed went with the form. */
+  function toRole(id, said) {
+    S.post = null;
+    page.toPosted(id, said);
+    document.getElementById('js-posted-title')?.focus({ preventScroll: true });
+  }
+
   function discardEdit() {
     const id = S.post.editId;
     draftStore.forget('edit', id);
-    S.post = null;
-    page.toPosted(id);
+    toRole(id);
   }
 
   function keepEditing() {
@@ -943,6 +974,11 @@ export function install(page) {
     try { window.history.replaceState(Object.assign({}, held, { post: S.post.step, posting: S.post.posting }), ''); } catch { /* the address still reads */ }
   }
 
+  // Back and Forward show a step as its own buttons do: the keyboard starts from its title, not on the button the last step left it on.
+  window.addEventListener('popstate', () => {
+    if (S.screen === 'post' && isFormStep(step())) document.getElementById('js-step-title')?.focus({ preventScroll: true });
+  });
+
   function toStep(next, mode) {
     const p = S.post;
     if (mode === 'push') markEntry();
@@ -961,6 +997,13 @@ export function install(page) {
 
   /* A second press of a double tap lands on the step the first one drew, where the same place may hold its Next or Back (E1). */
   const tooSoon = () => !!S.post && Date.now() - S.post.shownAt < 400;
+
+  // The second press of a double on Publish lands on the Published screen, where the same place may hold "See the role".
+  page.sheet.addEventListener('click', (event) => {
+    if (S.screen !== 'post' || S.post?.step !== 'published' || !tooSoon()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
 
   const comboUi = combo.install(
     page.sheet,
@@ -1094,6 +1137,22 @@ export function install(page) {
     settling = window.setTimeout(() => { pressed = false; settleKind(false); }, 800);
   });
 
+  /* Until a period is pressed, an amount refused under the period shown moves the pills to the one it fits.
+     The pills change in place: a redraw would take away the pill a press out of the box may be landing on. */
+  page.sheet.addEventListener('focusout', (event) => {
+    const d = S.post?.draft;
+    if (!d || d.periodChosen || !['js-pay-min', 'js-pay-max'].includes(event.target.id)) return;
+    const fits = draftStore.periodThatFits(d);
+    if (!fits) return;
+    d.payPeriod = fits;
+    document.querySelectorAll('#js-pay-period [role="radio"]').forEach((pill) => {
+      const on = pill.getAttribute('data-value') === fits;
+      pill.setAttribute('aria-checked', String(on));
+      pill.tabIndex = on ? 0 : -1;
+    });
+    keep();
+  });
+
   /* The kind of organization read from its name, as the kind of role is read from the title, until the person chooses one.
      It is written into the box as its value, so the name keeps its caret. */
   function guessKind(name) {
@@ -1145,21 +1204,25 @@ export function install(page) {
   async function readLink() {
     const p = S.post;
     const token = botCheck.take();
+    p.linkTurn += 1;
+    const turn = p.linkTurn;
+    const mine = () => S.post === p && p.linkTurn === turn;
     p.importing = true;
     p.linkAsk = false;
     p.error = '';
     redraw();
     try {
       const answer = await jobsApi.importJob(p.url, await token);
-      if (S.post !== p) return;
+      if (!mine()) return;
       fromLink(draftStore.draftFromImport(answer, p.url));
     } catch (error) {
-      if (S.post !== p) return;
+      if (!mine()) return;
       p.importing = false;
       p.error = error?.status === 429 ? SOON
         : error?.code === 'turnstile_failed' ? NOT_CHECKED
-          : error?.status === 0 || error?.status >= 500 ? 'Couldn’t reach that page right now. Try again, or fill in the form below.'
-            : UNREADABLE;
+          : error?.status === 0 ? UNREACHED
+            : error?.status >= 500 ? 'Couldn’t reach that page right now. Try again, or fill in the form below.'
+              : UNREADABLE;
       redraw();
       focus('js-url');
     }
@@ -1251,6 +1314,7 @@ export function install(page) {
     void refreshJobs();
     page.reloadBoard();
     p.step = 'published';
+    p.shownAt = Date.now();
     page.commit('replace', { sheetTop: true, listTop: true }, { post: 'published', made, posting: p.posting });
     window.scrollTo(0, 0);
     document.getElementById('js-see-role')?.focus({ preventScroll: true });
@@ -1341,8 +1405,7 @@ export function install(page) {
     const changed = draftStore.changes(p.draft, p.was);
     const leave = (made, said) => {
       draftStore.forget('edit', p.editId);
-      S.post = null;
-      page.toPosted(made.id, said);
+      toRole(made.id, said);
     };
     if (!Object.keys(changed).length) { leave({ id: p.editId }); return; }
     const listed = roleById(p.editId)?.status === 'open';
@@ -1422,7 +1485,7 @@ export function install(page) {
 
   function prev() {
     const p = S.post;
-    if (isFirst(p) || tooSoon()) return;
+    if (p.sending || isFirst(p) || tooSoon()) return;
     const at = FORM_STEPS.indexOf(p.step);
     const target = p.mode === 'edit' ? 'review' : FORM_STEPS[at - 1];
     p.errors = {};
@@ -1449,8 +1512,9 @@ export function install(page) {
     return true;
   }
 
+  /* Cancel while a page is being read lets go of its answer too: the form stays as it is. */
   function cancelLink() {
-    Object.assign(S.post, { linkOpen: false, linkAsk: false, error: '' });
+    Object.assign(S.post, { linkOpen: false, linkAsk: false, error: '', importing: false, linkTurn: S.post.linkTurn + 1 });
     redraw();
     document.getElementById('js-fill-open')?.focus({ preventScroll: true });
   }
@@ -1500,7 +1564,7 @@ export function install(page) {
       if (event.key === 'Escape' && S.post?.discardAsk) { keepEditing(); return true; }
       if (comboUi.keydown(event)) return true;
       const inLink = event.target.closest?.('#js-fill') || event.target === document.body;
-      if (event.key === 'Escape' && S.post?.linkOpen && !S.post.importing && inLink) {
+      if (event.key === 'Escape' && S.post?.linkOpen && inLink) {
         event.preventDefault();
         cancelLink();
         return true;
@@ -1551,6 +1615,8 @@ export function install(page) {
         const target = el.getAttribute('data-step');
         const field = el.getAttribute('data-field');
         const p = S.post;
+        // A role on its way is not written in: its answer would take the page from under the typing.
+        if (p.sending) return;
         // A "Still needed" item opens its field with the same sentence beside it.
         const wrong = field ? draftStore.allProblems(p.draft, ask())[field] : null;
         if (wrong) p.errors = { [field]: wrong };
@@ -1561,13 +1627,25 @@ export function install(page) {
       },
       'post-org': (el) => {
         const p = S.post;
+        const d = p.draft;
         const name = el.getAttribute('data-org');
+        if (name === d.pick) return;
         const org = name ? organizations().find((one) => one.name === name) : null;
-        draftStore.useOrganization(p.draft, org, org ? newestRoleOf(org.name) : null);
-        p.orgBase = org ? draftStore.orgOf(p.draft) : null;
-        p.draft.kindGuessed = false;
+        // Each choice keeps what was answered under it, the location too (E5), and has it again when its radio is pressed again.
+        if (d.pick != null) {
+          p.orgTyped[d.pick] = {
+            answers: { employer: d.employer, kindGuessed: d.kindGuessed, location: d.location, locationText: d.locationText, ...draftStore.orgOf(d) },
+            open: p.orgOpen,
+          };
+        }
+        Object.assign(d, { location: null, locationText: '' });
+        draftStore.useOrganization(d, org, org ? newestRoleOf(org.name) : null);
+        p.orgBase = org ? draftStore.orgOf(d) : null;
+        d.kindGuessed = false;
+        const typed = p.orgTyped[name];
+        if (typed) Object.assign(d, typed.answers);
         p.shown = {};
-        p.orgOpen = false;
+        p.orgOpen = !!typed?.open;
         p.errors = {};
         keep();
         redraw();
@@ -1577,12 +1655,13 @@ export function install(page) {
       'post-org-details': () => {
         S.post.orgOpen = true;
         redraw();
+        comboUi.calm('kind');
         document.getElementById('js-f-kind')?.focus({ preventScroll: true });
       },
       'post-hours': (el) => {
         const p = S.post;
         p.draft.employment = el.getAttribute('data-value');
-        if (!p.draft.payMin.trim() && !p.draft.payMax.trim()) p.draft.payPeriod = draftStore.usualPeriod(p.draft.employment);
+        if (!p.draft.payMin.trim() && !p.draft.payMax.trim() && !p.draft.periodChosen) p.draft.payPeriod = draftStore.usualPeriod(p.draft.employment);
         delete p.errors.employment;
         if (!draftStore.asksHours(p.draft)) delete p.errors.hours;
         keep();
@@ -1607,6 +1686,7 @@ export function install(page) {
       'post-period': (el) => {
         const p = S.post;
         p.draft.payPeriod = el.getAttribute('data-value');
+        p.draft.periodChosen = true;
         delete p.errors.pay;
         keep();
         redraw();
@@ -1617,11 +1697,18 @@ export function install(page) {
       },
       'post-published-posted': () => { page.toPosted(S.post.made.id); },
       'post-copy-link': () => {
-        page.copy(router.roleAddress(S.post.made.slug));
-        S.post.linkCopied = true;
+        const p = S.post;
+        page.copy(router.roleAddress(p.made.slug));
+        p.linkCopied = true;
         redraw();
+        window.clearTimeout(copiedFor);
+        copiedFor = window.setTimeout(() => {
+          p.linkCopied = false;
+          if (S.post === p && S.screen === 'post') redraw();
+        }, 2000);
       },
       'post-edit-discard': () => {
+        if (S.post.sending) return;
         if (!draftStore.editUnsaved(S.post.editId, S.post)) { discardEdit(); return; }
         S.post.discardAsk = true;
         S.post.reviewAt = Date.now();

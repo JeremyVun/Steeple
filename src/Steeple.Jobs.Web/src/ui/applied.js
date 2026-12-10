@@ -12,7 +12,7 @@ import { latestLine, linesHTML, statusLines, withdrawnCopy } from './sent.js';
 
 const BACK = '<div class="js-backrow js-backrow--office"><button type="button" class="js-back" id="js-applied-back" data-act="home">'
   + ICON.back + '<span>Browse roles</span></button></div>';
-const TITLE = BACK + '<h1 class="js-office__title">Roles you applied for</h1>';
+const TITLE = BACK + '<h1 class="js-office__title" id="js-applied-heading" tabindex="-1">Roles you applied for</h1>';
 const BROWSE = '<div class="js-office__go"><button type="button" class="pill js-pill" id="js-applied-browse" data-act="home">Browse roles</button></div>';
 
 const appliedOn = (application) => 'Applied ' + dateShort(localDay(application.appliedAtUtc));

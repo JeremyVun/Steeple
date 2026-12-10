@@ -29,7 +29,7 @@ let blobsFor = null;
 function ui() {
   if (!S.posted) {
     S.posted = {
-      copied: null, viewer: null, files: {}, reopen: null, busy: false, problem: '', said: null, shown: null, viewing: null, showing: 0, order: null,
+      copied: null, viewer: null, files: {}, reopen: null, busy: false, problem: '', said: null, shown: null, viewing: null, showing: 0, elsewhere: null, order: null,
     };
   }
   return S.posted;
@@ -144,7 +144,7 @@ function listTitle() {
 const BACK = '<div class="js-backrow js-backrow--office"><button type="button" class="js-back" id="js-posted-back" data-act="home">'
   + ICON.back + '<span>Browse roles</span></button></div>';
 
-const TITLE = BACK + '<h1 class="js-office__title">Roles you posted</h1>';
+const TITLE = BACK + '<h1 class="js-office__title" id="js-posted-heading" tabindex="-1">Roles you posted</h1>';
 
 const placeOf = (role, several) => (several ? role.employer.name + ', ' : '') + (role.place ? role.place.town + ', ' + role.place.state : 'Remote');
 
@@ -191,7 +191,7 @@ export function postedLeft(signedIn) {
 export function rolesLeft(shown) {
   const several = employers().length > 1;
   return {
-    head: '<h1 class="js-office__title">' + esc(listTitle()) + '</h1>',
+    head: '<h1 class="js-office__title" id="js-posted-heading" tabindex="-1">' + esc(listTitle()) + '</h1>',
     key: 'posted-list:' + JSON.stringify(account.jobs.map((role) => [role.id, role.title, placeOf(role, several)])),
     sync: (el) => syncList(el, shown),
     list: '<ul class="js-list" id="js-posted-list">' + account.jobs.map((role, i) => '<li class="js-item"><button type="button" class="js-row'
@@ -536,8 +536,12 @@ export function install(page) {
       } catch (error) {
         if (blobsFor !== role.id) return;
         readGone(error, role.id);
-        u.files[id] = 'failed';
-        if (u.viewer && u.viewer.id === id) u.viewer.status = 'failed';
+        // The open viewer says so itself; the application says it only when the viewer was closed while the file was on its way.
+        const shown = u.viewer && u.viewer.id === id;
+        if (shown) {
+          u.viewer.status = 'failed';
+          delete u.files[id];
+        } else u.files[id] = 'failed';
         page.render();
         return;
       }
@@ -658,6 +662,12 @@ export function install(page) {
     /* An application arriving on screen takes the keyboard on its name and is marked opened; the list it was left for puts the keyboard back on its row. */
     settle() {
       const u = ui();
+      const elsewhere = S.screen === 'posted' ? document.getElementById('js-posted-elsewhere') : null;
+      if (!elsewhere) u.elsewhere = null;
+      else if (u.elsewhere !== S.postedJobId) {
+        u.elsewhere = S.postedJobId;
+        if (!document.activeElement || document.activeElement === document.body) elsewhere.focus({ preventScroll: true });
+      }
       const id = S.screen === 'posted' ? S.postedApplicationId : null;
       const left = u.viewing;
       u.viewing = id;

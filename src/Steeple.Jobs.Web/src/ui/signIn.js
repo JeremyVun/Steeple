@@ -114,7 +114,7 @@ function devForm() {
     + '<button type="submit" class="pill js-pill" id="js-devsign-go">Sign in</button></form>';
 }
 
-const link = (doc, words) => '<a href="' + esc(doc.href) + '" target="_blank" rel="noopener">' + esc(words ?? doc.label) + '</a>';
+const link = (doc) => '<a href="' + esc(doc.href) + '" target="_blank" rel="noopener">' + esc(doc.label) + '</a>';
 
 function agreementsHTML() {
   return '<p class="js-lead">Signed in as ' + esc(session.currentUser()?.displayName ?? '') + '.</p>'
@@ -124,10 +124,8 @@ function agreementsHTML() {
     + 'Sign out</button></div>';
 }
 
-const SHORT = { tos: 'Terms', privacy: 'Privacy policy' };
-
 const termsHTML = () => '<p class="js-signin__terms" id="js-signin-terms">By continuing you agree to Steeple’s '
-  + DOCUMENTS.map((doc) => link(doc, SHORT[doc.docType])).join(' and ') + '.</p>';
+  + DOCUMENTS.map((doc) => link(doc)).join(' and ') + '.</p>';
 
 function draw() {
   tell();

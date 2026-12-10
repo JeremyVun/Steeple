@@ -82,7 +82,7 @@ function empty() {
     pick: null, employer: '', kind: '', tradition: '', website: '', about: '',
     title: '', roleType: '', employment: '', hours: '', hoursNote: '', location: null, locationText: '', remote: false,
     payMin: '', payMax: '', payPeriod: 'year', payText: null, housing: false, closes: '', closesOnDate: false,
-    summary: '', host: null, sourceUrl: null, extra: {}, typeGuessed: false, kindGuessed: false,
+    summary: '', host: null, sourceUrl: null, extra: {}, typeGuessed: false, kindGuessed: false, periodChosen: false,
   };
 }
 
@@ -246,6 +246,17 @@ const SENSIBLE = { year: [500, 1e7], month: [100, 1e6], hour: [1, 500] };
 
 /** The period a role's pay is usually stated by, from its hours. */
 export const usualPeriod = (employment) => (employment === 'fullTime' ? 'year' : 'hour');
+
+/**
+ * The period the pay would be accepted under when it is refused under its own, or null.
+ * "Per month" accepts most yearly figures too, so only the two periods a kind of role
+ * starts on are weighed, and only when exactly one of them fits.
+ */
+export function periodThatFits(draft) {
+  if (!problems(draft, 'pay').pay) return null;
+  const fits = ['year', 'hour'].filter((period) => period !== draft.payPeriod && !problems({ ...draft, payPeriod: period }, 'pay').pay);
+  return fits.length === 1 ? fits[0] : null;
+}
 
 const ROLE_GUESSES = [
   ['interimPastor', /\b(?:interim|transitional)\b.*\b(?:pastor|minister|rector|priest)|\b(?:pastor|minister|rector|priest)\b.*\b(?:interim|transitional)\b/],

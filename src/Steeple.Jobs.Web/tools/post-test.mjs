@@ -692,7 +692,7 @@ async function journey(t, frame) {
     await s.press('#js-role-change-org', { wait: 300 });
     t.eq(await stepNow(s), 'organization', `${f}: "Change" opens Organization`);
     t.eq(await s.page.evaluate(() => document.querySelector('.js-radio[aria-checked="true"]')?.innerText), employer, `${f}: the organization is chosen already`);
-    t.eq(await s.text('.js-orgcard__meta'), 'Church, Southern Baptist, https://suite.example.org', `${f}: its details are one line, with commas`);
+    t.eq(await s.text('.js-orgcard__meta'), 'Church, Southern Baptist, suite.example.org', `${f}: its details are one line, with commas, the website as Review shows it`);
     t.eq(await s.text('#js-org-details'), 'Edit details', `${f}: and "Edit details"`);
     await s.press('#js-org-details', { wait: 200 });
     t.eq([await s.text('#js-f-employer-static'), await s.value('#js-f-kind'), await s.value('#js-f-tradition'), await s.value('#js-f-website')],
@@ -3280,7 +3280,9 @@ GROUPS.hours = async (t) => {
         `${f}: a publish sent with 20 and refused on hoursPerWeek opens The role with the API's sentence at the box`);
 
       await s.press('#js-hours-fullTime', { wait: 200 });
-      await toReview();
+      // The step a refused Publish opened leads back to Review in one press (E8).
+      if (s.phone) await next(s); else await s.press('#js-goto-review', { wait: 300 });
+      await s.until(() => window.__probe().step === 'review', 'Review again');
       t.eq(await employmentFact(s), 'Employment Full-time', `${f}: with Full-time chosen after a figure, Review prints no hours`);
       await s.press('#js-next', { wait: 400 });
       await s.until(() => window.__probe().step === 'published', 'Published', 15000);
@@ -4122,8 +4124,9 @@ GROUPS.location = async (t) => {
       s.expect(/status of 503/);
       s.rules.push({ match: (url) => PLACES.test(url), answer: FAILED(503) });
       await s.type('#js-f-location', 'Vienna, Virginia');
-      await s.until(() => !!document.querySelector('#js-f-location-list .js-combo__none'), 'the list to say nothing was found');
-      t.eq(await s.text('#js-f-location-list'), NOTHING('Vienna, Virginia'), `${f}: a search that fails shows the same one line`);
+      await s.until(() => !!document.querySelector('#js-f-location-list .js-combo__none'), 'the list to say the search failed');
+      t.eq(await s.text('#js-f-location-list'), 'Couldn’t reach Steeple. Check your connection and try again.',
+        `${f}: a search that fails says so in the list's place, not that nothing was found (§17.27 F17)`);
       await next(s);
       await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
       t.eq(await answer(), [townHeld('Vienna', 'VA'), 'Vienna, VA'], `${f}: with no rows, "Vienna, Virginia" is taken as that town and state on Next`);

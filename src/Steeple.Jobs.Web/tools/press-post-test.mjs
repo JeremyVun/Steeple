@@ -83,8 +83,8 @@ class Hand {
     return this.box(sel, nth);
   }
 
-  /* A press where the control is drawn, failing when something else is on top of that point. */
-  async press(sel, { nth = 0, count = 1, gap = 100, wait = 300, scroll = true } = {}) {
+  /* A press where the control is drawn, failing when something else is on top of that point. `hold`: how long the button stays down. */
+  async press(sel, { nth = 0, count = 1, gap = 100, wait = 300, scroll = true, hold = 0 } = {}) {
     const b = scroll ? await this.reach(sel, nth) : await this.box(sel, nth);
     if (!b) throw new Error(`${this.f}: nothing drawn for ${sel}`);
     const x = b.x + b.w / 2;
@@ -101,6 +101,7 @@ class Hand {
       else {
         await this.page.mouse.move(x, y);
         await this.page.mouse.down({ clickCount: i + 1 });
+        if (hold) await sleep(hold);
         await this.page.mouse.up({ clickCount: i + 1 });
       }
     }
@@ -229,9 +230,10 @@ async function chooseRow(h, sel, typed, label) {
 }
 
 /* Organization and The role answered, as far as Pay and dates. */
-async function toPay(h, { employer, title = 'Youth Pastor', website } = {}) {
+async function toPay(h, { employer, title = 'Youth Pastor', website, about } = {}) {
   await h.fill('#js-f-employer', employer ?? `${unique('Grace')} Church`);
   if (website) await h.fill('#js-f-website', website);
+  if (about) await h.fill('#js-f-about', about);
   await h.next();
   await h.onStep('role');
   await h.fill('#js-f-title', title);
@@ -248,6 +250,26 @@ async function toReview(h, options = {}) {
   await h.fill('#js-f-summary', options.summary ?? 'A role written by hand, one key at a time.');
   await h.next();
   return h.onStep('review');
+}
+
+const expanded = (h, sel) => h.page.evaluate((one) => document.querySelector(one)?.getAttribute('aria-expanded') ?? null, sel);
+
+/* How many lines of text an element shows, by the tops of its drawn lines. */
+const linesOf = (h, sel) => h.page.evaluate((one) => {
+  const el = document.querySelector(one);
+  if (!el) return 0;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+}, sel);
+
+/* Tab until the keyboard is on `sel`. */
+async function tabTo(h, sel) {
+  for (let i = 0; i < 30; i += 1) {
+    if (await h.focused() === sel) return true;
+    await h.key('Tab');
+  }
+  return await h.focused() === sel;
 }
 
 const IMPORTED = {
@@ -856,6 +878,392 @@ const groups = {
         return { inline: list.getAttribute('style'), position: cs.position, shadow: cs.boxShadow };
       });
       t.eq(look, { inline: null, position: 'static', shadow: 'none' }, `${frame}: the line is static, with no inline style and no shadow`);
+      await h.close();
+    }
+  },
+
+  /* F1 (§17.27): a press on a list box that holds the keyboard and a choice just made, then typing, replaces the choice. A mouse
+     press ends by setting the caret where it landed; the button is held as a hand holds it. */
+  async pressThenType(t) {
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-retype'));
+      await h.fill('#js-f-employer', 'Plain Name');
+      await h.press('#js-f-kind', { wait: 200 });
+      await h.type('chu');
+      await h.key('Enter');
+      await h.press('#js-f-kind', { wait: 300, hold: 80 });
+      await h.type('sem');
+      t.eq(await h.value('#js-f-kind'), 'sem', `${frame}: "Church" chosen, a press on its box, then "sem", leaves "sem"`);
+      await h.key('Enter');
+      await h.press('#js-f-employer', { wait: 200 });
+      await h.press('#js-f-kind', { wait: 300, hold: 80 });
+      await h.type('mis');
+      t.eq(await h.value('#js-f-kind'), 'mis', `${frame}: so does a press that brings the keyboard back to the box`);
+      await h.key('Enter');
+      await h.next();
+      await h.onStep('role');
+      await h.fill('#js-f-title', 'Youth Pastor');
+      await h.press('#js-hours-fullTime');
+      await chooseRow(h, '#js-f-location', 'Leesburg, VA', 'Leesburg, VA');
+      await h.press('#js-f-location', { wait: 300, hold: 80 });
+      await h.type('alex');
+      t.eq(await h.value('#js-f-location'), 'alex', `${frame}: "Leesburg, VA" chosen, a press on Location, then "alex", leaves "alex"`);
+      await h.key('Escape');
+      t.eq(await h.value('#js-f-location'), 'Leesburg, VA', `${frame}: and Escape puts the choice back`);
+      await h.close();
+    }
+  },
+
+  /* F2: on a phone Location's rows open clear of the pinned bar, on a step too short to scroll and with the keyboard's height gone. */
+  async rowsClear(t) {
+    const lie = (h) => h.page.evaluate(() => {
+      const bar = document.getElementById('js-step-go').getBoundingClientRect();
+      const under = (el) => {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return r.top < 0 || r.bottom > bar.top || !top || !(top === el || el.contains(top));
+      };
+      const rows = [...document.querySelectorAll('#js-f-location-list [role="option"]')];
+      return { rows: rows.length, hidden: rows.filter(under).map((el) => el.innerText.trim()), box: under(document.getElementById('js-f-location')) };
+    });
+    for (const frame of ['phone', 'narrow']) {
+      const h = await atPost(frame, t, await newcomer('press-rows'));
+      await h.fill('#js-f-employer', `${unique('Rows')} Church`);
+      await h.next();
+      await h.onStep('role');
+      await h.fill('#js-f-title', 'Youth Pastor');
+      await h.press('#js-hours-fullTime');
+      await h.press('#js-f-location', { wait: 300 });
+      await h.type('lees');
+      await h.s.until(() => document.querySelectorAll('#js-f-location-list [role="option"]').length === 3, 'Location’s three rows');
+      t.eq(await lie(h), { rows: 3, hidden: [], box: false }, `${frame}: Location and each of its rows are above the pinned bar, nothing over them`);
+
+      const { width, height } = h.s.frame;
+      await h.page.setViewport({ width, height: height - 300, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+      await h.s.settle(300);
+      await h.clear();
+      await h.type('lees');
+      await h.s.until(() => document.querySelectorAll('#js-f-location-list [role="option"]').length === 3, 'the rows with the keyboard up');
+      t.eq(await lie(h), { rows: 3, hidden: [], box: false }, `${frame}: with 300 px gone to a keyboard, they still are`);
+      await h.press('#js-f-location-list [role="option"]', { nth: 2, wait: 300, scroll: false });
+      t.eq([await h.value('#js-f-location'), await h.errors()], ['Leesburg, VA', []], `${frame}: a tap on the last row, where it is drawn, chooses it`);
+      await h.close();
+    }
+  },
+
+  /* F3: About written as two paragraphs is read as two, on Review and on the role's page. */
+  async aboutLines(t) {
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-about'));
+      await toReview(h, { about: 'We meet on Sundays.\n\nWe run a food bank.' });
+      t.eq(await linesOf(h, '.js-review__block--about .js-role__about'), 3, `${frame}: Review shows About as two paragraphs with the blank line between`);
+      await sleep(450);
+      await h.press('#js-next', { wait: 600 });
+      await h.onStep('published', 'Published');
+      await sleep(450);
+      await h.press('#js-see-role', { wait: 600 });
+      await h.s.until('#js-sheet .js-role__body .js-h2', 'the role’s page');
+      t.eq(await linesOf(h, '#js-sheet .js-role__body .js-h2 + p'), 3, `${frame}: so does the role’s page`);
+      const address = new URL(h.page.url()).pathname;
+      await h.close();
+      const printed = await openPage(frame, null, t);
+      printed.rules.push({ match: (url) => /\/app\.js$/.test(url.split('?')[0]), answer: { status: 200, contentType: 'text/javascript', body: '' } });
+      await printed.goto(address, { wait: false });
+      t.eq([await printed.page.evaluate(() => document.getElementById('js-sheet')?.dataset.key), await linesOf(printed, '.js-role__body .js-h2 + p')],
+        ['printed-role', 3], `${frame}: and so does the page the API prints for ${address}`);
+      await printed.close();
+    }
+  },
+
+  /* F4: a step shown by "Back to review" or by the browser's Back starts the keyboard at its title, not on the button the last step left it on. */
+  async backFocus(t) {
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-backfocus'));
+      await toReview(h);
+      const posts = [];
+      h.page.on('request', (req) => { if (req.method() === 'POST' && /\/api\/v1\/jobs$/.test(req.url())) posts.push(req.url()); });
+      await h.press('#js-review-role', { wait: 400 });
+      await h.onStep('role');
+      await h.next();
+      await h.onStep('review');
+      t.eq(await h.focused(), '#js-step-title', `${frame}: "Back to review" puts the keyboard on Review's title`);
+      await sleep(450);
+      await h.key('Enter');
+      await sleep(600);
+      t.eq([await h.step(), posts.length], ['review', 0], `${frame}: Enter straight after publishes nothing`);
+      await h.page.goBack();
+      await h.onStep('description');
+      t.eq(await h.focused(), '#js-step-title', `${frame}: the browser's Back puts the keyboard on the step's title`);
+      await h.page.goForward();
+      await h.onStep('review');
+      t.eq(await h.focused(), '#js-step-title', `${frame}: and so does its Forward`);
+      await h.close();
+    }
+  },
+
+  /* F5, F7: Enter twice on Publish stays on Published; "Link copied" goes back to "Copy link". */
+  async publishedKeys(t) {
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-pubkeys'));
+      await toReview(h);
+      await h.press('#js-step-title', { wait: 100 });
+      t.ok(await tabTo(h, '#js-next'), `${frame}: Tab reaches Publish`);
+      await sleep(450);
+      await h.page.keyboard.press('Enter');
+      await h.page.waitForFunction(() => window.__probe().step === 'published' && !!document.getElementById('js-see-role'), { timeout: 10000 });
+      await h.page.keyboard.press('Enter');
+      await h.s.settle(500);
+      t.eq([await h.step(), await h.page.evaluate(() => location.pathname)], ['published', '/post'],
+        `${frame}: a second Enter as Published is drawn does not open the role`);
+      await h.press('#js-copy-link', { wait: 200 });
+      t.eq(await h.text('#js-copy-link'), 'Link copied', `${frame}: "Copy link" says "Link copied"`);
+      await sleep(2300);
+      t.eq(await h.text('#js-copy-link'), 'Copy link', `${frame}: and reads "Copy link" again two seconds on`);
+      await h.press('#js-see-role', { wait: 600 });
+      t.match(await h.page.evaluate(() => location.pathname), /^\/role\//, `${frame}: "See the role" then opens the role`);
+      await h.close();
+    }
+  },
+
+  /* F6: while a role is on its way, Review's Edit links, the step list and Back open nothing. */
+  async publishingStill(t) {
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-sending'));
+      await toReview(h);
+      h.s.rules.push({ match: (url, req) => /\/api\/v1\/jobs$/.test(new URL(url).pathname) && req.method() === 'POST', delay: 2500, once: true });
+      await sleep(450);
+      await h.press('#js-next', { wait: 200 });
+      t.eq(await h.text('#js-next'), 'Publishing', `${frame}: Publish reads "Publishing" while the role is on its way`);
+      await h.press('#js-review-role', { wait: 300 });
+      t.eq(await h.step(), 'review', `${frame}: "Edit" beside The role opens nothing meanwhile`);
+      if (!h.phone) {
+        await h.press('#js-goto-pay', { wait: 300, scroll: false });
+        t.eq(await h.step(), 'review', `${frame}: nor does a step in the list`);
+      }
+      await h.press('#js-prev', { wait: 300 });
+      t.eq(await h.step(), 'review', `${frame}: nor does Back`);
+      await h.onStep('published', 'Published');
+      await h.close();
+    }
+  },
+
+  /* F8: a reload of The role, reached from Organization, still has Back and neither the link offer nor "For {organization}". */
+  async reloadRole(t) {
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-reload'));
+      const employer = `${unique('Reload')} Church`;
+      await h.fill('#js-f-employer', employer);
+      await h.next();
+      await h.onStep('role');
+      await h.fill('#js-f-title', 'Verger');
+      await sleep(500);
+      await h.s.reload();
+      await h.s.until(() => document.getElementById('js-f-title')?.value === 'Verger', 'The role after a reload', 15000);
+      t.eq([await h.shown('#js-prev'), await h.shown('#js-fill-open'), await h.shown('#js-role-for')], [true, false, false],
+        `${frame}: after a reload The role has Back, no link offer and no "For ${employer}"`);
+      await sleep(450);
+      await h.press('#js-prev', { wait: 400 });
+      await h.onStep('organization');
+      t.eq(await h.value('#js-f-employer'), employer, `${frame}: and Back shows Organization as it was typed`);
+      await h.close();
+    }
+  },
+
+  /* F9: Cancel, or Escape, while a link is being read lets go of what it reads: the form stays as typed. */
+  async importCancel(t) {
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-cancel'));
+      const slow = () => ({
+        match: (url, req) => /\/api\/v1\/jobs\/import$/.test(url) && req.method() === 'POST', once: true, delay: 1500,
+        answer: { status: 200, contentType: 'application/json', body: JSON.stringify(IMPORTED) },
+      });
+      await h.fill('#js-f-employer', 'Typed By Hand');
+      for (const way of ['Cancel', 'Escape']) {
+        await h.press('#js-fill-open', { wait: 200 });
+        await h.type('listing.example.org/job/director');
+        h.s.rules.push(slow());
+        await h.press('#js-import', { wait: 300 });
+        await h.press('#js-fill-replace', { wait: 200 });
+        t.eq(await h.text('#js-import'), 'Reading', `${frame}: the link is being read`);
+        if (way === 'Cancel') await h.press('#js-fill-cancel', { wait: 200 });
+        else await h.key('Escape');
+        t.eq([await h.shown('#js-url'), await h.focused()], [false, '#js-fill-open'], `${frame}: ${way} while reading closes the link box, the keyboard on its offer`);
+        await sleep(2000);
+        await h.s.settle(200);
+        t.eq([await h.step(), await h.value('#js-f-employer'), await h.shown('#js-fill-undo')], ['organization', 'Typed By Hand', false],
+          `${frame}: and the page read after ${way} changes nothing`);
+      }
+      await h.close();
+    }
+  },
+
+  /* F10: what is answered under one organization choice is there again when its radio is pressed again, the location too (E5 still holds). */
+  async orgKept(t) {
+    for (const frame of SIZES) {
+      const who = await newcomer('press-orgkept');
+      await publish(who, roleBody(`${unique('Trinity')} Church`, 'Organist', { place: { town: 'Vienna', state: 'VA' } }));
+      const h = await atPost(frame, t, who);
+      await h.press('#js-role-change-org', { wait: 400 });
+      await h.onStep('organization');
+      await h.press('#js-org-new', { wait: 300 });
+      await h.fill('#js-f-employer', 'Hilltop Christian School');
+      await h.fill('#js-f-about', 'A school on a hill.');
+      await h.press('#js-org-0', { wait: 300 });
+      await h.press('#js-org-details', { wait: 300 });
+      await h.fill('#js-f-website', 'trinity.example.org');
+      await h.press('#js-org-new', { wait: 300 });
+      t.eq([await h.value('#js-f-employer'), await h.value('#js-f-about')], ['Hilltop Christian School', 'A school on a hill.'],
+        `${frame}: "Another organization" pressed again has the name and About typed under it`);
+      await h.next();
+      await h.onStep('role');
+      t.eq(await h.value('#js-f-location'), '', `${frame}: its role has an empty Location (E5)`);
+      await sleep(450);
+      await h.press('#js-prev', { wait: 400 });
+      await h.onStep('organization');
+      await h.press('#js-org-0', { wait: 300 });
+      t.eq(await h.value('#js-f-website'), 'trinity.example.org', `${frame}: the first organization pressed again has the website typed under it, its details open`);
+      await h.next();
+      await h.onStep('role');
+      t.eq(await h.value('#js-f-location'), 'Vienna, VA', `${frame}: and its role has its place again`);
+      await h.close();
+    }
+  },
+
+  /* F11, F12, F13: the known organization's one line shows its website as Review does, and "Edit details" is drawn as "Change" is and opens no list. */
+  async orgLine(t) {
+    for (const frame of SIZES) {
+      const who = await newcomer('press-orgline');
+      await publish(who, roleBody(`${unique('Trinity')} Church`, 'Organist', { organization: { name: `${unique('Trinity')} Church`, kind: 'church', website: 'https://www.trinity.example.org/' } }));
+      const h = await atPost(frame, t, who);
+      const look = (sel) => h.page.evaluate((one) => { const cs = getComputedStyle(document.querySelector(one)); return { color: cs.color, line: cs.textDecorationLine }; }, sel);
+      const change = await look('#js-role-change-org');
+      await h.press('#js-role-change-org', { wait: 400 });
+      await h.onStep('organization');
+      t.match(await h.text('.js-orgcard__meta'), /^Church, trinity\.example\.org$/, `${frame}: the organization's line reads "Church, trinity.example.org"`);
+      t.eq(await look('#js-org-details'), change, `${frame}: "Edit details" is drawn as "Change" is (colour, underline)`);
+      await h.press('#js-org-details', { wait: 300 });
+      t.eq([await h.focused(), await expanded(h, '#js-f-kind')], ['#js-f-kind', 'false'], `${frame}: "Edit details" puts the keyboard in Kind of organization, its list closed`);
+      t.eq(await h.s.inView('#js-f-website'), true, `${frame}: so Website is in view and uncovered`);
+      await h.close();
+    }
+  },
+
+  /* F16: a blank role another tab kept before the account had an organization begins again with the organization, not with no choice made. */
+  async staleBlank(t) {
+    const who = await newcomer('press-stale');
+    const t1 = await atPost('desktop', t, who);
+    const context = t1.page.browserContext();
+    const t2 = await open('desktop', '/post', t, { context });
+    await t2.page.waitForFunction(() => !!document.getElementById('js-f-employer'), { timeout: 15000 }).catch(() => {});
+    await t2.s.settle(300);
+    await t1.page.bringToFront();
+    const employer = `${unique('Stale')} Church`;
+    await toReview(t1, { employer });
+    await sleep(450);
+    await t1.press('#js-next', { wait: 600 });
+    await t1.onStep('published', 'Published');
+    await t2.page.bringToFront();
+    await t2.s.settle(600);
+    await t1.page.bringToFront();
+    await t1.s.settle(400);
+    await t1.press('#js-nav-post', { wait: 600, scroll: false });
+    await t1.page.waitForFunction(() => !!document.querySelector('.js-step'), { timeout: 10000 });
+    await t1.s.settle(300);
+    const radios = await t1.page.evaluate(() => [...document.querySelectorAll('.js-radios [role="radio"]')].map((el) => el.getAttribute('aria-checked')));
+    t.eq([await t1.step(), await t1.text('#js-role-for .js-lead'), radios], ['role', `For ${employer}`, []],
+      'after the first role, "Post a role" starts at The role for the organization, whatever the other tab kept');
+    await t2.close();
+    await t1.close();
+  },
+
+  /* F17, F18: Location says it is searching while an answer is slow, and says the search failed when it did, not that nothing was found. */
+  async lookupSays(t) {
+    const places = (url) => /\/api\/v1\/jobs\/place-suggestions/.test(url);
+    const line = (h) => h.page.evaluate(() => {
+      const list = document.getElementById('js-f-location-list');
+      return list && !list.hidden ? [...list.children].map((el) => el.innerText.trim()) : null;
+    });
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-lookup'));
+      await h.fill('#js-f-employer', `${unique('Lookup')} Church`);
+      await h.next();
+      await h.onStep('role');
+      h.s.rules.push({ match: places, delay: 2000, once: true });
+      await h.press('#js-f-location', { wait: 200 });
+      await h.page.keyboard.type('lee', { delay: 10 });
+      await sleep(1100);
+      t.eq(await line(h), ['Searching'], `${frame}: a second into a slow search, Location says "Searching"`);
+      await h.s.until(() => document.querySelectorAll('#js-f-location-list [role="option"]').length > 0, 'the rows of the slow search');
+      for (const [status, said] of [[500, 'Couldn’t reach Steeple. Check your connection and try again.'], [429, 'Too many attempts. Try again in a minute.']]) {
+        h.s.expect(new RegExp(`status of ${status}`));
+        h.s.rules.push({ match: places, once: true, answer: { status, contentType: 'application/problem+json', body: JSON.stringify({ status }) } });
+        await h.fill('#js-f-location', 'rich');
+        await h.s.until('#js-f-location-list .js-combo__none', `the line for a ${status}`);
+        t.eq(await line(h), [said], `${frame}: a search answered ${status} says so, not "Nothing found"`);
+        await h.type('m');
+        await h.s.until(() => document.querySelectorAll('#js-f-location-list [role="option"]').length > 0, 'rows once the search answers');
+      }
+      await h.close();
+    }
+  },
+
+  /* §17.27 (4a): until a period is pressed, an amount the shown period refuses moves the pills to the one period it fits, on leaving the box. */
+  async periodFollows(t) {
+    const period = (h) => h.page.evaluate(() => document.querySelector('#js-pay-period [aria-checked="true"]')?.getAttribute('data-value') ?? null);
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-period'));
+      await h.fill('#js-f-employer', `${unique('Period')} Church`);
+      await h.next();
+      await h.onStep('role');
+      await h.fill('#js-f-title', 'Office Administrator');
+      await h.press('#js-hours-partTime');
+      await chooseRow(h, '#js-f-location', 'Leesburg, VA', 'Leesburg, VA');
+      await h.next();
+      await h.onStep('pay');
+      t.eq(await period(h), 'hour', `${frame}: a part-time role starts on "Per hour"`);
+      await h.press('#js-pay-min', { wait: 120 });
+      await h.type('28,000');
+      t.eq(await period(h), 'hour', `${frame}: nothing moves while the amount is being typed`);
+      await h.press('#js-pay-max', { wait: 200 });
+      t.eq([await period(h), await h.focused()], ['year', '#js-pay-max'], `${frame}: leaving "From" with 28,000 moves the pills to "Per year", the keyboard where it was pressed`);
+      await h.type('32,000');
+      await h.next();
+      await h.onStep('description', 'Description, with $28,000 to $32,000 a year taken');
+      await h.page.goBack();
+      await h.onStep('pay');
+      await h.press('#js-period-hour', { wait: 200 });
+      await h.fill('#js-pay-min', '30,000');
+      await h.press('#js-pay-max', { wait: 200 });
+      t.eq(await period(h), 'hour', `${frame}: once "Per hour" is pressed, the pills stay where the person put them`);
+      await h.next();
+      t.eq(await h.text('#js-err-pay'), 'That reads “$30,000 to $32,000 an hour”. Check the pay period or the amount.', `${frame}: and the amount is refused in words`);
+      await h.close();
+    }
+    const h = await atPost('desktop', t, await newcomer('press-period-year'));
+    await toPay(h);
+    t.eq(await period(h), 'year', 'desktop: a full-time role starts on "Per year"');
+    await h.press('#js-pay-min', { wait: 120 });
+    await h.type('25');
+    await h.key('Tab');
+    t.eq(await period(h), 'hour', 'desktop: 25 left by Tab moves the pills to "Per hour"');
+    await h.fill('#js-pay-min', '600');
+    await h.press('#js-period-month', { wait: 200 });
+    t.eq(await period(h), 'month', 'desktop: leaving the box by a press on "Per month" chooses "Per month"');
+    await h.close();
+  },
+
+  /* §17.27 (4b): a link read that never reaches Steeple says what Publish says. */
+  async importOffline(t) {
+    for (const frame of SIZES) {
+      const h = await atPost(frame, t, await newcomer('press-offline'));
+      h.s.expect(/\/api\/v1\/jobs\/import|ERR_FAILED|Failed to fetch/);
+      h.s.rules.push({ match: (url, req) => /\/api\/v1\/jobs\/import$/.test(url) && req.method() === 'POST', once: true, abort: true });
+      await h.press('#js-fill-open', { wait: 200 });
+      await h.type('listing.example.org/job/director');
+      await h.press('#js-import', { wait: 600 });
+      await h.s.until('#js-url-error:not([hidden])', 'the read to fail');
+      t.eq(await h.errors(), ['Couldn’t reach Steeple. Check your connection and try again.'], `${frame}: no connection says "Couldn’t reach Steeple. Check your connection and try again."`);
+      t.eq(await h.focused(), '#js-url', `${frame}: with the keyboard in the link box`);
       await h.close();
     }
   },

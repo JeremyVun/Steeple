@@ -2394,3 +2394,70 @@ The tester's other questions, ruled by the orchestrator on 11 December:
   still carry it.
 - A Send with no answer keeps "Sending" for up to five minutes, so a large résumé on a slow
   phone can finish.
+
+### 17.27 The second hands-on pass: the employer's side
+
+The tester's report is `src/Steeple.Jobs.Web/runs/qa2-employer/faults.md` (ids F1 to F19;
+F15 was the tester's own mis-press, not a fault). Nothing blocked the story at 1440×900 or
+390×844; F2 stopped it at 360×740 until the page was dragged. Every fault is fixed, each
+with a press check in `tools/press-post-test.mjs` or `tools/press-posted-test.mjs`
+(`tools/HARNESS.md` names the groups). The choices are here, one line each.
+
+- **F1** A press on a list box that holds a choice selects the choice, so what is typed
+  next replaces it, with a mouse as with a finger or Tab.
+- **F2** On a phone an opened list's question goes to the top of the screen whatever the
+  page's height, so its rows are never behind the pinned bar or the keyboard. Nothing
+  scrolls while a finger is down.
+- **F3** "About your organization" keeps its lines and paragraphs on Review, on the role's
+  page and on the page the API prints.
+- **F4** A step shown by the browser's Back or Forward, or by "Back to review", starts the
+  keyboard at its title, as a step shown by Next does. Enter never publishes from there.
+- **F5** "Link copied" reads "Copy link" again after two seconds, as "Copied" does beside
+  an applicant's address.
+- **F6** While a role is being published or saved, Back, Review's "Edit" links, the step
+  list and "Discard changes" do nothing.
+- **F7** For 400 ms after Published is drawn no press on it does anything (E1's rule, on
+  the screen a double press on Publish lands on).
+- **F8** A reload of The role keeps Back when the role began at Organization. "For
+  {organization}" and the link offer belong only to a role that begins at The role.
+- **F9** Cancel and Escape close the link box while a link is being read too, and what
+  that read brings back is dropped.
+- **F10** Each choice under "Which organization is hiring?" keeps what was answered under
+  it (name, details, location) while the form stands; pressing between them loses nothing.
+  A first press on "Another organization" still starts empty (E5), and a first press on a
+  known organization starts with its newest role's place.
+- **F11** "Edit details" puts the keyboard in Kind of organization with its list closed
+  (E12's rule).
+- **F12** The known organization's line shows its website as Review and the role's page
+  do: the host, without the scheme or `www.`.
+- **F13** "Edit details" is drawn as "Change" is: it does the same kind of thing.
+- **F14** Leaving an edit by "Save changes" or "Discard changes" puts the keyboard on the
+  role's title.
+- **F16** A blank role kept before the account had an organization begins again once it
+  has one: "Post a role" opens The role "For {organization}", never Organization with no
+  choice made. One already written in is "Another organization".
+- **F17** A location search that fails says so in the list's place ("Too many attempts.
+  Try again in a minute." or "Couldn’t reach Steeple. Check your connection and try
+  again."), never "Nothing found".
+- **F18** A location search that takes more than 400 ms says "Searching" in the list's
+  place, the word the board's Where box uses. A refused Next still leaves the list closed
+  with its sentence in view (E12).
+- **F19** A résumé that cannot be opened is said once, in the viewer; the application's
+  own line is for failures the viewer is not there to say.
+
+Found in the same pass and fixed after it (copy deck Round 16):
+
+- **Pay period.** Until a period pill is pressed in the form, leaving an amount box with an
+  amount refused under the period shown moves the pills to the one other period that
+  accepts it. Only "Per year" and "Per hour" are weighed: "Per month" accepts $500 to
+  $1,000,000, so "$28,000 under Per hour" fits month and year alike and would never move.
+  Never while typing; never after a pill is pressed.
+- **Import with no connection** says "Couldn’t reach Steeple. Check your connection and try
+  again.", as Publish does.
+- **The documents' names.** The sign-in line names them as the agreement step and their
+  pages do: "Terms & safety" and "Privacy policy". The words are in the job board's
+  `signIn.js`; the shared `agreements.js` already carried the titles.
+- **Where the keyboard starts.** "Roles you posted" and "Roles you applied for" chosen from
+  the account menu start at the screen's title; "Not on this account" opened by its
+  address starts at its title.
+- F3 holds on the page the API prints: it was checked there, and needed no change in C#.

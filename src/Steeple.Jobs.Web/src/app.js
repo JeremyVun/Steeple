@@ -253,6 +253,9 @@ function land(force) {
   }
 }
 
+/* The menu gives the keyboard back to the account button as it closes; a screen chosen from it starts at its title all the same. */
+const fromMenu = () => { queueMicrotask(() => land(true)); };
+
 function focusRestore(held) {
   if (!held || root.contains(document.activeElement)) return;
   if (!focusOn(held.own)) { focusOn(held.opener); return; }
@@ -992,8 +995,12 @@ const ACT = {
     S.appliedShown = false;
     goScreen('applied');
     settleApplied();
+    fromMenu();
   },
-  posted: () => { goScreen('posted'); },
+  posted: () => {
+    goScreen('posted');
+    fromMenu();
+  },
   post: () => {
     S.postEditId = null;
     post.begin();
