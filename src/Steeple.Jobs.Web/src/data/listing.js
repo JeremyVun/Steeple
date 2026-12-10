@@ -173,25 +173,25 @@ function areaCovers(town, key) {
     && near.every((job) => inWhere(job, wherePlace(p.id))));
 }
 
-/* What the Where box offers for the text typed, each place with its count
-   under the filters that are on; a place with none is not offered. Text that
-   matches no place on the page gets one offer to look the town up
-   (GET /jobs/where). */
+/* What the Where box offers for the text typed: every place that has roles,
+   whatever the filters, with its count under them. Text that matches no place
+   on the page gets one offer to look the town up (GET /jobs/where). */
 export function suggestions(query, filters) {
   const q = query.trim().toLowerCase();
   const out = [];
-  const roles = (n) => plural(n, 'role');
+  const all = emptyFilters();
+  const roles = (n) => (n ? plural(n, 'role') : 'No roles');
   const hit = (text) => {
     const t = text.toLowerCase();
     return t.indexOf(q) === 0 || t.indexOf(' ' + q) !== -1;
   };
   let named = false;
-  const offer = (where, name, n, note) => {
+  const offer = (where, name, note = roles) => {
     named = true;
-    if (n) out.push({ where, name, note: note || roles(n) });
+    if (countIn(where, all)) out.push({ where, name, note: note(countIn(where, filters)) });
   };
-  const place = (p) => offer(wherePlace(p.id), p.name, countIn(wherePlace(p.id), filters));
-  const nation = () => offer(NATION, 'Anywhere in the United States', countIn(NATION, filters));
+  const place = (p) => offer(wherePlace(p.id), p.name);
+  const nation = () => offer(NATION, 'Anywhere in the United States');
 
   if (!q) {
     nation();
@@ -214,14 +214,13 @@ export function suggestions(query, filters) {
   Object.keys(board.towns).forEach((key) => {
     const t = board.towns[key];
     if (hit(t.name) && !areaCovers(t, key)) {
-      const n = countIn(whereNearTown(key), filters);
-      offer(whereNearTown(key), t.name + ', ' + t.state, n, roles(n) + ' nearby');
+      offer(whereNearTown(key), t.name + ', ' + t.state, (n) => roles(n) + ' nearby');
     }
   });
   INSTITUTIONS.forEach((inst) => {
     if (hit(inst.name)) {
       const where = whereInstitution(inst.name);
-      offer(where, inst.name, countIn(where, filters), inst.city + ', ' + inst.state);
+      offer(where, inst.name, () => inst.city + ', ' + inst.state);
     }
   });
   if (!named && q.length >= 2) out.push({ lookup: query.trim(), name: query.trim(), note: 'Find this town' });

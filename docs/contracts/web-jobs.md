@@ -234,6 +234,16 @@ Shared with the venue site, imported through the alias `@steeple-data`
   Escape, Back and "Browse roles" after "Application sent" leave the town's own mark; the
   row stays marked, and the keyboard returns to it. A phone keeps the pin of a selected role
   on its map, where the map's card names it and its "Close" clears it (behaviour 5).
+- **A filter that takes the selected role out of the list unselects it** (design §17.25,
+  `dropFiltered()` in `app.js`). Closing Filters on a set the selected role does not pass
+  drops it from the selection and from the address (`role=`): on a phone its card and pin
+  go, on desktop its row's mark. A role open beside the list stays open with its pin (S1)
+  and is unselected when it is closed (Close, Escape, "Browse roles" after "Application
+  sent"), so its name does not come back on a phone's map. Back returns to the set before,
+  with the role selected and its card and pin; Forward takes them off again. Back from a
+  role does not re-mark it when the filters now set leave it out. A role a person picks
+  themselves stays selected whatever the filters: "Show on the map" for a role in a near
+  board's "outside your filters" rows shows its card and pin.
 - **The map's browse pill** (`mapOver.js`) is drawn only on the board itself: not on the
   account screens, not while posting, and not beside an open role on desktop, where the
   map is too narrow to hold it on one line.
@@ -308,8 +318,14 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **The Where box is a combobox** (U9): `#js-where-input` has `role="combobox"`,
   `aria-controls="js-suggest-list"`, `aria-expanded` and `aria-activedescendant` naming
   the highlighted `li[role="option"]` (`#js-suggest-{i}`); `syncSuggest()` patches the
-  open box in place as the person types. `suggestions(query, filters)` counts every offer
-  under the filters that are on and drops an offer whose count is 0 (P3). The open list is
+  open box in place as the person types. `suggestions(query, filters)` offers every place
+  that has roles whatever the filters (design §17.25, overruling P3's drop), each with its
+  count under the filters that are on: "No roles" ("No roles nearby" for a town) when none
+  pass, as the count line says it. Choosing one keeps the filters, so the board may be the
+  empty one with "Clear filters"; "No matching place" is said only when no place with roles
+  matches the text. With nothing typed the box still lists "Anywhere in the United States"
+  and the places with more than one role under the filters. "Remote roles" is not a place
+  and is offered only when a remote role passes the filters. The open list is
   no taller than the visual viewport leaves below it (`fitSuggest`, again on each resize of
   either viewport), and scrolls itself to keep the highlighted offer in view
   (`showSuggestion`). The count line's "of {n} in {place}" (`.js-count__to`) is one

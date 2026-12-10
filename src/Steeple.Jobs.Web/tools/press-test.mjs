@@ -619,6 +619,110 @@ groups.sheetMark = async (t) => {
   }
 };
 
+const marked = (h) => h.page.evaluate(() => ({
+  address: window.location.pathname + window.location.search,
+  card: !!document.getElementById('js-mapcard'),
+  pin: !!document.querySelector('#js-map .js-mk.is-pinned'),
+}));
+
+/* §17.25: a filter that takes the selected role out of the list takes its card and pin too; an open role stays open until it is closed (S1). */
+groups.filterOut = async (t) => {
+  const jobs = (await api('GET', '/jobs')).body.items;
+  const role = jobs.find((job) => job.roleType === 'seniorPastor' && job.place && !job.isRemote && REGION.includes(job.place.state));
+  if (!role) throw new Error('the seed has no senior pastor in the region');
+  const named = (address) => new URLSearchParams(address.split('?')[1] ?? '').get('role') === role.slug;
+  const children = '#js-filters [data-act="filter-toggle"][data-key="children"]';
+
+  const phone = await open('phone', '/', t);
+  try {
+    await phone.press(`#js-listwrap .js-row[data-role="${role.slug}"]`, { wait: 500 });
+    await phone.press('#js-near', { wait: 800 });
+    let m = await marked(phone);
+    if (!t.ok(m.card && m.pin && named(m.address), 'phone: "Show on the map" shows the role\'s card and pin', m)) return;
+    await phone.press('#js-filters-open', { wait: 300 });
+    await phone.press(children, { wait: 600 });
+    await phone.press(children, { wait: 600 });
+    await phone.press('#js-filters-done', { wait: 600 });
+    m = await marked(phone);
+    t.ok(m.card && m.pin && named(m.address), 'phone: Filters closed on the set it opened with keeps them', m);
+
+    await phone.press('#js-filters-open', { wait: 300 });
+    await phone.press(children, { wait: 600 });
+    await phone.press('#js-filters-done', { wait: 600 });
+    m = await marked(phone);
+    const p = await phone.probe();
+    t.eq([m.card, m.pin, named(m.address), p.selectedId, p.filters], [false, false, false, null, ['Children']],
+      'phone: a filter the role does not pass takes its card, its pin and its name in the address');
+    await phone.save('filter-out');
+    await phone.back();
+    m = await marked(phone);
+    t.eq([m.card, m.pin, named(m.address), (await phone.probe()).filters], [true, true, true, []], 'phone: Back takes the filter off and puts the card and pin back');
+    await phone.forward();
+    m = await marked(phone);
+    t.eq([m.card, m.pin, named(m.address)], [false, false, false], 'phone: Forward takes them off again');
+    await phone.press('#js-view-list', { wait: 400 });
+    t.eq(await phone.page.evaluate(() => document.querySelectorAll('#js-listwrap .js-row.is-current').length), 0, 'phone: and the list marks no row');
+  } finally {
+    await phone.close();
+  }
+
+  const h = await open('desktop', '/', t);
+  try {
+    await h.press(`#js-listwrap .js-row[data-role="${role.slug}"]`, { wait: 500 });
+    await h.press('#js-filters-open', { wait: 300 });
+    await h.press(children);
+    await h.press('#js-filters-done', { wait: 500 });
+    let p = await h.probe();
+    t.eq([p.openId, (await marked(h)).pin, p.filters], [role.slug, true, ['Children']], 'desktop: the open role stays open with its pin under a filter it does not pass (S1)');
+    await h.press('#js-back', { wait: 500 });
+    p = await h.probe();
+    let m = await marked(h);
+    t.eq([p.openId, p.selectedId, m.pin, m.address], [null, null, false, '/?r=children'], 'desktop: Close leaves nothing selected and the address names no role');
+    await h.back();
+    p = await h.probe();
+    t.eq([p.openId, p.filters], [role.slug, []], 'desktop: Back opens the role again, without the filter');
+    await h.forward();
+    p = await h.probe();
+    m = await marked(h);
+    t.eq([p.openId, p.selectedId, m.address], [null, null, '/?r=children'], 'desktop: Forward closes it, the filter on and nothing selected');
+  } finally {
+    await h.close();
+  }
+};
+
+/* §17.25: the Where box offers a place that has roles whatever the filters; choosing it keeps them. */
+groups.whereAny = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const h = await open(frame, '/', t);
+    try {
+      await h.press('#js-filters-open', { wait: 300 });
+      await h.press('#js-filters [data-act="filter-toggle"][data-key="seniorPastor"]');
+      await h.press('#js-filters-done', { wait: 500 });
+      await h.press('#js-where');
+      await h.page.keyboard.type('Alex', { delay: 20 });
+      await h.s.settle(200);
+      const offers = await h.page.evaluate(() => ({
+        rows: [...document.querySelectorAll('#js-suggest-list [role="option"]')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()),
+        none: /No matching place/.test(document.getElementById('js-suggest')?.innerText ?? ''),
+      }));
+      const at = offers.rows.findIndex((row) => /^Alexandria/.test(row));
+      if (!t.ok(at !== -1 && !offers.none, `${frame}: with "Senior pastor" on, "Alex" offers Alexandria`, offers)) continue;
+      t.match(offers.rows[at], /No roles nearby$/, `${frame}: its count is the count under the filter`);
+      await h.press('#js-suggest-list [role="option"]', { nth: at, wait: 600 });
+      const p = await h.probe();
+      t.eq([p.place, p.filters, p.rolesHere], ['Near Alexandria, VA', ['Senior pastor'], 0], `${frame}: choosing it shows the place with the filter kept`);
+      t.ok(await h.exists('#js-listwrap [data-act="filters-clear"]'), `${frame}: and the board offers "Clear filters"`);
+      await h.save('where-any');
+      await h.press('#js-listwrap [data-act="filters-clear"]', { wait: 500 });
+      const cleared = await h.probe();
+      t.ok(cleared.place === 'Near Alexandria, VA' && !cleared.filters.length && cleared.rolesHere > 0,
+        `${frame}: "Clear filters" shows the place's roles`, [cleared.place, cleared.filters, cleared.rolesHere]);
+    } finally {
+      await h.close();
+    }
+  }
+};
+
 /* S12: signing out with an application half written asks first, as posting does. */
 groups.signOutAsk = async (t) => {
   const role = await seedRole();

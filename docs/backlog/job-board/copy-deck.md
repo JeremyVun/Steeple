@@ -424,6 +424,9 @@ overrule earlier rounds where they differ.**
 - When Send finds the role already applied for and that application can no longer be read,
   it says "Couldn’t send your application. Try again in a moment." (the existing sentence,
   S13).
+- A Where box offer for a place with roles, none of which pass the filters, says "No roles"
+  where the count goes ("No roles nearby" for a town), the count line's own words for none
+  (design §17.25).
 
 ## 1. Names
 

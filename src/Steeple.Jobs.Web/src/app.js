@@ -17,7 +17,7 @@ import * as events from './data/events.js';
 import { onChange as onReturningChange } from './data/returning.js';
 import * as jobsApi from './data/jobsApi.js';
 import { STEPS } from './data/draft.js';
-import { emptyFilters, filterCount, placed, suggestions } from './data/listing.js';
+import { emptyFilters, filterCount, matches, placed, suggestions } from './data/listing.js';
 import { EMPLOYER_LABELS, GRADE_LABELS, HOURS_LABELS, ROLE_LABELS } from './data/vocab.js';
 import { S, isFocused, isPhone, isStacked, isTowns, job, model } from './state.js';
 import { filtersHTML, headHTML, listHTML, syncSuggest, wordmarkHTML } from './ui/browse.js';
@@ -505,7 +505,7 @@ window.addEventListener('popstate', (event) => {
   if ((fitEntry || st.fit) && was !== S.where.id + '|' + (S.where.around || '')) fitPending = true;
   fitEntry = !!st.fit;
   /* The role just read stays marked in the list it was opened from. */
-  if (seen && !S.selectedId && S.screen === 'browse' && job(seen)) {
+  if (seen && !S.selectedId && S.screen === 'browse' && job(seen) && matches(job(seen), S.filters)) {
     S.selectedId = seen;
     try { window.history.replaceState(st, '', address()); } catch { /* see saveScroll */ }
   }
@@ -595,6 +595,7 @@ function closeRole() {
   const st = window.history.state || {};
   if (depth > 0 && st.opened) { window.history.back(); return; }
   S.open = false;
+  dropFiltered();
   if (S.screen === 'applied') S.selectedId = null;
   closeTransient();
   commit('replace');
@@ -630,6 +631,12 @@ function setWhere(where, searched, pressed) {
   commit('push', { listTop: true, refit: !!searched }, sheetFlags());
   if (isPhone() && S.view === 'list') window.scrollTo(0, 0);
   if (S.selectedId) showRow(S.selectedId);
+}
+
+/* A role the filters have taken out of the list is selected no longer, once it is not open (S1 keeps an open one). */
+function dropFiltered() {
+  const j = S.screen === 'browse' && !S.open ? job(S.selectedId) : null;
+  if (j && !matches(j, S.filters)) S.selectedId = null;
 }
 
 /* What Filters held when it opened. Closing it on a different set is one step for Back. */
@@ -669,6 +676,7 @@ function closeFilters() {
   S.filters = before;
   try { window.history.replaceState(window.history.state, '', address()); } catch { /* see saveScroll */ }
   S.filters = now;
+  dropFiltered();
   commit('push', null, sheetFlags());
 }
 
@@ -982,6 +990,7 @@ const ACT = {
     if (back && depth >= back) { window.history.go(-back); return; }
     closeTransient();
     S.screen = 'browse'; S.selectedId = S.applyId; S.open = false; S.applyId = null;
+    dropFiltered();
     commit('replace', { sheetTop: true });
     window.scrollTo(0, 0);
     if (S.selectedId) showRow(S.selectedId);

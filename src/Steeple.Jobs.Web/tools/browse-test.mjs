@@ -3019,16 +3019,21 @@ GROUPS.combo = async (t) => {
       await s.press(`#js-suggest-${at}`, { wait: 400 });
       t.eq((await s.count()).n, Number(/^\d+/.exec(note)[0]), `${frame}: "${name}" offered with ${note} shows that many roles once chosen`);
     }
-    let dropped = null;
+    // Design §17.25: a town with roles stays offered under a filter none of them pass, with that count.
+    let kept = null;
+    const lost = [];
     for (const place of towns) {
+      const label = `${place.town}, ${place.state}`;
       await s.goto('/');
-      const plain = (await typeWhere(s, place.town)).map(([one]) => one);
-      if (!plain.includes(`${place.town}, ${place.state}`)) continue;
+      if (!(await typeWhere(s, place.town)).some(([one]) => one === label)) continue;
       await s.goto('/?h=partTime');
-      const now = (await typeWhere(s, place.town)).map(([one]) => one);
-      if (!now.includes(`${place.town}, ${place.state}`)) { dropped = { place: `${place.town}, ${place.state}`, now, say: await s.text('#js-suggest-say') }; break; }
+      const now = await typeWhere(s, place.town);
+      const row = now.find(([one]) => one === label);
+      if (!row) lost.push({ label, now });
+      else if (row[1] === 'No roles nearby' && !kept) kept = row;
     }
-    t.ok(!!dropped, `${frame}: a town with no matching role nearby is not offered while the filter is on`, dropped);
+    t.eq(lost, [], `${frame}: every town offered without the filter is offered with it`);
+    t.ok(!!kept, `${frame}: a town with no matching role nearby is offered as "No roles nearby" while the filter is on`, kept);
     await s.close();
   }
 };
