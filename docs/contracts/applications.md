@@ -216,7 +216,7 @@ no background worker.
 applicationDeclined | bookingCancelled | renewalDue | ratingReceived | listingApproved |
 listingDeclined | counterOfferReceived | counterOfferAccepted | counterOfferDeclined |
 paymentFailed | occurrenceRefunded | bookingReceived | jobApplicationReceived |
-jobApplicationWithdrawn | bookingReminder` (additive; `paymentFailed`/`occurrenceRefunded` go to the
+jobApplicationWithdrawn | jobApplicationChanged | bookingReminder` (additive; `paymentFailed`/`occurrenceRefunded` go to the
 organizer, `bookingReceived` is the host-side instant-booking notice, and
 `bookingReminder` is the reminder worker's nudge — payments payloads carry the
 booking display fields + `bookingId`, `occurrenceId?`, `amount?`, `currency?`,
@@ -252,6 +252,17 @@ carries the note, the reply address or the résumé; its email is subject
 `Application withdrawn: {jobTitle}`, body "{applicantName} withdrew their application for
 {jobTitle} at {employerName}." then "Their note and résumé are no longer on Steeple.", CTA
 "See applications" (copy deck §0, Round 5).
+For `jobApplicationChanged` (2026-12-10, `jobs.md` → `PUT /me/job-applications/{id}`; sent to
+the role's owner when a change replaces a version they had opened, at most once per opening, as
+an inbox row, push work and one email): `{jobId, applicationId, jobTitle, employerName,
+applicantName, deepLink: "/posted/{jobId}/applications/{applicationId}"}`. Like a withdrawal it
+keeps the applicant's account id in `notifications."NamedUserId"`, and it is deleted with its
+application (withdrawal, account deletion, the retention sweep; `JobApplicationRemoval`) as
+`jobApplicationReceived` is. It never carries the note, the reply address or the résumé; its
+email is subject `Application updated: {jobTitle}`, body "{applicantName} updated their
+application for {jobTitle} at {employerName}." then "Their latest note and résumé are on
+Steeple, under Roles you posted.", CTA "Read the application" (copy deck §0, Round 9). The venue
+site's inbox line is the body's first sentence.
 **Email-only kind `jobApplicationSent`** (2026-12-10, `jobs.md` → Applying): the applicant's
 confirmation that their job-board application went in. It is never an inbox row or a push, so
 it is not in the `type` list above, not a wire token (`tests/fixtures/wire-tokens.json` leaves

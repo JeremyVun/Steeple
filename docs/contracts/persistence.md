@@ -261,9 +261,11 @@ employer whose last role moved to another of the owner's employers is deleted
 `032-notifications-named-user.sql` (2026-12-10) added `notifications."NamedUserId"` (`uuid`,
 nullable, partial index where set, no foreign key: accounts are anonymized, never deleted). It
 is an account a row names other than its recipient, set through `NotificationRecipient`'s third
-field and never sent to a client (`NotificationService` maps the inbox explicitly). Only
-`jobApplicationWithdrawn` sets it, to the applicant who withdrew. `JobAccountCleanup` calls
-`INotificationRepository.DeleteInvolvingAsync`, which deletes the rows of that type sent to or
+field and never sent to a client (`NotificationService` maps the inbox explicitly).
+`jobApplicationWithdrawn` sets it, to the applicant who withdrew, and so does
+`jobApplicationChanged` (2026-12-10), to the applicant who changed their application; that one is
+deleted with its application (`JobApplicationRemoval`). `JobAccountCleanup` calls
+`INotificationRepository.DeleteInvolvingAsync`, which deletes the withdrawal rows sent to or
 naming the account being deleted and every `notification_outbox` row whose `notificationId` is
 one of them, in the deletion's transaction. Nullable, so an image from before it writes these
 rows unchanged.

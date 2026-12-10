@@ -18,7 +18,7 @@ import { STATEMENT } from '../src/data/questions.js';
 /* The line under a role's quoted statement, wherever it is drawn (copy-deck.md §0, Round 4). */
 const WHO = (organization) => `Steeple’s statement of faith. Every organization on Steeple agrees with it, and ${organization} asks applicants to agree too.`;
 import {
-  API, agreementsOf, api, applyOverApi, clientAddress, fixtures, mailbox, main, open as openPage, pdfBytes, person, publish, roleBody, sleep, unique,
+  API, agreementsOf, api, applyOverApi, clientAddress, fixtures, mailbox, main, open as openPage, pdfBytes, person, publish, roleBody, signInEdges, sleep, unique,
 } from './suite.mjs';
 
 const REGION = ['VA', 'DC', 'MD'];
@@ -273,6 +273,11 @@ async function journey(t, frame, wantsFaith) {
     t.match(await s.text('#js-sheet .js-apply__for'), new RegExp(`^${escaped(role.title)} `), `${f}: under it, the role`);
     t.ok(!await s.exists('#js-sheet .js-lead'), `${f}: and no sentence`);
     t.ok(!await s.exists('#js-q-note'), `${f}: the form is not shown before sign-in`);
+    if (s.phone) {
+      const edges = await signInEdges(s);
+      t.eq([edges?.rules, edges?.boxes, edges?.column], [[edges?.rule], [edges?.rule, edges?.rule], edges?.rule],
+        `${f}: the sign-in form's rule and its boxes end where the head's rule and the text column do`, edges);
+    }
     await s.save('apply-signin');
 
     await s.signIn(email, name);
@@ -1699,9 +1704,12 @@ async function agreeFallback(t) {
 /* ── Phase 19g-S (design §17.15): hours, the line under "You applied on", Edit and Withdraw ── */
 
 const SAVED = 'Your changes were sent.';
-/* Copy deck §0, Round 8: the sentence above "Send changes", with the reply address and with none to print. */
-const REPLACES = (org, email) => `Your changes replace what you sent, so ${org} sees only the latest version, with ${email}. Steeple does not email them about changes.`;
-const REPLACES_BARE = (org) => `Your changes replace what you sent, so ${org} sees only the latest version. Steeple does not email them about changes.`;
+/* Copy deck §0, Round 9: the sentence above "Send changes" for a version not opened and one opened, then with the address box open. */
+const REPLACES_BARE = (org) => `Your changes replace what you sent, so ${org} will see only the latest version when they open it.`;
+const REPLACES = (org, email) => `${REPLACES_BARE(org)} Your reply address is ${email}.`;
+const TELLS_BARE = (org) => `Your changes replace what you sent, and Steeple will email ${org} to say your application changed.`;
+const TELLS = (org, email) => `${TELLS_BARE(org)} Your reply address is ${email}.`;
+const UPDATED = (title) => `Application updated: ${title}`;
 const CHANGES_SENT = (day) => `Changes sent ${day}, not opened yet`;
 /* The texts a screen reader is told of as they change on the role, but for "Copy link"'s own. */
 const spoken = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet [role="status"], #js-sheet [aria-live], #js-sheet [role="alert"]')]
@@ -2029,7 +2037,7 @@ GROUPS.edit = async (t) => {
       }, `${frame}: Edit opens the form in place, filled with the note as sent, the stored résumé named with "Choose another file", never the statement again, "Send changes", and the keyboard in the note`);
       t.eq((await s.probe()).address, address, `${frame}: on the same address, not a new page`);
       t.eq(await s.text('#js-sheet .is-editing .js-sees'), REPLACES(orgName, seeker.email),
-        `${frame}: the sentence says the changes replace what was sent, with the reply address as sent, and that Steeple does not email the organization`);
+        `${frame}: never opened, the sentence says the organization will see only the latest version, and names the reply address as sent`);
       await s.save('edit-open');
       await s.press('#js-c-email', { wait: 200 });
       t.eq([await s.text('#js-sheet .is-editing .js-sees'), await s.value('#js-c-replyEmail'), await s.focused()], [REPLACES_BARE(orgName), seeker.email, '#js-c-replyEmail'],
@@ -2096,6 +2104,84 @@ GROUPS.edit = async (t) => {
     }
   } finally {
     files.remove();
+  }
+};
+
+/* Design §17.19: the edit form says whether Steeple will email the organization, and the employer's mail does what it says. */
+GROUPS.editTells = async (t) => {
+  const ownerEmail = `${unique('tells-owner')}@example.org`;
+  const owner = await person(ownerEmail, 'Tells Owner');
+  const church = `The Episcopal Church of Saint Bartholomew and All Saints in the Diocese of Northern Virginia ${unique('Parish')}`;
+  const role = await publish(owner, roleBody(church, unique('Tells role')));
+  const updatedMail = async () => (await mailbox()).filter((one) => one.to === ownerEmail && one.subject === UPDATED(role.title));
+  /* The inbox row is written with the email's outbox row, so it answers at once where the mailbox waits for the worker. */
+  const notices = async (id) => (await api('GET', '/me/notifications?pageSize=50', { token: owner.token })).body.items
+    .filter((one) => one.type === 'jobApplicationChanged' && one.payload.applicationId === id);
+  const sentence = (s) => s.text('#js-sheet .is-editing .js-sees');
+  async function edit(s, note) {
+    await s.reload();
+    await s.until('#js-sent-edit', 'Edit under what was sent', 15000);
+    await s.press('#js-sent-edit', { wait: 200 });
+    await s.until('#js-c-note', 'the edit form');
+    if (note == null) return;
+    await s.type('#js-c-note', note);
+    await s.press('#js-sent-save', { wait: 300 });
+    await s.until('#js-sent-said', 'the change sent');
+  }
+  for (const frame of ['desktop', 'phone']) {
+    const seeker = { email: `${unique('tells')}@example.org`, name: 'Tells Seeker' };
+    const who = await person(seeker.email, seeker.name);
+    const made = await applyOverApi(who, role.slug, pdfBytes(), 'cv.pdf');
+    const s = await open(frame, `/role/${role.slug}`, t);
+    await s.signIn(seeker.email, seeker.name);
+
+    await edit(s);
+    t.eq(await sentence(s), REPLACES(church, seeker.email), `${frame}: not opened, the organization will see only the latest version, and the reply address is named`);
+    t.eq((await s.page.evaluate(() => document.querySelector('#js-sheet .is-editing .js-sees').scrollWidth <= document.querySelector('#js-sheet .is-editing .js-sees').clientWidth)), true,
+      `${frame}: the long organization's name wraps inside the form`);
+    await s.save('tells-unopened');
+    await s.press('#js-c-email', { wait: 200 });
+    t.eq(await sentence(s), REPLACES_BARE(church), `${frame}: with the address box open, the reply address sentence is left out`);
+    await s.save('tells-unopened-address');
+    await s.press('#js-sent-cancel', { wait: 200 });
+    await edit(s, 'Changed before anyone opened it.');
+    t.eq((await notices(made.id)).length, 0, `${frame}: a change to an application never opened tells the organization nothing`);
+
+    await markOpened(owner, role, made.id);
+    await edit(s);
+    t.eq(await sentence(s), TELLS(church, seeker.email), `${frame}: opened, Steeple will email the organization, and the reply address is named`);
+    await s.save('tells-opened');
+    await s.press('#js-c-email', { wait: 200 });
+    t.eq(await sentence(s), TELLS_BARE(church), `${frame}: with the address box open, the reply address sentence is left out`);
+    await s.save('tells-opened-address');
+    await s.press('#js-sent-cancel', { wait: 200 });
+    await edit(s, 'Changed after it was opened.');
+    const told = await notices(made.id);
+    t.eq(told.map((one) => [one.payload.applicantName, one.payload.jobTitle, one.payload.employerName, one.payload.deepLink]),
+      [[seeker.name, role.title, church, `/posted/${role.id}/applications/${made.id}`]], `${frame}: the change to the opened version is one inbox row for the organization, linking to that application`);
+
+    let mail = [];
+    for (let i = 0; i < 30 && mail.length < 1; i += 1) {
+      mail = (await updatedMail()).filter((one) => one.textBody.includes(made.id));
+      if (mail.length < 1) await sleep(500);
+    }
+    const link = `/?goto=${encodeURIComponent(`/posted/${role.id}/applications/${made.id}`)}`;
+    t.eq(mail.length, 1, `${frame}: the change to the opened version sends the organization one email, and the change before the opening sent none`);
+    t.ok(mail[0]?.textBody.startsWith(`${seeker.name} updated their application for ${role.title} at ${church}.\n\nTheir latest note and résumé are on Steeple, under Roles you posted.\n\nRead the application: `)
+      && mail[0].textBody.trimEnd().endsWith(link), `${frame}: in the deck's words, linking to that application`, mail[0]?.textBody);
+    t.ok(!/Changed (before|after)|example\.org|cv\.pdf/.test((mail[0]?.subject ?? '') + (mail[0]?.textBody ?? '')),
+      `${frame}: never the note, the reply address or the résumé`);
+
+    await edit(s);
+    t.eq(await sentence(s), REPLACES(church, seeker.email), `${frame}: once changed after the opening, the form says the organization will see only the latest version`);
+    await s.press('#js-sent-cancel', { wait: 200 });
+    await edit(s, 'Changed again before it was opened again.');
+    t.eq((await notices(made.id)).length, 1, `${frame}: a second change before another opening tells the organization nothing more`);
+
+    await markOpened(owner, role, made.id);
+    await edit(s, 'Changed after a second opening.');
+    t.eq((await notices(made.id)).length, 2, `${frame}: opened again and changed again, the organization is told again`);
+    await s.close();
   }
 };
 

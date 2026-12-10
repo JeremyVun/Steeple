@@ -158,6 +158,7 @@ const knownWireTokenSets = <String, List<String>>{
     'bookingReceived',
     'jobApplicationReceived',
     'jobApplicationWithdrawn',
+    'jobApplicationChanged',
     'bookingReminder',
   ],
   'occurrenceStatuses': ['scheduled', 'occurred', 'noShow', 'cancelled'],

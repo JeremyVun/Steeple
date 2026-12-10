@@ -121,6 +121,26 @@ export async function person(email, name) {
   return { email, name, token };
 }
 
+/** The right edges of the dev sign-in form (its rule), of its boxes and button, and of the screen's other horizontal rules and its text column. */
+export function signInEdges(s) {
+  return s.page.evaluate(() => {
+    const form = document.getElementById('js-devsign');
+    const sheet = document.getElementById('js-sheet');
+    if (!form || !sheet) return null;
+    const right = (el) => Math.round(el.getBoundingClientRect().right);
+    const rules = [...sheet.querySelectorAll('*')].filter((el) => {
+      if (form.contains(el) || el.getBoundingClientRect().width === 0) return false;
+      const look = getComputedStyle(el);
+      return (parseFloat(look.borderTopWidth) > 0 || parseFloat(look.borderBottomWidth) > 0)
+        && parseFloat(look.borderLeftWidth) === 0 && parseFloat(look.borderRightWidth) === 0;
+    });
+    const column = form.parentElement.getBoundingClientRect().right - parseFloat(getComputedStyle(form.parentElement).paddingRight);
+    return {
+      rule: right(form), boxes: [...form.querySelectorAll('.js-input')].map(right), rules: [...new Set(rules.map(right))], column: Math.round(column),
+    };
+  });
+}
+
 /** What `GET /me` says a dev person has accepted, read beside the page: `[docType, …]` at the current version. */
 export async function agreementsOf(email, name) {
   const session = await api('POST', '/auth/sessions', { body: devSignIn(email, name) });

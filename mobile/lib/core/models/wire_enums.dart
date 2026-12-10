@@ -148,6 +148,7 @@ enum NotificationType {
   bookingReceived,
   jobApplicationReceived,
   jobApplicationWithdrawn,
+  jobApplicationChanged,
   bookingReminder,
   unknown;
 
@@ -169,6 +170,7 @@ enum NotificationType {
     'bookingReceived': NotificationType.bookingReceived,
     'jobApplicationReceived': NotificationType.jobApplicationReceived,
     'jobApplicationWithdrawn': NotificationType.jobApplicationWithdrawn,
+    'jobApplicationChanged': NotificationType.jobApplicationChanged,
     'bookingReminder': NotificationType.bookingReminder,
   };
 }

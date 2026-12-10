@@ -250,6 +250,7 @@ class _NotificationTile extends StatelessWidget {
       Icons.mail_outline_rounded,
       colors.neutral,
     ),
+    NotificationType.jobApplicationChanged => (Icons.mail_rounded, colors.info),
     NotificationType.unknown => (
       Icons.notifications_none_rounded,
       colors.neutral,
@@ -295,6 +296,8 @@ class _NotificationTile extends StatelessWidget {
         'Someone applied for a role you posted',
       NotificationType.jobApplicationWithdrawn =>
         'Someone withdrew an application to a role you posted',
+      NotificationType.jobApplicationChanged =>
+        'Someone updated an application to a role you posted',
       NotificationType.unknown => wireTokenLabel(n.type),
     };
   }

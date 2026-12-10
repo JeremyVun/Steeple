@@ -1134,19 +1134,47 @@ The body is `multipart/form-data` with the parts and rules of applying, except:
   answers).
 
 `200` with the `MyJobApplication`. It sets `updatedAtUtc`, which makes the application unopened
-again ("Opened" below), and leaves `openedAtUtc`, `status` and `appliedAtUtc` alone. No notification and
-no email. Errors: `404 not_found` ("Application not found.") for anyone but its sender and for
+again ("Opened" below), and leaves `openedAtUtc`, `status` and `appliedAtUtc` alone. Errors: `404 not_found` ("Application not found.") for anyone but its sender and for
 an id that does not exist (the role's owner included); otherwise the applying errors
 `400 invalid_request`, `422 validation_failed`, `422 unsupported_file` and `429 rate_limited`,
 with the same sentences.
+
+**What the employer is sent** (design §17.19, 2026-12-10). When the version a change replaces had
+been opened (before the change, `openedAtUtc` set and not earlier than `updatedAtUtc`, or
+`updatedAtUtc` null), the role's owner is sent one notification, `jobApplicationChanged`
+(`applications.md`): an inbox row, push work and one plain-text email. Otherwise nothing: the
+employer reads the latest version when they open it, and already holds the email saying it
+exists. So there is at most one for each opening: two changes after one opening send one, and an
+opening between them sends a second. The decision is made under the change's row lock; the notice
+is written after the change commits, in its own transaction that locks the application again and
+writes nothing if it has been withdrawn meanwhile. A notice that cannot be written is logged
+("Application {ApplicationId} changed, but its role's owner could not be told.") and the change
+still answers `200`. An owner with no email address gets the inbox row and push work only. The
+payload is `{jobId, applicationId, jobTitle, employerName, applicantName, deepLink}`, the link
+`/posted/{jobId}/applications/{applicationId}`; never the note, the reply address or the résumé.
+The words (copy deck §0, Round 9):
+
+```
+Subject: Application updated: {title}
+
+{name} updated their application for {title} at {organization}.
+
+Their latest note and résumé are on Steeple, under Roles you posted.
+
+Read the application: {Email:WebBaseUrl}/?goto=%2Fposted%2F{jobId}%2Fapplications%2F{applicationId}
+```
+
+The notice names the applicant (`notifications."NamedUserId"`, `persistence.md`) and goes with
+its application, as `jobApplicationReceived` does: a withdrawal, account deletion on either side
+and the retention sweep delete it with its email and push work (`JobApplicationRemoval`).
 
 ### `DELETE /api/v1/me/job-applications/{id}` ✅
 
 Its sender only. Rate policy `jobs-apply`. `204`, no body. `404 not_found` ("Application not
 found.") for anyone else, for an id that does not exist, and for one already withdrawn.
 
-The application, its `jobApplicationReceived` inbox row and outbox work and its
-`jobApplicationSent` email are deleted in one transaction (`JobApplicationRemoval.RemoveRowsAsync`).
+The application, its `jobApplicationReceived` and `jobApplicationChanged` inbox rows and outbox
+work and its `jobApplicationSent` email are deleted in one transaction (`JobApplicationRemoval.RemoveRowsAsync`).
 Its file is deleted only after that commits, so a withdrawal whose commit fails leaves the
 application, its file and the owner's inbox exactly as they were. A file that cannot be deleted
 after a good commit is left without a row; the API logs an error naming its key ("A résumé
@@ -1271,7 +1299,8 @@ is outside the `/media` folder the API serves and is ignored by git and Docker b
 
 **When it is deleted.** The application's row and its file go together: file first, except
 for a withdrawal, whose file goes after the row's deletion commits (`DELETE
-/me/job-applications/{id}`).
+/me/job-applications/{id}`). The `jobApplicationReceived` and `jobApplicationChanged` notices
+about it, and the applicant's confirmation email, go with the row.
 
 - 180 days after its role stopped being listed: the earliest of the role's expiry, the
   moment its owner closed it and the moment Steeple took it down, as long as it is still

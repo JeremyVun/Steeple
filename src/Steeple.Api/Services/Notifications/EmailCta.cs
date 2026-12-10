@@ -50,7 +50,7 @@ public static class EmailCta
             or NotificationType.RatingReceived
             or NotificationType.BookingReminder => "Open the booking",
         NotificationType.ListingApproved or NotificationType.ListingDeclined => "Open your space",
-        NotificationType.JobApplicationReceived => "Read the application",
+        NotificationType.JobApplicationReceived or NotificationType.JobApplicationChanged => "Read the application",
         NotificationType.JobApplicationSent => "See what you sent on Steeple",
         NotificationType.JobApplicationWithdrawn => "See applications",
         _ => "Open Steeple",

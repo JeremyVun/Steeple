@@ -1381,7 +1381,15 @@ rule. Unit and integration tests for when the email is and is not sent, `apply-t
 sentences and the email in the dev mailbox. Then all gates on fresh databases, a seeker-only
 round 9 to see it land, commit, push.
 
-Done: [ ]
+Done: [x] 10 December 2026. No changeset was needed. On databases recreated from the
+changelog, API published from source, the image rebuilt: `dotnet test` 1,444 unit and 277
+integration; `post-test` 52 groups, 1,978; `browse-test` 24 groups, 3,151; `apply-test` 36
+groups, 1,523; `probe-test` 180, and `address` 30; lint and build clean on both sites. The
+Dart edits (`wire_enums.dart`, `wire_tokens.dart`, `inbox_screen.dart`) mirror the withdrawn
+type and were not run: Flutter is not installed on the build machine. Council round 9,
+seeker only: every Overall 8, and round 8's finding is no reviewer's ask
+(`runs/council/round-9/findings.md`). The rounds stop: the scores have not moved since round
+3 and the first asks are the owner's rulings or new scope.
 
 ## Phase 20 — Integrations proven, then ship
 

@@ -66,6 +66,8 @@ export function lineFor(row) {
       return `${at.applicantName ?? 'Someone'} applied for ${at.jobTitle ?? 'a role you posted'}.`;
     case 'jobApplicationWithdrawn':
       return `${at.applicantName ?? 'Someone'} withdrew their application for ${at.jobTitle ?? 'a role you posted'}.`;
+    case 'jobApplicationChanged':
+      return `${at.applicantName ?? 'Someone'} updated their application for ${at.jobTitle ?? 'a role you posted'}${at.employerName ? ` at ${at.employerName}` : ''}.`;
     case 'listingApproved':
       return `Your listing is live — ${where || 'your space'} can now be found and booked.`;
     case 'applicationMessage':

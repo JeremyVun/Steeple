@@ -130,14 +130,16 @@ public class NotificationDispatcherTests
             sent.TextBody);
     }
 
-    [Fact]
-    public async Task NotifyAsync_JobApplication_LinksToTheApplicationUnderItsOwnLabel()
+    [Theory]
+    [InlineData(NotificationType.JobApplicationReceived)]
+    [InlineData(NotificationType.JobApplicationChanged)]
+    public async Task NotifyAsync_JobApplication_LinksToTheApplicationUnderItsOwnLabel(NotificationType type)
     {
         var (dispatcher, repository, _) = CreateDispatcher("https://steeple.example");
 
         await dispatcher.NotifyAsync(
             [new NotificationRecipient(Guid.NewGuid(), "employer@example.com")],
-            NotificationType.JobApplicationReceived,
+            type,
             new { deepLink = "/posted/7/applications/9" },
             new EmailContent("Subject", "Body"));
 

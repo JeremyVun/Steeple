@@ -675,7 +675,8 @@ fixture tests, not proof of database booking integrity or real payment processin
     inbox; every row of
     `bookingReminder | paymentFailed | occurrenceRefunded | bookingReceived | listingApproved |
     applicationMessage | applicationApproved | applicationDeclined | ratingReceived |
-    jobApplicationReceived | jobApplicationWithdrawn` (the last two are the job board's; their
+    jobApplicationReceived | jobApplicationWithdrawn | jobApplicationChanged` (the last three are
+    the job board's; their
     `/posted/…` links belong to the job site, `web-jobs.md`)
     renders as a pressable `.jmsg` row in the inbox's **Messages** section, newest first, and is
     **unread (`data-unread`) until it is opened**. Opening one emits `notification_opened`, marks

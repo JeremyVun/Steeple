@@ -91,6 +91,7 @@ export const WIRE_TOKEN_SETS = Object.freeze({
     'bookingReceived',
     'jobApplicationReceived',
     'jobApplicationWithdrawn',
+    'jobApplicationChanged',
     'bookingReminder',
   ]),
   occurrenceStatuses: frozen(['scheduled', 'occurred', 'noShow', 'cancelled']),

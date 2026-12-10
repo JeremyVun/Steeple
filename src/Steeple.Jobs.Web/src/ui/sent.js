@@ -139,21 +139,26 @@ function fileRowHTML(application, e) {
       + 'id="js-c-file" data-act="sent-file"' + of(e) + ' aria-describedby="js-c-resume-label js-c-err-resume">Choose another file</button>';
 }
 
-function emailHTML(employer, e) {
+/* Copy deck §0, Round 9: the server emails the organization only when it had opened the version being replaced. */
+function replacesSentence(application) {
+  const employer = esc(application.job?.employer?.name ?? '');
+  return application.openedAtUtc && !changedSince(application)
+    ? 'Your changes replace what you sent, and Steeple will email ' + employer + ' to say your application changed.'
+    : 'Your changes replace what you sent, so ' + employer + ' will see only the latest version when they open it.';
+}
+
+function emailHTML(application, e) {
   if (!e.emailOpen) {
-    return '<p class="js-sees">Your changes replace what you sent, so ' + esc(employer) + ' sees only the latest version, with '
-      + addressHTML(e.answers.replyEmail, '.') + ' Steeple does not email them about changes.</p>'
+    return '<p class="js-sees">' + replacesSentence(application) + ' Your reply address is ' + addressHTML(e.answers.replyEmail, '.') + '</p>'
       + '<button type="button" class="js-textbtn js-sees__change" id="js-c-email" data-act="sent-email"' + of(e) + '>Use another email for this application</button>';
   }
-  return '<p class="js-sees">Your changes replace what you sent, so ' + esc(employer)
-    + ' sees only the latest version. Steeple does not email them about changes.</p>'
+  return '<p class="js-sees">' + replacesSentence(application) + '</p>'
     + '<label class="js-label js-label--tight" for="js-c-replyEmail">' + esc(ASK.replyEmail.ask) + '</label>'
     + '<input class="js-input" type="email" id="js-c-replyEmail" data-change="replyEmail"' + of(e) + ' autocomplete="email" inputmode="email"'
     + invalid('replyEmail', e) + ' value="' + esc(e.answers.replyEmail) + '">' + errorSlot('replyEmail', e);
 }
 
 function formHTML(application, e) {
-  const employer = application.job?.employer?.name ?? '';
   return (apply.nameless(session.currentUser())
     ? '<label class="js-label" for="js-c-name">' + esc(ASK.name.ask) + '</label><input class="js-input" type="text" id="js-c-name" '
       + 'data-change="name"' + of(e) + ' autocomplete="name"' + invalid('name', e) + ' value="' + esc(e.answers.name) + '">' + errorSlot('name', e)
@@ -163,7 +168,7 @@ function formHTML(application, e) {
     + errorSlot('note', e)
     + '<p class="js-label" id="js-c-resume-label">' + esc(ASK.resume.ask) + '</p><p class="js-file">' + fileRowHTML(application, e) + '</p>'
     + '<input type="file" id="js-c-file-input" data-change-file' + of(e) + ' accept="' + ASK.resume.accept + '" hidden>' + errorSlot('resume', e)
-    + '<div class="js-submit">' + emailHTML(employer, e)
+    + '<div class="js-submit">' + emailHTML(application, e)
     + '<p class="js-q__error" role="alert" id="js-c-problem"' + (e.problem ? '' : ' hidden') + '>' + esc(e.problem) + '</p>'
     + '<div class="js-act__row js-change__go"><button type="button" class="pill pill--primary" id="js-sent-save" data-act="sent-save" data-id="'
     + esc(application.id) + '" aria-disabled="' + e.busy + '">' + (e.busy ? 'Sending' : 'Send changes') + '</button>'

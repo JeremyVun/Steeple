@@ -19,7 +19,7 @@ import { execFileSync } from 'node:child_process';
 
 import { pgContainer } from './driver.mjs';
 import {
-  API, api, applyOverApi, clientAddress, docxBytes, fixtures, mailbox, main, open as openPage, pdfBytes, person, publish, roleBody, sleep, unique,
+  API, api, applyOverApi, clientAddress, docxBytes, fixtures, mailbox, main, open as openPage, pdfBytes, person, publish, roleBody, signInEdges, sleep, unique,
 } from './suite.mjs';
 import { STATEMENT } from '../src/data/questions.js';
 
@@ -318,6 +318,8 @@ async function journey(t, frame) {
       t.ok(!await s.exists('.js-steps'), `${f}: on a phone the sign-in step lists no steps`);
       const colours = await oneColourBelow(s, '#js-signin-slot');
       t.eq(colours.foot, colours.content, `${f}: and is one colour from the sign-in panel to the foot of the screen`, colours);
+      const edges = await signInEdges(s);
+      t.eq([edges?.boxes, edges?.column], [[edges?.rule, edges?.rule], edges?.rule], `${f}: the sign-in form's rule and its boxes run the width of the text column`, edges);
     } else {
       t.eq(await s.page.evaluate(() => ({
         names: [...document.querySelectorAll('#js-listwrap .js-steps__name')].map((el) => el.innerText),

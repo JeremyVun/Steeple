@@ -348,6 +348,9 @@ round 4, ruled on 10 December. These overrule earlier rounds where they differ.*
   {email}." Otherwise: "Your changes replace what you sent, so {Organization} will see only
   the latest version when they open it. Your reply address is {email}." While the address
   box is open under "Use another email for this application", the last sentence is left out.
+- The phone app's inbox title for the same notice: "Someone updated an application to a role
+  you posted", beside "Someone withdrew an application to a role you posted" (the app's
+  notification model carries no name or title to print).
 - The applicant's status lines do not change. Neon's "…not opened yet. Steeple emailed them."
   is not taken: the form has said it before the press, and the line would have to be true of
   every later change as well.

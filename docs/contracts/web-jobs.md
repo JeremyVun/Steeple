@@ -103,7 +103,7 @@ src/debug/probe.js    window.__probe() and ?debug=empty; dev and debug builds on
 src/styles/tokens.css the product tokens, copied from the venue site's :root
 src/styles/base.css   the few venue rules the prototype relied on
 src/styles/app.css    the prototype's stylesheet, with the product's additions at the end
-src/styles/devsign.css the dev sign-in form's rules, imported by ui/signIn.js in the dev server only
+src/styles/devsign.css the dev sign-in form's rules, imported by ui/signIn.js in the dev server only (21rem wide on desktop, the text column's width at 860px and under)
 ```
 
 Shared with the venue site, imported through the alias `@steeple-data`
@@ -410,9 +410,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
     `applicantName`), "Your note" (`#js-c-note`, which takes the keyboard), "Résumé" with the
     stored file's name and `#js-c-file` "Choose another file" (a new file is checked by
     `refusal()` as on applying, named with `#js-c-file-remove` "Remove", which puts the
-    stored one back), the sentence of copy deck §0 Round 8 ("Your changes replace what you
-    sent, so {Organization} sees only the latest version, with {email}. Steeple does not
-    email them about changes.", without "with {email}" while the address is open in its box)
+    stored one back), the sentence of copy deck §0 Round 9, chosen by the rule the API uses
+    to notify (`jobs.md`, `PUT /me/job-applications/{id}`): the version on screen opened
+    (`openedAtUtc` set and not `changedSince`) is "Your changes replace what you sent, and
+    Steeple will email {Organization} to say your application changed.", otherwise "Your
+    changes replace what you sent, so {Organization} will see only the latest version when
+    they open it."; each followed by "Your reply address is {email}." except while the
+    address is open in its box
     with "Use another email for this application" (`#js-c-email`, `#js-c-replyEmail`),
     `#js-c-problem`, then `#js-sent-save` "Send changes"
     (busy "Sending"; the button says where the changes go) and `#js-sent-cancel` "Cancel".

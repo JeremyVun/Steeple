@@ -440,7 +440,9 @@ together. A role that asks applicants to agree with Steeple's statement of faith
 stored on the application (030). One
 application per person per role at a time is the database's unique index, answered as
 `409 already_applied`. Its sender changes it (`PUT /me/job-applications/{id}`: a new file is
-stored first and the old one deleted after the save; `OpenedAtUtc` cleared) or withdraws it
+stored first and the old one deleted after the save; `UpdatedAtUtc` set, which makes it unopened
+again; when the owner had opened the version it replaces, one `jobApplicationChanged`
+notification and email to the owner after the change commits) or withdraws it
 (`DELETE`: removed through `JobApplicationRemoval`, with one `jobApplicationWithdrawn`
 notification and email to the owner in the same transaction), and the owner marks it opened
 and sets their own status (`PATCH /me/jobs/{id}/applications/{applicationId}`, 031); those three

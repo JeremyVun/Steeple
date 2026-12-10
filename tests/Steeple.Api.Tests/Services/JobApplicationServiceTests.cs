@@ -745,11 +745,14 @@ public class JobApplicationServiceTests
         Assert.Equal([unrelated], scenario.Applications.Rows.Select(row => row.Id));
         Assert.Equal([scenario.Applications.Rows[0].ResumeKey], scenario.Documents.Files.Keys);
         Assert.Equal(2, scenario.Documents.Deleted.Count);
-        Assert.Equal(["close", "delete-files", "delete-notifications", "delete-emails", "delete-rows", "delete-involving"], scenario.Order);
+        Assert.Equal(
+            ["close", "delete-files", "delete-notifications", "delete-notifications", "delete-emails", "delete-rows", "delete-involving"],
+            scenario.Order);
         Assert.Equal([(NotificationType.JobApplicationWithdrawn, Owner)], scenario.Inbox.DeletedInvolving);
-        var (type, property, about) = Assert.Single(scenario.Inbox.Deleted);
-        Assert.Equal((NotificationType.JobApplicationReceived, "applicationId"), (type, property));
-        Assert.Equal(new[] { received, sent }.Order(), about.Order());
+        Assert.Equal(
+            [(NotificationType.JobApplicationReceived, "applicationId"), (NotificationType.JobApplicationChanged, "applicationId")],
+            scenario.Inbox.Deleted.Select(deleted => (deleted.Type, deleted.Property)));
+        Assert.All(scenario.Inbox.Deleted, deleted => Assert.Equal(new[] { received, sent }.Order(), deleted.Ids.Order()));
         var (kind, emailedAbout) = Assert.Single(scenario.Inbox.DeletedEmails);
         Assert.Equal(NotificationType.JobApplicationSent, kind);
         Assert.Equal(new[] { received, sent }.Order(), emailedAbout.Order());
@@ -773,7 +776,7 @@ public class JobApplicationServiceTests
     }
 
     [Fact]
-    public async Task Change_ReplacesWhatWasSent_KeepsTheFileWhenNoneIsSent_KeepsOpened_AndSendsNothing()
+    public async Task Change_ReplacesWhatWasSent_KeepsTheFileWhenNoneIsSent_AndKeepsOpenedAndTheMark()
     {
         var scenario = new Scenario();
         var job = scenario.SeedJob();
@@ -795,7 +798,7 @@ public class JobApplicationServiceTests
         Assert.Equal((key, JobApplicationStatus.Contacted, (DateTimeOffset?)Now, (DateTimeOffset?)Now.AddHours(2)),
             (row.ResumeKey, row.Status, row.OpenedAtUtc, row.UpdatedAtUtc));
         Assert.Equal([key], scenario.Documents.Files.Keys);
-        Assert.Equal((notified, emailed), (scenario.Notifications.Sent.Count, scenario.Emails.Sent.Count));
+        Assert.Equal((notified + 1, emailed), (scenario.Notifications.Sent.Count, scenario.Emails.Sent.Count));
         Assert.Equal(("Ruth S.", (DateTimeOffset?)Now, (DateTimeOffset?)Now.AddHours(2)),
             (changed.Value!.ApplicantName, changed.Value.OpenedAtUtc, changed.Value.UpdatedAtUtc));
         Assert.Single(scenario.Analytics.Events, e => e.Name == "job_application_changed");
@@ -881,6 +884,137 @@ public class JobApplicationServiceTests
     }
 
     [Fact]
+    public async Task Change_ToTheVersionTheOwnerOpened_TellsThemOnce_NamingTheSender_WithoutTheNoteAddressOrFile()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob();
+        var sent = (await scenario.ApplyAsync(job.Slug, Form())).Value!;
+        await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, new MarkJobApplicationRequest(true, null));
+        scenario.Clock.Advance(TimeSpan.FromHours(1));
+        var emailed = scenario.Emails.Sent.Count;
+        scenario.Order.Clear();
+
+        var changed = await scenario.Service.ChangeAsync(Seeker, sent.Id, Form() with
+        {
+            Note = "A private new note.", ReplyEmail = "ruth@elsewhere.example",
+            Resume = new MemoryStream(ResumeFileRuleTests.Fixture("sample.docx")), ResumeFileName = "secret-name.docx",
+        });
+
+        Assert.Null(changed.Error);
+        Assert.Equal(["put", "save", "delete-files", "notify"], scenario.Order);
+        Assert.Equal(emailed, scenario.Emails.Sent.Count);
+        var notice = scenario.Notifications.Sent[^1];
+        Assert.Equal(NotificationType.JobApplicationChanged, notice.Type);
+        Assert.Equal([new NotificationRecipient(Owner, "owner@example.org", Seeker)], notice.Recipients);
+        var payload = JsonSerializer.SerializeToElement(notice.Payload, Web);
+        Assert.Equal(
+            ["jobId", "applicationId", "jobTitle", "employerName", "applicantName", "deepLink"],
+            payload.EnumerateObject().Select(property => property.Name));
+        Assert.Equal($"/posted/{job.Id}/applications/{sent.Id}", payload.GetProperty("deepLink").GetString());
+        Assert.Equal(("Youth Minister", "Round Chapel", "Ruth Seeker"),
+            (payload.GetProperty("jobTitle").GetString(), payload.GetProperty("employerName").GetString(),
+                payload.GetProperty("applicantName").GetString()));
+        Assert.Equal(
+            new EmailContent(
+                "Application updated: Youth Minister",
+                "Ruth Seeker updated their application for Youth Minister at Round Chapel.\n\n"
+                + "Their latest note and résumé are on Steeple, under Roles you posted."),
+            notice.Email);
+        var everything = payload.GetRawText() + notice.Email!.Subject + notice.Email.TextBody;
+        Assert.DoesNotContain("A private new note.", everything);
+        Assert.DoesNotContain("elsewhere", everything);
+        Assert.DoesNotContain("secret-name", everything);
+    }
+
+    [Fact]
+    public async Task Change_ToAnApplicationNeverOpened_SendsNothing()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob();
+        var sent = (await scenario.ApplyAsync(job.Slug, Form())).Value!;
+        var (notified, emailed) = (scenario.Notifications.Sent.Count, scenario.Emails.Sent.Count);
+
+        var changed = await scenario.Service.ChangeAsync(Seeker, sent.Id, Form() with { Resume = null });
+
+        Assert.Null(changed.Error);
+        Assert.Equal((notified, emailed), (scenario.Notifications.Sent.Count, scenario.Emails.Sent.Count));
+    }
+
+    [Fact]
+    public async Task Change_SendsOneNoticeForEachOpening_HoweverManyChangesFollowIt()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob();
+        var sent = (await scenario.ApplyAsync(job.Slug, Form())).Value!;
+        var open = new MarkJobApplicationRequest(true, null);
+        int Changes() => scenario.Notifications.Sent.Count(notice => notice.Type == NotificationType.JobApplicationChanged);
+        async Task ChangeLaterAsync()
+        {
+            scenario.Clock.Advance(TimeSpan.FromMinutes(5));
+            Assert.Null((await scenario.Service.ChangeAsync(Seeker, sent.Id, Form() with { Resume = null })).Error);
+        }
+
+        await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, open);
+        await ChangeLaterAsync();
+        await ChangeLaterAsync();
+        Assert.Equal(1, Changes());
+
+        scenario.Clock.Advance(TimeSpan.FromMinutes(5));
+        await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, open);
+        await ChangeLaterAsync();
+        Assert.Equal(2, Changes());
+    }
+
+    [Fact]
+    public async Task Change_ToAnApplicationOpenedAtTheMomentOfTheLastChange_CountsAsOpened()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob();
+        var sent = (await scenario.ApplyAsync(job.Slug, Form())).Value!;
+        var row = scenario.Applications.Rows[0];
+        row.UpdatedAtUtc = Now;
+        row.OpenedAtUtc = Now;
+
+        await scenario.Service.ChangeAsync(Seeker, sent.Id, Form() with { Resume = null });
+
+        Assert.Equal(NotificationType.JobApplicationChanged, scenario.Notifications.Sent[^1].Type);
+    }
+
+    [Fact]
+    public async Task Change_WithdrawnBeforeItsNoticeIsWritten_TellsNobody()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob();
+        var sent = (await scenario.ApplyAsync(job.Slug, Form())).Value!;
+        await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, new MarkJobApplicationRequest(true, null));
+        scenario.Clock.Advance(TimeSpan.FromHours(1));
+        scenario.Applications.AfterSave = () => scenario.Applications.Rows.Clear();
+
+        var changed = await scenario.Service.ChangeAsync(Seeker, sent.Id, Form() with { Resume = null });
+
+        Assert.Null(changed.Error);
+        Assert.DoesNotContain(scenario.Notifications.Sent, notice => notice.Type == NotificationType.JobApplicationChanged);
+    }
+
+    [Fact]
+    public async Task Change_WhenTheOwnerCannotBeTold_IsStillDone()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob();
+        var sent = (await scenario.ApplyAsync(job.Slug, Form())).Value!;
+        await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, new MarkJobApplicationRequest(true, null));
+        scenario.Clock.Advance(TimeSpan.FromHours(1));
+        scenario.Notifications.Fails = true;
+
+        var changed = await scenario.Service.ChangeAsync(Seeker, sent.Id, Form() with { Note = "Changed anyway.", Resume = null });
+
+        Assert.Null(changed.Error);
+        Assert.Equal(("Changed anyway.", (DateTimeOffset?)Now.AddHours(1)), (changed.Value!.Note, changed.Value.UpdatedAtUtc));
+        Assert.Equal("Changed anyway.", scenario.Applications.Rows[0].Note);
+        Assert.Single(scenario.Analytics.Events, e => e.Name == "job_application_changed");
+    }
+
+    [Fact]
     public async Task Withdraw_DeletesItsRowsThenItsFile_TellsTheOwnerNamingTheSender_AndThePersonMayApplyAgain()
     {
         var scenario = new Scenario();
@@ -894,10 +1028,10 @@ public class JobApplicationServiceTests
         Assert.True(withdrawn);
         Assert.Empty(scenario.Applications.Rows);
         Assert.Equal([key], scenario.Documents.Deleted);
-        Assert.Equal(["notify", "delete-notifications", "delete-emails", "delete-rows", "delete-files"], scenario.Order);
-        Assert.Equal((NotificationType.JobApplicationReceived, "applicationId"),
-            (scenario.Inbox.Deleted[0].Type, scenario.Inbox.Deleted[0].Property));
-        Assert.Equal([sent.Id], scenario.Inbox.Deleted[0].Ids);
+        Assert.Equal(["notify", "delete-notifications", "delete-notifications", "delete-emails", "delete-rows", "delete-files"], scenario.Order);
+        Assert.Equal(
+            [(NotificationType.JobApplicationReceived, "applicationId", sent.Id), (NotificationType.JobApplicationChanged, "applicationId", sent.Id)],
+            scenario.Inbox.Deleted.Select(deleted => (deleted.Type, deleted.Property, Assert.Single(deleted.Ids))));
         Assert.Equal(NotificationType.JobApplicationSent, scenario.Inbox.DeletedEmails[0].Kind);
         var notice = scenario.Notifications.Sent[^1];
         Assert.Equal(NotificationType.JobApplicationWithdrawn, notice.Type);
@@ -1190,6 +1324,9 @@ public class JobApplicationServiceTests
         public Task<bool> IsSenderAsync(Guid applicationId, Guid applicantUserId, CancellationToken ct = default) =>
             Task.FromResult(Rows.Any(row => row.Id == applicationId && row.ApplicantUserId == applicantUserId));
 
+        /// <summary>Runs after the next save, as another request's withdrawal would between a change and its notice.</summary>
+        public Action? AfterSave { get; set; }
+
         public Task<JobApplication?> LockSentAsync(Guid applicationId, Guid applicantUserId, CancellationToken ct = default) =>
             Task.FromResult(Rows.FirstOrDefault(row => row.Id == applicationId && row.ApplicantUserId == applicantUserId));
 
@@ -1206,6 +1343,9 @@ public class JobApplicationServiceTests
             }
 
             order.Add("save");
+            var after = AfterSave;
+            AfterSave = null;
+            after?.Invoke();
             return Task.CompletedTask;
         }
 

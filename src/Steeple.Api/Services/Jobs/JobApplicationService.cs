@@ -176,6 +176,7 @@ public sealed class JobApplicationService(
 
         string? replacedKey = null;
         JobApplication? changed;
+        var replacedAnOpenedVersion = false;
         try
         {
             changed = await transactions.RunAsync(
@@ -186,6 +187,7 @@ public sealed class JobApplicationService(
                         return null;
                     }
 
+                    replacedAnOpenedVersion = !IsUnopened(application);
                     application.ApplicantName = form.Name ?? applicant.DisplayName;
                     application.ApplicantEmail = form.ReplyEmail;
                     application.Note = form.Note;
@@ -233,6 +235,11 @@ public sealed class JobApplicationService(
         }
 
         var job = changed.Job!;
+        if (replacedAnOpenedVersion)
+        {
+            await NotifyChangedSafelyAsync(changed.Id, callerId).ConfigureAwait(false);
+        }
+
         await TrackSafelyAsync("job_application_changed", new
         {
             jobId = job.Id,
@@ -442,6 +449,13 @@ public sealed class JobApplicationService(
             $"{application.ApplicantName} withdrew their application for {job.Title} at {job.Organization!.Name}.\n\n"
             + "Their note and résumé are no longer on Steeple.");
 
+    /// <summary>Copy deck §0, Round 9. Who changed which application; never the note, the reply address or the résumé.</summary>
+    private static EmailContent ChangedEmail(JobApplication application, Job job) =>
+        new(
+            $"Application updated: {job.Title}",
+            $"{application.ApplicantName} updated their application for {job.Title} at {job.Organization!.Name}.\n\n"
+            + "Their latest note and résumé are on Steeple, under Roles you posted.");
+
     /// <summary>The applicant's confirmation. The note and the résumé stay on Steeple.</summary>
     private static EmailContent SentEmail(JobApplication application, Job job)
     {
@@ -600,6 +614,49 @@ public sealed class JobApplicationService(
         }
 
         return read.ToArray();
+    }
+
+    /// <summary>
+    /// Tells the role's owner that an application they had opened has changed. The change is already
+    /// committed and stands whatever happens here.
+    /// </summary>
+    private async Task NotifyChangedSafelyAsync(Guid applicationId, Guid applicantId)
+    {
+        try
+        {
+            await transactions.RunAsync(
+                async () =>
+                {
+                    // Under the row lock, so a withdrawal either came first (nothing to tell) or removes this notice with the application.
+                    if (await applications.LockSentAsync(applicationId, applicantId, CancellationToken.None).ConfigureAwait(false) is not { } application)
+                    {
+                        return;
+                    }
+
+                    var job = application.Job!;
+                    var ownerId = job.Organization!.OwnerUserId;
+                    var owner = await applications.FindActiveUserAsync(ownerId, CancellationToken.None).ConfigureAwait(false);
+                    await notifications.NotifyAsync(
+                        [new NotificationRecipient(ownerId, owner?.Email, application.ApplicantUserId)],
+                        NotificationType.JobApplicationChanged,
+                        new
+                        {
+                            jobId = job.Id,
+                            applicationId = application.Id,
+                            jobTitle = job.Title,
+                            employerName = job.Organization.Name,
+                            applicantName = application.ApplicantName,
+                            deepLink = $"/posted/{job.Id}/applications/{application.Id}",
+                        },
+                        ChangedEmail(application, job),
+                        CancellationToken.None).ConfigureAwait(false);
+                },
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Application {ApplicationId} changed, but its role's owner could not be told.", applicationId);
+        }
     }
 
     private async Task DeleteOrphanAsync(string key)

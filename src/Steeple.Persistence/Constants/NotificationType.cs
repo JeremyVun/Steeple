@@ -64,6 +64,12 @@ public enum NotificationType
     JobApplicationWithdrawn = 17,
 
     /// <summary>
+    /// An applicant changed an application to a role the recipient posted, after the recipient had
+    /// opened the version it replaced (docs/contracts/jobs.md).
+    /// </summary>
+    JobApplicationChanged = 18,
+
+    /// <summary>
     /// An upcoming booking occurrence is close (the reminder worker's "coming up" / "tomorrow"
     /// nudges; the payload's <c>reminderKind</c> says which). Deliberately numbered well clear of
     /// the run of values above so parallel additions can land in that run without renumbering.

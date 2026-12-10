@@ -45,7 +45,8 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
             .Where(application => ids.Contains(application.ApplicantUserId) || ids.Contains(application.Job!.Organization!.OwnerUserId))
             .ExecuteDeleteAsync();
         var work = await db.NotificationOutbox
-            .Where(row => row.Kind == NotificationType.JobApplicationReceived || row.Kind == NotificationType.JobApplicationWithdrawn)
+            .Where(row => row.Kind == NotificationType.JobApplicationReceived || row.Kind == NotificationType.JobApplicationWithdrawn
+                || row.Kind == NotificationType.JobApplicationChanged)
             .ToListAsync();
         db.NotificationOutbox.RemoveRange(work.Where(row => _accounts.Any(account =>
             row.PayloadJson.Contains(account.Id.ToString()) || row.PayloadJson.Contains(account.Email!))));
@@ -835,6 +836,154 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
     }
 
     [Fact]
+    public async Task Http_AChangeTellsTheOwnerOnlyWhenTheyHadOpenedTheVersionItReplaces_OnceAnOpening()
+    {
+        await using var host = await StartHostAsync("https://steeple.example");
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync("Ruth Seeker");
+        var (ownerToken, seekerToken) = (host.Token(userId: owner.Id), host.Token(userId: seeker.Id));
+        var job = await NewJobAsync(owner);
+        var id = await ApplyOverHttpAsync(host, seeker, job);
+
+        await ChangeAsync("Changed before anyone opened it.");
+        Assert.Empty(await NoticesAsync());
+
+        await OpenAsync();
+        await ChangeAsync("Changed after it was opened.");
+        var notice = Assert.Single(await NoticesAsync());
+        Assert.Equal(seeker.Id, notice.NamedUserId);
+        using (var payload = JsonDocument.Parse(notice.PayloadJson))
+        {
+            Assert.Equal(
+                ["jobId", "applicationId", "jobTitle", "employerName", "applicantName", "deepLink"],
+                payload.RootElement.EnumerateObject().Select(property => property.Name));
+            Assert.Equal($"/posted/{job.Id}/applications/{id}", payload.RootElement.GetProperty("deepLink").GetString());
+            Assert.Equal("Ruth Seeker", payload.RootElement.GetProperty("applicantName").GetString());
+        }
+
+        var work = await DeliveriesAsync();
+        Assert.Equal([NotificationOutboxChannel.Email, NotificationOutboxChannel.Push], work.Select(row => row.Channel).Order());
+        using (var email = JsonDocument.Parse(work.Single(row => row.Channel == NotificationOutboxChannel.Email).PayloadJson))
+        {
+            await using var db = CreateContext();
+            var organization = await db.JobOrganizations.Where(known => known.Id == job.OrganizationId).Select(known => known.Name).SingleAsync();
+            Assert.Equal(owner.Email, email.RootElement.GetProperty("toEmail").GetString());
+            Assert.Equal("Application updated: Organist", email.RootElement.GetProperty("subject").GetString());
+            Assert.Equal(
+                $"Ruth Seeker updated their application for Organist at {organization}.\n\n"
+                + "Their latest note and résumé are on Steeple, under Roles you posted.\n\n"
+                + $"Read the application: https://steeple.example/?goto=%2Fposted%2F{job.Id}%2Fapplications%2F{id}",
+                email.RootElement.GetProperty("textBody").GetString());
+        }
+
+        Assert.DoesNotContain("after it was opened", notice.PayloadJson + string.Concat(work.Select(row => row.PayloadJson)));
+        Assert.DoesNotContain("seeker@example.org", notice.PayloadJson + string.Concat(work.Select(row => row.PayloadJson)));
+
+        await ChangeAsync("Changed again before another opening.");
+        Assert.Single(await NoticesAsync());
+
+        await OpenAsync();
+        await ChangeAsync("Changed after the second opening.");
+        Assert.Equal(2, (await NoticesAsync()).Count);
+        Assert.Equal(2, (await DeliveriesAsync()).Count(row => row.Channel == NotificationOutboxChannel.Email));
+
+        async Task ChangeAsync(string note)
+        {
+            using var changed = await host.Send(HttpMethod.Put, $"/api/v1/me/job-applications/{id}", seekerToken, Form(note: note));
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        }
+
+        async Task OpenAsync()
+        {
+            using var opened = await host.Send(HttpMethod.Patch, $"/api/v1/me/jobs/{job.Id}/applications/{id}", ownerToken, Json("""{"opened":true}"""));
+            Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+        }
+
+        async Task<List<Notification>> NoticesAsync()
+        {
+            await using var db = CreateContext();
+            return await db.Notifications
+                .Where(notification => notification.UserId == owner.Id && notification.Type == NotificationType.JobApplicationChanged)
+                .ToListAsync();
+        }
+
+        async Task<List<NotificationOutbox>> DeliveriesAsync()
+        {
+            await using var db = CreateContext();
+            var ids = (await NoticesAsync()).Select(row => row.Id.ToString()).ToList();
+            return (await db.NotificationOutbox.Where(row => row.Kind == NotificationType.JobApplicationChanged).ToListAsync())
+                .Where(row => ids.Any(row.PayloadJson.Contains)).ToList();
+        }
+    }
+
+    [Fact]
+    public async Task Http_AChangeToAnOpenedApplication_StillSucceeds_WhenTheOwnerHasNoEmailAddress()
+    {
+        await using var host = await StartHostAsync("https://steeple.example");
+        var owner = await NewAccountAsync(email: null);
+        var seeker = await NewAccountAsync();
+        var job = await NewJobAsync(owner);
+        var id = await ApplyOverHttpAsync(host, seeker, job);
+        using (var opened = await host.Send(
+            HttpMethod.Patch, $"/api/v1/me/jobs/{job.Id}/applications/{id}", host.Token(userId: owner.Id), Json("""{"opened":true}""")))
+        {
+            Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+        }
+
+        using var changed = await host.Send(
+            HttpMethod.Put, $"/api/v1/me/job-applications/{id}", host.Token(userId: seeker.Id), Form(note: "Changed all the same."));
+
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        await using var db = CreateContext();
+        Assert.Equal("Changed all the same.", await db.JobApplications.Where(row => row.Id == id).Select(row => row.Note).SingleAsync());
+        var notice = await db.Notifications.SingleAsync(notification =>
+            notification.UserId == owner.Id && notification.Type == NotificationType.JobApplicationChanged);
+        var work = (await db.NotificationOutbox.Where(row => row.Kind == NotificationType.JobApplicationChanged).ToListAsync())
+            .Where(row => row.PayloadJson.Contains(notice.Id.ToString())).ToList();
+        Assert.Equal([NotificationOutboxChannel.Push], work.Select(row => row.Channel));
+    }
+
+    [Fact]
+    public async Task Http_DeletingTheApplicantsAccount_TakesTheChangeNoticesNamingIt()
+    {
+        await using var host = await StartHostAsync();
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync("Ruth Leaving");
+        var seekerToken = host.Token(userId: seeker.Id);
+        var job = await NewJobAsync(owner);
+        var id = await ApplyOverHttpAsync(host, seeker, job);
+        using (var opened = await host.Send(
+            HttpMethod.Patch, $"/api/v1/me/jobs/{job.Id}/applications/{id}", host.Token(userId: owner.Id), Json("""{"opened":true}""")))
+        {
+            Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+        }
+
+        using (var changed = await host.Send(HttpMethod.Put, $"/api/v1/me/job-applications/{id}", seekerToken, Form()))
+        {
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        }
+
+        Assert.Equal(1, await CountAsync());
+        using (var deleted = await host.Send(HttpMethod.Delete, "/api/v1/me", seekerToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        }
+
+        Assert.Equal(0, await CountAsync());
+        await using var db = CreateContext();
+        Assert.DoesNotContain(
+            await db.NotificationOutbox.Where(row => row.Kind == NotificationType.JobApplicationChanged).ToListAsync(),
+            row => row.PayloadJson.Contains(owner.Email!) || row.PayloadJson.Contains(owner.Id.ToString()));
+
+        async Task<int> CountAsync()
+        {
+            await using var db = CreateContext();
+            return await db.Notifications.CountAsync(notification =>
+                notification.UserId == owner.Id && notification.Type == NotificationType.JobApplicationChanged);
+        }
+    }
+
+    [Fact]
     public async Task Http_ChangeAndWithdraw_ShareTheApplyRateLimit()
     {
         await using var host = await StartHostAsync();
@@ -926,11 +1075,16 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         return buffer.ToArray();
     }
 
-    private Task<SocketHost> StartHostAsync() =>
-        SocketHost.Start(database.ConnectionString, settings: new Dictionary<string, string?>
+    private Task<SocketHost> StartHostAsync(string? webBaseUrl = null)
+    {
+        var settings = new Dictionary<string, string?> { ["Jobs:PrivateDocumentRoot"] = _documentRoot };
+        if (webBaseUrl is not null)
         {
-            ["Jobs:PrivateDocumentRoot"] = _documentRoot,
-        });
+            settings["Email:WebBaseUrl"] = webBaseUrl;
+        }
+
+        return SocketHost.Start(database.ConnectionString, settings: settings);
+    }
 
     private static async Task<Guid> ApplyOverHttpAsync(SocketHost host, User applicant, Job job)
     {

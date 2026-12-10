@@ -29,6 +29,7 @@ public sealed class JobApplicationRemoval(
     {
         // The emails and the inbox row name the applicant, so they do not outlive the application.
         await notifications.DeleteAboutAsync(NotificationType.JobApplicationReceived, "applicationId", applicationIds, ct).ConfigureAwait(false);
+        await notifications.DeleteAboutAsync(NotificationType.JobApplicationChanged, "applicationId", applicationIds, ct).ConfigureAwait(false);
         await notifications.DeleteEmailsAboutAsync(NotificationType.JobApplicationSent, applicationIds, ct).ConfigureAwait(false);
         await applications.DeleteAsync(applicationIds, ct).ConfigureAwait(false);
     }

@@ -21,3 +21,9 @@
 .js-devsign .pill {
   margin-top: 18px;
 }
+
+@media (max-width: 860px) {
+  .js-devsign {
+    max-width: none;
+  }
+}

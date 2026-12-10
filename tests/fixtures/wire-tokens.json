@@ -140,6 +140,7 @@
       "bookingReceived",
       "jobApplicationReceived",
       "jobApplicationWithdrawn",
+      "jobApplicationChanged",
       "bookingReminder"
     ],
     "occurrenceStatuses": [
