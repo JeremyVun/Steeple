@@ -113,6 +113,13 @@ expiry and any restore that ends with nobody. It says only that this browser may
 a reload can hold Apply in place until the session is restored; it never names the person and is
 never trusted for anything else (`web-jobs.md`, "Apply waits for a returning visitor").
 
+Both websites keep one more bare flag, `steeple-sign-out-owed` = `"1"` in localStorage
+(`session.js`): set when a sign-out's `DELETE /auth/sessions` got no answer (no connection, a
+5xx or a 429), removed once steeple has answered one. The tab is signed out at once either way.
+While the flag stands, the next connection (`online`) or the next load revokes the cookie
+before anything refreshes with it, so a sign-out made with no connection is not undone by a
+reload (design §17.26, the second hands-on pass; `tools/session-cookie-race-test.mjs`).
+
 The web serializes all cookie-changing requests within a tab and, where available, across tabs
 with the origin-wide `steeple-village-session-cookie` Web Lock. Memory generation guards alone
 cannot discard a `Set-Cookie` header. The lock covers response handling and opaque announcements;

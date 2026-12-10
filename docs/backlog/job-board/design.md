@@ -2377,7 +2377,20 @@ only (`runs/qa2-seeker/faults.md`). Eleven faults, each fixed and held by a grou
   is "Sending", its fields are read-only and its file stays as chosen, so nothing is typed
   that would not be in what was sent.
 
-Seen and left to the owner (the report asks each as a question): "Sign out" with no
-connection signs the page out and a reload signs it back in (`session.js`, shared with the
-venue site, treats the server's sign-out as best effort); Filters with nothing matching
-leaves only Close and "Clear filters"; on a phone's region map some marks carry no name.
+- **T12. A sign-out with no connection holds.** The page signed out but the server never
+  heard, so a reload signed the person back in. The sign-out is now owed: a bare flag in the
+  browser (`steeple-sign-out-owed`, never who), settled by revoking the cookie on the next
+  connection or the next load, before anything refreshes with it. It lives in `session.js`,
+  shared with the venue site (`docs/contracts/identity.md`; two cases in
+  `src/Steeple.Web.v2/tools/session-cookie-race-test.mjs`). No new words on screen.
+
+The tester's other questions, ruled by the orchestrator on 11 December:
+
+- Filters with nothing matching keeps its button reading "No roles match", which takes no
+  press; Close and "Clear filters" are the ways on.
+- On a phone's region map a mark whose name cannot be drawn without covering another mark
+  goes without it (names are already placed largest mark first, `ui/map.js`); the 11-role
+  "Washington, DC area" mark has no clear side at 390 wide. Its press and its spoken name
+  still carry it.
+- A Send with no answer keeps "Sending" for up to five minutes, so a large résumé on a slow
+  phone can finish.

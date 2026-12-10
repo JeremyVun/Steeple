@@ -28,6 +28,29 @@ function purgeLegacyProfile() {
 
 purgeLegacyProfile();
 
+/* A sign-out steeple never heard, kept as a bare flag (never who, never a token) so
+   the cookie is revoked before any tab uses it again, even after a reload. */
+const OWED_KEY = 'steeple-sign-out-owed';
+
+function signOutOwed() {
+  try {
+    return globalThis.localStorage?.getItem(OWED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function oweSignOut(on) {
+  try {
+    if (on) globalThis.localStorage?.setItem(OWED_KEY, '1');
+    else globalThis.localStorage?.removeItem(OWED_KEY);
+  } catch {
+    // Storage can be disabled; revocation is then best-effort, as it was.
+  }
+}
+
+const unheard = (error) => !error?.status || error.status >= 500 || error.status === 429;
+
 /** @typedef {{id:string,displayName:string,email:string|null,createdAtUtc:string}} Person */
 
 /** The person this document has fetched from steeple. Never persisted. */
@@ -215,6 +238,7 @@ export async function signInWithProvider({
       generation += 1;
       suppressed = false;
       cookieRefused = false;
+      oweSignOut(false);
       clearRefreshRetry();
       refreshing = null;
       restoring = null;
@@ -255,10 +279,29 @@ export async function signOut() {
   broadcast('out', REASON.signedOut);
   try {
     await mutateCookie(() => api.deleteSession());
-  } catch {
-    // Local privacy is unconditional; revocation remains best-effort.
+  } catch (error) {
+    // Local privacy is unconditional; a revocation steeple never heard is owed.
+    if (unheard(error)) oweSignOut(true);
   }
 }
+
+/* A refusal is an answer too: steeple heard, and the cookie it refused is no session. */
+async function revokeOwed() {
+  try {
+    await api.deleteSession();
+  } catch (error) {
+    if (unheard(error)) throw error;
+  }
+  oweSignOut(false);
+}
+
+function settleOwedSignOut() {
+  if (!signOutOwed()) return;
+  // Still unheard: the next connection or the next load settles it.
+  mutateCookie(() => (signOutOwed() ? revokeOwed() : null)).catch(() => {});
+}
+
+globalThis.addEventListener?.('online', settleOwedSignOut);
 
 /**
  * Rotate the cookie-backed pair once per tab. Refusal is null; outage rejects.
@@ -280,6 +323,12 @@ function refresh() {
   const request = mutateCookie(async () => {
       if (started !== generation || suppressed || cookieRefused) return null;
       try {
+        if (signOutOwed()) {
+          await revokeOwed();
+          cookieRefused = true;
+          access = null;
+          return null;
+        }
         const pair = await api.refreshSession({});
         if (started !== generation || suppressed) return null;
         access = pair.accessToken;

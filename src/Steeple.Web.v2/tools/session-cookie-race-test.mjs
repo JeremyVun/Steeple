@@ -14,6 +14,7 @@ const calls = [];
 let serial = 0;
 let nextGate;
 let forceRefreshRefusal = false;
+let unheardSignOuts = 0;
 let checks = 0;
 const cookieHeader = (token) => `steeple_refresh=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=7776000`;
 const expiredCookie = 'steeple_refresh=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0';
@@ -62,6 +63,10 @@ const server = createServer(async (req, res) => {
       call.issued = token;
       reply = () => finish(200, { accessToken: access, user }, cookieHeader(token));
     }
+  } else if (req.url === '/api/v1/auth/sessions' && req.method === 'DELETE' && unheardSignOuts > 0) {
+    unheardSignOuts -= 1;
+    req.socket.destroy();
+    return;
   } else if (req.url === '/api/v1/auth/sessions' && req.method === 'DELETE') {
     const session = accessFamilies.get(bearer) ?? tokens.get(cookie);
     if (session) revoked.add(session.family);
@@ -211,6 +216,34 @@ try {
     await reloadAndAssert(two, 'replacement');
     console.log('ok failed sibling login preserves a newer queued explicit sign-in');
   } finally { await replacementContext.close(); }
+  for (const settledBy of ['reload', 'online']) {
+    const context = await browser.createBrowserContext();
+    try {
+      const page = await pageIn(context);
+      await page.evaluate(() => session.signIn({ email: 'original@example.test' }));
+      const issued = (await context.cookies()).find((item) => item.name === 'steeple_refresh').value;
+      // The browser sends a request again when its connection is reset, so every attempt is dropped.
+      unheardSignOuts = Infinity;
+      await page.evaluate(() => session.signOut());
+      unheardSignOuts = 0;
+      assert.equal(await page.evaluate(() => session.currentUser()), null);
+      assert.equal(revoked.has(tokens.get(issued).family), false, 'the sign-out never reached the server');
+      assert.equal(await page.evaluate(() => localStorage.getItem('steeple-sign-out-owed')), '1');
+      if (settledBy === 'reload') await reloadAndAssert(page, null);
+      else {
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+        await page.waitForFunction(() => localStorage.getItem('steeple-sign-out-owed') === null, { polling: 50 });
+        await assertState(page, null);
+      }
+      assert.equal(await page.evaluate(() => localStorage.getItem('steeple-sign-out-owed')), null);
+      const response = await fetch(`${url}api/v1/auth/refresh`, { method: 'POST', headers: { cookie: `steeple_refresh=${issued}` } });
+      assert.equal(response.status, 401, 'the owed sign-out revoked the session');
+      await reloadAndAssert(page, null);
+      await page.evaluate(() => session.signIn({ email: 'replacement@example.test' }));
+      await reloadAndAssert(page, 'replacement');
+      console.log(`ok a sign-out the server never heard is settled on ${settledBy}`);
+    } finally { await context.close(); }
+  }
   console.log(`${checks} real-cookie identity checks passed`);
 } finally {
   if (browser) await browser.close();
