@@ -3,7 +3,7 @@ namespace Steeple.Api.Services.Identity;
 /// <summary>Versions served by the web legal pages and explicitly accepted by every client.</summary>
 public static class CurrentAgreements
 {
-    public const string Version = "2026-11-21";
+    public const string Version = "2026-12-11";
 
     public static bool IsCurrent(AgreementDocType docType, string version) =>
         docType is AgreementDocType.Tos or AgreementDocType.Privacy && version == Version;

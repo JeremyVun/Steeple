@@ -193,7 +193,7 @@ public static partial class JobPostingRules
             }
             else if (lowest <= 0 || payMax <= 0)
             {
-                Problem("pay", "Enter a pay amount above zero.");
+                Problem("pay", "Enter an amount above zero.");
             }
             else if (lowest > MaxPayFigure || payMax > MaxPayFigure)
             {

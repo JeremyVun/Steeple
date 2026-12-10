@@ -469,9 +469,9 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
             Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
             using var problem = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
             Assert.Equal("place_not_found", problem.RootElement.GetProperty("code").GetString());
-            Assert.Equal("Couldn’t find that location. Choose it from the list.", problem.RootElement.GetProperty("detail").GetString());
+            Assert.Equal("Couldn’t find that location. Choose one from the list.", problem.RootElement.GetProperty("detail").GetString());
             Assert.Equal(
-                "Couldn’t find that location. Choose it from the list.",
+                "Couldn’t find that location. Choose one from the list.",
                 problem.RootElement.GetProperty("errors").GetProperty("place")[0].GetString());
         }
 

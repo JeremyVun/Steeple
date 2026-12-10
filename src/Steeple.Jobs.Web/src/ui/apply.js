@@ -24,7 +24,7 @@ import * as signIn from './signIn.js';
 
 export const TOO_LARGE = 'That file is over 5 MB. Choose a smaller one.';
 const NOT_A_DOCUMENT = 'That file isn’t a PDF or Word document.';
-const EMPTY = 'That file is empty.';
+const EMPTY = 'That file is empty. Choose another file.';
 const MAX_BYTES = 5 * 1024 * 1024;
 /* The first bytes of a PDF, of a .docx (a zip) and of a .doc (a compound file), as the API reads them. */
 const KINDS = [[0x25, 0x50, 0x44, 0x46, 0x2d], [0x50, 0x4b, 0x03, 0x04], [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]];

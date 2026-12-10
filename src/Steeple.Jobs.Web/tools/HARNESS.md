@@ -144,7 +144,7 @@ point; `next()` waits 450 ms first, as a step takes no press in its first 400 ms
 | `quietFocus` | E12: a box Next puts the focus in stays closed with its sentence in view; a press or typing opens it |
 | `linkEscape` | E17: Escape closes the paste-a-link box and returns the focus to the offer |
 | `needsLinks` | E18: "Still needed" items are drawn in the link style |
-| `errorWords` | E20: "Enter an amount above zero." and "That date isn’t complete." (the date typed in the browser locale's order) |
+| `errorWords` | E20: "Enter an amount above zero." and "Enter a valid date." (the date typed in the browser locale's order) |
 | `dashList` | E21: dash lines with and without a space are items under a short heading, on Review |
 | `stepTop` | E22: after Next, Back and the browser's Back every step's title is on screen with nothing scrolled, at both sizes |
 | `small` | Letter case settles to the entry on leaving a box; the pay period's three pills; no "Step n of 5" on an edit; Tab follows Back and Next as drawn |
@@ -377,7 +377,7 @@ fault gets a group here, named for what it holds, and the group says the fault's
 | `signOutAsk` | S12 "Sign out" with an application half written asks; Cancel keeps it | desktop, phone |
 | `twoTabs` | S13 Send replaces an application sent from another tab | desktop |
 | `grades` | S14 a grade pressed twice undoes the school it turned on | desktop |
-| `emptyFile` | S15 "That file is empty." | desktop, phone |
+| `emptyFile` | S15 "That file is empty. Choose another file." | desktop, phone |
 | `skipTrap` | S16 the Filters panel holds the keyboard | desktop |
 | `marksWhole` | S17 every mark whole on arrival | desktop, laptop |
 | `headings` | S18 a short line alone is a heading, in the app and the API's page | desktop |
@@ -413,7 +413,7 @@ group does not depend on the posting form.
 | `fresh` | E14, 1440 and 390: back on a role's list from an application, the list is read again (a withdrawn one gone, a changed one "Updated"), and its row beside it counts again; the tab shown again reads it again; "Roles you posted" arrived at again counts the newest; beside Published (1440) the tab shown again reads the roles' counts |
 | `viewer` | E15, 1440: the PDF viewer opens on Close; nine Tabs and nine Shift+Tabs stay in it, round Download, Close and the frame; nothing behind is reachable (`inert`); Escape gives the focus back to the résumé's button; a press beside the viewer puts it away and does nothing else |
 | `dialogs` | E16, 1440: the sign-in panel and Filters (signed out), "Delete your account?" and "Your account is deleted" each hold Tab and Shift+Tab; Escape closes the question with the focus on the account button |
-| `discard` | E19, 1440 and 390: "Discard changes" with nothing changed leaves at once; with a change it asks **Discard changes?**, the focus on **Keep editing**, which keeps the change (Escape too); left by the wordmark, the role reads **Continue editing**, after a reload too, and brings the change back; **Discard** drops it, the role reads "Edit the role" and the API holds the old title |
+| `discard` | E19, 1440 and 390: "Discard changes" with nothing changed leaves at once; with a change it asks **Discard your changes?**, the focus on **Keep editing**, which keeps the change (Escape too); left by the wordmark, the role reads **Continue editing**, after a reload too, and brings the change back; **Discard** drops it, the role reads "Edit the role" and the API holds the old title |
 | `reopen` | 1440 and 390: a double press on "Close the role" closes once, reopens nothing, and leaves the focus on "Reopen the role"; Enter there reopens |
 | `copy` | 390 and 1440: a long applicant address wraps inside its box and "Copy" sits after its last line, inside the column |
 | `steps` | 1440 and 390: from an emailed link, "Next application" then Back returns to the first, Forward to the next; from the list, each Next and Previous is undone by Back; the back link from a stepped-to application reaches the list in one press |

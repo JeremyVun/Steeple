@@ -463,7 +463,7 @@ function roleStepHTML() {
 
 /* ── Pay and dates ──────────────────────────────────────────────────── */
 
-const PERIODS = [['year', 'a year'], ['month', 'a month'], ['hour', 'an hour']];
+const PERIODS = [['year', 'Per year'], ['month', 'Per month'], ['hour', 'Per hour']];
 
 function payStepHTML() {
   const d = S.post.draft;
@@ -663,8 +663,8 @@ function savedHTML(where) {
 function quietHTML() {
   if (S.post.mode !== 'edit') return '';
   if (S.post.discardAsk) {
-    return '<div class="js-step__ask" role="group" aria-labelledby="js-edit-discard-ask"><p class="js-fill__say" id="js-edit-discard-ask">Discard changes?</p>'
-      + '<div class="js-fill__row"><button type="button" class="pill js-pill" id="js-edit-discard-yes" data-act="post-edit-discard-yes">Discard</button>'
+    return '<div class="js-step__ask" role="group" aria-labelledby="js-edit-discard-ask"><p class="js-fill__say" id="js-edit-discard-ask">Discard your changes?</p>'
+      + '<div class="js-fill__row"><button type="button" class="pill js-pill" id="js-edit-discard-yes" data-act="post-edit-discard-yes">Discard changes</button>'
       + '<button type="button" class="js-textbtn" id="js-edit-discard-no" data-act="post-edit-discard-no">Keep editing</button></div></div>';
   }
   return '<div class="js-step__quiet"><button type="button" class="js-textbtn" id="js-edit-discard" data-act="post-edit-discard">Discard changes</button></div>';
@@ -1382,7 +1382,7 @@ export function install(page) {
     const p = S.post;
     const wrong = draftStore.problems(p.draft, p.step, ask());
     const date = document.getElementById('js-f-closes');
-    if (p.step === 'pay' && p.draft.closesOnDate && !p.draft.closes && date?.validity.badInput) wrong.closes = 'That date isn’t complete.';
+    if (p.step === 'pay' && p.draft.closesOnDate && !p.draft.closes && date?.validity.badInput) wrong.closes = 'Enter a valid date.';
     return wrong;
   }
 

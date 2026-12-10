@@ -55,7 +55,7 @@ const NO_TOWN = {
   status: 422, contentType: 'application/problem+json',
   body: JSON.stringify({
     type: 'about:blank', title: 'Unprocessable Entity', status: 422, detail: 'Some details are missing or need changing.', code: 'place_not_found',
-    errors: { place: ['Couldn’t find that location. Choose it from the list.'] },
+    errors: { place: ['Couldn’t find that location. Choose one from the list.'] },
   }),
 };
 
@@ -617,11 +617,13 @@ async function journey(t, frame) {
     s.rules.push(publishing(NO_TOWN));
     await s.press('#js-next', { wait: 400 });
     await s.until(() => window.__probe().step === 'role', 'the location refused');
-    t.eq(await s.text('#js-err-location'), 'Couldn’t find that location. Choose it from the list.', `${f}: the API's refusal opens the step that owns the field: a refused place opens The role with the message beside Location`);
+    t.eq(await s.text('#js-err-location'), 'Couldn’t find that location. Choose one from the list.', `${f}: the API's refusal opens the step that owns the field: a refused place opens The role with the message beside Location`);
     t.eq(await s.focused(), '#js-f-location', `${f}: with the keyboard in it`);
+    t.eq(await s.text('#js-next'), 'Back to review', `${f}: and the step leads back to Review in one press (E8)`);
+    await s.settle(450);
     await next(s);
-    await next(s);
-    await next(s);
+    await s.until(() => window.__probe().step === 'review', 'Review again');
+    await s.settle(450);
     await s.press('#js-next', { wait: 400 });
     await s.until(() => window.__probe().step === 'published', 'the role to be published');
 
@@ -1452,7 +1454,10 @@ GROUPS.states = async (t) => {
       `${f}: in the same native date box as Pay and dates, with the keyboard in it`);
     t.ok(!/MM\/DD\/YYYY|month, day, year/.test(await s.text('#js-q-reopen')), `${f}: with no date format to explain`);
     await s.press('#js-reopen-go');
-    t.eq(await s.text('#js-q-reopen .js-q__error'), 'Choose a date first.', `${f}: no date is refused in words`);
+    t.eq(await s.text('#js-q-reopen .js-q__error'), 'Choose a date.', `${f}: no date is refused in words`);
+    await s.page.keyboard.type('12', { delay: 30 });
+    await s.press('#js-reopen-go');
+    t.eq(await s.text('#js-q-reopen .js-q__error'), 'Enter a valid date.', `${f}: half a date is refused as on the posting form`);
     t.eq([await s.text('#js-reopen-go'), await s.text('#js-reopen-cancel')], ['Reopen', 'Cancel'], `${f}: the buttons are "Reopen", "No closing date" and "Cancel"`);
     await s.save('posted-reopen');
     let sent = null;

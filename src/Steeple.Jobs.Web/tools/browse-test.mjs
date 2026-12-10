@@ -1927,7 +1927,7 @@ async function agreementsOf(email, name) {
     body: JSON.stringify({ provider: 'dev', idToken: `${email}|${name}` }),
   }).then((r) => r.json());
   const me = await fetch(`${API}/api/v1/me`, { headers: { authorization: `Bearer ${made.accessToken}`, 'x-forwarded-for': clientAddress() } }).then((r) => r.json());
-  return (me.agreements ?? []).filter((one) => one.version === '2026-11-21').map((one) => one.docType).sort();
+  return (me.agreements ?? []).filter((one) => one.version === '2026-12-11').map((one) => one.docType).sort();
 }
 
 const fresh = (prefix) => [`${prefix}-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}@example.org`, 'Suite Newcomer'];

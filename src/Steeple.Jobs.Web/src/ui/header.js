@@ -32,7 +32,7 @@ const SIGN_OUT_ASKS = {
   new: 'You have a role you haven’t published. Sign out and discard it?',
   edit: 'You have changes you haven’t saved. Sign out and discard them?',
   apply: 'You have an application you haven’t sent. Sign out and discard it?',
-  change: 'You have changes to an application you haven’t sent. Sign out and discard them?',
+  change: 'You have unsent changes to your application. Sign out and discard them?',
 };
 
 function menuHTML(user) {

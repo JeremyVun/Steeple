@@ -662,13 +662,13 @@ const groups = {
       t.eq(await h.focused(), '#js-f-closes', `${frame}: "On a date" puts the keyboard in the date`);
       await h.type('12');
       await h.next();
-      t.eq(await h.text('#js-err-closes'), 'That date isn’t complete.', `${frame}: a half-typed date says "That date isn’t complete."`);
+      t.eq(await h.text('#js-err-closes'), 'Enter a valid date.', `${frame}: a half-typed date says "Enter a valid date."`);
       await h.press('#js-f-closes', { wait: 100 });
       await h.key('ArrowLeft', 3);
       const dayFirst = await h.page.evaluate(() => new Intl.DateTimeFormat(navigator.language).formatToParts(new Date(2027, 1, 3)).find((part) => part.type !== 'literal').type === 'day');
       await h.type(dayFirst ? '30022027' : '02302027');
       await h.next();
-      t.eq(await h.text('#js-err-closes'), 'That date isn’t complete.', `${frame}: so does February 30`);
+      t.eq(await h.text('#js-err-closes'), 'Enter a valid date.', `${frame}: so does February 30`);
       await h.close();
     }
   },
@@ -752,14 +752,14 @@ const groups = {
       t.eq(order, drawn, `${frame}: Tab reaches Back and Next in the order they are drawn`);
       await h.next();
       await h.onStep('pay');
-      t.eq(await h.page.evaluate(() => [...document.querySelectorAll('#js-pay-period [role="radio"]')].map((el) => el.innerText.trim())), ['a year', 'a month', 'an hour'],
+      t.eq(await h.page.evaluate(() => [...document.querySelectorAll('#js-pay-period [role="radio"]')].map((el) => el.innerText.trim())), ['Per year', 'Per month', 'Per hour'],
         `${frame}: the pay period is three pills`);
-      t.eq(await h.page.evaluate(() => document.querySelector('#js-pay-period [aria-checked="true"]')?.innerText.trim()), 'an hour', `${frame}: part-time starts on "an hour"`);
+      t.eq(await h.page.evaluate(() => document.querySelector('#js-pay-period [aria-checked="true"]')?.innerText.trim()), 'Per hour', `${frame}: part-time starts on "Per hour"`);
       await h.fill('#js-pay-min', '2500');
       await h.press('#js-period-month', { wait: 200 });
-      t.eq(await h.page.evaluate(() => document.querySelector('#js-pay-period [aria-checked="true"]')?.innerText.trim()), 'a month', `${frame}: a press chooses "a month"`);
+      t.eq(await h.page.evaluate(() => document.querySelector('#js-pay-period [aria-checked="true"]')?.innerText.trim()), 'Per month', `${frame}: a press chooses "Per month"`);
       await h.key('ArrowLeft');
-      t.eq(await h.page.evaluate(() => [document.querySelector('#js-pay-period [aria-checked="true"]')?.innerText.trim(), document.activeElement.id]), ['a year', 'js-period-year'],
+      t.eq(await h.page.evaluate(() => [document.querySelector('#js-pay-period [aria-checked="true"]')?.innerText.trim(), document.activeElement.id]), ['Per year', 'js-period-year'],
         `${frame}: the arrows walk the pills`);
       await h.key('ArrowRight');
       await h.next();

@@ -557,7 +557,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   tick, and the request carries `note`, `replyEmail`, `resume`, `extra` and, where asked,
   `name` and `turnstileToken`.
   The file is never stored.
-  A chosen file is checked at once (`refusal()`): empty ("That file is empty.", S15), over
+  A chosen file is checked at once (`refusal()`): empty ("That file is empty. Choose another file.", S15), over
   `MAX_BYTES` (5 MB), or whose first
   bytes are not a PDF, a .docx (zip) or a .doc (OLE) (`KINDS`), it is refused beside the
   résumé in copy-deck §0 "Audit pass" words, dropped, and the keyboard goes back to
@@ -903,7 +903,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **Pay period** is three pills, "a year", "a month", "an hour" (`#js-pay-period`, a radio
   group of `#js-period-{year|month|hour}` that `moveRadio` walks), like Employment. A pay at
   or below zero says "Enter an amount above zero." and a date box the browser holds as half
-  typed or impossible (`validity.badInput`) says "That date isn’t complete." (E20).
+  typed or impossible (`validity.badInput`) says "Enter a valid date." (E20; the Reopen prompt checks its own date box the same way).
 - **Organization's fields are all drawn**: name, kind and tradition side by side
   (`.js-pair--org`, one column under 860 px), then "Website (optional)" and "About your
   organization (optional)", with no press to reveal them.
@@ -952,7 +952,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   name; `townTyped` in `draft.js`) are taken as that town and the box then reads `Town, ST`.
   Words with a digit or a second comma are never taken, so a street address cannot be made
   by typing. The API still has to find the town (`422 place_not_found`, said beside the box:
-  "Couldn’t find that location. Choose it from the list.").
+  "Couldn’t find that location. Choose one from the list.").
 - **"The role is remote" stands above Location** (design §17.21 D). Ticked, Location is not
   drawn; unticked, it is back with the words and the answer it held, which stay in the draft
   meanwhile. Nothing is renamed and nothing above the tick moves. `placeOf(draft)` is null
@@ -976,7 +976,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **Published survives a reload** (C9): the role is kept in `history.state.made` and in the
   tab's published postings, and `arrive()` shows it again.
 - **Editing a posted role, left unsaved** (design §17.24 E19): "Discard changes" with
-  changes kept asks in place (`.js-step__ask`: **Discard changes?** · **Discard**
+  changes kept asks in place (`.js-step__ask`: **Discard your changes?** · **Discard changes**
   `#js-edit-discard-yes` · **Keep editing** `#js-edit-discard-no`, the focus on Keep
   editing; Escape keeps editing too); with none it leaves at once. The role's pane under
   "Roles you posted" reads **Continue editing** in place of "Edit the role" while

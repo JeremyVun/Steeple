@@ -764,7 +764,7 @@ export function install(page) {
       'posted-reopen-date': () => {
         const u = ui();
         const date = u.reopen.typed;
-        u.reopen.error = date ? closingProblem(date) : 'Choose a date first.';
+        u.reopen.error = date ? closingProblem(date) : document.getElementById('js-reopen-date')?.validity.badInput ? 'Enter a valid date.' : 'Choose a date.';
         if (u.reopen.error) {
           page.render();
           focus('js-reopen-date');

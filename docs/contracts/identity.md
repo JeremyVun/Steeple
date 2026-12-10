@@ -134,7 +134,7 @@ as it was (`jobs.md` → Résumés).
 either a bearer token or the refresh cookie, expires that cookie, and answers `401` only when
 neither credential is present.
 ### `POST /api/v1/me/agreements` ✅ — `{docType: "tos"|"privacy", version}` acceptance record;
-Only the current versions in `CurrentAgreements` are accepted (both **2026-11-21**).
+Only the current versions in `CurrentAgreements` are accepted (both **2026-12-11**).
 Unknown types, old versions and invented future versions return `400 invalid_agreement`.
 Acceptance remains explicit and idempotent per (user, document, version).
 

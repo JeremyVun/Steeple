@@ -404,7 +404,7 @@ public sealed class JobPostingService(
 
     private static JobPostingError PlaceNotFound()
     {
-        const string message = "Couldn’t find that location. Choose it from the list.";
+        const string message = "Couldn’t find that location. Choose one from the list.";
         return new JobPostingError(JobPostingErrorCodes.PlaceNotFound, message, FieldErrors("place", message));
     }
 

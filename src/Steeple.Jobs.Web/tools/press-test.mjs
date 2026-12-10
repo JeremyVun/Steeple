@@ -26,7 +26,7 @@ import {
 
 const REGION = ['VA', 'DC', 'MD'];
 const ASK_APPLY = 'You have an application you haven’t sent. Sign out and discard it?';
-const EMPTY_FILE = 'That file is empty.';
+const EMPTY_FILE = 'That file is empty. Choose another file.';
 
 // The dev server reloads every open page whenever another session saves a file, which would empty a form mid-test.
 const VITE_CLIENT_STUB = 'export const createHotContext = () => ({ accept() {}, dispose() {}, prune() {}, invalidate() {}, on() {}, off() {}, send() {}, data: {} });'

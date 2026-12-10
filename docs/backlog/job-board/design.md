@@ -2106,6 +2106,13 @@ among them; choose another; the box holds the new answer.
   import from a link keeps reading a page's text as it is; it no longer sets anything from
   the phrase "statement of faith".
 
+- **The legal pages (11 December).** The Terms lose "The statement employers confirm" and
+  the Privacy policy its sentence about recording who confirmed it; the Privacy policy gains
+  what the form now does (Location's suggestions come from Apple Maps; a role being written
+  is kept in the browser for up to 30 days). Words and version move together, so both pages
+  and every client are at agreement version **2026-12-11**, and each account is asked to
+  agree again at its next post or application.
+
 **C. Location is one box.** On The role step, "Town" and "State" become one box.
 
 - Label **Location**. Placeholder **Street address or town**. It is a list box of the same
@@ -2138,7 +2145,7 @@ among them; choose another; the box holds the new answer.
   board has, else geocoded; `place_not_found` otherwise), so town marks, areas and the Where
   box are unchanged. With an `addressLine`, `lat` and `lng` are required and must lie within
   60 km of that town's centre, else `422 place_not_found` on `place`, whose words are now
-  **Couldn’t find that location. Choose it from the list.** The address, postcode and point
+  **Couldn’t find that location. Choose one from the list.** The address, postcode and point
   are stored on the role (new nullable columns, same changeset as B or its own).
 - **What the public sees.** Rows on the board and the count lines keep "Town, ST". The role
   page, Review and the server-rendered document show the whole address where there is one
@@ -2222,7 +2229,7 @@ Every fault is fixed; where a fix is a choice, it is made here.
 - **S14 A grade pressed twice undoes itself.** When pressing a grade is what turned on
   "Christian schools", un-pressing the last grade turns "Christian schools" off again. If
   the person had pressed "Christian schools" themselves, it stays.
-- **S15** A 0-byte résumé is refused with **That file is empty.**
+- **S15** A 0-byte résumé is refused with **That file is empty. Choose another file.**
 - **S16** With Filters open, "Skip to content" cannot be reached; the panel holds the keyboard.
 - **S17 Arrival.** The first view of the map shows every mark whole: none under the header,
   none cut by an edge.
@@ -2266,8 +2273,9 @@ first).
   until the person changes any answer. Undo puts the form back as it was before the fill
   and brings the offer back. Still one import at a time (§17.17).
 - **E7** "Your account is deleted" closes only by its own button; a press outside does nothing.
-- **E8** A step opened from Review's "Edit" returns with one press: its main button is
-  **Back to review**, for a new role as for a published one. A step that a refused Publish
+- **E8** A step opened from Review's "Edit" returns with one press: a new role's main button
+  there is **Back to review**; a published role's step keeps "Save changes" as its main
+  button and "Back to review" as its Back. A step that a refused Publish
   opened is the same: fix the field, one press, Review.
 - **E9** Whatever takes the keyboard's focus is scrolled clear of the pinned bar.
 - **E10** On a phone a finger on an open list scrolls the page once the list is at its end.
@@ -2282,12 +2290,13 @@ first).
   Shift+Tab cycle inside, nothing behind can be reached.
 - **E17** Escape closes the paste-a-link box and returns the focus to its offer.
 - **E18** "Still needed" items look like what they are: links, in the site's link style.
-- **E19 Editing a published role.** "Discard changes" asks first (**Discard changes?** ·
-  **Discard** · **Keep editing**). Changes left unsaved are kept, and the role's pane shows
+- **E19 Editing a published role.** "Discard changes" asks first (**Discard your changes?** ·
+  **Discard changes** · **Keep editing**; copy deck Round 14). Changes left unsaved are kept, and the role's pane shows
   it: its button reads **Continue editing** in place of "Edit the role" until they are saved
   or discarded.
 - **E20 Errors that fit.** A pay of zero or less: **Enter an amount above zero.** A date
-  that is half typed or impossible: **That date isn’t complete.**
+  that is half typed or impossible: **Enter a valid date.** (copy deck Round 14; the Reopen
+  prompt says the same).
 - **E21** A line that starts with a dash is a list item with or without a space after the
   dash, never a heading; a short line above such a list is its heading (with S18's rule,
   §17.23, in the same place in the code).

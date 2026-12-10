@@ -157,9 +157,9 @@ public class JobPostingServiceTests
         var result = await scenario.PublishAsync(Role() with { Place = new JobPlaceRequest("Atlantis", "VA") });
 
         Assert.Equal(JobPostingErrorCodes.PlaceNotFound, result.Error!.Code);
-        Assert.Equal("Couldn’t find that location. Choose it from the list.", result.Error.Detail);
+        Assert.Equal("Couldn’t find that location. Choose one from the list.", result.Error.Detail);
         var errors = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(result.Error.Extensions!["errors"]);
-        Assert.Equal(("place", "Couldn’t find that location. Choose it from the list."), (Assert.Single(errors).Key, Assert.Single(errors).Value[0]));
+        Assert.Equal(("place", "Couldn’t find that location. Choose one from the list."), (Assert.Single(errors).Key, Assert.Single(errors).Value[0]));
         scenario.AssertNothingHappened();
     }
 
@@ -273,7 +273,7 @@ public class JobPostingServiceTests
             Role() with { Place = new JobPlaceRequest("Leesburg", "VA", "25 W Market St", "20176", lat, lng) });
 
         Assert.Equal(
-            (JobPostingErrorCodes.PlaceNotFound, "Couldn’t find that location. Choose it from the list."),
+            (JobPostingErrorCodes.PlaceNotFound, "Couldn’t find that location. Choose one from the list."),
             (result.Error!.Code, result.Error.Detail));
         Assert.Equal(["place"], Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(result.Error.Extensions!["errors"]).Keys);
         scenario.AssertNothingHappened();

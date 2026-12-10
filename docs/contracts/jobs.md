@@ -370,9 +370,9 @@ Round 5); `organization.kind`
 "Enter a web address, for example https://example.org."; `roleType` "Choose a kind of role
 from the list."; `employment` "Choose an employment type."; `place.town` "Enter the location.";
 `place.state` "Choose a location from the list."; `place` (`place_not_found`) "Couldn’t find
-that location. Choose it from the list." (copy deck §0, Round 10; the job site shows all three
+that location. Choose one from the list." (copy deck §0, Round 10; the job site shows all three
 beside its one Location box); `pay` "Enter the lowest pay as well, or leave both
-blank.", "Enter a pay amount above zero.", "That pay amount is too large.", "Choose whether
+blank.", "Enter an amount above zero.", "That pay amount is too large.", "Choose whether
 the pay is for a year, a month or an hour.", "The highest pay can’t be less than the
 lowest." or "Keep the note about pay to 200 characters or fewer."; `closingDate` "Choose a
 closing date or no closing date, not both.", "Choose a closing date within a year." or
@@ -397,9 +397,9 @@ its limit "Keep this to {max} characters or fewer.".
 
 ```json
 { "type": "…", "title": "Unprocessable Entity", "status": 422, "traceId": "…",
-  "detail": "Couldn’t find that location. Choose it from the list.",
+  "detail": "Couldn’t find that location. Choose one from the list.",
   "code": "place_not_found",
-  "errors": { "place": ["Couldn’t find that location. Choose it from the list."] } }
+  "errors": { "place": ["Couldn’t find that location. Choose one from the list."] } }
 ```
 
 ```json
@@ -433,7 +433,7 @@ its limit "Keep this to {max} characters or fewer.".
 { "title": "Agreement required", "status": 403,
   "detail": "Open your account and accept the current terms and privacy policy before continuing.",
   "code": "agreements_required",
-  "requiredAgreements": [{ "docType": "tos", "version": "2026-11-21" }, { "docType": "privacy", "version": "2026-11-21" }] }
+  "requiredAgreements": [{ "docType": "tos", "version": "2026-12-11" }, { "docType": "privacy", "version": "2026-12-11" }] }
 ```
 
 ```json
@@ -931,8 +931,8 @@ The sentences (copy deck, 9 December 2026): `note` "Write a note." or "Keep your
 valid email address."; `resume` "Add your résumé.", "That file is empty. Choose another
 file.", "That file is over 5 MB. Choose a smaller one." or "That file isn’t a PDF or Word
 document."; `name` "Enter your name."
-The job site refuses an empty file before sending it, with "That file is empty." (design
-§17.23 S15).
+The job site refuses an empty file before sending it, in the same words (design §17.23
+S15).
 
 ```json
 { "type": "…", "title": "Unprocessable Entity", "status": 422, "traceId": "…",

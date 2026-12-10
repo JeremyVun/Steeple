@@ -116,7 +116,7 @@ export async function person(email, name) {
   const me = await api('GET', '/me', { token });
   for (const doc of ['tos', 'privacy']) {
     const held = (me.body?.agreements ?? []).some((one) => one.docType === doc);
-    if (!held) await api('POST', '/me/agreements', { token, body: { docType: doc, version: '2026-11-21' } });
+    if (!held) await api('POST', '/me/agreements', { token, body: { docType: doc, version: '2026-12-11' } });
   }
   return { email, name, token };
 }
@@ -145,7 +145,7 @@ export function signInEdges(s) {
 export async function agreementsOf(email, name) {
   const session = await api('POST', '/auth/sessions', { body: devSignIn(email, name) });
   const me = await api('GET', '/me', { token: session.body?.accessToken });
-  return (me.body?.agreements ?? []).filter((one) => one.version === '2026-11-21').map((one) => one.docType).sort();
+  return (me.body?.agreements ?? []).filter((one) => one.version === '2026-12-11').map((one) => one.docType).sort();
 }
 
 /* Deleting an account takes its roles and applications with it (DELETE /me), so

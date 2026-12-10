@@ -428,24 +428,6 @@ overrule earlier rounds where they differ.**
   where the count goes ("No roles nearby" for a town), the count line's own words for none
   (design §17.25).
 
-**Round 13 (19n, roles posted) (design §17.24, the employer's side after posting).**
-
-Added:
-
-- "Discard changes?": the question in place of "Discard changes" while a posted role is
-  being edited with changes not yet saved, with **Discard** (it throws them away) and **Keep
-  editing** (it closes the question). With nothing changed, "Discard changes" asks nothing.
-- "Continue editing": the button on a posted role under "Roles you posted", in place of
-  "Edit the role", while that role has changes not yet saved.
-- "Roles you posted": on a phone, the back link above a role opened by "See the role" from
-  "Roles you posted" (it read the region's name, though it led back to the list).
-
-Changed:
-
-- A role's sentence under "Roles you posted" ("Live on Steeple. 2 applications, newest
-  first.") says nothing about applications until they are read: "Live on Steeple." alone
-  while "Loading applications" shows, never "No applications yet." before it is known.
-
 **Round 12 (19n, posting form) (design §17.24, the rulings on the employer-side hands-on
 pass). These overrule every earlier round, §1 and §2 where they differ.**
 
@@ -464,6 +446,62 @@ Added:
 - "Back to review": the main button of a new role's step opened from Review's "Edit" (an
   edit's Back already says it).
 
+**Round 13 (19n, roles posted) (design §17.24, the employer's side after posting).**
+
+Added:
+
+- "Discard changes?": the question in place of "Discard changes" while a posted role is
+  being edited with changes not yet saved, with **Discard** (it throws them away) and **Keep
+  editing** (it closes the question). With nothing changed, "Discard changes" asks nothing.
+- "Continue editing": the button on a posted role under "Roles you posted", in place of
+  "Edit the role", while that role has changes not yet saved.
+- "Roles you posted": on a phone, the back link above a role opened by "See the role" from
+  "Roles you posted" (it read the region's name, though it led back to the list).
+
+Changed:
+
+- A role's sentence under "Roles you posted" ("Live on Steeple. 2 applications, newest
+  first.") says nothing about applications until they are read: "Live on Steeple." alone
+  while "Loading applications" shows, never "No applications yet." before it is known.
+
+**Round 14 (design §17.21 to §17.24). Rounds 10 to 13 reviewed by Gemini 4 Neon on 11
+December, ruled on the same day. These overrule Rounds 10 to 13, §1 and §2 where they
+differ; every line of those rounds not named here was kept.**
+
+Changed:
+
+- The API's `place_not_found`, beside Location: "Couldn’t find that location. Choose one
+  from the list." ("it" pointed at the place just called not found).
+- Sign out with changes to a sent application not yet sent: "You have unsent changes to your
+  application. Sign out and discard them?"
+- An empty résumé file, on the form as from the API: "That file is empty. Choose another
+  file."
+- The pay period's pills: "Per year", "Per month", "Per hour" (a pill standing alone takes a
+  capital, as Employment's and Applications close's do). Pay is still read back as "$2,500 a
+  month".
+- A closing date half typed or impossible, on the posting form and in the Reopen prompt:
+  "Enter a valid date." An empty date in the Reopen prompt: "Choose a date.", as on the form
+  (was "Choose a date first.").
+- Discarding a posted role's unsaved changes: "Discard your changes?" · "Discard changes" ·
+  "Keep editing" (the button names what goes, as "Delete account" and "Withdraw application"
+  do).
+- A pay of zero or less says "Enter an amount above zero." from the API too (was "Enter a
+  pay amount above zero.").
+
+Removed:
+
+- The Terms' section "The statement employers confirm" and the Privacy policy's sentence
+  about recording who confirmed it (Round 10 had left both standing). The Terms keep one
+  sentence under "Posting a role": Steeple does not review or certify any employer's beliefs,
+  and listing a role is not its endorsement. Both pages are version 2026-12-11.
+
+Kept on purpose:
+
+- The Terms and the Privacy policy say "employer" where the site says "organization": there
+  the word names the legal relationship ("We are not the employer for any role").
+- In the Reopen prompt the button is "Reopen" under the question it answers; "Reopen the
+  role" is the button that opens the prompt.
+
 ## 1. Names
 
 One thing has one name everywhere on the site.
@@ -478,7 +516,6 @@ One thing has one name everywhere on the site.
 | Work arrangement (Full-time, Part-time, Interim, Bivocational, Contract) | **employment** | hours (as a label) |
 | Compensation | **pay** | salary, wage, compensation |
 | Housing benefit | **housing** (`Housing provided` / `Provided` / `Housing is provided`) | housing offered |
-| Steeple’s two-sentence Christian statement, the only one on the site (an organization agrees with it once; a role can ask applicants to agree) | **statement of faith** ("Steeple’s statement of faith" where whose it is matters) | statement of belief (retired 10 December 2026, §0 Round 2) |
 | Entering / leaving an account | **Sign in** / **Sign out** | Log in, Log out, sign-in (as a noun for an account) |
 | A person’s Steeple login | **account** | profile, sign-in |
 | Public open state / removed public state | **live** (owner view), **listed** / **no longer listed** (public) | active, posted (as status) |

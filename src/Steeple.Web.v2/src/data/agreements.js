@@ -14,8 +14,8 @@ import * as session from './session.js';
 
 /** The documents, in the order they are shown. */
 export const DOCUMENTS = [
-  { docType: 'tos', version: '2026-11-21', label: 'Terms & safety', href: 'terms.html' },
-  { docType: 'privacy', version: '2026-11-21', label: 'Privacy policy', href: 'privacy.html' },
+  { docType: 'tos', version: '2026-12-11', label: 'Terms & safety', href: 'terms.html' },
+  { docType: 'privacy', version: '2026-12-11', label: 'Privacy policy', href: 'privacy.html' },
 ];
 
 const isCurrent = (accepted, doc) =>

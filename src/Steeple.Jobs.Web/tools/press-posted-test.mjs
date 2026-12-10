@@ -402,7 +402,7 @@ GROUPS.discard = async (t) => {
       await s.settle(200);
       await s.press('#js-edit-discard', { wait: 300 });
       t.eq([await s.text('#js-edit-discard-ask'), await s.text('#js-edit-discard-yes'), await s.text('#js-edit-discard-no')],
-        ['Discard changes?', 'Discard', 'Keep editing'], `${f}: with a change, "Discard changes" asks first`);
+        ['Discard your changes?', 'Discard changes', 'Keep editing'], `${f}: with a change, "Discard changes" asks first`);
       t.eq(await s.focused(), '#js-edit-discard-no', `${f}: the keyboard on "Keep editing"`);
       await s.save('E19-discard-question');
       await s.press('#js-edit-discard-no', { wait: 300 });
