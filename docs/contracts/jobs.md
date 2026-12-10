@@ -110,14 +110,15 @@ How `summary` is read, by the role page in the app (`summaryHTML` in
 
 - `summary` is split on line breaks and each line is trimmed at both ends, so indentation
   never matters. An empty line ends a list and prints nothing.
-- A line is a **list item** when it is `^(?:[-–—•·*]|[0-9]{1,3}[.)])\s+(.+)$`: one of the
-  bullets `-` `–` `—` `•` `·` `*`, or one to three ASCII digits followed by `.` or `)`, then
-  at least one whitespace character, then some text. The marker and the whitespace after it
-  are dropped. Numbered and bulleted items print the same way: a run of items of any marker
+- A line is a **list item** when it is `^(?:[-–—](?![-–—])\s*|[•·*]\s+|[0-9]{1,3}[.)]\s+)(.+)$`:
+  a dash (`-` `–` `—`), with or without whitespace after it (design §17.24 E21), or one of
+  the bullets `•` `·` `*`, or one to three ASCII digits followed by `.` or `)`, each of those
+  then at least one whitespace character; then some text. The marker and the whitespace after
+  it are dropped. Numbered and bulleted items print the same way: a run of items of any marker
   is one unordered list. There are no ordered lists.
 - So these are **not** items, and print as paragraphs: a marker with nothing after it (`-`,
-  `•`, `1.`); a marker with no space after it (`-one`, `*Starred* text`, `-based`); `1.5 hours
-  a week`; `1,000 families`; four or more digits (`2026) …`); a letter (`a. …`); digits other
+  `•`, `1.`); a bullet or number with no space after it (`*Starred* text`, `1.5 hours a
+  week`); two dashes or more (`--`, `—–`); `1,000 families`; four or more digits (`2026) …`); a letter (`a. …`); digits other
   than ASCII (`١. …`). A marker anywhere but the start of the line (`Bring a list * or two`,
   `Faith-based school`) is ordinary text.
 - A line that is not an item, is 60 characters or fewer, does not end in `.`, `!`, `?`, `,`

@@ -308,6 +308,7 @@ public class RoleDocumentRendererTests
     [InlineData("Lead us.\nDuties\n1. one\n2) two", "<p>Lead us.</p><h3>Duties</h3><ul><li>one</li><li>two</li></ul>")]
     [InlineData("Lead us.\nBenefits:\n• one", "<p>Lead us.</p><h3>Benefits</h3><ul><li>one</li></ul>")]
     [InlineData("Lead us.\nYou will do these things.\n* one", "<p>Lead us.</p><p>You will do these things.</p><ul><li>one</li></ul>")]
+    [InlineData("Lead us.\nQualifications\n-No space after the dash\n- A space", "<p>Lead us.</p><h3>Qualifications</h3><ul><li>No space after the dash</li><li>A space</li></ul>")]
     public void A_short_line_just_above_a_list_is_its_heading(string summary, string expected)
     {
         var role = RoleFixtures.Role() with { Summary = summary, HoursNote = null };
@@ -348,6 +349,8 @@ public class RoleDocumentRendererTests
     [InlineData("   - one")]
     [InlineData("-\tone")]
     [InlineData("-   one")]
+    [InlineData("-one")]
+    [InlineData("–one")]
     public void A_line_that_starts_with_a_bullet_or_a_number_is_a_list_item_without_its_marker(string line)
     {
         var role = RoleFixtures.Role() with { Summary = "Lead us.\n" + line + "\nThanks.", HoursNote = null };
@@ -371,12 +374,10 @@ public class RoleDocumentRendererTests
     [InlineData("-")]
     [InlineData("•")]
     [InlineData("1.")]
-    [InlineData("-one")]
     [InlineData("1.5 hours a week")]
     [InlineData("1,000 families")]
     [InlineData("1000. one")]
     [InlineData("2026) one")]
-    [InlineData("-based in Leesburg")]
     [InlineData("Faith-based school")]
     [InlineData("*Starred* text")]
     [InlineData("Bring a list * or two")]

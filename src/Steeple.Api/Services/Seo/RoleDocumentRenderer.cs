@@ -320,10 +320,11 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
 
     /// <summary>
     /// Each line of a summary is a paragraph, a run of list items is one list, and a short line
-    /// just above a list is its heading. An item is a line that starts with a bullet (-, –, —, •,
-    /// ·, *) or one to three digits and . or ), then a space; the marker is dropped. In a text that
-    /// has such a heading, a line of 40 characters or fewer standing alone above a paragraph is a
-    /// heading too (<see cref="StandsAlone"/>). The job site's summaryHTML reads it the same way.
+    /// just above a list is its heading. An item is a line that starts with a dash (-, –, —), with
+    /// or without a space after it, or with a bullet (•, ·, *) or one to three digits and . or ),
+    /// then a space; the marker is dropped. In a text that has such a heading, a line of 40
+    /// characters or fewer standing alone above a paragraph is a heading too
+    /// (<see cref="StandsAlone"/>). The job site's summaryHTML reads it the same way.
     /// <paramref name="panel"/> adds the role panel's classes.
     /// </summary>
     private static void AppendSummary(StringBuilder html, string? summary, bool panel)
@@ -363,7 +364,7 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
         AppendList(html, items, panel);
     }
 
-    [GeneratedRegex(@"^(?:[-–—•·*]|[0-9]{1,3}[.)])\s+(.+)$")]
+    [GeneratedRegex(@"^(?:[-–—](?![-–—])\s*|[•·*]\s+|[0-9]{1,3}[.)]\s+)(.+)$")]
     private static partial Regex ListItem();
 
     private static bool HeadsList(string row, string? next) =>

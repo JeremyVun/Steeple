@@ -15,6 +15,7 @@
     "test:post": "node tools/post-test.mjs",
     "test:probe": "node tools/probe-test.mjs",
     "test:press": "node tools/press-test.mjs",
+    "test:press-post": "node tools/press-post-test.mjs",
     "test:press-posted": "node tools/press-posted-test.mjs"
   },
   "dependencies": {

@@ -114,7 +114,7 @@ export function comboHTML(spec, shown, error) {
   const id = 'js-f-' + spec.field;
   return '<label class="js-label js-label--tight" for="' + id + '">' + esc(spec.label) + '</label>'
     + '<div class="js-combo">'
-    + '<input class="js-input js-combo__input" id="' + id + '" data-combo="' + spec.field + '" type="text" role="combobox" '
+    + '<input class="js-input js-combo__input' + (spec.search ? ' js-combo__input--search' : '') + '" id="' + id + '" data-combo="' + spec.field + '" type="text" role="combobox" '
     + 'aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-list" autocomplete="off" spellcheck="false" '
     + (spec.placeholder ? 'placeholder="' + esc(spec.placeholder) + '" ' : '') + (spec.max ? 'maxlength="' + spec.max + '" ' : '')
     + 'value="' + esc(shown) + '"' + (error ? ' aria-invalid="true" aria-describedby="js-err-' + spec.field + '"' : '') + '>'
@@ -170,7 +170,7 @@ export function install(root, specOf, picked, typed, answer) {
     list.innerHTML = spec.search ? foundHTML(spec, state.found, state.active)
       : rowsHTML(spec, state.whole && exact(spec.options, input.value) ? '' : input.value, state.active);
     // The one line saying nothing was found is drawn in the page's flow, so it never lies over the step's way on.
-    list.style.position = spec.search && !state.found.rows.length ? 'static' : '';
+    list.classList.toggle('is-none', !!spec.search && !state.found.rows.length);
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     holdFloor();
@@ -189,7 +189,7 @@ export function install(root, specOf, picked, typed, answer) {
   function shut(field) {
     const input = inputOf(field);
     const list = listOf(field);
-    if (list) { list.hidden = true; list.innerHTML = ''; list.style.position = ''; }
+    if (list) { list.hidden = true; list.innerHTML = ''; list.classList.remove('is-none'); }
     lowerFloor();
     if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
   }
@@ -286,7 +286,16 @@ export function install(root, specOf, picked, typed, answer) {
 
   root.addEventListener('focusout', (event) => {
     const field = event.target.getAttribute?.('data-combo');
-    if (field && event.target.tagName === 'INPUT') close(field, true);
+    if (field && event.target.tagName === 'INPUT') {
+      close(field, true);
+      // Text that is an entry in another letter case is that entry.
+      const spec = specOf(field);
+      const hit = spec && !spec.search ? exact(spec.options, event.target.value) : null;
+      if (hit && event.target.value.trim() !== hit[1]) {
+        event.target.value = hit[1];
+        typed(field, hit[1]);
+      }
+    }
     if (state.pressing === field) state.pressing = null;
   });
 
@@ -342,6 +351,11 @@ export function install(root, specOf, picked, typed, answer) {
     },
     pick(el) {
       chooseRow(el);
+    },
+    /** The focus the form gives `field` next does not open its list; a press or typing still does. */
+    calm(field) {
+      state.quiet = field;
+      window.setTimeout(() => { if (state.quiet === field) state.quiet = null; }, 0);
     },
   };
 }

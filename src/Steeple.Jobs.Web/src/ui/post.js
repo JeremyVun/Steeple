@@ -5,6 +5,7 @@
 import * as session from '@steeple-data/session.js';
 
 import { account, jobsReadAt, organizationNamed, refreshJobs, roleById, tookJob } from '../data/account.js';
+import { mayBeSignedIn } from '../data/returning.js';
 import { addJob, forgetDetail, fromWire, keepDetail } from '../data/board.js';
 import * as draftStore from '../data/draft.js';
 import * as events from '../data/events.js';
@@ -21,6 +22,7 @@ import { bodyHTML, factsHTML, webAddress } from './role.js';
 import * as signIn from './signIn.js';
 
 const { STEPS } = draftStore;
+draftStore.ownedBy(() => session.currentUser()?.id ?? null);
 const FORM_STEPS = STEPS.map(([id]) => id);
 
 const UNREADABLE = 'Couldn’t read that page. Fill in the form below instead.';
@@ -67,11 +69,12 @@ let host = { redraw() {}, keep() {}, toPosted() {} };
 
 function fresh() {
   return {
-    step: null, mode: 'blank', url: '', error: '', importing: false, draft: null, errors: {}, problem: '', said: '',
+    step: null, mode: 'blank', url: '', error: '', importing: false, draft: null, errors: {}, problem: '',
     attempt: null, sending: false, pending: false, editId: null, made: null,
     linkOpen: false, linkAsk: false, linkCopied: false, seen: [], trail: [], shown: {}, reviewAt: 0, drawn: 0,
     orgOpen: false, kindOpen: false, base: null, orgBase: null,
     owner: null, was: null, elsewhere: false, fresh: false, reading: false, openedAt: Date.now(), saved: false,
+    posting: window.crypto.randomUUID(), before: null, fromReview: false, keptAt: 0, shownAt: 0,
   };
 }
 
@@ -80,8 +83,9 @@ function fromHeld(held) {
     mode: held.mode, step: held.step, url: held.url, draft: held.draft, editId: held.editId,
     attempt: held.attempt && typeof held.attempt === 'object' ? held.attempt : null,
     seen: held.seen ?? [], base: held.base ?? null, orgBase: held.orgBase ?? null, owner: held.owner ?? null, was: held.was ?? null,
-    elsewhere: held.elsewhere === true,
+    elsewhere: held.elsewhere === true, before: held.before ?? null, fromReview: held.fromReview === true, keptAt: held.savedAt ?? 0,
   });
+  if (held.posting) p.posting = held.posting;
   p.saved = touched(p);
   return p;
 }
@@ -102,6 +106,7 @@ function viewed(stepId) {
   if (!p || p.seen.indexOf(stepId) !== -1) return;
   p.seen.push(stepId);
   events.postStepViewed(stepId);
+  if (p.draft && !p.made) p.keptAt = draftStore.save(kindOf(p), p) || p.keptAt;
 }
 
 /* The session a reload restores is still being asked for. */
@@ -112,8 +117,8 @@ export const step = () => {
   const p = S.post;
   if (p && p.step === 'published' && p.made) return 'published';
   if (!p) return 'signin';
-  // A step kept in the tab stays its step while a reload restores the session, rather than flashing the sign-in.
-  if (restoring() && isFormStep(p.step) && (p.draft || p.mode === 'edit')) return p.step;
+  // A step kept for this browser stays its step while a reload restores the session, rather than flashing the sign-in.
+  if (restoring() && isFormStep(p.step) && (p.draft || p.mode === 'edit' || mayBeSignedIn())) return p.step;
   // Changes not yet saved wait at the edit's own address for their owner to sign in again.
   if (signIn.state() !== 'in') return 'signin';
   return p.step || 'organization';
@@ -193,15 +198,15 @@ function readRole(p) {
   });
 }
 
-/* A role being written is its writer's: one another account left in this tab is dropped unseen. */
+/* A role being written is its writer's. Shown before anyone was known to be signed in, the screen takes up what the
+   account keeps once it is; another account's role in memory gives way to this account's own. */
 function claim() {
   const p = S.post;
   const me = session.currentUser()?.id ?? null;
-  if (!p || !me) return;
-  if (p.owner && p.owner !== me) {
-    draftStore.forget(kindOf(p), p.editId);
+  if (!p || !me || p.made) return;
+  if ((p.owner && p.owner !== me) || (!p.owner && !p.draft)) {
     S.post = null;
-    arrive(p.mode === 'edit' ? p.editId : null);
+    arrive(p.mode === 'edit' ? p.editId : null, p.step, p.posting);
   }
   S.post.owner = me;
 }
@@ -248,7 +253,7 @@ function leaveEdit() {
  * The screen is being shown: for a new role, or for changes to the role
  * `editId`. `wanted` is the step the history entry was made on, when it has one.
  */
-export function arrive(editId, wanted) {
+export function arrive(editId, wanted, posting) {
   if (editId) {
     if (!(S.post && S.post.mode === 'edit' && S.post.editId === editId)) {
       leaveEdit();
@@ -263,9 +268,18 @@ export function arrive(editId, wanted) {
     if (!isFormStep(wanted)) reopened(p);
     p.step = isFormStep(wanted) ? wanted : 'review';
     p.drawn += 1;
+    p.shownAt = Date.now();
     return;
   }
-  if (!S.post || S.post.mode === 'edit') {
+  // Every history entry of a posting that has been published shows it published; a new role starts only from "Post a role".
+  const made = draftStore.publishedBy(posting) ?? (S.post?.made && S.post.posting === posting ? S.post.made : null);
+  if (made) {
+    if (!(S.post?.made && S.post.posting === posting)) S.post = Object.assign(fresh(), { posting, made });
+    S.post.step = 'published';
+    S.post.drawn += 1;
+    return;
+  }
+  if (!S.post || S.post.mode === 'edit' || S.post.made) {
     leaveEdit();
     const held = draftStore.restore('new');
     S.post = held ? fromHeld(held) : fresh();
@@ -274,16 +288,20 @@ export function arrive(editId, wanted) {
   let next = wanted || p.step;
   const t = p.trail;
   if (t.length >= 2 && t[t.length - 2] === next) t.pop();
-  // A role that has been published is not offered for publishing again.
-  if (p.made && next !== 'published') { S.post = fresh(); return; }
   // The Published entry carries the role it shows, so a reload of it shows it again.
   const shown = window.history.state?.made;
-  if (next === 'published' && !p.made && !p.draft && shown?.id) p.made = shown;
-  if (next === 'published' && !p.made) next = 'review';
-  if (!isFormStep(next) && next !== 'published') next = isFormStep(p.step) ? p.step : null;
-  // The steps of a role not yet begun are chosen when it begins (`begun`).
-  p.step = p.made ? 'published' : p.draft ? next || firstStepFor(p.draft) : null;
+  if (next === 'published' && !p.draft && shown?.id) {
+    Object.assign(p, { made: shown, step: 'published' });
+    p.drawn += 1;
+    return;
+  }
+  if (next === 'published') next = 'review';
+  if (!isFormStep(next)) next = isFormStep(p.step) ? p.step : null;
+  if (next === 'review') p.fromReview = false;
+  // The steps of a role not yet begun are chosen when it begins (`begun`); until the session is known, the entry's own step stands.
+  p.step = p.draft ? next || firstStepFor(p.draft) : session.currentUser() ? null : next;
   p.drawn += 1;
+  p.shownAt = Date.now();
 }
 
 /** "Post a role" was pressed: a role already begun is picked up where it was left. */
@@ -303,15 +321,18 @@ function begun() {
   const orgs = organizations();
   if (orgs.length) draftStore.useOrganization(draft, orgs[0], newestRoleOf(orgs[0].name));
   const first = firstStepFor(draft);
-  Object.assign(p, { mode: 'blank', draft, step: first, trail: [first], seen: first === 'role' ? ['organization'] : [] });
+  Object.assign(p, { mode: 'blank', draft, step: first, trail: [first], seen: first === 'role' ? ['organization'] : [], before: null, fromReview: false });
   p.orgBase = orgs.length ? draftStore.orgOf(draft) : null;
   p.owner = session.currentUser()?.id ?? null;
   p.base = draftStore.answersOf(draft);
   p.drawn += 1;
-  draftStore.save('new', p);
+  p.keptAt = draftStore.save('new', p);
   events.postStarted('blank');
-  try { window.history.replaceState(Object.assign({}, window.history.state || {}, { post: first }), ''); } catch { /* the address still reads */ }
+  try { window.history.replaceState(Object.assign({}, window.history.state || {}, { post: first, posting: p.posting }), ''); } catch { /* the address still reads */ }
 }
+
+/** The posting the screen shows, which names its history entries. */
+export const posting = () => S.post?.posting ?? null;
 
 /* ── pieces every step uses ─────────────────────────────────────────── */
 
@@ -442,9 +463,10 @@ function roleStepHTML() {
 
 /* ── Pay and dates ──────────────────────────────────────────────────── */
 
+const PERIODS = [['year', 'a year'], ['month', 'a month'], ['hour', 'an hour']];
+
 function payStepHTML() {
   const d = S.post.draft;
-  const periods = [['year', 'a year'], ['hour', 'an hour'], ['month', 'a month']];
   return '<p class="js-label" id="js-pay-label">Pay (optional)</p><p class="js-note js-field__note js-field__note--above">Applicants look at pay first.</p>'
     + '<div class="js-payrow" role="group" aria-labelledby="js-pay-label">'
     + '<span class="js-money"><span class="js-money__sign" aria-hidden="true">$</span>'
@@ -452,10 +474,11 @@ function payStepHTML() {
     + esc(d.payMin) + '"' + invalid('pay') + '></span>'
     + '<span class="js-money"><span class="js-money__sign" aria-hidden="true">$</span>'
     + '<input class="js-input js-input--num" id="js-pay-max" data-field="payMax" inputmode="decimal" aria-label="Highest pay in dollars (optional)" placeholder="To" value="'
-    + esc(d.payMax) + '"></span>'
-    + '<select class="js-input js-select js-select--short" id="js-pay-period" data-field="payPeriod" aria-label="Pay period">'
-    + periods.map(([value, label]) => '<option value="' + value + '"' + (value === d.payPeriod ? ' selected' : '') + '>' + label + '</option>').join('')
-    + '</select></div>' + errorHTML('pay')
+    + esc(d.payMax) + '"></span></div>'
+    + '<div class="js-seg js-seg--period" role="radiogroup" aria-label="Pay period" id="js-pay-period">'
+    + PERIODS.map(([value, label]) => '<button type="button" class="js-seg__opt" role="radio" aria-checked="' + (d.payPeriod === value)
+      + '" tabindex="' + (d.payPeriod === value ? 0 : -1) + '" id="js-period-' + value + '" data-act="post-period" data-value="' + value + '">' + label + '</button>').join('')
+    + '</div>' + errorHTML('pay')
     + checkHTML('js-f-housing', 'post-housing', d.housing, 'Housing is provided')
     + closesHTML(d);
 }
@@ -614,6 +637,8 @@ function goRow(label, disabled, act) {
   const p = S.post;
   // When editing, Review is where every change starts and ends, and each step can save. The first step's Back is the browser's.
   const backLabel = p.mode === 'edit' ? 'Back to review' : 'Back';
+  // A new role's step opened from Review returns there with its main button (E8).
+  if (p.fromReview && p.mode !== 'edit' && act === 'post-next') label = 'Back to review';
   // A step with no Back keeps its room on a phone, so the button beside it stays where it is on every step.
   const back = (p.mode === 'edit' ? p.step === 'review' : isFirst(p))
     ? '<span class="js-textbtn js-step__back js-step__back--held" aria-hidden="true">' + backLabel + '</span>'
@@ -621,8 +646,9 @@ function goRow(label, disabled, act) {
   // What stopped a publish or a save is said in the bar it was pressed in, which a phone keeps on screen.
   const problem = p.step === 'review' || p.mode === 'edit'
     ? '<p class="js-q__error js-step__problem" id="js-post-problem" tabindex="-1"' + (p.problem ? '' : ' hidden') + '>' + esc(p.problem) + '</p>' : '';
-  return '<div class="js-step__go" id="js-step-go">' + problem + '<button type="button" class="pill pill--primary" id="js-next" data-act="' + act + '"'
-    + (disabled ? ' disabled' : '') + '>' + esc(label) + '</button>' + back + '</div>';
+  const go = '<button type="button" class="pill pill--primary" id="js-next" data-act="' + act + '"' + (disabled ? ' disabled' : '') + '>' + esc(label) + '</button>';
+  // The keyboard meets them in the order they are drawn: Back first on a phone, where it is at the bar's left.
+  return '<div class="js-step__go" id="js-step-go">' + problem + (isPhone() ? back + go : go + back) + '</div>';
 }
 
 /* "Draft saved" (design §17.16, §17.17), beside "Step n of 5" on a phone and beside "Post a role" on desktop, once a written role has been kept.
@@ -666,17 +692,26 @@ function linkHTML() {
     + '<div id="js-botcheck-slot"></div>' + ask + '</div>';
 }
 
+/* On the first step after a fill, which link filled it and the way to put the form back, until an answer changes (E6). */
+function filledHTML() {
+  const p = S.post;
+  if (!p.before || p.mode !== 'import' || !isFirst(p)) return '';
+  return '<p class="js-lead js-step__lead js-step__said" role="status" id="js-post-said">Filled in from ' + esc(p.draft.host || 'your link') + '. '
+    + '<button type="button" class="js-textbtn js-step__undo" id="js-fill-undo" data-act="post-link-undo">Undo</button></p>';
+}
+
 function stepHTML() {
   const p = S.post;
   const at = FORM_STEPS.indexOf(p.step);
   viewed(p.step);
-  const told = p.step === 'review' && p.elsewhere ? ELSEWHERE : p.said;
-  const said = told ? '<p class="js-lead js-step__lead js-step__said" role="status" id="js-post-said">' + esc(told) + '</p>' : '';
+  const said = filledHTML() || (p.step === 'review' && p.elsewhere
+    ? '<p class="js-lead js-step__lead js-step__said" role="status" id="js-post-said">' + esc(ELSEWHERE) + '</p>' : '');
   const body = p.step === 'organization' ? organizationHTML() : p.step === 'role' ? roleStepHTML()
     : p.step === 'pay' ? payStepHTML() : p.step === 'description' ? descriptionHTML() : reviewHTML();
   const go = p.step === 'review' ? '' : p.mode === 'edit' ? goRow(goLabel(p), p.sending, 'post-publish') : goRow('Next', p.sending, 'post-next');
   return '<div class="js-page js-page--top js-step" data-step="' + p.step + '">' + linkHTML()
-    + '<div class="js-step__top"><p class="js-step__count" id="js-step-count">Step ' + (at + 1) + ' of ' + FORM_STEPS.length + '</p>' + savedHTML('count') + '</div>'
+    + (p.mode === 'edit' ? '' : '<div class="js-step__top"><p class="js-step__count" id="js-step-count">Step ' + (at + 1) + ' of ' + FORM_STEPS.length + '</p>'
+      + savedHTML('count') + '</div>')
     + '<h1 class="js-h1 js-step__title" id="js-step-title" tabindex="-1">' + esc(stepName(p.step)) + '</h1>'
     + said + body + go + quietHTML() + '</div>';
 }
@@ -708,7 +743,7 @@ export function postLeft() {
     const made = roleById(p.made.id);
     return made && !isPhone() ? rolesLeft(made) : { head: '<h1 class="js-office__title">' + esc(p.made.employer?.name ?? '') + '</h1>', list: '' };
   }
-  if (p.draft && isFormStep(p.step) && (signIn.ready() || restoring())) {
+  if ((p.draft || (restoring() && mayBeSignedIn())) && isFormStep(p.step) && (signIn.ready() || restoring())) {
     return { head: '<div class="js-office__titled"><p class="js-office__title">Post a role</p>' + savedHTML('steps') + '</div>', list: stepListHTML(p) };
   }
   return { head: '<h1 class="js-office__title">Post a role for free</h1>', list: isPhone() ? '' : stepListHTML(null) };
@@ -769,8 +804,9 @@ export function postSheet() {
     p.reviewAt = Date.now();
     host.keep();
   }
-  if (p.step === 'review') return { key: 'post-review:' + p.reviewAt, html: stepHTML(), sync: syncReview };
-  return { key: 'post-step:' + p.step + ':' + p.drawn, html: stepHTML() };
+  const layout = isPhone() ? ':phone' : '';
+  if (p.step === 'review') return { key: 'post-review:' + p.reviewAt + layout, html: stepHTML(), sync: syncReview };
+  return { key: 'post-step:' + p.step + ':' + p.drawn + layout, html: stepHTML() };
 }
 
 /* ── what each press does ───────────────────────────────────────────── */
@@ -786,8 +822,18 @@ export function install(page) {
 
   function keep() {
     window.clearTimeout(saving);
+    saving = 0;
     const p = S.post;
-    if (!p || !p.draft || p.made || !draftStore.save(kindOf(p), p) || p.saved || !touched(p)) return;
+    if (!p || !p.draft || p.made) return;
+    // "Undo" stands for the fill alone: once an answer changes it would throw the change away.
+    if (p.before && draftStore.answersOf(p.draft) !== p.base) {
+      p.before = null;
+      document.getElementById('js-fill-undo')?.remove();
+    }
+    const at = draftStore.save(kindOf(p), p);
+    if (!at) return;
+    p.keptAt = at;
+    if (p.saved || !touched(p)) return;
     p.saved = true;
     for (const where of ['count', 'steps']) {
       const said = document.getElementById('js-saved-' + where);
@@ -800,8 +846,36 @@ export function install(page) {
     saving = window.setTimeout(keep, 300);
   }
 
-  // A tab closed or reloaded mid-word still keeps the word.
-  window.addEventListener('pagehide', keep);
+  // A tab closed, reloaded or left mid-word still keeps the word. One with nothing new to keep writes nothing, so a
+  // tab left behind never puts its older copy over what another tab has since kept.
+  const flush = () => { if (saving) keep(); };
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush();
+    else takeUp();
+  });
+
+  /* A tab shown again takes up what another tab has kept since, or lets go of a role another tab published or discarded. */
+  function takeUp() {
+    const p = S.post;
+    const me = session.currentUser()?.id ?? null;
+    if (!p || !me || p.made || p.owner !== me || !p.draft) return;
+    const held = draftStore.restore(kindOf(p), p.editId);
+    const at = held?.savedAt ?? 0;
+    if (at === p.keptAt || (held && at < p.keptAt)) return;
+    if (held) {
+      const now = fromHeld(held);
+      ['mode', 'url', 'draft', 'attempt', 'seen', 'base', 'orgBase', 'was', 'elsewhere', 'before', 'posting', 'keptAt', 'saved'].forEach((key) => { p[key] = now[key]; });
+      p.shown = {};
+      p.errors = {};
+      p.drawn += 1;
+      p.reviewAt = Date.now();
+    } else {
+      S.post = null;
+      if (S.screen === 'post') arrive(p.mode === 'edit' ? p.editId : null);
+    }
+    if (S.screen === 'post') page.render();
+  }
 
   // On desktop the step scrolls under the bar. The link at its top is drawn whole or not at all, never cut by the bar's edge.
   page.sheet.addEventListener('scroll', () => {
@@ -827,12 +901,12 @@ export function install(page) {
     signedIn = !!held;
     const me = session.currentUser()?.id ?? null;
     if (!me) return;
-    draftStore.forgetOthers(me);
     const p = S.post;
     if (!p) return;
     const theirs = !!p.owner && p.owner !== me;
     if (theirs) {
       window.clearTimeout(saving);
+      saving = 0;
       S.post = null;
     } else if (p.mode === 'edit' && back) reopened(p);
     if (S.screen === 'post' && (theirs || back)) redraw();
@@ -852,9 +926,12 @@ export function install(page) {
     document.getElementById('js-edit-discard')?.focus({ preventScroll: true });
   }
 
+  /* The form puts the keyboard in a field; a list box given it this way stays closed, its sentence in view, until the person presses or types (E12). */
   function focus(id) {
     const el = document.getElementById(id);
     if (!el) return;
+    const field = el.getAttribute('data-combo');
+    if (field && document.activeElement !== el) comboUi.calm(field);
     el.scrollIntoView({ block: 'center' });
     el.focus({ preventScroll: true });
   }
@@ -863,22 +940,27 @@ export function install(page) {
   function markEntry() {
     const held = window.history.state || {};
     if (held.post || !S.post) return;
-    try { window.history.replaceState(Object.assign({}, held, { post: S.post.step }), ''); } catch { /* the address still reads */ }
+    try { window.history.replaceState(Object.assign({}, held, { post: S.post.step, posting: S.post.posting }), ''); } catch { /* the address still reads */ }
   }
 
   function toStep(next, mode) {
     const p = S.post;
     if (mode === 'push') markEntry();
     if (p.step === 'review' && next !== 'review') p.elsewhere = false;
+    if (next === 'review') p.fromReview = false;
     p.step = next;
     p.drawn += 1;
     if (next === 'review') p.reviewAt = Date.now();
     if (mode === 'push') p.trail.push(next);
     keep();
-    page.commit(mode || 'push', { sheetTop: true, listTop: true }, { post: next });
+    page.commit(mode || 'push', { sheetTop: true, listTop: true }, { post: next, posting: p.posting });
     window.scrollTo(0, 0);
+    p.shownAt = Date.now();
     if (isFormStep(next)) document.getElementById('js-step-title')?.focus({ preventScroll: true });
   }
+
+  /* A second press of a double tap lands on the step the first one drew, where the same place may hold its Next or Back (E1). */
+  const tooSoon = () => !!S.post && Date.now() - S.post.shownAt < 400;
 
   const comboUi = combo.install(
     page.sheet,
@@ -896,7 +978,10 @@ export function install(page) {
       delete p.errors[field];
       keep();
       redraw();
-      document.getElementById('js-f-' + field)?.focus({ preventScroll: true });
+      const box = document.getElementById('js-f-' + field);
+      box?.focus({ preventScroll: true });
+      // What is typed next replaces the choice, however it was made.
+      box?.select();
     },
     (field, text) => {
       const p = S.post;
@@ -939,6 +1024,18 @@ export function install(page) {
     },
   );
 
+  // Whatever takes the keyboard is brought out from under the pinned bar (E9), after the browser's own scroll and the lists' (focusin above).
+  page.sheet.addEventListener('focusin', (event) => {
+    const el = event.target;
+    const bar = document.getElementById('js-step-go');
+    if (!bar || bar.contains(el) || S.screen !== 'post') return;
+    const under = bar.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const over = box.bottom + 12 - under.top;
+    if (!under.height || over <= 0 || box.top >= under.bottom || !['fixed', 'sticky'].includes(getComputedStyle(bar).position)) return;
+    if (isPhone()) window.scrollBy(0, over); else page.sheet.scrollTop += over;
+  });
+
   /* A text longer than the API stores is kept whole, and its field says how far over it is as it is typed. */
   function sayOver(key, el) {
     const slot = document.getElementById('js-err-' + key);
@@ -952,9 +1049,8 @@ export function install(page) {
     } else el.removeAttribute('aria-invalid');
   }
 
-  /* A kind of role read from the title fills in until the person chooses one themselves. When the
-     title settles it, the list gives way to one line; only that part of the step is written again, so
-     the title keeps its caret. */
+  /* A kind of role read from the title fills in until the person chooses one themselves. While the title is typed in
+     only the box's text changes: nothing under the person moves. */
   function guessType(title) {
     const p = S.post;
     const d = p.draft;
@@ -964,14 +1060,39 @@ export function install(page) {
     d.typeGuessed = !!guess;
     delete p.shown.roleType;
     if (guess) delete p.errors.roleType;
-    const slot = document.getElementById('js-kind');
-    if (!slot) return;
     const box = document.getElementById('js-f-roleType');
-    if (box && !kindSettled(p)) box.value = guess ? labelOf(ROLE_LABELS, guess) : '';
-    else slot.innerHTML = kindHTML();
-    const error = document.getElementById('js-err-roleType');
-    if (error && !p.errors.roleType) error.hidden = true;
+    if (box) box.value = guess ? labelOf(ROLE_LABELS, guess) : '';
+    const said = document.getElementById('js-kind-said');
+    if (said && guess) said.textContent = 'Listed under ' + labelOf(ROLE_LABELS, guess) + '.';
   }
+
+  /* When the title settles the kind, the list gives way to one line (and back). That part of the step is written again
+     once the title is left, never while it is typed in. */
+  function settleKind(leaving) {
+    const p = S.post;
+    const slot = document.getElementById('js-kind');
+    if (!p || !p.draft || !slot || (!leaving && document.activeElement?.id === 'js-f-title')) return;
+    // The person went to the list itself: it stays a list.
+    if (slot.contains(document.activeElement) && slot.querySelector('#js-f-roleType')) p.kindOpen = true;
+    const error = document.getElementById('js-err-roleType');
+    if (!!slot.querySelector('#js-kind-line') !== kindSettled(p)) slot.innerHTML = kindHTML();
+    else if (error && !p.errors.roleType) error.hidden = true;
+  }
+
+  // The title is left by Tab before the focus moves, so the focus goes on to what is drawn after it. Left by a press,
+  // the slot waits for the press's click, so nothing moves between its down and its up.
+  let pressed = false;
+  let settling = 0;
+  const afterPress = () => { window.clearTimeout(settling); settling = window.setTimeout(() => settleKind(false), 0); };
+  document.addEventListener('pointerdown', () => { pressed = true; }, true);
+  document.addEventListener('pointercancel', () => { pressed = false; }, true);
+  document.addEventListener('click', () => { if (pressed) { pressed = false; afterPress(); } }, true);
+  page.sheet.addEventListener('focusout', (event) => {
+    if (event.target.id !== 'js-f-title') return;
+    if (!pressed) { afterPress(); return; }
+    window.clearTimeout(settling);
+    settling = window.setTimeout(() => { pressed = false; settleKind(false); }, 800);
+  });
 
   /* The kind of organization read from its name, as the kind of role is read from the title, until the person chooses one.
      It is written into the box as its value, so the name keeps its caret. */
@@ -1000,6 +1121,7 @@ export function install(page) {
   /* What a page read from a link becomes: the role it describes, with the person's own organization when it names one. */
   function fromLink(made) {
     const p = S.post;
+    const before = { draft: draftStore.copyOf(p.draft), mode: p.mode, base: p.base, orgBase: p.orgBase, url: p.url };
     const known = organizationNamed(made.employer);
     let orgBase = null;
     if (known) {
@@ -1010,9 +1132,9 @@ export function install(page) {
     } else if (organizations().length) made.pick = '';
     made.typeGuessed = !!made.roleType && draftStore.guessRoleType(made.title) === made.roleType;
     Object.assign(p, {
-      mode: 'import', draft: made, said: 'Filled in from ' + (made.host || 'your link') + '.', errors: {}, problem: '', attempt: null,
+      mode: 'import', draft: made, errors: {}, problem: '', attempt: null,
       linkOpen: false, linkAsk: false, importing: false, error: '', shown: {}, orgOpen: false, kindOpen: false,
-      orgBase,
+      orgBase, before,
     });
     p.base = draftStore.answersOf(made);
     events.postStarted('import');
@@ -1122,12 +1244,13 @@ export function install(page) {
       return;
     }
     p.made = made;
+    draftStore.markPublished(p.posting, made);
     addJob(fromWire(made));
     keepDetail(made);
     void refreshJobs();
     page.reloadBoard();
     p.step = 'published';
-    page.commit('replace', { sheetTop: true, listTop: true }, { post: 'published', made });
+    page.commit('replace', { sheetTop: true, listTop: true }, { post: 'published', made, posting: p.posting });
     window.scrollTo(0, 0);
     document.getElementById('js-see-role')?.focus({ preventScroll: true });
   }
@@ -1253,30 +1376,52 @@ export function install(page) {
     if (town) Object.assign(d, { location: town, locationText: town.label });
   }
 
+  /* What the step's own checks find, and a date box holding part of a date, which leaves no value for them to read. */
+  function wrongHere() {
+    const p = S.post;
+    const wrong = draftStore.problems(p.draft, p.step, ask());
+    const date = document.getElementById('js-f-closes');
+    if (p.step === 'pay' && p.draft.closesOnDate && !p.draft.closes && date?.validity.badInput) wrong.closes = 'That date isn’t complete.';
+    return wrong;
+  }
+
+  /* `back`: the step was opened from Review, which its main button returns to. */
   function next() {
     const p = S.post;
-    if (p.sending) return;
+    if (p.sending || tooSoon()) return;
     if (p.step === 'role') settleLocation();
-    const wrong = draftStore.problems(p.draft, p.step, ask());
+    const wrong = wrongHere();
     if (Object.keys(wrong).length) {
       p.errors = wrong;
+      const first = draftStore.FIELD_ORDER.find((key) => wrong[key]);
+      if (first && COMBOS[first]) comboUi.calm(first);
       keep();
       redraw();
-      const first = draftStore.FIELD_ORDER.find((key) => wrong[key]);
       focus(first === 'pay' ? 'js-pay-min' : first === 'employment' ? 'js-hours-fullTime' : 'js-f-' + first);
       return;
     }
     p.errors = {};
-    p.said = '';
     if (p.step === 'organization') p.draft.website = draftStore.webLink(p.draft.website);
+    if (p.fromReview) { toReview(); return; }
     const at = FORM_STEPS.indexOf(p.step);
     const target = p.mode === 'import' ? firstOpenAfter(p.step) : FORM_STEPS[at + 1];
     toStep(target, 'push');
   }
 
+  /* Back to Review from a step its Edit opened: through history when Review is the entry before, as Back would go. */
+  function toReview() {
+    const t = S.post.trail;
+    if (t.length >= 2 && t[t.length - 1] === S.post.step && t[t.length - 2] === 'review' && page.depth() > 0) {
+      t.pop();
+      window.history.back();
+      return;
+    }
+    toStep('review', 'push');
+  }
+
   function prev() {
     const p = S.post;
-    if (isFirst(p)) return;
+    if (isFirst(p) || tooSoon()) return;
     const at = FORM_STEPS.indexOf(p.step);
     const target = p.mode === 'edit' ? 'review' : FORM_STEPS[at - 1];
     p.errors = {};
@@ -1301,6 +1446,12 @@ export function install(page) {
     to.click();
     document.getElementById(to.id)?.focus({ preventScroll: true });
     return true;
+  }
+
+  function cancelLink() {
+    Object.assign(S.post, { linkOpen: false, linkAsk: false, error: '' });
+    redraw();
+    document.getElementById('js-fill-open')?.focus({ preventScroll: true });
   }
 
   /* Signed out with nothing of an edit held, the list of posted roles asks for the sign-in. */
@@ -1340,19 +1491,21 @@ export function install(page) {
         if (slot) slot.hidden = true;
       }
       sayOver(key, el);
-      if (el.tagName === 'SELECT') {
-        keep();
-        redraw();
-      } else {
-        keepSoon();
-      }
+      keepSoon();
       return true;
     },
     keydown(event) {
       if (S.screen !== 'post') return false;
       if (event.key === 'Escape' && S.post?.discardAsk) { keepEditing(); return true; }
       if (comboUi.keydown(event)) return true;
+      const inLink = event.target.closest?.('#js-fill') || event.target === document.body;
+      if (event.key === 'Escape' && S.post?.linkOpen && !S.post.importing && inLink) {
+        event.preventDefault();
+        cancelLink();
+        return true;
+      }
       if (moveRadio(event)) return true;
+      if (event.key === 'Tab' && event.target.id === 'js-f-title') { settleKind(true); return false; }
       if (event.key !== 'Enter') return false;
       const el = event.target;
       if (el.id === 'js-url') { void importLink(); event.preventDefault(); return true; }
@@ -1370,12 +1523,16 @@ export function install(page) {
         redraw();
         document.getElementById('js-url')?.focus({ preventScroll: true });
       },
-      'post-link-cancel': () => {
-        Object.assign(S.post, { linkOpen: false, linkAsk: false, error: '' });
+      'post-link-cancel': cancelLink,
+      'post-import': importLink,
+      'post-link-undo': () => {
+        const p = S.post;
+        if (!p.before) return;
+        Object.assign(p, p.before, { before: null, errors: {}, problem: '', attempt: null, shown: {}, orgOpen: false, kindOpen: false, linkOpen: false });
+        keep();
         redraw();
         document.getElementById('js-fill-open')?.focus({ preventScroll: true });
       },
-      'post-import': importLink,
       'post-link-replace': () => { void readLink(); },
       'post-link-keep': () => {
         S.post.linkAsk = false;
@@ -1396,6 +1553,7 @@ export function install(page) {
         // A "Still needed" item opens its field with the same sentence beside it.
         const wrong = field ? draftStore.allProblems(p.draft, ask())[field] : null;
         if (wrong) p.errors = { [field]: wrong };
+        if (p.step === 'review' && p.mode !== 'edit') p.fromReview = true;
         toStep(target, 'push');
         const highest = field === 'pay' && wrong && /highest/.test(wrong);
         if (field) focus(field === 'pay' ? (highest ? 'js-pay-max' : 'js-pay-min') : 'js-f-' + field);
@@ -1445,7 +1603,17 @@ export function install(page) {
         redraw();
       },
       'post-housing': () => { S.post.draft.housing = !S.post.draft.housing; keep(); redraw(); },
-      'post-publish': () => { if (S.post.mode === 'edit') void saveEdit(); else void publish(); },
+      'post-period': (el) => {
+        const p = S.post;
+        p.draft.payPeriod = el.getAttribute('data-value');
+        delete p.errors.pay;
+        keep();
+        redraw();
+      },
+      'post-publish': () => {
+        if (tooSoon()) return;
+        if (S.post.mode === 'edit') void saveEdit(); else void publish();
+      },
       'post-published-posted': () => { page.toPosted(S.post.made.id); },
       'post-copy-link': () => {
         page.copy(router.roleAddress(S.post.made.slug));

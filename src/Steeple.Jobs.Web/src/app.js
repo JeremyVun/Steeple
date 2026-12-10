@@ -446,7 +446,7 @@ function fromAddress() {
   S.postedApplicationId = route.applicationId || null;
   S.postEditId = route.screen === 'post' ? a.edit : null;
   S.screen = route.screen;
-  if (S.screen === 'post') post.arrive(S.postEditId, window.history.state?.post);
+  if (S.screen === 'post') post.arrive(S.postEditId, window.history.state?.post, window.history.state?.posting);
   if (S.screen === 'applied') S.open = !!S.selectedId;
 
   const slug = route.slug;
@@ -513,7 +513,8 @@ window.addEventListener('popstate', (event) => {
     try { window.history.replaceState(st, '', address()); } catch { /* see saveScroll */ }
   }
   render();
-  if (isPhone()) window.scrollTo(0, st.winY || 0);
+  // A posting step is drawn from its top, whatever the entry's scroll was when it was left (E22).
+  if (isPhone()) window.scrollTo(0, S.screen === 'post' ? 0 : st.winY || 0);
   else if (st.listY != null) listEl.scrollTop = st.listY;
   sheetEl.scrollTop = 0;
   if (S.selectedId && !S.open && S.screen === 'browse' && st.listY == null && st.winY == null) showRow(S.selectedId);
@@ -977,7 +978,7 @@ const ACT = {
   post: () => {
     S.postEditId = null;
     post.begin();
-    goScreen('post', null, { post: post.step() });
+    goScreen('post', null, { post: post.step(), posting: post.posting() });
   },
   'account-reload': () => { void loadAccount(); },
   ...accountUi.actions,

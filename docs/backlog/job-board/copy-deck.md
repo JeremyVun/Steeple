@@ -446,6 +446,24 @@ Changed:
   first.") says nothing about applications until they are read: "Live on Steeple." alone
   while "Loading applications" shows, never "No applications yet." before it is known.
 
+**Round 12 (19n, posting form) (design §17.24, the rulings on the employer-side hands-on
+pass). These overrule every earlier round, §1 and §2 where they differ.**
+
+Changed:
+
+- The pay period is three pills, "a year", "a month", "an hour", in place of the list
+  ("Pay period" names the group for a screen reader).
+- A pay of zero or less: "Enter an amount above zero." (was the numbers-only sentence).
+- A closing date half typed or impossible: "That date isn’t complete." (was "Choose a
+  date.", which stays for an empty box).
+- Editing a published role shows no "Step n of 5".
+
+Added:
+
+- "Undo": after "Filled in from {host}." on the first step, until an answer changes.
+- "Back to review": the main button of a new role's step opened from Review's "Edit" (an
+  edit's Back already says it).
+
 ## 1. Names
 
 One thing has one name everywhere on the site.
