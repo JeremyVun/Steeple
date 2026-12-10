@@ -343,8 +343,10 @@ Shared with the venue site, imported through the alias `@steeple-data`
   pass, as the count line says it. Choosing one keeps the filters, so the board may be the
   empty one with "Clear filters"; "No matching place" is said only when no place with roles
   matches the text. With nothing typed the box still lists "Anywhere in the United States"
-  and the places with more than one role under the filters. "Remote roles" is not a place
-  and is offered only when a remote role passes the filters. The open list is
+  and the places with more than one role under the filters. "Remote roles" is offered
+  whenever the board has a remote role, with its count under the filters ("No roles" when
+  none passes, design §17.25); choosing it shows the region's list, where the Remote band
+  stands when a remote role passes. The open list is
   no taller than the visual viewport leaves below it (`fitSuggest`, again on each resize of
   either viewport), and scrolls itself to keep the highlighted offer in view
   (`showSuggestion`). The count line's "of {n} in {place}" (`.js-count__to`) is one

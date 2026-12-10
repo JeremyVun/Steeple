@@ -699,12 +699,19 @@ groups.whereAny = async (t) => {
       await h.press('#js-filters [data-act="filter-toggle"][data-key="seniorPastor"]');
       await h.press('#js-filters-done', { wait: 500 });
       await h.press('#js-where');
-      await h.page.keyboard.type('Alex', { delay: 20 });
-      await h.s.settle(200);
-      const offers = await h.page.evaluate(() => ({
+      const offered = () => h.page.evaluate(() => ({
         rows: [...document.querySelectorAll('#js-suggest-list [role="option"]')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()),
         none: /No matching place/.test(document.getElementById('js-suggest')?.innerText ?? ''),
       }));
+      await h.page.keyboard.type('remote', { delay: 20 });
+      await h.s.settle(200);
+      const remote = await offered();
+      t.ok(remote.rows.some((row) => /^Remote roles.*No roles$/.test(row)) && !remote.none,
+        `${frame}: with "Senior pastor" on, "remote" offers "Remote roles" with "No roles"`, remote);
+      for (let i = 0; i < 6; i += 1) await h.page.keyboard.press('Backspace');
+      await h.page.keyboard.type('Alex', { delay: 20 });
+      await h.s.settle(200);
+      const offers = await offered();
       const at = offers.rows.findIndex((row) => /^Alexandria/.test(row));
       if (!t.ok(at !== -1 && !offers.none, `${frame}: with "Senior pastor" on, "Alex" offers Alexandria`, offers)) continue;
       t.match(offers.rows[at], /No roles nearby$/, `${frame}: its count is the count under the filter`);

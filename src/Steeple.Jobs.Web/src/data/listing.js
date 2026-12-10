@@ -205,8 +205,8 @@ export function suggestions(query, filters) {
   if (hit('anywhere') || hit('united states') || hit('usa')) nation();
   if (/^(rem|work from|from home|home$|no fixed)/.test(q)) {
     named = true;
-    const n = board.jobs.filter((job) => job.noFixedPlace && matches(job, filters)).length;
-    if (n) out.push({ remote: true, name: 'Remote roles', note: roles(n) });
+    const remote = board.jobs.filter((job) => job.noFixedPlace);
+    if (remote.length) out.push({ remote: true, name: 'Remote roles', note: roles(remote.filter((job) => matches(job, filters)).length) });
   }
   board.places.forEach((p) => {
     if (hit(p.name) || p.states.some((s) => s.toLowerCase() === q)) place(p);
