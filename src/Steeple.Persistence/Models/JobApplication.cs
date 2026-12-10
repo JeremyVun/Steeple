@@ -35,7 +35,10 @@ public class JobApplication
     /// <summary>The employer's own mark; never shown to the applicant.</summary>
     public JobApplicationStatus Status { get; set; }
 
-    /// <summary>When the role's owner first opened it since it was sent or last changed.</summary>
+    /// <summary>
+    /// When the role's owner last opened it unread. It is unread again while earlier than
+    /// <see cref="UpdatedAtUtc"/>; a change never clears it.
+    /// </summary>
     public DateTimeOffset? OpenedAtUtc { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; }

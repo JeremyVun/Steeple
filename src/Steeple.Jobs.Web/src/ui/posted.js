@@ -45,7 +45,9 @@ const opened = new Map();
 const tried = new Set();
 
 const markOf = (a) => marks.get(a.id)?.want ?? marks.get(a.id)?.saved ?? a.status;
-const unopened = (a) => !a.openedAtUtc && opened.get(a.id) !== (a.updatedAtUtc ?? '');
+/* Unopened: never opened, or changed by the applicant since it was (design §17.16), unless this page has just opened that change. */
+const unopened = (a) => opened.get(a.id) !== (a.updatedAtUtc ?? '')
+  && (!a.openedAtUtc || (!!a.updatedAtUtc && Date.parse(a.openedAtUtc) < Date.parse(a.updatedAtUtc)));
 
 /* Newest first, as the API lists them, with those marked "Not a fit" after the rest. */
 const ordered = (items) => items.filter((a) => markOf(a) !== 'notAFit').concat(items.filter((a) => markOf(a) === 'notAFit'));
@@ -253,7 +255,7 @@ const updatedOn = (a) => (a.updatedAtUtc ? 'Updated ' + dateShort(localDay(a.upd
 
 /* A row of a role's applications: an unopened one in the weight of unread mail, then the owner's mark and a change by the applicant. */
 function rowOf(a) {
-  const mark = markOf(a) === 'new' ? '' : MARKS.find(([value]) => value === markOf(a))?.[1] ?? '';
+  const mark = MARKS.find(([value]) => value === markOf(a))?.[1] ?? '';
   const tags = [mark, updatedOn(a)].filter(Boolean).map((tag) => '<span class="js-arow__tag">' + esc(tag) + '</span>').join('');
   return '<li><button type="button" class="js-arow' + (unopened(a) ? ' is-unopened' : '') + '" id="js-arow-' + a.id + '" data-act="posted-app" data-id="' + a.id + '">'
     + '<span class="js-arow__name">' + esc(a.applicantName) + (unopened(a) ? '<span class="js-sr">, not opened</span>' : '') + '</span>'
@@ -264,10 +266,11 @@ function rowOf(a) {
 function marksHTML(a) {
   const now = markOf(a);
   const m = marks.get(a.id);
-  return '<div class="js-marks" role="radiogroup" id="js-marks" aria-label="Mark application from ' + esc(a.applicantName) + '">'
+  return '<div class="js-markrow"><div class="js-marks" role="radiogroup" id="js-marks" aria-label="Mark application from ' + esc(a.applicantName)
+    + '" aria-describedby="js-marks-who">'
     + MARKS.map(([value, label]) => '<button type="button" class="js-marks__opt" role="radio" aria-checked="' + (now === value)
       + '" tabindex="' + (now === value ? 0 : -1) + '" id="js-mark-' + value + '" data-act="posted-mark" data-id="' + a.id + '" data-value="' + value + '">'
-      + label + '</button>').join('') + '</div>'
+      + label + '</button>').join('') + '</div><p class="js-markrow__who" id="js-marks-who">Only you see this</p></div>'
     + (m?.failed ? '<p class="js-q__error" role="alert" id="js-mark-problem">Couldn’t save your change. Try again.</p>' : '');
 }
 
@@ -537,7 +540,7 @@ export function install(page) {
   function markOpened(role, a) {
     const u = ui();
     const key = u.showing + ':' + a.id + ':' + (a.updatedAtUtc ?? '');
-    if (a.openedAtUtc || opened.get(a.id) === (a.updatedAtUtc ?? '') || tried.has(key)) return;
+    if (!unopened(a) || tried.has(key)) return;
     tried.add(key);
     jobsApi.markApplication(role.id, a.id, { opened: true }).then((answer) => {
       opened.set(a.id, a.updatedAtUtc ?? '');

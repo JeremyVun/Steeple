@@ -61,19 +61,24 @@ function fresh() {
     attempt: null, sending: false, pending: false, editId: null, made: null,
     linkOpen: false, linkAsk: false, linkCopied: false, seen: [], trail: [], shown: {}, reviewAt: 0, drawn: 0,
     orgOpen: false, kindOpen: false, statementOpen: false, base: null, orgBase: null,
-    owner: null, was: null, elsewhere: false, fresh: false, reading: false, openedAt: Date.now(), roleShown: false,
+    owner: null, was: null, elsewhere: false, fresh: false, reading: false, openedAt: Date.now(), roleShown: false, saved: false,
   };
 }
 
 function fromHeld(held) {
-  return Object.assign(fresh(), {
+  const p = Object.assign(fresh(), {
     mode: held.mode, step: held.step, url: held.url, draft: held.draft, editId: held.editId,
     attempt: held.attempt && typeof held.attempt === 'object' ? held.attempt : null,
     seen: held.seen ?? [], base: held.base ?? null, orgBase: held.orgBase ?? null, owner: held.owner ?? null, was: held.was ?? null,
     elsewhere: held.elsewhere === true,
     roleShown: held.roleShown === true,
   });
+  p.saved = touched(p);
+  return p;
 }
+
+/* A new role the person has written in or filled from a link, as against the blank one the form began with. */
+const touched = (p) => p.mode !== 'edit' && !!p.draft && !p.made && (p.mode === 'import' || p.base !== draftStore.answersOf(p.draft));
 
 const kindOf = (p) => (p.mode === 'edit' ? 'edit' : 'new');
 
@@ -527,12 +532,11 @@ function jobFromDraft(d) {
   };
 }
 
-function editLink(target, what) {
-  return '<button type="button" class="js-edit" id="js-review-' + target + '" data-act="post-goto" data-step="' + target + '">' + esc(what) + '</button>';
-}
-
-/* One block of the role as seekers read it, with the link that edits it at its top right. */
-const reviewBlock = (inner, target, what, cls) => '<div class="js-review__block' + (cls ? ' ' + cls : '') + '">' + editLink(target, what) + inner + '</div>';
+/* One block of the role as seekers read it, under its step's name, with "Edit" beside the name. */
+const reviewBlock = (inner, target, what, cls) => '<div class="js-review__block' + (cls ? ' ' + cls : '') + '">'
+  + '<div class="js-review__bar"><h2 class="js-review__name">' + esc(stepName(target)) + '</h2>'
+  + '<button type="button" class="js-edit" id="js-review-' + target + '" data-act="post-goto" data-step="' + target + '" aria-label="' + esc(what) + '">Edit</button></div>'
+  + inner + '</div>';
 
 function stillNeeded(d) {
   const missing = draftStore.allProblems(d, ask(d));
@@ -549,7 +553,7 @@ function organizationBlockHTML(d) {
   const name = d.employer.trim();
   const about = d.about.trim();
   const site = webAddress(draftStore.webLink(d.website));
-  return '<h2 class="js-h2" id="js-review-org-name">' + esc(name) + '</h2>'
+  return '<h3 class="js-h2" id="js-review-org-name">' + esc(name) + '</h3>'
     + '<p class="js-review__kind" id="js-review-org-kind">' + esc(labelOf(KIND_LABELS, d.kind)) + '</p>'
     + (about ? '<p>' + esc(about) + '</p>' : '')
     + (site ? '<p class="js-role__site"><a href="' + esc(site.href) + '" target="_blank" rel="noopener nofollow">'
@@ -571,7 +575,7 @@ function reviewHTML() {
   const needed = stillNeeded(d);
   const go = goLabel(p);
   return '<article class="js-role js-role--preview">'
-    + reviewBlock('<header class="js-role__head"><h2 class="js-role__title">' + esc(j.title || 'Untitled role') + '</h2>'
+    + reviewBlock('<header class="js-role__head"><h3 class="js-role__title">' + esc(j.title || 'Untitled role') + '</h3>'
       + '<p class="js-role__who">' + esc(whoLine(j)) + '</p></header>', 'role', 'Edit the role', 'js-review__block--head')
     + reviewBlock(factsHTML(j), 'pay', 'Edit the pay and dates')
     + reviewBlock('<div class="js-role__body">' + (j.summary ? bodyHTML(Object.assign({}, j, { aboutEmployer: null, website: null }))
@@ -621,6 +625,15 @@ function goRow(label, disabled, act) {
     + (disabled ? ' disabled' : '') + '>' + esc(label) + '</button>' + back + '</div>';
 }
 
+/* "Draft saved" (design §17.16), beside "Step n of 5" on a phone and under the steps on desktop, once a written role has been kept.
+   Its first showing is said to a screen reader; drawn again it is a plain line, so it is not said again. An edit has none: its
+   changes are kept the same way, but beside "Save changes" the words would read as saved. */
+function savedHTML(where) {
+  const p = S.post;
+  if (p.mode === 'edit') return '';
+  return '<p class="js-saved js-saved--' + where + '" id="js-saved-' + where + '"' + (p.saved ? '>Draft saved' : ' role="status">') + '</p>';
+}
+
 function quietHTML() {
   if (S.post.mode !== 'edit') return '';
   return '<div class="js-step__quiet"><button type="button" class="js-textbtn" id="js-edit-discard" data-act="post-edit-discard">Discard changes</button></div>';
@@ -659,7 +672,7 @@ function stepHTML() {
     : p.step === 'pay' ? payStepHTML() : p.step === 'description' ? descriptionHTML() : reviewHTML();
   const go = p.step === 'review' ? '' : p.mode === 'edit' ? goRow(goLabel(p), p.sending, 'post-publish') : goRow('Next', p.sending, 'post-next');
   return '<div class="js-page js-page--top js-step" data-step="' + p.step + '">' + linkHTML()
-    + '<p class="js-step__count" id="js-step-count">Step ' + (at + 1) + ' of ' + FORM_STEPS.length + '</p>'
+    + '<div class="js-step__top"><p class="js-step__count" id="js-step-count">Step ' + (at + 1) + ' of ' + FORM_STEPS.length + '</p>' + savedHTML('count') + '</div>'
     + '<h1 class="js-h1 js-step__title" id="js-step-title" tabindex="-1">' + esc(stepName(p.step)) + '</h1>'
     + said + body + go + quietHTML() + '</div>';
 }
@@ -691,7 +704,7 @@ export function postLeft() {
     const made = roleById(p.made.id);
     return made && !isPhone() ? rolesLeft(made) : { head: '<h1 class="js-office__title">' + esc(p.made.employer?.name ?? '') + '</h1>', list: '' };
   }
-  if (p.draft && isFormStep(p.step) && (signIn.ready() || restoring())) return { head: '<p class="js-office__title">Post a role</p>', list: stepListHTML(p) };
+  if (p.draft && isFormStep(p.step) && (signIn.ready() || restoring())) return { head: '<p class="js-office__title">Post a role</p>', list: stepListHTML(p) + savedHTML('steps') };
   return { head: '<h1 class="js-office__title">Post a role for free</h1>', list: isPhone() ? '' : stepListHTML(null) };
 }
 
@@ -767,7 +780,12 @@ export function install(page) {
   function keep() {
     window.clearTimeout(saving);
     const p = S.post;
-    if (p && p.draft && !p.made) draftStore.save(kindOf(p), p);
+    if (!p || !p.draft || p.made || !draftStore.save(kindOf(p), p) || p.saved || !touched(p)) return;
+    p.saved = true;
+    for (const where of ['count', 'steps']) {
+      const said = document.getElementById('js-saved-' + where);
+      if (said) said.textContent = 'Draft saved';
+    }
   }
 
   function keepSoon() {
@@ -777,6 +795,12 @@ export function install(page) {
 
   // A tab closed or reloaded mid-word still keeps the word.
   window.addEventListener('pagehide', keep);
+
+  // On desktop the step scrolls under the bar. The one-line "Posted elsewhere?" at its top is drawn whole or not at all, never cut by the bar's edge.
+  page.sheet.addEventListener('scroll', () => {
+    const link = page.sheet.querySelector('.js-fill:not(.is-open)');
+    page.sheet.classList.toggle('is-past-fill', !!link && link.getBoundingClientRect().top < page.sheet.getBoundingClientRect().top);
+  }, { passive: true });
 
   // On a phone the pinned way on steps aside only while the keyboard is up: the visual viewport is then shorter than the layout's.
   const view = window.visualViewport;

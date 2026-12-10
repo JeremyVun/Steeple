@@ -573,18 +573,29 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
     }
 
     [Fact]
-    public async Task ChangingAndMarkingAtTheSameMoment_EachSeesTheOther_SoAChangeIsNeverLeftMarkedOpened()
+    public async Task ChangingAndOpeningAtTheSameMoment_EndAsOneOrderOrTheOther_KeepingTheFirstOpeningOrMovingItPastTheChange()
     {
-        for (var round = 0; round < 6; round++)
+        var orders = new HashSet<bool>();
+
+        // A mark stores no file, so started together it nearly always wins; later starts let the change win too.
+        foreach (var (markDelay, openedBefore) in new[] { 0, 0, 5, 15, 30, 60, 120, 240, 500 }
+                     .SelectMany(delay => new[] { (delay, true), (delay, false) }))
         {
             var owner = await NewAccountAsync();
             var seeker = await NewAccountAsync();
             var job = await NewJobAsync(owner);
             var sent = (await ApplyAsync(seeker, job.Slug)).Value!;
+            DateTimeOffset? first = null;
+            if (openedBefore)
+            {
+                await WithServiceAsync(service => service.MarkAsync(owner.Id, job.Id, sent.Id, new MarkJobApplicationRequest(true, null)));
+                await using var before = CreateContext();
+                first = (await before.JobApplications.SingleAsync(application => application.Id == sent.Id)).OpenedAtUtc;
+            }
 
             var change = WithServiceAsync(service => service.ChangeAsync(seeker.Id, sent.Id, Changed(Pdf)));
-            var mark = WithServiceAsync(service => service.MarkAsync(
-                owner.Id, job.Id, sent.Id, new MarkJobApplicationRequest(true, "notAFit")));
+            var mark = Task.Delay(markDelay).ContinueWith(_ => WithServiceAsync(service => service.MarkAsync(
+                owner.Id, job.Id, sent.Id, new MarkJobApplicationRequest(true, "notAFit")))).Unwrap();
             var (changed, marked) = (await change, await mark);
 
             Assert.Null(changed.Error);
@@ -592,10 +603,28 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
             await using var db = CreateContext();
             var row = await db.JobApplications.SingleAsync(application => application.Id == sent.Id);
             Assert.Equal(("A changed note.", JobApplicationStatus.NotAFit), (row.Note, row.Status));
-            Assert.True(row.OpenedAtUtc is null || row.OpenedAtUtc >= row.UpdatedAtUtc);
+            var (opened, updated) = (row.OpenedAtUtc!.Value, row.UpdatedAtUtc!.Value);
+            var seen = marked.Value!;
+            var changedThenOpened = seen.Note == "A changed note.";
+            Assert.Equal(changedThenOpened, seen.UpdatedAtUtc is not null);
+            if (changedThenOpened)
+            {
+                Assert.True(opened >= updated && (first is null || opened > first), $"first {first:O}, opened {opened:O}, updated {updated:O}");
+                Assert.True((seen.OpenedAtUtc!.Value - opened).Duration() < TimeSpan.FromMicroseconds(1));
+            }
+            else
+            {
+                Assert.True(updated > opened, $"opened {opened:O}, updated {updated:O}");
+                Assert.True((seen.OpenedAtUtc!.Value - (first ?? opened)).Duration() < TimeSpan.FromMicroseconds(1));
+                Assert.Equal(first ?? opened, opened);
+            }
+
             Assert.Equal([StoredPath(row.ResumeKey)], StoredFiles());
+            orders.Add(changedThenOpened);
             await WithServiceAsync(service => service.WithdrawAsync(seeker.Id, sent.Id));
         }
+
+        Assert.Equal([false, true], orders.Order());
     }
 
     [Fact]
@@ -665,9 +694,10 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         {
             Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
             using var body = JsonDocument.Parse(await changed.Content.ReadAsStringAsync());
-            Assert.Equal(("A changed note.", JsonValueKind.Null, JsonValueKind.String),
-                (body.RootElement.GetProperty("note").GetString(), body.RootElement.GetProperty("openedAtUtc").ValueKind,
-                    body.RootElement.GetProperty("updatedAtUtc").ValueKind));
+            Assert.Equal("A changed note.", body.RootElement.GetProperty("note").GetString());
+            Assert.True(
+                body.RootElement.GetProperty("openedAtUtc").GetDateTimeOffset() < body.RootElement.GetProperty("updatedAtUtc").GetDateTimeOffset(),
+                "a change keeps the opening, which is now earlier than the change");
             Assert.Equal("new cv.docx", body.RootElement.GetProperty("resume").GetProperty("fileName").GetString());
         }
 
@@ -680,7 +710,11 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
 
         using (var marked = await host.Send(HttpMethod.Patch, theirs, ownerToken, Json("""{"status":"notAFit"}""")))
         {
-            Assert.Contains("\"status\":\"notAFit\"", await marked.Content.ReadAsStringAsync());
+            using var body = JsonDocument.Parse(await marked.Content.ReadAsStringAsync());
+            Assert.Equal("notAFit", body.RootElement.GetProperty("status").GetString());
+            Assert.True(
+                body.RootElement.GetProperty("openedAtUtc").GetDateTimeOffset() >= body.RootElement.GetProperty("updatedAtUtc").GetDateTimeOffset(),
+                "a mark on a changed application opens it again");
         }
 
         await AssertProblemAsync(

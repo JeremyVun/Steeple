@@ -1616,7 +1616,24 @@ body {
 .identity__check {
   display: grid;
   justify-items: center;
+}
+
+/* Cloudflare's widget is 65px tall; its room is held from the start so nothing below it moves when it arrives. */
+.botcheck {
+  min-height: 65px;
+  line-height: 0;
+}
+
+.botcheck.is-quiet {
+  min-height: 0;
+}
+
+.identity__check > .botcheck {
   margin-top: 16px;
+}
+
+.identity__check > .botcheck.is-quiet {
+  margin-top: 0;
 }
 
 .identity__check[hidden] {

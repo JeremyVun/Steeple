@@ -84,7 +84,16 @@ function walker(s, story) {
     await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
     return Math.abs(at() - before) > 8;
   }, by);
-  return { step, blur, top, down };
+  /* A person presses what is on screen where it is; only what is out of view is scrolled to first. */
+  const tap = async (selector, wait) => {
+    const seen = await s.page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      const r = el?.getBoundingClientRect();
+      return !!r && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }, selector);
+    await s.press(selector, { wait, scroll: !seen });
+  };
+  return { step, blur, top, down, tap };
 }
 
 async function seek(t, frame) {
@@ -111,7 +120,7 @@ async function seek(t, frame) {
     if (await w.down(520)) await w.step('role-lower', 'Scrolled down.');
     if (await w.down(3000)) await w.step('role-foot', 'Scrolled to the end.');
     if (await s.exists('.js-statement summary')) {
-      await w.step('statement-open', 'Pressed “Read Steeple’s statement”.', () => s.press('.js-statement summary', { wait: 300 }));
+      await w.step('statement-open', 'Pressed “Read the statement”.', () => w.tap('.js-statement summary', 300));
     }
     await w.step('apply-signin', 'Pressed the apply button.', async () => {
       await s.press((await s.exists('#js-apply-foot')) ? '#js-apply-foot' : '#js-apply', { wait: 500 });
@@ -209,7 +218,8 @@ async function post(t, frame) {
       await s.press('#js-f-tradition', { wait: 300 });
       await s.page.keyboard.type('calv', { delay: 40 }); await s.settle(200);
     });
-    await w.step('org-filled', 'Pressed Enter.', async () => { await s.key('Enter', 300); await w.blur(); await w.top(); });
+    // The frame shows where Enter leaves the page: a scroll to the top here read to round 5 as the page jumping.
+    await w.step('org-filled', 'Pressed Enter.', async () => { await s.key('Enter', 300); await w.blur(); });
     await w.step('org-about', 'Typed the website and a line about the church.', async () => {
       await s.type('#js-f-website', 'calvaryashburn.org');
       await s.type('#js-f-about', 'A congregation of about 300 in Ashburn, Virginia.');

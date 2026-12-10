@@ -2463,6 +2463,9 @@
 .composer__rules p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .composer .letter__error, .composer .letter__unready { text-align: left; font-size: 13px; line-height: 1.5; }
 .composer .pill--primary { min-height: 48px; font-size: 15px; width: 100%; max-width: none; }
+.composer__send { display: grid; }
+.composer__check > .botcheck { margin-bottom: 16px; }
+.composer__check > .botcheck.is-quiet { margin-bottom: 0; }
 .composer :is(button, summary):focus-visible { outline: 2px solid var(--sage); outline-offset: 3px; }
 .composer.is-signing .letter__columns, .composer.is-signing .letter__head { display: none; }
 .composer .identity { margin: 24px auto; }

@@ -111,7 +111,8 @@ function renderMap() {
     kept: placed(S.filters),
     hidden: leftOut(m),
     frame,
-    selectedId: S.selectedId,
+    /* A desktop draws the pin only beside its open role; a phone's map names a selected role in its card. */
+    selectedId: S.open || isPhone() || S.where.around ? S.selectedId : null,
     focusTowns: S.where.kind === 'town' ? [S.where.townKey] : S.where.kind === 'towns' ? S.where.townKeys : [],
     focusPlace: !isFocused() ? null : S.where.kind === 'place' ? S.where.id : isTowns() && parent && parent.kind === 'place' ? parent.id : null,
     fitSelected: !!S.where.around,

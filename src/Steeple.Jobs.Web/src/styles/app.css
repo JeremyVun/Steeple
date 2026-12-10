@@ -43,6 +43,7 @@
 
 .js h1,
 .js h2,
+.js h3,
 .js p,
 .js dl,
 .js dd,
@@ -54,7 +55,8 @@
 }
 
 .js h1,
-.js h2 {
+.js h2,
+.js h3 {
   font-weight: 400;
 }
 
@@ -252,15 +254,37 @@
     margin-top: 18px;
   }
 
-  .js-role__acts:has(.js-role__on) {
-    flex-wrap: nowrap;
+  .js-role__acts:has(> .js-share:only-child) {
+    margin-top: 0;
+  }
+
+  /* "Copy link" is the role's, so it sits opposite Close, clear of Apply and of the application's lines.
+     The API's printed page has the same markup, so it is placed by this rule too. */
+  .js[data-kind='role'] .js-role__top .js-share {
+    position: absolute;
+    top: 4px;
+    right: 16px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+
+  .js[data-kind='role'] .js-role__top .js-share:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .js[data-kind='role'] .js-role__top .js-share.is-said {
+    color: var(--sage-deep);
   }
 
   .js .js-role__on {
-    flex: 0 1 auto;
     min-width: 0;
-    max-width: 30rem;
-    margin-right: 6px;
     font-family: var(--serif);
     font-size: 19px;
     line-height: 1.3;
@@ -1491,6 +1515,7 @@ button.js-band:hover .js-disc {
   margin: 0;
 }
 
+/* "Read the statement" and "Hide the statement" are one control and look alike, pointer or not. */
 .js-statement > summary {
   display: inline-flex;
   align-items: center;
@@ -1499,6 +1524,9 @@ button.js-band:hover .js-disc {
   color: var(--ink-soft);
   font-size: 14px;
   font-weight: 550;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
   list-style: none;
   cursor: pointer;
 }
@@ -1507,10 +1535,11 @@ button.js-band:hover .js-disc {
   display: none;
 }
 
-.js-statement > summary:hover {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .js-statement > summary:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+  }
 }
 
 .js-statement[open] .js-statement__show,
@@ -1639,6 +1668,11 @@ button.js-band:hover .js-disc {
   font-size: 16px;
   line-height: 1.55;
   white-space: pre-line;
+}
+
+/* What was sent starts apart from the lines about when it was sent and opened. */
+.js .js-applied__state + .js-applied__note {
+  margin-top: 14px;
 }
 
 .js .js-applied__file {
@@ -3119,6 +3153,29 @@ a.js-viewer__save {
   max-width: 36rem;
 }
 
+.js-step__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* "Draft saved": a fact about the form, as quiet as "Step n of 5", in a place kept for it so nothing moves when it comes. */
+.js .js-saved {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.js .js-saved--count {
+  display: none;
+}
+
+.js .js-saved--steps {
+  min-height: 1.4em;
+  padding: 2px var(--gutter) 0 calc(var(--gutter) + 38px);
+}
+
 .js .js-step__count {
   display: none;
   margin-bottom: 4px;
@@ -3425,8 +3482,24 @@ button.js-steps__row:hover .js-steps__name {
   border-top: 1px solid var(--line);
 }
 
-.js-review__block > .js-edit {
-  align-self: flex-end;
+/* Each block's step name, quiet as a field label, with "Edit" at its right (design §17.16). */
+.js-review__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.js .js-review__name {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+}
+
+.js-review__bar .js-edit {
   margin-right: -10px;
 }
 
@@ -3495,8 +3568,13 @@ button.js-steps__row:hover .js-steps__name {
     display: none;
   }
 
-  .js .js-step__count {
+  .js .js-step__count,
+  .js .js-saved--count {
     display: block;
+  }
+
+  .js .js-saved--steps {
+    display: none;
   }
 
   .js-payrow {
@@ -3541,6 +3619,11 @@ button.js-steps__row:hover .js-steps__name {
 /* "Fill in from a link" at the top of the first step, and the link box it opens in place. */
 .js-fill {
   margin: 2px 0 0 -12px;
+}
+
+.js-sheet.is-past-fill .js-fill:not(.is-open, :focus-within) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .js-fill__open {
@@ -3983,7 +4066,8 @@ button.js-steps__row:hover .js-steps__name {
 /* What was sent (ui/sent.js, design §17.15): whether it has been opened, under the day it was sent, then two quiet text actions. */
 .js .js-applied__state {
   margin-top: 2px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
   font-family: var(--sans);
   font-size: 14px;
   line-height: 1.45;
@@ -4070,6 +4154,7 @@ button.js-steps__row:hover .js-steps__name {
   font-size: 13px;
   line-height: 1.4;
   color: var(--ink-soft);
+  text-wrap: pretty;
 }
 
 @media (max-width: 860px) {
@@ -4149,9 +4234,14 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   grid-column: 1 / -1;
   flex-wrap: wrap;
-  gap: 0 14px;
+  gap: 0 8px;
   font-size: 14px;
   color: var(--ink-soft);
+}
+
+.js-arow__tag + .js-arow__tag::before {
+  content: '·' / '';
+  margin-right: 8px;
 }
 
 .js-appbar {
@@ -4224,10 +4314,23 @@ button.js-steps__row:hover .js-steps__name {
   padding-top: 8px;
 }
 
+/* The owner's marks and the words that say they are the owner's alone (design §17.16). */
+.js-markrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 18px;
+}
+
+.js .js-markrow__who {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
 .js-marks {
   display: inline-flex;
   gap: 2px;
-  margin-top: 18px;
   padding: 2px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
@@ -4235,30 +4338,31 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-marks__opt {
   min-height: 34px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--radius-pill);
   background: none;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 550;
   cursor: pointer;
 }
 
-.js-marks__opt:hover {
+.js-marks__opt:hover:not([aria-checked='true']) {
   color: var(--ink);
 }
 
+/* Chosen as a chosen employment pill is, so a press is seen to take. */
 .js-marks__opt[aria-checked='true'] {
-  background: var(--sage-tint);
-  color: var(--sage-deep);
+  background: var(--sage-deep);
+  color: #fff;
 }
 
 .js .js-marks__opt:focus-visible {
   outline-offset: 0;
 }
 
-.js-marks + .js-q__error {
+.js-markrow + .js-q__error {
   margin-top: 8px;
 }
 
@@ -4267,8 +4371,15 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 @media (max-width: 860px) {
+  /* A full tap target, its fill drawn inside it, so the marks stand no taller than the résumé's button. */
+  .js-marks {
+    padding: 0;
+  }
+
   .js-marks__opt {
     min-height: 44px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
   }
 
   .js-appbar {

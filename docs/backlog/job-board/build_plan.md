@@ -1307,6 +1307,30 @@ The owner ruled on 10 December that what the rounds found is to be built, not li
 - **Then, together:** all suites and `dotnet test` on fresh databases, the image groups,
   a local run with the bot check on, council round 5, commit, push to GitHub.
 
+Also built in this phase, from what its own agents found: a withdrawal deletes the file only
+after its commit; the withdrawal notice goes with the applicant's account (changeset 032);
+Apply is held for a returning applicant from the printed page's first frame (one inline
+script, allowed by hash); the bot check run with Cloudflare's test keys, which found the
+widget dying after the first request, import sending no token and the form shifting, all
+fixed (`tools/botcheck-test.mjs`).
+
+Done: [x] 10 December 2026, committed and pushed as 8efaf75. On databases recreated from the
+changelog: `dotnet test Steeple.slnx` 1,435 unit and 274 integration; `post-test` 43 groups
+(1,704); `browse-test` 24 groups with the image (3,148); `apply-test` 32 groups (1,292, after
+a time-zone check that compared with the machine's own zone was put right); `probe-test`
+(180) and `address` on the image (30); `botcheck-test` on the image; lint and build. Council
+round 5: Overall 8 in seven reviews, 7 in one (`runs/council/round-5/findings.md`).
+
+## Phase 19h — What round 5 found (design §17.16)
+
+- **19h-A, API.** Opened kept through a change; the statement fact's wording; no rows for
+  facts not given; a dev-seed changeset giving organizations a website and About.
+- **19h-S, seeker's side** (after 19h-A). The status line's states; the same facts rule;
+  the small faults on the role page.
+- **19h-P, employer's side.** The marks' label, chosen state and rows; Review's headings;
+  "Draft saved"; the Enter jump and the sliced link.
+- **Then:** all gates on fresh databases, council round 6, commit, push.
+
 Done: [ ]
 
 ## Phase 20 — Integrations proven, then ship

@@ -110,6 +110,11 @@ export function hoursNoteBeyond(job) {
   return /[\p{L}\p{N}]/u.test(note.replace(figure, '')) ? note : null;
 }
 
+/* The statement-of-faith fact for a role that asks (true), says it does not (false), or says neither (RoleText.StatementOfFaith). */
+export function statementFact(asks) {
+  return asks === true ? 'Applicants must agree' : asks === false ? 'Not required of applicants' : 'Not stated';
+}
+
 export function esc(text) {
   return String(text == null ? '' : text)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

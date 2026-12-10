@@ -29,19 +29,19 @@ let notice = null;
 
 const day = (instant) => dateShort(localDay(instant));
 
-/** "Not opened yet", "Opened {day}", or after a change not yet read, "Updated {day}, not opened yet". */
-export function statusLine(application) {
-  if (application.openedAtUtc) return 'Opened ' + day(application.openedAtUtc);
-  if (application.updatedAtUtc) return 'Updated ' + day(application.updatedAtUtc) + ', not opened yet';
-  return 'Not opened yet';
+/* jobs.md, "Opened": a change after the last opening is unread, and the opening is kept. */
+const changedSince = ({ openedAtUtc: opened, updatedAtUtc: updated }) => !!updated && (!opened || Date.parse(opened) < Date.parse(updated));
+
+/** The application's line, naming who opened it when `by` is given (the role page) and short without (a row). */
+export function statusLine(application, by) {
+  const { openedAtUtc: opened, updatedAtUtc: updated } = application;
+  if (!opened) return updated ? 'Updated ' + day(updated) + ', not opened yet' : 'Not opened yet';
+  const openedOn = (by ? 'Opened by ' + by + ' on ' : 'Opened ') + day(opened);
+  return changedSince(application) ? openedOn + '. Updated ' + day(updated) + ', not opened since.' : openedOn;
 }
 
-/* On the role page the line names who opened it; a row in "Roles you applied for" keeps it short. */
 export function stateHTML(application) {
-  const opened = application.openedAtUtc;
-  const by = application.job?.employer?.name;
-  const line = opened && by ? 'Opened by ' + by + ' on ' + day(opened) : statusLine(application);
-  return '<p class="js-applied__state">' + esc(line) + '</p>';
+  return '<p class="js-applied__state">' + esc(statusLine(application, application.job?.employer?.name)) + '</p>';
 }
 
 function readKept(key) {

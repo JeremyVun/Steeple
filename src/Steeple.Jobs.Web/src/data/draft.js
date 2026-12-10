@@ -426,7 +426,8 @@ export const answersOf = (draft) => JSON.stringify(ANSWERS.map((key) => (typeof 
  * Keep what is being written. `kind` is 'new' for a role not yet published and
  * 'edit' for changes to one that is, kept by the role's id (`post.editId`); none
  * overwrites another. Each is stamped with the id of the account that wrote it
- * (`owner`), so it is only ever handed back to that account.
+ * (`owner`), so it is only ever handed back to that account. False when the
+ * tab would not keep it.
  */
 export function save(kind, post) {
   try {
@@ -435,7 +436,10 @@ export function save(kind, post) {
       attempt: post.attempt ?? null, seen: post.seen ?? [], base: post.base ?? null, orgBase: post.orgBase ?? null, roleShown: post.roleShown === true,
       owner: post.owner ?? null, was: post.was ?? null, elsewhere: post.elsewhere === true,
     }));
-  } catch { /* a full or closed store only costs the convenience */ }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function read(key) {

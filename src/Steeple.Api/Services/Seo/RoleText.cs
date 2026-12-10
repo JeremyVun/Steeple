@@ -62,6 +62,17 @@ public static partial class RoleText
         return rest.Any(char.IsLetterOrDigit) ? hoursNote : null;
     }
 
+    /// <summary>
+    /// The statement-of-faith fact: <c>Applicants must agree</c> when the role asks, <c>Not required of applicants</c>
+    /// when it says it does not, <c>Not stated</c> when it says neither (<c>statementFact</c> in vocab.js).
+    /// </summary>
+    public static string StatementOfFaith(bool? asks) => asks switch
+    {
+        true => "Applicants must agree",
+        false => "Not required of applicants",
+        null => "Not stated",
+    };
+
     /// <summary><c>$52,000</c>, or <c>$18.50</c> when the figure has cents.</summary>
     public static string Money(decimal amount) =>
         "$" + amount.ToString(amount == decimal.Truncate(amount) ? "#,0" : "#,0.00", CultureInfo.InvariantCulture);

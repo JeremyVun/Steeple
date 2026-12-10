@@ -31,7 +31,7 @@ import {
 } from '../../data/providers.js';
 import * as session from '../../data/session.js';
 import * as turnstile from '../../data/turnstile.js';
-import { SIGNED_IN_LABEL as VERIFIED_LABEL } from '../copy.js';
+import { BOT_CHECK_REFUSED, BOT_CHECK_WAITING, SIGNED_IN_LABEL as VERIFIED_LABEL } from '../copy.js';
 import { el, replaceChildren } from '../dom.js';
 
 const MONTHS = [
@@ -49,6 +49,13 @@ const MONTHS = [
  * Dev builds only. Production sees provider buttons and the email form (D7).
  */
 const DEV = import.meta.env?.DEV === true;
+
+class BotCheckUnanswered extends Error {
+  constructor(problem) {
+    super(problem);
+    this.problem = problem;
+  }
+}
 
 export const PERSONAS = DEV
   ? [
@@ -117,6 +124,7 @@ function appleMark() {
  * @param onVerify  called when the person carries on as who they are signed in as
  * @param onCancel  the way out; the way back is left to the caller when absent
  * @param words     overrides for {@link GUEST_WORDS}
+ * @param botCheck  the widget this panel's sign-ins take their token from (ui/botCheck.js)
  * @param requireSession
  *   For a flow that **cannot be entered without a session at all**. Listing a
  *   space is one: "I have space to share" signs somebody in before the flow
@@ -133,6 +141,7 @@ export function createIdentityStep({
   onSettled,
   words = {},
   requireSession = false,
+  botCheck,
 }) {
   const say = { ...GUEST_WORDS, ...words };
   let busy = false;
@@ -140,11 +149,15 @@ export function createIdentityStep({
 
   const body = el('div', { class: 'identity__body' });
 
-  // Turnstile renders an iframe, and an iframe that is moved in the DOM reloads
-  // itself — so its host sits outside the part of this panel that redraws, and
-  // is mounted exactly once. With no site key it is an empty hidden div.
+  // The bot check's widget is placed here by whoever shows this panel, and only
+  // while it is shown (ui/botCheck.js). With no site key it stays an empty hidden div.
   const check = el('div', { class: 'identity__check', hidden: !turnstile.configured() });
-  const guard = turnstile.mount(check);
+
+  async function takeToken() {
+    const { token, problem: unchecked } = await botCheck.take();
+    if (unchecked) throw new BotCheckUnanswered(unchecked);
+    return token;
+  }
 
   // Kept as nodes because the panel changes its own words when the question
   // changes: a person who owes an acceptance is not being asked to sign in.
@@ -290,8 +303,7 @@ export function createIdentityStep({
    *
    * Every way in ends the same: a person, a chip, and — if steeple has not
    * recorded this version of the documents for them — one thing left to agree
-   * to. A Turnstile token is spent by the verification it passes, so a finished
-   * attempt asks for a fresh one: the send that follows needs its own.
+   * to.
    */
   async function arrive(work) {
     if (busy) return;
@@ -302,7 +314,6 @@ export function createIdentityStep({
       const user = await work();
       announce?.(`${VERIFIED_LABEL}. ${user.displayName}.`);
       await readAgreements();
-      guard.reset();
     } catch (error) {
       // Somebody closing the provider's own window has not failed at anything
       // and is owed no sentence about it.
@@ -311,9 +322,12 @@ export function createIdentityStep({
           ? 'Steeple is taking longer than usual to answer. Try again in a moment.'
           : error?.status === 0
             ? 'Steeple could not be reached just now. Try again in a moment.'
-            : (error?.detail ??
-              'That sign-in did not go through. Check the address and try again.');
-        guard.reset();
+            : error instanceof BotCheckUnanswered
+              ? (error.problem === 'failed' ? BOT_CHECK_REFUSED : BOT_CHECK_WAITING)
+              : error?.code === 'turnstile_failed'
+                ? BOT_CHECK_REFUSED
+                : (error?.detail ??
+                  'That sign-in did not go through. Check the address and try again.');
       }
     } finally {
       busy = false;
@@ -327,12 +341,12 @@ export function createIdentityStep({
   }
 
   const enter = (email, displayName) =>
-    arrive(() => session.signIn({ email, displayName, turnstileToken: guard.token() }));
+    arrive(async () => session.signIn({ email, displayName, turnstileToken: await takeToken() }));
 
   const enterWithApple = () =>
     arrive(async () => {
       const credential = await signInWithApple();
-      return session.signInWithProvider({ ...credential, turnstileToken: guard.token() });
+      return session.signInWithProvider({ ...credential, turnstileToken: await takeToken() });
     });
 
   /**
@@ -530,7 +544,7 @@ export function createIdentityStep({
     googleMounted = true;
     mountGoogleButton(googleHost, {
       onCredential: (credential) =>
-        arrive(() => session.signInWithProvider({ ...credential, turnstileToken: guard.token() })),
+        arrive(async () => session.signInWithProvider({ ...credential, turnstileToken: await takeToken() })),
       onError: () => {
         problem = 'Google sign-in could not start just now. Try again in a moment.';
         render();
@@ -591,16 +605,19 @@ export function createIdentityStep({
     first?.focus();
   }
 
+  let someoneIn = session.isSignedIn();
   session.onSessionChange((held) => {
     // The form outlives every redraw on purpose (a field disabled mid-submit has
     // to survive one), which means it also outlives the person who filled it in.
     // A session ending empties it: the next person at a shared browser must not
     // find the last one's address sitting in the box — and "sign in as someone
     // else" that keeps the someone else you were is not the offer it makes.
-    if (!held) {
+    // A refused sign-in is announced as signed out too, and keeps what was typed.
+    if (!held && someoneIn) {
       email.value = '';
       name.value = '';
     }
+    someoneIn = Boolean(held);
     if (!element.hidden) render();
   });
 
@@ -634,9 +651,8 @@ export function createIdentityStep({
      * un-agreed account must not stay signed in and working.
      */
     owesAcceptance: () => session.isSignedIn() && Boolean(owed?.length),
-    /** The Turnstile token this panel is holding, for the write that follows. */
-    turnstileToken: () => guard.token(),
-    resetTurnstile: () => guard.reset(),
+    /** Where the bot check's widget stands while this panel is shown. */
+    checkSlot: check,
     reset() {
       problem = '';
       busy = false;

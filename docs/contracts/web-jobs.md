@@ -162,7 +162,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   head is not sticky; Apply is `#js-apply-foot` in `.js-stick`, fixed to the foot from first
   paint, and the text holds no second Apply. The own-role and applied variants draw no Apply.
   On a role the person applied for (`appliedHTML`, design §17.11), the desktop's pinned
-  head holds `.js-role__on` beside `#js-share` where Apply was: `.js-role__day` "You applied
+  head holds `.js-role__on` where Apply was: `.js-role__day` "You applied
   on {date}" and under it `.js-applied__state`, the line of design §17.15; the box with the
   note, the file's name and Edit and Withdraw (`.js-applied.js-role__what`) is the first
   thing in `.js-role__main`. On a phone the whole box (`.js-role__sent`: "You applied on…",
@@ -176,7 +176,9 @@ Shared with the venue site, imported through the alias `@steeple-data`
   compares them). `statementHTML(organization, open)` there is the control the role page,
   Review and the role step draw: a native `<details class="js-statement">` whose summary
   holds `.js-statement__show` "Read the statement" and `.js-statement__hide` "Hide the
-  statement" (one shown by `[open]`), then `blockquote.js-quote` with the text and
+  statement" (one shown by `[open]`; the two look alike, underlined in the soft ink, the
+  pointer's darker ink only where the device can hover, so a tap leaves no stuck colour, design
+  §17.16), then `blockquote.js-quote` with the text and
   `p.js-statement__who` (`statementWhoHTML`) in the small face: "Steeple’s statement of
   faith. Every organization on Steeple agrees with it, and {organization} asks applicants
   to agree too." (`statementWho`; without a name the clause after "it" is left out, design
@@ -204,6 +206,16 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **"Posted {date}" is a fact** after "Closes" (`factsHTML` in `role.js`, drawn only when
   the role has a `postedDate`, so not on Review), mirrored by `RoleDocumentRenderer`; the
   role's foot says nothing.
+- **A fact that says nothing is not a row** (design §17.16, `seo.md`). `factsHTML` prints,
+  in order, Workplace (remote only), Pay, Employment, Closes, Posted, Tradition, Statement of
+  faith, Housing (provided only). "Closes" is a row only for a closing date or "Open until
+  filled", "Tradition" only for a tradition that is not blank; "Pay" stays and says "Not
+  stated" (`is-none`). The statement-of-faith fact is `statementFact(asks)` in `vocab.js`
+  (`RoleText.StatementOfFaith`'s twin): "Applicants must agree" with the statement's
+  control, "Not required of applicants", or "Not stated" (`is-none`). The role page,
+  Review (the same function) and the API's printed page print the same rows and words; the
+  applying suite's `facts` group compares each row, its words and its quiet look with the
+  printed page for roles with and without each fact. A role no longer listed draws no facts.
 - **The employment fact carries the hours** (design §17.15): `employmentFact(role)` in
   `vocab.js` is "Part-time, 20 hours a week" ("1 hour a week" for one; Full-time never
   carries hours) and `hoursNoteBeyond(role)` is the hours note, or null when it only repeats
@@ -217,13 +229,26 @@ Shared with the venue site, imported through the alias `@steeple-data`
   an email address in `.js-addr`, which keeps it whole on its line and breaks it anywhere
   only when no line can hold it, never at a hyphen; the apply sentence, "Application
   sent", the account menu and the applicant's address under "Roles you posted" use it.
+- **The pin belongs to an open role** (design §17.16). On a wide screen `renderMap()` hands
+  `map.js` the selected role only while it is open (or the place is "near" it), so Close,
+  Escape, Back and "Browse roles" after "Application sent" leave the town's own mark; the
+  row stays marked, and the keyboard returns to it. A phone keeps the pin of a selected role
+  on its map, where the map's card names it and its "Close" clears it (behaviour 5).
 - **The map's browse pill** (`mapOver.js`) is drawn only on the board itself: not on the
   account screens, not while posting, and not beside an open role on desktop, where the
   map is too narrow to hold it on one line.
 - **One share button** (`#js-share`, `share()` in `role.js`): "Share" through
   `navigator.share` on a phone that has it, otherwise "Copy link", which reads "Link
   copied" for two seconds and is patched in place. Headless Chrome has `navigator.share`,
-  so a suite that wants "Copy link" on a phone deletes it before the page loads.
+  so a suite that wants "Copy link" on a phone deletes it before the page loads. **On a wide
+  screen it is the role's, not the application's** (design §17.16): it stays last in
+  `.js-role__acts` in the markup (and in the Tab order, after Apply), and `app.css` draws it
+  as a quiet text button on Close's line at the head's right, its words ending where the text
+  column does (`position: absolute` in the sticky `.js-role__top`), in every state of the
+  head: not applied, Apply held, applied, a long name. The API's printed page has the same
+  markup, so the same rule places it there and nothing moves when the app takes over. A row
+  left holding only the button (one's own role) has no margin. On a phone "Share" stays a pill
+  under the facts, beside "Show on the map".
 - **The description's lists** (`summaryHTML`) follow `jobs.md` exactly and mirror
   `RoleDocumentRenderer.AppendSummary`: .NET's whitespace (`[\t-\r\x85\p{Z}]`), every
   trailing colon off a heading. The applying suite's `lists` group compares every case
@@ -337,15 +362,19 @@ Shared with the venue site, imported through the alias `@steeple-data`
   script runs only under the Content-Security-Policy's hash of it (Serving). The applying
   suite's `hold` group samples every frame from the document's start, on the dev server and
   on the image.
-- **What was sent, opened, changed and withdrawn** (`ui/sent.js`, design §17.15, copy deck
-  §0 Round 5). `statusLine(application)` is "Not opened yet", "Opened {day}" once
-  `openedAtUtc` is set, or "Updated {day}, not opened yet" when `updatedAtUtc` is set and it
-  has not been opened since. On the role page and a role no longer listed `stateHTML` names
-  who opened it, "Opened by {Organization} on {day}" (the application's `job.employer.name`;
-  ruled in 10 December 2026); the rows keep the short "Opened {day}". On desktop the
-  head's `.js-role__on` shrinks beside "Copy link" (`flex-wrap: nowrap` on that row, at most
-  30rem) so a long name wraps under itself and the button stays whole; days are `dateShort(localDay(…))`, the reader's own, as "You
-  applied on" is. It is drawn only from an application the account has read, so it never
+- **What was sent, opened, changed and withdrawn** (`ui/sent.js`, design §17.15 and §17.16,
+  copy deck §0 Rounds 5 and 6). An application is unopened while `openedAtUtc` is null or
+  earlier than `updatedAtUtc` (`jobs.md`, "Opened"); a change keeps the opening.
+  `statusLine(application, by)` is, by state: never opened and never changed, "Not opened
+  yet"; opened and not changed since, "Opened by {Organization} on {day}"; changed and never
+  opened, "Updated {day}, not opened yet"; changed after an opening, "Opened by
+  {Organization} on {openedDay}. Updated {updatedDay}, not opened since."; changed and opened
+  again, "Opened by {Organization} on {day}" with the later day. `stateHTML` passes the
+  application's `job.employer.name` as `by` on the role page and a role no longer listed;
+  the rows pass none and read "Opened {day}" and "Opened {openedDay}. Updated {updatedDay},
+  not opened since.". The line takes the head's whole text column on desktop and wraps there
+  (`text-wrap: pretty`), and inside the box on a phone; days are `dateShort(localDay(…))`,
+  the reader's own, as "You applied on" is. It is drawn only from an application the account has read, so it never
   shows a guess while the reads are out. It sits under "You applied on" on the role page
   and a role no longer listed (`.js-applied__state`), and under each row of "Roles you
   applied for" (`.js-row__under`, `rowHTML`'s `under`); "Application sent" draws none.
@@ -363,8 +392,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
     (busy "Saving") and `#js-sent-cancel` "Cancel". No statement tick. Save sends
     `PUT /me/job-applications/{id}` with `note`, `replyEmail`, `name` whenever the name box is
     shown (an absent `name` resets it to the account's) and `resume` only when a new file
-    was chosen. Saved: the block shows the answer, its line reads "Updated {day}, not opened
-    yet", and `#js-sent-said` "Your changes are saved." takes the keyboard. Cancel sends
+    was chosen. Saved: the block shows the answer, and its line is the answer's own state at
+    once (after an opening, "Opened by … on {day}. Updated {day}, not opened since."), and `#js-sent-said` "Your changes are saved." takes the keyboard. Cancel sends
     nothing, forgets the edit and puts the keyboard on Edit. A refused field is said at it
     (`#js-c-err-{field}`); a 413 or a code-less 400 is "too large" at the résumé; 429, a
     timeout, no connection and anything else are the deck's sentences in `#js-c-problem`.
@@ -593,8 +622,9 @@ Shared with the venue site, imported through the alias `@steeple-data`
   already loaded the file survives.
 - **A role's applications are a list of rows** (design §17.15). Each is
   `button.js-arow#js-arow-{id}` (`data-act="posted-app"`): the applicant's name, the day
-  applied, and `.js-arow__tags` saying "Contacted" or "Not a fit" (nothing for New) and
-  "Updated {day}" when the applicant changed it. One not opened carries `.is-unopened`:
+  applied, and `.js-arow__tags` saying its mark, "New" included (design §17.16), then
+  "Updated {day}" when the applicant changed it, the two parted by a `::before` dot a
+  screen reader skips (`content: '·' / ''`). One not opened carries `.is-unopened`:
   the name in bold and the day in ink, as unread mail, and ", not opened" for a screen reader
   (`.js-sr`); no badge or dot. "Not a fit" rows sink below the rest (`ordered`), keeping
   their newest-first order.
@@ -605,6 +635,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
   fit" does not move Next. `settle()` focuses its name (`#js-app-name-{id}`,
   `tabindex="-1"`, no ring) once, and on the way back focuses the row it came from.
   A list is never opened in place: marking every application in view as opened would make "not opened" mean nothing.
+- **Unopened** (§17.16): `unopened(a)` is true when `openedAtUtc` is null or earlier than
+  `updatedAtUtc`, unless this page's own `{opened:true}` answered for that `updatedAtUtc`
+  (the `opened` map). The rule decides both the row's weight and whether a showing sends
+  `{opened:true}`, and holds whether the API clears the opening on an applicant's change
+  (as built through phase 19g) or keeps it (§17.16).
 - **Opened** (§17.15): showing an application sends `PATCH /me/jobs/{jobId}/applications/{id}`
   `{opened:true}` once per showing (`markOpened`, keyed by the visit's `showing` count, the
   id and `updatedAtUtc`), never for a row only listed and never before drawing. The answer
@@ -617,8 +652,14 @@ Shared with the venue site, imported through the alias `@steeple-data`
   button (`pressMark`, `saveMark`): one request at a time per application, and a press
   made while one is out is sent when it answers, so quick presses end on the last one in the
   database too. A refusal puts back the saved mark and says "Couldn’t save your change. Try
-  again." in `#js-mark-problem`. The pills sit after "Reply by email", quiet: ink-soft, the
-  pressed one on `--sage-tint`.
+  again." in `#js-mark-problem`. The pills sit after "Reply by email", in `.js-markrow`
+  with `#js-marks-who`, "Only you see this", which the group names as its
+  `aria-describedby`: beside the pills on desktop and wherever they leave room, under them
+  otherwise, and nothing else in that row. The chosen pill is filled as a chosen employment
+  pill is (`--sage-deep`, white); the others ink-soft. The pills are 13 px, under the note's
+  16 and the résumé button's 14; on a phone each is a 44 px target whose fill is drawn
+  inside a 2 px transparent border (`background-clip: padding-box`), so the group stands
+  46 px, about the résumé button's height.
 - **An application no longer there** (withdrawn, or its applicant deleted): its address, or
   a request about it that answers 404 (`readGone`, which reads the role's applications and
   roles again), lands on the role's applications with `#js-app-gone`, "That application is
@@ -638,7 +679,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
   The other steps are keyed `post-step:{step}:{drawn}`: `redraw()` bumps `drawn` to
   rebuild the step, so an account read or a header render leaves the form standing.
 - **"Posted elsewhere? Fill in this form from a link"** (`#js-fill-open`) sits above the
-  first step's heading and opens the link box ("Link to where this role is posted") in place. It asks "Replace what you’ve entered with this link?" before reading when the
+  first step's heading. On desktop the step scrolls inside `#js-sheet` under the top bar:
+  a `scroll` listener (post.js `install`) sets `#js-sheet.is-past-fill` while the closed
+  link's top is above the sheet's, and the link is then `opacity: 0` and takes no press, so
+  it is drawn whole or not at all; focus (`:focus-within`) draws it, and Shift+Tab scrolls
+  it into view. It opens the link box ("Link to where this role is posted") in place. It asks "Replace what you’ve entered with this link?" before reading when the
   draft's answers differ from `base` (`answersOf`, set when the draft was begun or last
   filled). A link that cannot be read says so under the box and changes nothing.
 - **Steeple's statement on the posting form** (design §17.11): on Organization it is the
@@ -650,11 +695,23 @@ Shared with the venue site, imported through the alias `@steeple-data`
   read from a role or an import nor sent. On the posting form and Review its summary is drawn
   as the form's other text links (`.js-step .js-statement > summary`: `--sage-deep`,
   underlined 3 px below); the shared `.js-statement` rules stay the role page's.
-- **Review's blocks** (`reviewBlock`): each block's Edit link (`.js-edit`) sits on its own
-  line at the block's top right, the role's head included, the same distance from the
-  block's top and right edges; the head keeps an undrawn top border so the distance
-  matches. One rule separates blocks: the block's top border, the last fact drawing none.
-  The organization block is the name and kind; Tradition is a fact, printed once.
+- **Review's blocks** (`reviewBlock`, design §17.16): each opens with `.js-review__bar`, the
+  step's own name as an `h2.js-review__name` (13 px, 600, ink-soft: a label, not a title)
+  and "Edit" (`.js-edit#js-review-{step}`) at its right on the same line, its
+  `aria-label` "Edit the role", "Edit the pay and dates", "Edit the description" or "Edit
+  the organization". The role's title and the organization's name under them are `h3`
+  (`.js h3` is reset with `h1` and `h2`). Edit goes to its step with the keyboard on the
+  step's title. The head keeps an undrawn top border so every bar sits the same distance
+  from its block's top. One rule separates blocks: the block's top border, the last fact
+  drawing none. The organization block is the name and kind; Tradition is a fact, printed once.
+- **"Draft saved"** (§17.16, `savedHTML`): `#js-saved-count` beside "Step n of 5" in
+  `.js-step__top` (phone) and `#js-saved-steps` under the step list (desktop); one is
+  `display: none` at each size, both have their space before they have words. A new role's
+  draft shows it once `keep()` has written a `touched` draft (answers differ from `base`,
+  or an import) and `draftStore.save` returned true; a reload of such a draft shows it at
+  once (`fromHeld`). The first showing writes the words into an empty `role="status"`;
+  drawn again later it is a plain line, so a screen reader hears it once per role.
+  An edit draws none: beside "Save changes" it would read as saved.
 - **Review's pinned Publish bar** draws an 18 px `::before` above its hairline, fading from
   transparent to the bar's colour (`--sheet` on desktop, `--paper` on a phone), the
   approach of the role's pinned head, so a line passing under the bar never shows cut.
@@ -714,9 +771,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
   not on focus: anything that moves the page between the press's down and up makes the up
   land elsewhere and Chrome drop what is typed next. Opening sets the caret in the box (or
   selects a whole choice), since after a tap Chrome can leave its selection in the box typed
-  in before and insert nothing. The list scrolls only itself (never `scrollIntoView`), the
-  page keeps its height while it is open, and the listbox is `tabindex="-1"` so Tab goes to
-  the next field. "Use “{typed}”" is offered only when
+  in before and insert nothing. The list scrolls only itself (never `scrollIntoView`), and
+  the listbox is `tabindex="-1"` so Tab goes to the next field. On a phone the sheet keeps
+  a floor (`holdFloor`, `#js-sheet`'s inline `min-height`) while a list is open and after
+  it closes: a closed list and the step redrawn by a choice would leave the page shorter
+  than where it stands, and the browser pulled it up (round 5: Enter on a suggestion
+  jumped toward the top). `lowerFloor` lowers it on each window scroll to what keeps the
+  page where it is, and drops it at the top or once the content is taller. "Use “{typed}”" is offered only when
   nothing matches. On a phone opening scrolls the question's label to the top, so the
   rows sit above the keyboard; on desktop the list floats, because a list in the page
   flow shifted the page when the box lost focus and a press on Next missed. A mousedown on a row is prevented so

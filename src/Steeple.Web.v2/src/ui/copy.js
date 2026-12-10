@@ -24,6 +24,9 @@ export const HOME_LABEL = 'All spaces';
 export const VERIFIED_LABEL = 'Venue verified';
 export const SIGNED_IN_LABEL = 'Signed in';
 
+export const BOT_CHECK_REFUSED = 'Steeple could not confirm you are a person. Wait a moment and try again.';
+export const BOT_CHECK_WAITING = 'Confirm you are a person with the check below, then try again.';
+
 /**
  * The space as it stands now: what the catalog answered about it, with any host
  * edits this browser is still holding laid over the top.

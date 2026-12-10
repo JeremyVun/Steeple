@@ -6,11 +6,13 @@ import { isEnabled } from '../../data/flags.js';
 import { FEATURE_FLAG_KEYS } from '../../data/wireTokens.js';
 import { addDays, todayIso, validateApplication } from '../../data/store.js';
 import { weekdayOf } from '../../data/store/schedule.js';
+import { createBotCheck } from '../botCheck.js';
+import { BOT_CHECK_REFUSED, BOT_CHECK_WAITING } from '../copy.js';
 import { el, replaceChildren } from '../dom.js';
 import { formatDate, formatTime, scheduleSentence } from './copy.js';
 import { estimateSchedule, scheduleErrors, timeChoices, venueToday } from './composerSchedule.js';
 import { createCardStep } from './payment.js';
-import { isSignedIn } from '../../data/session.js';
+import { isSignedIn, onSessionChange } from '../../data/session.js';
 import { sendRequest } from './send.js';
 import { createIdentityStep } from './sso.js';
 import { createWeekCard } from './weekCard.js';
@@ -49,7 +51,9 @@ export function createComposer({ announce, onSent, onLeave }) {
   const touched = new Set();
   const asked = new Map();
 
-  const identity = createIdentityStep({ announce, onVerify: () => dispatch(), onCancel: () => closeIdentity() });
+  // One widget for the whole sheet: in the sign-in step while that is shown, otherwise just above the send.
+  const botCheck = createBotCheck();
+  const identity = createIdentityStep({ announce, onVerify: () => dispatch(), onCancel: () => closeIdentity(), botCheck });
   identity.element.hidden = true;
   const card = createCardStep({
     announce,
@@ -186,7 +190,8 @@ export function createComposer({ announce, onSent, onLeave }) {
   const unready = el('p', { class: 'letter__unready', id: 'composer-unready' });
   const send = el('button', { type: 'submit', class: 'pill pill--primary pill--wide', 'aria-describedby': 'composer-unready' });
   const reviewTitle = el('h2', { id: 'composer-review', text: 'Your request' });
-  replaceChildren(foot, [reviewTitle, summary, commitment, payment, rules, errors, unready, send]);
+  const sendCheck = el('div', { class: 'composer__check' });
+  replaceChildren(foot, [reviewTitle, summary, commitment, payment, rules, errors, unready, el('div', { class: 'composer__send' }, [sendCheck, send])]);
   const sendLabel = () => isSignedIn() ? (bookingMode === 'instant' ? 'Book this space' : 'Send request') :
     (bookingMode === 'instant' ? 'Sign in to book' : 'Sign in to send request');
   const money = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: room.currency ?? 'USD', currencyDisplay: 'code', maximumFractionDigits: 2 }).format(value);
@@ -325,7 +330,14 @@ export function createComposer({ announce, onSent, onLeave }) {
     send.disabled = sending;
     if (!sending) send.textContent = sendLabel();
     replaceChildren(errors, refusal ? [el('p', { class: 'letter__error', text: refusal })] : []);
-    renderSummary(); renderAvailability();
+    renderSummary(); renderAvailability(); syncCheck();
+  }
+
+  function syncCheck() {
+    if (!isOpen() || !foot.isConnected) botCheck.drop();
+    else if (!identity.element.hidden) botCheck.place(identity.checkSlot);
+    else if (room && isSignedIn() && card.element.hidden) botCheck.place(sendCheck);
+    else botCheck.drop();
   }
 
   function scheduleChanged(delay = 500) {
@@ -401,7 +413,7 @@ export function createComposer({ announce, onSent, onLeave }) {
   function openIdentity() {
     track('sso_started', { surface: 'apply', trigger: 'send' });
     identity.reset(); identity.element.hidden = false; sheet.classList.add('is-signing');
-    columns.setAttribute('inert', ''); identity.focus(); identity.element.scrollIntoView({ block: 'center' });
+    columns.setAttribute('inert', ''); syncCheck(); identity.focus(); identity.element.scrollIntoView({ block: 'center' });
     announce?.('Sign in to send these booking details.');
   }
   function closeIdentity() {
@@ -410,7 +422,7 @@ export function createComposer({ announce, onSent, onLeave }) {
   function openCard() {
     track('card_step_opened', { reason: 'apply' });
     identity.element.hidden = true; card.reset(); card.element.hidden = false; sheet.classList.add('is-signing');
-    columns.setAttribute('inert', ''); card.open(); card.focus(); card.element.scrollIntoView({ block: 'center' });
+    columns.setAttribute('inert', ''); syncCheck(); card.open(); card.focus(); card.element.scrollIntoView({ block: 'center' });
   }
   function closeCard() {
     card.element.hidden = true; sheet.classList.remove('is-signing'); columns.removeAttribute('inert'); renderFoot(); send.focus();
@@ -424,10 +436,10 @@ export function createComposer({ announce, onSent, onLeave }) {
     identity.element.setAttribute('inert', '');
     let result;
     try {
-      // The identity step holds the Turnstile widget, so it holds the token the
-      // submit needs; with no site key configured it answers null, which is
-      // what this send has always carried.
-      result = await sendRequest(draft, { turnstileToken: identity.turnstileToken?.() ?? null });
+      const check = await botCheck.take();
+      result = check.problem
+        ? { ok: false, unchecked: true, problem: check.problem === 'failed' ? BOT_CHECK_REFUSED : BOT_CHECK_WAITING }
+        : await sendRequest(draft, { turnstileToken: check.token });
     } finally {
       sending = false;
       send.disabled = false;
@@ -436,11 +448,14 @@ export function createComposer({ announce, onSent, onLeave }) {
       if (identity.element.hidden && card.element.hidden) columns.removeAttribute('inert');
     }
 
+    if (result.unchecked) {
+      if (identity.element.hidden) renderFoot(result.problem);
+      else identity.say(result.problem);
+      announce?.(result.problem);
+      return;
+    }
     if (!result.ok) {
       attempted = true;
-      // A spent check has to be asked again before the next press, or the retry
-      // carries a token steeple has already refused.
-      if (result.refused) identity.resetTurnstile?.();
       // A refusal from the service belongs beside the send, where the request
       // still is — not behind a card the guest has to dismiss first.
       // A sign-in that died between opening this step and pressing send: the
@@ -452,6 +467,7 @@ export function createComposer({ announce, onSent, onLeave }) {
         identity.element.hidden = false;
         sheet.classList.add('is-signing');
         columns.setAttribute('inert', '');
+        syncCheck();
         identity.say(result.problem);
         renderFoot(null);
         identity.focus();
@@ -486,6 +502,7 @@ export function createComposer({ announce, onSent, onLeave }) {
     drafts.delete(`${draft.venueId}/${draft.roomId}`);
     identity.element.hidden = true;
     card.element.hidden = true;
+    botCheck.drop();
     sheet.classList.remove('is-signing');
     columns.removeAttribute('inert');
     sheet.classList.add('is-away');
@@ -525,7 +542,7 @@ export function createComposer({ announce, onSent, onLeave }) {
       replaceChildren(activity, [el('option', { value: '', text: 'Choose activity' }), ...room.activities.map((name) => el('option', { value: name, text: name }))]);
       activity.value = draft.activityType ?? '';
       week.setRoom(venueId, roomId, { reset: true }); week.setHours(roomHours); calendar.open = false;
-      replaceChildren(columns, [flow, foot]); renderSchedule(); scheduleChanged(); sheet.scrollTop = 0;
+      botCheck.drop(); replaceChildren(columns, [flow, foot]); renderSchedule(); scheduleChanged(); sheet.scrollTop = 0;
       loadWeek(addDays(todayIso(), 1));
     } catch (error) {
       if (current !== generation) return;
@@ -541,7 +558,7 @@ export function createComposer({ announce, onSent, onLeave }) {
     clearTimeout(checkTimer); ++checkVersion;
     venue = null; room = null; draft = null; roomHours = null; timezone = null; timezoneFailed = false; bookingMode = null; paymentsEnabled = null;
     attempted = false; refusal = ''; touched.clear(); asked.clear();
-    identity.reset(); identity.element.hidden = true; card.element.hidden = true;
+    identity.reset(); identity.element.hidden = true; card.element.hidden = true; botCheck.drop();
     sheet.classList.remove('is-signing', 'is-away'); columns.removeAttribute('inert');
     replaceChildren(head, []); replaceChildren(columns, [el('p', { class: 'prose', text: 'Opening this space…' })]);
     isEnabled(FEATURE_FLAG_KEYS.paymentsEnabled).then((enabled) => { if (current === generation) { paymentsEnabled = enabled; renderFoot(); } });
@@ -551,5 +568,7 @@ export function createComposer({ announce, onSent, onLeave }) {
     if (!venue || !room) return 'Opening this space.';
     return `${room.name} at ${venue.name}. Seats ${room.capacity}. Choose your dates and times, then tell the host about your event. Review the estimated cost before sending.`;
   }
+  new MutationObserver(syncCheck).observe(element, { attributes: true, attributeFilter: ['class'] });
+  onSessionChange(() => syncCheck());
   return { element, open, spoken, focus: () => sheet.focus(), refresh: () => { if (room) renderFoot(); } };
 }

@@ -54,7 +54,28 @@ site key's widget mode. The page holds the widget's 65 px from the start so noth
 Invisible-mode key works, but the first form on each page load closes that room once it has
 answered, moving the button up.
 
-### Checks only the owner can make in production
+## Turnstile on the venue site: what has been proven locally
+
+On 2026-12-10 the venue site ran with Turnstile enabled at both ends on the same test keys,
+through the dev server serving the production nginx content policy, at 1440 × 900 and 390 × 844
+(`src/Steeple.Web.v2/tools/botcheck-test.mjs`, how to repeat it in that folder's
+`tools/HARNESS.md`, The bot check): 308 checks across sign-in from the shelf, sign-in on the
+way to a request, and requests sent signed in. Each send carried a token its widget gave after
+the previous send; the failing and spent-token secrets and the blocking key said "Steeple could
+not confirm you are a person. Wait a moment and try again." and kept everything typed; under
+the always-challenge key a signed-in guest saw the challenge in the request form directly above
+the send, nothing was sent until it was ticked, and the send then went through. One widget
+stands at a time, the send never moves when it arrives, and Tab runs through it to the send.
+
+That work fixed three faults: every request after the first resent a token already spent (and
+the first after signing in on the way sent none); a refused sign-in emptied the email and name
+typed; and a signed-in guest had no visible widget, so anyone Cloudflare chose to challenge
+could never send a request.
+
+The Managed-mode advice above holds here too: with an Invisible-mode key the first widget on
+each page load closes its room once it has answered.
+
+## Checks only the owner can make in production
 
 The test keys accept any hostname and every token; the real ones do not. After deploying with
 `TURNSTILE_MODE=enabled`:
@@ -72,6 +93,13 @@ The test keys accept any hostname and every token; the real ones do not. After d
    `challenges.cloudflare.com`.
 5. A wrong `TURNSTILE_SECRET_KEY` refuses every sign-in, application, import and publish
    with that sentence. If step 3 fails that way, check the secret before anything else.
+6. On the venue site, signed out: open the sign-in panel from the shelf and sign in with Google
+   or Apple; the widget under the panel shows a tick first. Then, still signed in, send two
+   booking requests one after the other: the widget above "Send request" ticks before each and
+   neither says "Steeple could not confirm you are a person". The API's log shows one
+   `siteverify` call per sign-in and per request.
+7. On the venue site with a phone: open a room, start a request while signed out and sign in on
+   the way; only one widget shows at a time, and the request is sent after signing in.
 
 ## Real Apple acceptance test
 

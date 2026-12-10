@@ -924,7 +924,9 @@ an import from a link, and editing pay.
   lower than the lowest." A missing answer is still named from `NEEDS`.
 - **Phone Edit links.** Each Review block's Edit link sits under the block and names it,
   for example "Edit the pay and dates". The facts table keeps the full width. On desktop
-  it stays "Edit" at the block's right.
+  it stays "Edit" at the block's right. *Superseded by §17.16 (phase 19h-P): each block is
+  headed by its step's name with "Edit" at its right, on every size; the name is the
+  link's accessible name.*
 - **Desktop Publish bar.** It uses the sheet's background.
 - **About link.** "Add a few lines about …" shows only when Review has no About block.
 - **Pay figures.** Pay read from an import or a posted role is shown grouped, as in
@@ -1111,7 +1113,9 @@ Found: three inputs and four blocks of explanation; the send button is below the
   for this (a change to `docs/contracts/jobs.md`, which said it was not returned). The box
   sits where Apply would be, under the title and employer line, on both layouts.
   *§17.11: on a phone still; on desktop the pinned head says "You applied on {date}"
-  beside "Copy link" and the box leads the text under it.*
+  beside "Copy link" and the box leads the text under it.* *Superseded by §17.16 (phase
+  19h-S): on desktop "Copy link" sits on Close's line at the head's right in every state, so
+  "You applied on {date}" and its line have the text column to themselves.*
 
 ### 17.5 Posting
 
@@ -1191,7 +1195,9 @@ again" on every step; a line under the statement tick that the apply form contra
   a link to their note and résumé." ("Applications appear under Roles you posted." for an
   account with no address). Editing a posted role does not show it. The facts' "Edit the
   pay and dates" still leads to Pay and dates; the statement-of-faith fact is edited on
-  The role, which "Edit the role" and a "Still needed" item for its link open. Since §17.11
+  The role, which "Edit the role" and a "Still needed" item for its link open. *Superseded
+  by §17.16 (phase 19h-P): the four links read "Edit" beside each block's heading, and keep
+  those names for a screen reader.* Since §17.11
   the fact carries the control that opens Steeple's statement (the role page's own), there
   is no link to need, and text scrolling under the pinned Publish bar fades into it as under
   the role's pinned head. Since §17.12 a refused Publish or save says why inside the pinned
@@ -1411,7 +1417,8 @@ Posting, smaller things:
 - "Fill in from a link" says what the link is to, sits above the step's heading, and the
   box it opens has a label [3].
 - Review always ends with the organization (its name, kind and tradition, then About and
-  the website when given) and "Edit the organization" [11].
+  the website when given) and "Edit the organization" [11]. *Superseded by §17.16: headed
+  "Organization", with "Edit".*
 - The dollar sign stays in the pay boxes once a number is typed [7].
 - On desktop the sign-in step of posting shows the five steps in the left column, none
   current, as the steps show them after sign-in [16].
@@ -1782,7 +1789,8 @@ the employer will no longer have the note or résumé, then returns the role pag
 Apply state. Neither is a dialog over the page. A half-made change survives a reload the
 way a half-written application does. *Superseded in its words by copy deck §0 Round 5 (phase 19g-S): the
 line is "Not opened yet", "Opened {day}" (on the role page "Opened by {Organization} on {day}",
-ruled in 10 December 2026) and "Updated {day}, not opened yet"; the actions are
+ruled in 10 December 2026) and "Updated {day}, not opened yet" (*superseded by §17.16, phase
+19h-S: a change keeps the opening*); the actions are
 "Edit" and "Withdraw". As built, "Application sent" also offers Edit and Withdraw under what
 was sent, without the line (it would only repeat the heading), and the rows of "Roles you
 applied for" carry the line but no actions: a row opens the role, where both are.*
@@ -1792,7 +1800,7 @@ chosen, saved on press with no Save button; the press cannot fail silently (a re
 puts the pill back and says so). Showing an application on screen marks it opened (one
 `PATCH`, once). In the list of a role's applications: an unopened one is set apart the way
 the inbox sets apart unread mail (weight, not a badge), each row carries its mark when it
-is not New, "Changed on {day}" when the applicant changed it, and Not a fit sinks below the
+is not New (*superseded by §17.16: "New" too*), "Changed on {day}" when the applicant changed it, and Not a fit sinks below the
 rest. A link to an application that is gone (withdrawn, or removed with its account) lands
 on the role's applications with one plain line saying it is no longer there.
 
@@ -1815,3 +1823,96 @@ on the role's applications with one plain line saying it is no longer there.
 Not taken, with the reason: email alerts (frozen 4 October); search by distance (one
 reviewer, and the Where box and map already narrow by place); a "saved" mark while writing
 (the form already keeps every keystroke; a mark would be a sentence explaining that).
+*Superseded by §17.16: "Draft saved" is taken.*
+
+### 17.16 What round 5 changes (phase 19h)
+
+Round 5 (`runs/council/round-5/findings.md`): every Overall 8 but one 7; the objections are
+now faults in the screens phase 19g added. All are taken. Final words are in copy deck §0,
+"Round 6".
+
+**An edit no longer wipes "Opened".** A change stops clearing `OpenedAtUtc`. An application
+is *unopened* when `openedAtUtc` is null or earlier than `updatedAtUtc`; the employer's
+`PATCH {opened:true}` sets `OpenedAtUtc` to now whenever the application is unopened in that
+sense (so it only ever moves forward). No new field. The applicant's line, in order of
+state: "Not opened yet"; "Opened by {Organization} on {day}"; changed and never opened,
+"Updated {day}, not opened yet"; changed after an opening, the opening kept and the update
+said to be unread, "Opened by {Organization} on {day}. Updated {day}, not opened since.";
+changed and opened again, "Opened by {Organization} on {day}" with the later day. Rows in
+"Roles you applied for" carry the short forms. The employer's rows use the same rule for
+weight.
+
+**The employer's marks.** The group has a short visible label saying only the employer sees
+them (the fear in all four reviews was a rejection email). The chosen pill is filled the way
+a chosen employment pill is, so a press is seen to have taken. A row always carries its
+mark, "New" included; weight still means unopened.
+
+**The statement-of-faith fact** reads "Applicants must agree" or "Not required of
+applicants", on the role page, Review and the printed document (`RoleText` and the
+`vocab.js` mirror).
+
+**Facts that say nothing are not rows.** "Closes" and "Tradition" are printed only when
+given; "Pay" keeps "Not stated", because its absence is itself what a seeker looks for. A
+role with "Open until filled" still prints that. Same rule in the printed document and the
+app.
+
+**The dev seed's organizations have a website and a few lines of About** (a new dev-context
+changeset; 028 is applied and not edited), so the role page a reviewer or a developer opens
+shows what an employer who filled the two boxes gets.
+
+**Review** gives each block a small heading, the step's own name, with "Edit" at its right;
+the floating "Edit the …" links go.
+
+**Posting form.** A quiet "Draft saved" in the step chrome once something has been typed and
+kept (system status, not an instruction). Pressing Enter on a suggestion in Tradition, or in
+any combobox, never scrolls the phone page. "Posted elsewhere? …" is never left half under
+the desktop top bar.
+
+**Small.** "Read the statement" and "Hide the statement" look the same. No pin stays in the
+chosen colour once its role is closed. Opening the statement on a phone leaves nothing cut
+off at the top edge. "Copy link" does not sit where it reads as part of the status line.
+
+Not taken, with the reason, is in the round's findings.
+
+### 17.17 What round 6 changes (phase 19i)
+
+Round 6 (`runs/council/round-6/findings.md`): every Overall 8, Trust 8 in four of eight, and
+none of round 5's faults named again. What is taken here is the last of what a build can
+answer; the reviewers' first asks are now the owner's rulings of 10 December (one person
+receives applications; one statement of faith). Final words are in copy deck §0, "Round 7".
+
+**An edit is sent, not saved.** The edit form's button says that the changes go to the
+organization, and the line after it says they were sent. The status under "You applied on
+{day}" is two lines when there are two facts: the opening, then the changes and whether they
+have been opened. No email is added: the employer's list already sets the application apart
+as unopened and marks it "Updated {day}".
+
+**Agreeing and sending are one press.** On a role that asks applicants to agree, the apply
+form shows the statement and one button that both agrees and sends; the tick box goes. The
+request is unchanged (`statementVersion` is sent on that press). A role that does not ask
+keeps "Send application". The edit form never asks again.
+
+**A saved mark says so.** After a mark has been saved in this visit the label beside the
+pills says it was saved, and still says only the employer sees it.
+
+**Review is grouped by step**, so that each heading's "Edit" leads to everything under it:
+The role (title, organization and place line, employment and hours, the statement-of-faith
+fact), Pay and dates (pay, housing, closing), Description, Organization (name, kind,
+tradition, website, About). The role page itself is unchanged.
+
+**"Draft saved" on desktop** sits with the form's title ("Post a role"), not under the last
+step.
+
+**The link that fills the form from another posting** says what it does in its own words, and
+is offered only on the first step of a new role.
+
+**The organization and place line never drops the town.** "Calvary Chapel of Ashburn,
+Ashburn, VA": a repeated word reads better than a place that seems lost.
+
+**Phone: Back is at the left of the bar, Next at the right.** Desktop keeps the primary
+button first.
+
+**Choosing a résumé does not move the page.**
+
+**"Application sent" offers "Roles you applied for"**, the one place it is wanted. On desktop,
+Published does not repeat "Roles you posted", which the left column already shows.

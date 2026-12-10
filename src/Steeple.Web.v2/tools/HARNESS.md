@@ -87,6 +87,42 @@ failures. Headless GL runs app-time ~6× slow: suites wait on state, never wall-
   proves framing alignment, not animation timing. Input checks use `q=low`; visual frames
   and resizing use default quality. All owned processes close in `finally`.
 
+## The bot check
+
+`botcheck-test.mjs` runs with Turnstile on at both ends, on Cloudflare's test keys: site keys
+`1x00000000000000000000AA` (passes, drawn), `1x00000000000000000000BB` (passes, draws nothing),
+`2x00000000000000000000AB` (blocks) and `3x00000000000000000000FF` (always asks the person); secrets
+`1x0000000000000000000000000000000AA` (passes), `2x0000000000000000000000000000000AA` (fails),
+`3x0000000000000000000000000000000AA` (token already spent). Every widget gives the same token,
+`XXXX.DUMMY.TOKEN.XXXX`, and the passing secret accepts it however often it is sent, so a
+fresh token is proven by counting each widget's answers between the requests that spend them
+(`window.__bc`), never by comparing tokens or trusting a 2xx.
+
+- The API: a Development API with `Turnstile__Mode=enabled` and `Turnstile__SecretKey`.
+  `--group refused` restarts it with each secret, so give the command in
+  `STEEPLE_BOTCHECK_API_START` with `$TURNSTILE_SECRET` where the secret goes; it leaves it
+  running on the passing secret. `STEEPLE_API` names the API (default `http://localhost:5306/api/v1`).
+- The page: the dev server started with `VITE_TURNSTILE_SITE_KEY=<key>` and `STEEPLE_API_ORIGIN`
+  at that API; `STEEPLE_WEB` names it (default `http://localhost:5180`, no trailing slash: a
+  `//` path fails boot in `ui/metadata.js`). Each group asserts its key through
+  `STEEPLE_BOTCHECK_SITE_KEY`: `stories` and `refused` the passing key (the default),
+  `blocked`, `challenge` and `invisible` theirs, so one dev server per key.
+- Every group runs at 390 × 844 and 1440 × 900 and writes captures to
+  `STEEPLE_BOTCHECK_SHOTS` (default `runs/botcheck-<stamp>`). `challenge` ticks the box by
+  clicking into Cloudflare's frame and retries a miss, capturing it as `challenge-miss-N`.
+- The suite fails if two widgets ever stand at once, if the send moves while the form's widget
+  arrives (sampled each frame from mount to first answer), or if the invisible key leaves a gap.
+  Open the shelf with `shelfSettled` before measuring it: the panel's opening slide moves
+  everything in it by ~10px.
+- `stories` books seed rooms on days picked per run; instant rooms hold what they booked, so a
+  run that reuses a day on a seed room meets `slot_taken`.
+- **Ask Turnstile, not its hidden input**: `turnstile.getResponse(host)` on the slot's `.botcheck`.
+- **`window.turnstile` must not exist before Cloudflare's script runs** or it draws nothing; the
+  suite wraps `render` in a capturing `load` listener.
+- Suites that wait on `networkidle0` (`account-test`) run against a keyless dev server: a drawn
+  widget keeps a request open in Cloudflare's frame, so the page never idles.
+- Signing in is paced (`fixtures.paceAuth`): `stories` signs in five times a frame.
+
 ## Defects only one suite can see
 
 - **`surface-scope-test.mjs` is the only guard on CSS surface scoping.** `postcss.config.js`

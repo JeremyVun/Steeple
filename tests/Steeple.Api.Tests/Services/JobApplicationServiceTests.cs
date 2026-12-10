@@ -773,7 +773,7 @@ public class JobApplicationServiceTests
     }
 
     [Fact]
-    public async Task Change_ReplacesWhatWasSent_KeepsTheFileWhenNoneIsSent_ClearsOpened_AndSendsNothing()
+    public async Task Change_ReplacesWhatWasSent_KeepsTheFileWhenNoneIsSent_KeepsOpened_AndSendsNothing()
     {
         var scenario = new Scenario();
         var job = scenario.SeedJob();
@@ -792,11 +792,11 @@ public class JobApplicationServiceTests
         Assert.Null(changed.Error);
         Assert.Equal(("A better note.", "ruth@elsewhere.example", "Ruth S.", """{"startDate":"March"}"""),
             (row.Note, row.ApplicantEmail, row.ApplicantName, row.Extra));
-        Assert.Equal((key, JobApplicationStatus.Contacted, (DateTimeOffset?)null, (DateTimeOffset?)Now.AddHours(2)),
+        Assert.Equal((key, JobApplicationStatus.Contacted, (DateTimeOffset?)Now, (DateTimeOffset?)Now.AddHours(2)),
             (row.ResumeKey, row.Status, row.OpenedAtUtc, row.UpdatedAtUtc));
         Assert.Equal([key], scenario.Documents.Files.Keys);
         Assert.Equal((notified, emailed), (scenario.Notifications.Sent.Count, scenario.Emails.Sent.Count));
-        Assert.Equal(("Ruth S.", (DateTimeOffset?)null, (DateTimeOffset?)Now.AddHours(2)),
+        Assert.Equal(("Ruth S.", (DateTimeOffset?)Now, (DateTimeOffset?)Now.AddHours(2)),
             (changed.Value!.ApplicantName, changed.Value.OpenedAtUtc, changed.Value.UpdatedAtUtc));
         Assert.Single(scenario.Analytics.Events, e => e.Name == "job_application_changed");
     }
@@ -975,6 +975,32 @@ public class JobApplicationServiceTests
             ["contacted", "notAFit"],
             scenario.Analytics.Events.Where(e => e.Name == "job_application_status_set")
                 .Select(e => JsonSerializer.SerializeToElement(e.Payload, Web).GetProperty("status").GetString()));
+    }
+
+    [Fact]
+    public async Task Mark_OpensAChangedApplicationAgain_OnlyWhileItIsUnread_AndNeverMovesBack()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob();
+        var sent = (await scenario.ApplyAsync(job.Slug, Form())).Value!;
+        var row = scenario.Applications.Rows[0];
+        var open = new MarkJobApplicationRequest(true, null);
+
+        await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, open);
+        scenario.Clock.Advance(TimeSpan.FromHours(1));
+        var changed = (await scenario.Service.ChangeAsync(Seeker, sent.Id, Form() with { Resume = null })).Value!;
+        scenario.Clock.Advance(TimeSpan.FromHours(1));
+        var reopened = (await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, open)).Value!;
+        scenario.Clock.Advance(TimeSpan.FromHours(1));
+        var again = (await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, new MarkJobApplicationRequest(null, "contacted"))).Value!;
+
+        Assert.Equal(((DateTimeOffset?)Now, (DateTimeOffset?)Now.AddHours(1)), (changed.OpenedAtUtc, changed.UpdatedAtUtc));
+        Assert.Equal(((DateTimeOffset?)Now.AddHours(2), (DateTimeOffset?)Now.AddHours(1)), (reopened.OpenedAtUtc, reopened.UpdatedAtUtc));
+        Assert.Equal(((DateTimeOffset?)Now.AddHours(2), "contacted"), (again.OpenedAtUtc, again.Status));
+
+        row.UpdatedAtUtc = Now.AddHours(9);
+        var behind = (await scenario.Service.MarkAsync(Owner, job.Id, sent.Id, open)).Value!;
+        Assert.Equal((DateTimeOffset?)Now.AddHours(9), behind.OpenedAtUtc);
     }
 
     [Fact]

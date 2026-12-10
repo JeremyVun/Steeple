@@ -12,6 +12,7 @@
 import { track } from '../data/analytics.js';
 import { isEnabled } from '../data/flags.js';
 import * as session from '../data/session.js';
+import { createBotCheck } from './botCheck.js';
 import { createIdentityStep } from './guest/sso.js';
 import { el } from './dom.js';
 
@@ -45,9 +46,11 @@ export function createSignInPanel({ announce } = {}) {
     carryOn?.();
   }
 
+  const botCheck = createBotCheck();
   const identity = createIdentityStep({
     announce,
     words: WORDS,
+    botCheck,
     onVerify: () => finish(),
     onCancel: () => close(),
     // Signing in from the shelf asks one question, so the panel leaves the
@@ -106,6 +109,7 @@ export function createSignInPanel({ announce } = {}) {
     void element.offsetHeight;
     element.classList.add('is-open');
     identity.reset();
+    syncCheck();
     identity.focus();
   }
 
@@ -113,12 +117,19 @@ export function createSignInPanel({ announce } = {}) {
     if (element.hidden) return;
     element.classList.remove('is-open');
     element.hidden = true;
+    botCheck.drop();
     opener?.focus?.();
     opener = null;
     done = null;
   }
 
   const isOpen = () => !element.hidden;
+
+  // Only a sign-in is bot-checked here; agreeing is not, so a signed-in panel holds no widget.
+  function syncCheck() {
+    if (isOpen() && !session.isSignedIn()) botCheck.place(identity.checkSlot);
+    else botCheck.drop();
+  }
 
   // Walking away from an owed acceptance is declining it: an un-agreed account
   // does not stay signed in and working, whichever way the panel was left
@@ -160,6 +171,7 @@ export function createSignInPanel({ announce } = {}) {
     // anything it asked, and closing on it shut the agreement prompt before it
     // had rendered.
     if (held && reason === session.REASON.signedIn && isOpen() && identity.settled()) finish();
+    syncCheck();
   });
 
   // A layer of its own has to stop its own events reaching the world behind,

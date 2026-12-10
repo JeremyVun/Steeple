@@ -252,7 +252,9 @@ DEFAULT 0`), `"OpenedAtUtc"` and `"UpdatedAtUtc"` (`timestamptz`, nullable), wit
 above. Every column is nullable or defaulted, so an image from before it runs against the
 tables unchanged and a rollback is an image swap. An application row is now updated in place
 (a change, the owner's mark) and deleted by its sender (a withdrawal); those three take a row
-lock (`SELECT … FOR UPDATE`, `EfJobApplicationRepository`) so they apply one after another. An
+lock (`SELECT … FOR UPDATE`, `EfJobApplicationRepository`) so they apply one after another.
+Since design §17.16 a change sets only `"UpdatedAtUtc"` and never clears `"OpenedAtUtc"`; the
+row is unopened while `"OpenedAtUtc"` is null or earlier than `"UpdatedAtUtc"` (`jobs.md`, "Opened"). An
 employer whose last role moved to another of the owner's employers is deleted
 (`jobs.md`, "Changing the employer's name"); it has no other dependents.
 
@@ -268,5 +270,7 @@ rows unchanged.
 
 `028-jobs-dev-seed.sql` is a fixture like
 `002-seed.sql`: applied locally and by the integration fixture, excluded from the deployment
-bundle. `/health/ready` selects from `jobs`,
+bundle. `033-jobs-dev-seed-about.sql` (2026-12-10, design §17.16) is another, applied after it:
+it gives every seeded organization a `.example` website and a few lines of About (`jobs.md`,
+"Dev seed"), an `UPDATE` by seed id, so 028 stays as applied. `/health/ready` selects from `jobs`,
 so an API deployed ahead of 027 reports not ready.

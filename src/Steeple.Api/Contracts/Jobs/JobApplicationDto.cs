@@ -15,7 +15,7 @@ public record JobResumeDto(string FileName, string ContentType, int SizeBytes);
 /// <param name="ApplicantName">The name the employer reads, as sent.</param>
 /// <param name="ReplyEmail">The address the applicant gave for the employer to write to.</param>
 /// <param name="Note">What the applicant wrote, returned so they can read again what they sent; plain text.</param>
-/// <param name="OpenedAtUtc">When the employer first opened it since it was sent or last changed; null until then.</param>
+/// <param name="OpenedAtUtc">When the employer last opened it unread; null until then. Unread again while earlier than <paramref name="UpdatedAtUtc"/>.</param>
 /// <param name="UpdatedAtUtc">When its sender last changed it; null when never.</param>
 /// <param name="Listed">False once the role has left the board, when its slug answers 404.</param>
 /// <param name="Job">The role as a board row, as it reads now.</param>
@@ -37,7 +37,7 @@ public record MyJobApplicationsDto(IReadOnlyList<MyJobApplicationDto> Items);
 /// <summary>An application as the role's owner reads it.</summary>
 /// <param name="Extra">Answers to apply questions that have no field of their own, keyed by question id.</param>
 /// <param name="Status">The owner's own mark, a <c>jobApplicationStatuses</c> token; never shown to the applicant.</param>
-/// <param name="OpenedAtUtc">When the owner first opened it since it was sent or last changed; null until then.</param>
+/// <param name="OpenedAtUtc">When the owner last opened it unread; null until then. Unread again while earlier than <paramref name="UpdatedAtUtc"/>.</param>
 /// <param name="UpdatedAtUtc">When the applicant last changed it; null when never.</param>
 public record ReceivedJobApplicationDto(
     Guid Id,

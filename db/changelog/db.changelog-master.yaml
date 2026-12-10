@@ -98,3 +98,6 @@ databaseChangeLog:
   - include:
       file: 032-notifications-named-user.sql
       relativeToChangelogFile: true
+  - include:
+      file: 033-jobs-dev-seed-about.sql
+      relativeToChangelogFile: true

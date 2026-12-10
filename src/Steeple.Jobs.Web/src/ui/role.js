@@ -8,7 +8,7 @@ import * as events from '../data/events.js';
 import { mayBeSignedIn } from '../data/returning.js';
 import { statementHTML } from '../data/questions.js';
 import {
-  cap, dateLong, dateShort, employmentFact, esc, hoursNoteBeyond, localDay, payLong, payQualifier, plural, townState,
+  cap, dateLong, dateShort, employmentFact, esc, hoursNoteBeyond, localDay, payLong, payQualifier, plural, statementFact, townState,
 } from '../data/vocab.js';
 import * as router from '../core/router.js';
 import { S, isPhone } from '../state.js';
@@ -44,17 +44,15 @@ function factHTML(label, value, note, none, more) {
 
 export function factsHTML(j) {
   const qualifier = payQualifier(j.pay);
+  const asks = j.statementOfFaith ? true : j.sofNotRequired ? false : null;
   return '<dl class="js-facts">'
     + (j.noFixedPlace ? factHTML('Workplace', 'Remote', j.city ? 'Head office in ' + townState(j.city, j.state) + '.' : '') : '')
     + factHTML('Pay', payLong(j.pay) || 'Not stated', qualifier || '', !j.pay)
     + factHTML('Employment', employmentFact(j), hoursNoteBeyond(j) ? '“' + hoursNoteBeyond(j) + '”' : '')
-    + factHTML('Closes', j.openUntilFilled ? 'Open until filled' : dateLong(j.closingDate) || 'Not stated', '',
-      !j.openUntilFilled && !j.closingDate)
+    + (j.openUntilFilled || j.closingDate ? factHTML('Closes', j.openUntilFilled ? 'Open until filled' : dateLong(j.closingDate), '') : '')
     + (j.postedDate ? factHTML('Posted', dateLong(j.postedDate), '') : '')
-    + factHTML('Tradition', j.tradition || 'Not stated', '', !j.tradition)
-    + (j.statementOfFaith ? factHTML('Statement of faith', 'Applicants must agree', '', false, ' ' + statementHTML(j.employer))
-      : j.sofNotRequired ? factHTML('Statement of faith', 'Not required', '')
-        : factHTML('Statement of faith', 'Not stated', '', true))
+    + (j.tradition?.trim() ? factHTML('Tradition', j.tradition, '') : '')
+    + factHTML('Statement of faith', statementFact(asks), '', asks === null, asks ? ' ' + statementHTML(j.employer) : '')
     + (j.housing ? factHTML('Housing', 'Provided', '') : '')
     + '</dl>';
 }

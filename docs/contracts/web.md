@@ -734,7 +734,17 @@ fixture tests, not proof of database booking integrity or real payment processin
     `tools/booked-letter-test.mjs` (2026-08-09, 37 checks).
 - **Environment-gated:** `providers.js` offers Google/Apple only when their client settings exist;
   `turnstile.js` renders Cloudflare's widget only when `VITE_TURNSTILE_SITE_KEY` exists, otherwise
-  both protected writes send `null` as the API expects in an unconfigured environment. The SSO
+  both protected writes send `null` as the API expects in an unconfigured environment. The API
+  checks the token before anything else, so every answer spends it. `ui/botCheck.js` gives each
+  owner (the shelf sign-in, the request sheet) one widget, created fresh in the step being shown
+  and removed when it leaves, because Turnstile forgets a widget whose frame leaves the document.
+  The sheet's widget sits in the identity step while that is shown, otherwise in
+  `.composer__check` directly above the send; the shelf holds one only while signed out. `take()`
+  hands over the token and asks for the next at once, waits up to 8 s for a widget still
+  working, and otherwise reports it unanswered or failed so nothing is sent and the sentence
+  says why. `.botcheck` holds the widget's 65 px from the start and drops it once a widget has
+  answered having drawn nothing (an invisible-mode key). Guarded by `tools/botcheck-test.mjs`
+  (2026-12-10). The SSO
   panel records the current Terms and Privacy versions through `agreements.js`, and the request
   form sends its `organizationName`. Card setup and payout onboarding still render the gateway's
   explicit mock flow when the API answers `mock: true`.

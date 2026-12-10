@@ -279,6 +279,42 @@ round 4, ruled on 10 December. These overrule earlier rounds where they differ.*
   {title}"; body "{name} withdrew their application for {title} at {organization}." then
   "Their note and résumé are no longer on Steeple."; closing line "See applications: {url}".
 
+**Round 6 (design §17.16). Drafted with Gemini 4 Neon from the round 5 findings, ruled on
+10 December. These overrule earlier rounds where they differ.**
+
+- An application edited after the organization opened it keeps the opening. Role page:
+  "Opened by {Organization} on {openedDay}. Updated {updatedDay}, not opened since." Row:
+  "Opened {openedDay}. Updated {updatedDay}, not opened since." Edited and never opened is
+  still "Updated {day}, not opened yet".
+- The employer's marks carry a visible label: "Only you see this". A row always shows its
+  mark, "New" included.
+- The statement-of-faith fact: "Applicants must agree" or "Not required of applicants".
+- "Closes" and "Tradition" are rows only when given. "Pay" keeps "Not stated".
+- The posting form's step chrome: "Draft saved".
+- Review: each block has its step's name as a small heading (Organization, The role, Pay and
+  dates, Description) with "Edit" at its right. "Edit the organization", "Edit the role",
+  "Edit the pay and dates" and "Edit the description" are removed.
+
+**Round 7 (design §17.17). Drafted with Gemini 4 Neon from the round 6 findings, ruled on
+10 December. These overrule earlier rounds where they differ.**
+
+- Editing a sent application: the button is "Send changes" (busy "Sending"); the line after
+  it is "Your changes were sent." ("Save changes" and "Your changes are saved." stay for an
+  employer editing a role.)
+- The status under "You applied on {day}", one fact to a line. Opened then edited: "Opened
+  by {Organization} on {openedDay}" then "Changes sent {updatedDay}, not opened yet". Edited
+  and never opened: "Changes sent {day}, not opened yet". Rows in "Roles you applied for":
+  "Opened {openedDay}" then "Changes sent {updatedDay}, not opened yet". "Updated {day}, not
+  opened since." and "Updated {day}, not opened yet" are removed from the applicant's side;
+  the employer's row keeps "Updated {day}".
+- Applying to a role that asks applicants to agree: no tick box; the button is "Agree and
+  send application" (busy "Sending"). Other roles keep "Send application".
+- The marks' label after a mark has been saved in this visit: "Saved. Only you see this."
+- The link at the top of a new role's first step: "Already posted this role elsewhere? Paste
+  its link and Steeple fills in the form." Neon's "…Steeple will fill in the steps" names
+  the steps, which the phone does not show as a list.
+- "Application sent" ends with the link "Roles you applied for".
+
 ## 1. Names
 
 One thing has one name everywhere on the site.

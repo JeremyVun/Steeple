@@ -355,10 +355,17 @@ date, because the page prints the employer's own text too. `robots.txt` and the 
   (the words since design §17.13, phase 19e; the closing line since §17.14, phase 19f, and
   with a blank name it ends "…agrees with it."; `statementHTML(organization)` in the job site
   prints the same, and browse `handoff` and apply `facts` compare them).
-  A role that does not ask prints "Not required", and one that did not say "Not stated"
-  (`is-none`), each a plain value with no `<details>`. The statement is not in the
+  A role that does not ask prints "Not required of applicants", and one that did not say "Not
+  stated" (`is-none`), each a plain value with no `<details>` (`RoleText.StatementOfFaith`:
+  true, false, null; design §17.16, phase 19h). The statement is not in the
   `JobPosting` data or the bootstrap JSON (`jobs.md`, "The statement of faith").
 - The apply link says "Apply" and nothing under it explains it (design §17.3).
+- The facts, in order: Workplace (a remote role only), Pay, Employment, Closes, Posted,
+  Tradition, Statement of faith, Housing (provided only). A fact that says nothing is not a row
+  (design §17.16): "Closes" is printed only for a closing date or "Open until filled", and
+  "Tradition" only when the employer gave one. "Pay" stays and says "Not stated" (`is-none`),
+  because its absence is what a seeker looks for. The structured data does not change with these
+  rows (`validThrough` follows `ExpiresAtUtc`, and no tradition is in it).
 - "Posted {date}" is a fact after "Closes" (the published day in the role's listing zone),
   as in the app; the page's foot says nothing. A town and its state are joined by a
   no-break space (`RoleText.TownState`) wherever they are printed together.

@@ -43,6 +43,7 @@ const STATEMENT_CHANGED = 'The statement of faith has changed. Reload the page a
 /* Where the role page says when the person applied: in the phone's head box, or the desktop's pinned head. */
 const ticked = (s) => s.page.evaluate(() => document.getElementById('js-q-statement')?.getAttribute('aria-checked') ?? null);
 const appliedSay = (s) => (s.phone ? '.js-applied__say' : '.js-role__day');
+const CLOSES_ON = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(`${iso}T12:00:00Z`));
 const POSTED_TODAY = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
 
 /* How `text` lies in the element at `selector`, read from the text itself whatever its markup:
@@ -197,13 +198,14 @@ async function pinnedApplied(s, t, f) {
     const first = document.querySelector('#js-sheet .js-role__main').firstElementChild;
     return {
       parts: [...top.querySelectorAll('.js-back, .js-role__title, .js-role__who, .js-role__on, #js-share')].map((el) => el.className.split(' ')[0] || el.id),
-      beside: !!on && !!share && Math.abs(mid(on) - mid(share)) <= 6 && on.getBoundingClientRect().right <= share.getBoundingClientRect().left,
+      apart: !!on && !!share && share.getBoundingClientRect().bottom <= on.getBoundingClientRect().top
+        && Math.abs(mid(share) - mid(top.querySelector('.js-back'))) <= 2,
       noBoxInHead: !top.querySelector('.js-applied'),
       first: first.matches('.js-applied') && [first.querySelector('.js-applied__note')?.innerText, first.querySelector('.js-applied__file')?.innerText],
     };
   });
-  t.eq(head, { parts: ['js-back', 'js-role__title', 'js-role__who', 'js-role__on', 'pill'], beside: true, noBoxInHead: true, first: [NOTE, 'Suite Resume.pdf'] },
-    `${f}: the head holds Close, the title, the employer line and "You applied on" beside "Copy link"; the note and file lead the text`);
+  t.eq(head, { parts: ['js-back', 'js-role__title', 'js-role__who', 'js-role__on', 'pill'], apart: true, noBoxInHead: true, first: [NOTE, 'Suite Resume.pdf'] },
+    `${f}: the head holds Close with "Copy link" on its line, the title, the employer line and "You applied on"; the note and file lead the text`);
   await s.save('applied');
   await s.page.evaluate(() => { const sheet = document.getElementById('js-sheet'); sheet.scrollTop = sheet.scrollHeight; });
   await s.settle(300);
@@ -382,6 +384,11 @@ async function journey(t, frame, wantsFaith) {
     };
     t.eq(await shape(s), await shape(plain), `${f}: the applied row keeps its pay where it was`);
     await plain.close();
+    if (!s.phone) {
+      t.eq(await pins(s), 0, `${f}: back on the board no pin stays in the chosen colour, since no role is open (design §17.16)`);
+      await s.accountMenu();
+      t.eq(await pins(s), 0, `${f}: nor with the account menu open`);
+    }
     await s.save('board-applied');
 
     await s.accountMenu('applied');
@@ -1029,14 +1036,26 @@ GROUPS.lists = async (t) => {
 GROUPS.facts = async (t) => {
   const owner = await person(`${unique('facts')}@example.org`, 'Facts Owner');
   const linkedName = unique('Linked Church');
+  const closes = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
   const linked = await publish(owner, roleBody(linkedName, 'Linked role', {
-    statementOfFaith: true, housing: true,
-    organization: { name: linkedName, kind: 'church', website: 'https://www.linked.example.org/about', about: 'A church in Leesburg.' },
+    statementOfFaith: true, housing: true, closingDate: closes,
+    organization: { name: linkedName, kind: 'church', tradition: 'Southern Baptist', website: 'https://www.linked.example.org/about', about: 'A church in Leesburg.' },
   }));
   const bare = await publish(owner, roleBody(unique('Bare Church'), 'Bare role', { statementOfFaith: true }));
   const siteOnly = await publish(owner, roleBody(unique('Site Church'), 'Site role', {
     statementOfFaith: null, organization: { name: unique('Site Church'), kind: 'church', website: 'http://site.example.org' },
   }));
+  const notAsked = await publish(owner, roleBody(unique('Open Church'), 'Open role', {
+    statementOfFaith: false, noClosingDate: true, pay: { min: 40000, max: 48000, period: 'year' },
+    organization: { name: unique('Open Church'), kind: 'church', tradition: '   ' },
+  }));
+  /* Each fact's label, its words and whether it is drawn as saying nothing, in order. */
+  const factRows = (root) => [...root.querySelectorAll('.js-facts > .js-fact')].map((el) => [
+    el.querySelector('dt').textContent, el.querySelector('.js-fact__value').textContent, el.querySelector('.js-fact__value').classList.contains('is-none'),
+  ]);
+  const appFacts = (s) => s.page.evaluate(`(${factRows})(document.getElementById('js-sheet'))`);
+  const printedFacts = (s, slug) => s.page.evaluate(`(async () => (${factRows})(new DOMParser()
+    .parseFromString(await (await fetch(${JSON.stringify(`/role/${slug}`)})).text(), 'text/html')))()`);
   const read = (s) => s.page.evaluate(() => {
     const site = document.querySelector('.js-role__site a');
     const fact = (label) => [...document.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === label)?.querySelector('.js-fact__value').textContent ?? null;
@@ -1071,6 +1090,12 @@ GROUPS.facts = async (t) => {
       look: shown ? [/Iowan|Palatino|Georgia/.test(look.fontFamily), look.borderLeftWidth] : null,
     };
   });
+  /* How the control that opens the statement is drawn, apart from the colour a pointer over it gives. */
+  const summaryLook = (s) => s.page.evaluate(() => {
+    const look = getComputedStyle(document.querySelector('#js-sheet .js-fact .js-statement > summary'));
+    return [look.textDecorationLine, look.textDecorationStyle, look.fontSize, look.fontWeight, look.fontFamily];
+  });
+  const summaryColour = (s) => s.page.evaluate(() => getComputedStyle(document.querySelector('#js-sheet .js-fact .js-statement > summary')).color);
   const factHTML = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith')?.outerHTML ?? null);
   const serverFacts = (s, slug) => s.page.evaluate(async (one) => {
     const html = await (await fetch(`/role/${one}`)).text();
@@ -1090,7 +1115,32 @@ GROUPS.facts = async (t) => {
       `${frame}: under it, closed, "Read the statement", with no triangle`);
     const server = await serverFacts(s, linked.slug);
     t.eq(await factHTML(s), server.statement, `${frame}: the fact and its control are the API's page's markup`);
-    await s.press('#js-sheet .js-statement > summary', { wait: 200 });
+    const closedLook = [await summaryLook(s), await summaryColour(s)];
+    t.eq(closedLook[0][0], 'underline', `${frame}: "Read the statement" is underlined, as a link to press`);
+    /* On a phone the page is scrolled as a reader would leave it, past the header, and the control pressed where it is. */
+    const edge = () => s.page.evaluate(() => {
+      const top = document.getElementById('js-top').getBoundingClientRect();
+      return { y: Math.round(window.scrollY), cut: top.top < 0 && top.bottom > 0 };
+    });
+    let left = null;
+    if (s.phone) {
+      await s.page.evaluate(() => {
+        const header = document.getElementById('js-top').getBoundingClientRect().bottom + window.scrollY;
+        const summary = document.querySelector('#js-sheet .js-statement > summary').getBoundingClientRect().top + window.scrollY;
+        window.scrollTo(0, Math.max(header, summary - window.innerHeight * 0.4));
+      });
+      await s.settle(120);
+      left = await edge();
+    }
+    await s.press('#js-sheet .js-statement > summary', { wait: 200, scroll: !s.phone });
+    if (s.phone) {
+      t.eq(await edge(), left, 'phone: opening the statement leaves the page where it was, nothing cut off at the top edge (design §17.16)');
+      t.ok(!left.cut, 'phone: (the page was left with the header wholly out of view)', left);
+    }
+    t.eq(await summaryLook(s), closedLook[0], `${frame}: "Hide the statement", with the pointer still on it, looks as "Read the statement" did (design §17.16)`);
+    if (!s.phone) await s.page.mouse.move(2, 2);
+    await s.settle(120);
+    t.eq([await summaryLook(s), await summaryColour(s)], closedLook, `${frame}: and with the pointer gone, the same in every respect`);
     t.eq(await statementFact(s), {
       open: true, summary: 'Hide the statement', quote: STATEMENT.text, who: { text: WHO(linkedName), small: true, last: true }, underValue: true, noTriangle: true, fullWidth: true, look: [true, '3px'],
     }, `${frame}: pressed, it opens the statement under the row at the row's full width, ends with the line that names Steeple and the organization in the small face, and says "Hide the statement"`);
@@ -1098,7 +1148,11 @@ GROUPS.facts = async (t) => {
     await s.press('#js-sheet .js-statement > summary', { wait: 200 });
     t.eq((await statementFact(s))?.open, false, `${frame}: pressed again, it closes`);
     t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-fact dt')].map((dt) => dt.textContent)),
-      ['Pay', 'Employment', 'Closes', 'Posted', 'Tradition', 'Statement of faith', 'Housing'], `${frame}: "Posted" is a fact, directly after "Closes"`);
+      ['Pay', 'Employment', 'Closes', 'Posted', 'Tradition', 'Statement of faith', 'Housing'], `${frame}: with every fact given, "Posted" is a fact, directly after "Closes"`);
+    const linkedRows = await appFacts(s);
+    t.eq([linkedRows[0], linkedRows[2], linkedRows[4]], [['Pay', 'Not stated', true], ['Closes', CLOSES_ON(closes), false], ['Tradition', 'Southern Baptist', false]],
+      `${frame}: pay not given still reads "Not stated"; a closing date and a tradition given are rows`);
+    t.eq(linkedRows, await printedFacts(s, linked.slug), `${frame}: and every row, word and quiet value is the printed page's`);
     t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === 'Posted')
       .querySelector('dd').textContent), POSTED_TODAY(), `${frame}: it gives the day the role was published`);
     t.ok(!await s.exists('#js-role-body .js-role__posted') && !/Posted /.test(await s.text('#js-role-body')), `${frame}: and the role's foot no longer says it`);
@@ -1132,10 +1186,23 @@ GROUPS.facts = async (t) => {
     await s.goto(`/role/${bare.slug}`);
     got = await read(s);
     t.eq([got.statement, got.links, got.site, got.about], ['Applicants must agree', 0, null, []], `${frame}: with no website or About, none is drawn`);
+    const bareRows = await appFacts(s);
+    t.eq(bareRows.map(([label]) => label), ['Pay', 'Employment', 'Posted', 'Statement of faith'],
+      `${frame}: with no closing date and no tradition, "Closes" and "Tradition" are not rows; "Pay" stays`);
+    t.eq(bareRows, await printedFacts(s, bare.slug), `${frame}: as the printed page has it`);
+
+    await s.goto(`/role/${notAsked.slug}`);
+    const openRows = await appFacts(s);
+    t.eq(openRows.filter(([label]) => ['Closes', 'Tradition', 'Statement of faith'].includes(label)),
+      [['Closes', 'Open until filled', false], ['Statement of faith', 'Not required of applicants', false]],
+      `${frame}: "Open until filled" is still a row, a blank tradition is none, and a role that does not ask reads "Not required of applicants", with nothing to open`);
+    t.eq([await statementFact(s), openRows, await s.text('#js-sheet .js-fact .js-fact__value')], [null, await printedFacts(s, notAsked.slug), '$40,000 to $48,000 a year'],
+      `${frame}: as the printed page has it`);
 
     await s.goto(`/role/${siteOnly.slug}`);
     got = await read(s);
     t.eq([got.statement, await statementFact(s)], ['Not stated', null], `${frame}: a statement not mentioned reads "Not stated", with nothing to open`);
+    t.eq(await appFacts(s), await printedFacts(s, siteOnly.slug), `${frame}: quiet, as the printed page has it`);
     t.eq([got.about.length, got.site?.text], [1, 'site.example.org'], `${frame}: a website alone is enough for the About block`);
     t.eq(await s.page.evaluate(() => document.querySelector('.js-facts').textContent), (await serverFacts(s, siteOnly.slug)).text, `${frame}: and the facts match the API's page`);
     await s.close();
@@ -1462,6 +1529,7 @@ const withdrawing = (url, req) => req.method() === 'DELETE' && mine(url);
 const problemJson = (status, body) => ({ status, contentType: 'application/problem+json', body: JSON.stringify(body) });
 const dayIn = (instant, timeZone) => new Intl.DateTimeFormat('en-US', { timeZone, month: 'long', day: 'numeric' }).format(new Date(instant));
 /* The line under "You applied on": in the phone's box, or under the day in the desktop's pinned head. */
+const pins = (s) => s.page.evaluate(() => document.querySelectorAll('#js-map .js-mk.is-pinned').length);
 const stateLine = (s) => s.text(s.phone ? '#js-sheet .js-role__sent .js-applied__state' : '#js-sheet .js-role__on .js-applied__state');
 const sentNote = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-applied__note')].find((el) => el.getBoundingClientRect().height > 0)?.innerText ?? null);
 const sentFile = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-applied__file')].find((el) => el.getBoundingClientRect().height > 0)?.innerText ?? null);
@@ -1563,13 +1631,20 @@ GROUPS.hours = async (t) => {
   }
 };
 
-/* Design §17.15: "Not opened yet", "Opened {day}" in a row and "Opened by {Organization} on {day}" on the role page,
-   "Updated {day}, not opened yet"; right after a reload and a new sign-in, never another state first. */
+/* Design §17.15 and §17.16: the line under "You applied on" in every state, and its short form in "Roles you applied for":
+   "Not opened yet"; "Opened by {Organization} on {day}" ("Opened {day}"); after a change the opening kept, "Opened by … on {day}.
+   Updated {day}, not opened since." straight after Save and after a reload; opened again, the later day; changed and never
+   opened, "Updated {day}, not opened yet". Never another state first. Days are the API's instants in the machine's own zone. */
 GROUPS.status = async (t) => {
   const owner = await person(`${unique('status-owner')}@example.org`, 'Status Owner');
   const church = unique('Status Church');
   const role = await publish(owner, roleBody(church, 'Status role'));
+  const unread = await publish(owner, roleBody(church, 'Status role never opened'));
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const on = (instant) => dayIn(instant, here);
   const openedBy = (day) => `Opened by ${church} on ${day}`;
+  const since = (opened, updated) => `Opened by ${church} on ${on(opened)}. Updated ${on(updated)}, not opened since.`;
+  const sinceShort = (opened, updated) => `Opened ${on(opened)}. Updated ${on(updated)}, not opened since.`;
   for (const frame of ['desktop', 'phone']) {
     const seeker = { email: `${unique('status')}@example.org`, name: 'Status Seeker' };
     const who = await person(seeker.email, seeker.name);
@@ -1580,7 +1655,7 @@ GROUPS.status = async (t) => {
     await s.signIn(seeker.email, seeker.name);
     await s.until('#js-sheet .js-applied__state', 'the line under "You applied on"');
     t.eq(await stateLine(s), 'Not opened yet', `${frame}: an application nobody has opened says "Not opened yet"`);
-    t.eq(await s.text(appliedSay(s)), `You applied on ${today()}`, `${frame}: under "You applied on {day}"`);
+    t.eq(await s.text(appliedSay(s)), `You applied on ${on(made.appliedAtUtc)}`, `${frame}: under "You applied on {day}"`);
     t.ok(await s.page.evaluate(() => {
       const line = [...document.querySelectorAll('#js-sheet .js-applied__state')].find((el) => el.getBoundingClientRect().height > 0);
       const look = getComputedStyle(line);
@@ -1591,36 +1666,60 @@ GROUPS.status = async (t) => {
     await s.until('#js-listwrap .js-row__under', 'the list');
     t.eq(await s.texts('#js-listwrap .js-row__under'), ['Not opened yet'], `${frame}: "Roles you applied for" says the same under the row`);
 
-    await markOpened(owner, role, made.id);
+    const first = await markOpened(owner, role, made.id);
     const late = { match: (url) => /\/api\/v1\/me\/(jobs|job-applications)(\?|$)/.test(url), delay: 2000 };
     s.rules.push(late);
     await s.reload();
     await s.until('#js-listwrap .js-row__under', 'the list after a reload', 15000);
     s.rules.splice(s.rules.indexOf(late), 1);
-    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${today()}`], `${frame}: once the employer opens it, a reload of the list says "Opened {day}"`);
-    t.eq(await statesSeen(s), frame === 'desktop' ? [`Opened ${today()}`, openedBy(today())] : [`Opened ${today()}`],
+    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${on(first.openedAtUtc)}`], `${frame}: once the employer opens it, a reload of the list says "Opened {day}"`);
+    t.eq(await statesSeen(s), frame === 'desktop' ? [`Opened ${on(first.openedAtUtc)}`, openedBy(on(first.openedAtUtc))] : [`Opened ${on(first.openedAtUtc)}`],
       `${frame}: with the reads held back 2 s, no other line was drawn first${frame === 'desktop' ? ' (the row and the role open beside it)' : ''}`);
     await s.goto(`/role/${role.slug}`);
     await s.until('#js-sheet .js-applied__state', 'the role');
-    t.eq(await stateLine(s), openedBy(today()), `${frame}: the role page says who opened it, "Opened by {Organization} on {day}"`);
-    t.eq(await statesSeen(s), [openedBy(today())], `${frame}: and drew no other line first`);
+    t.eq(await stateLine(s), openedBy(on(first.openedAtUtc)), `${frame}: the role page says who opened it, "Opened by {Organization} on {day}"`);
+    t.eq(await statesSeen(s), [openedBy(on(first.openedAtUtc))], `${frame}: and drew no other line first`);
     await s.save('status-opened');
 
     await s.signOut();
     t.ok(!await s.exists('#js-sheet .js-applied__state'), `${frame}: signed out, the role says nothing of it`);
     await s.signIn(seeker.email, seeker.name);
     await s.until('#js-sheet .js-applied__state', 'the line after signing in again');
-    t.eq(await stateLine(s), openedBy(today()), `${frame}: signing in again says "Opened by {Organization} on {day}"`);
+    t.eq(await stateLine(s), openedBy(on(first.openedAtUtc)), `${frame}: signing in again says "Opened by {Organization} on {day}"`);
 
-    await changeOverApi(who, made.id, 'Changed over the API.');
+    await s.press('#js-sent-edit', { wait: 200 });
+    await s.type('#js-c-note', 'Changed after it was opened.');
+    await s.press('#js-sent-save', { wait: 80 });
+    await s.until('#js-sent-said', '"Your changes are saved."');
+    const changed = (await applicationsOf(seeker))[0];
+    t.eq([changed.openedAtUtc, !!changed.updatedAtUtc], [first.openedAtUtc, true], `${frame}: the API keeps the opening through the change`);
+    t.eq(await stateLine(s), since(first.openedAtUtc, changed.updatedAtUtc),
+      `${frame}: straight after Save, with no reload, the opening is kept: "Opened by {Organization} on {day}. Updated {day}, not opened since."`);
+    await s.save('status-changed-after-opening');
     await s.reload();
-    await s.until('#js-sheet .js-applied__state', 'the line after a change');
-    t.eq(await stateLine(s), `Updated ${today()}, not opened yet`, `${frame}: after a change it says "Updated {day}, not opened yet"`);
-    t.eq(await statesSeen(s), [`Updated ${today()}, not opened yet`], `${frame}: and drew no other line first`);
-    await markOpened(owner, role, made.id);
+    await s.until('#js-sheet .js-applied__state', 'the line after a reload');
+    t.eq(await stateLine(s), since(first.openedAtUtc, changed.updatedAtUtc), `${frame}: and a reload says the same`);
+    t.eq(await statesSeen(s), [since(first.openedAtUtc, changed.updatedAtUtc)], `${frame}: and drew no other line first`);
+    await s.accountMenu('applied');
+    await s.until('#js-listwrap .js-row__under', 'the list');
+    t.eq(await s.texts('#js-listwrap .js-row__under'), [sinceShort(first.openedAtUtc, changed.updatedAtUtc)],
+      `${frame}: its row says "Opened {day}. Updated {day}, not opened since."`);
+    await s.save('status-changed-row');
+
+    const again = await markOpened(owner, role, made.id);
+    t.ok(Date.parse(again.openedAtUtc) >= Date.parse(changed.updatedAtUtc), `${frame}: the employer's open moves the opening to the change or later`, again.openedAtUtc);
     await s.reload();
+    await s.until('#js-listwrap .js-row__under', 'the list after the employer opens it again');
+    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${on(again.openedAtUtc)}`], `${frame}: opened again, the row says "Opened {day}" with the later day`);
+    await s.goto(`/role/${role.slug}`);
     await s.until('#js-sheet .js-applied__state', 'the line after the employer opens it again');
-    t.eq(await stateLine(s), openedBy(today()), `${frame}: opened again, "Opened by {Organization} on {day}"`);
+    t.eq(await stateLine(s), openedBy(on(again.openedAtUtc)), `${frame}: and the role page "Opened by {Organization} on {day}"`);
+
+    const never = await applyOverApi(who, unread.slug, pdfBytes(), 'cv.pdf');
+    const edited = await changeOverApi(who, never.id, 'Changed before anyone opened it.');
+    await s.goto(`/role/${unread.slug}`);
+    await s.until('#js-sheet .js-applied__state', 'the line on a role changed and never opened');
+    t.eq(await stateLine(s), `Updated ${on(edited.updatedAtUtc)}, not opened yet`, `${frame}: changed and never opened, "Updated {day}, not opened yet"`);
     await s.close();
   }
 
@@ -1639,6 +1738,11 @@ GROUPS.status = async (t) => {
   await s.signIn(seeker.email, seeker.name);
   await s.until('#js-sheet .js-applied__state', 'the line');
   t.eq([await s.text('.js-role__day'), await stateLine(s)], [`You applied on ${dayIn(made.appliedAtUtc, zone)}`, openedBy(local)], `in ${zone}, the days are the reader's own`);
+  const changed = await changeOverApi(who, made.id, 'Changed in another zone.');
+  await s.reload();
+  await s.until('#js-sheet .js-applied__state', 'the line after a change');
+  t.eq(await stateLine(s), `Opened by ${church} on ${local}. Updated ${dayIn(changed.updatedAtUtc, zone)}, not opened since.`,
+    `in ${zone}, both days of a change after an opening are the reader's own`);
   await s.close();
 };
 
@@ -1992,11 +2096,12 @@ GROUPS.appliedEdit = async (t) => {
     const onListed = await applyOverApi(who, listed.slug, pdfBytes(), 'cv.pdf');
     await applyOverApi(who, gone.slug, pdfBytes(), 'cv.pdf');
     await api('POST', `/jobs/${gone.id}/close`, { token: owner.token });
-    await markOpened(owner, listed, onListed.id);
+    const opened = await markOpened(owner, listed, onListed.id);
+    const on = (instant) => dayIn(instant, Intl.DateTimeFormat().resolvedOptions().timeZone);
     const s = await open(frame, '/applied', t);
     await s.signIn(seeker.email, seeker.name);
     await s.until('#js-listwrap .js-row__under', 'the list');
-    t.eq(await s.texts('#js-listwrap .js-row__under'), ['Not opened yet', `Opened ${today()}`], `${frame}: each row says whether it has been opened, under the rest`);
+    t.eq(await s.texts('#js-listwrap .js-row__under'), ['Not opened yet', `Opened ${on(opened.openedAtUtc)}`], `${frame}: each row says whether it has been opened, under the rest`);
     t.match(await s.text('#js-listwrap .js-row--gone'), /No longer listed\. Not opened yet$/, `${frame}: the role no longer listed too`);
     t.ok(await s.page.evaluate(() => [...document.querySelectorAll('#js-listwrap .js-row')].every((row) => !row.querySelector('button'))), `${frame}: the rows carry no buttons of their own`);
     await s.save('applied-list');
@@ -2007,8 +2112,13 @@ GROUPS.appliedEdit = async (t) => {
     await s.type('#js-c-note', 'Changed from the list.');
     await s.press('#js-sent-save', { wait: 300 });
     await s.until('#js-sent-said', 'saved');
-    t.eq([await sentNote(s), await stateLine(s)], ['Changed from the list.', `Updated ${today()}, not opened yet`], `${frame}: Edit works on a role opened from the list`);
-    if (!s.phone) t.eq(await s.text(`#js-listwrap .js-row[data-role="${listed.slug}"] .js-row__under`), `Updated ${today()}, not opened yet`, `${frame}: and its row beside says so at once`);
+    const updated = (await applicationsOf(seeker)).find((one) => one.id === onListed.id).updatedAtUtc;
+    t.eq([await sentNote(s), await stateLine(s)], ['Changed from the list.', `Opened by ${listedOrg} on ${on(opened.openedAtUtc)}. Updated ${on(updated)}, not opened since.`],
+      `${frame}: Edit works on a role opened from the list, and the line keeps the opening`);
+    if (!s.phone) {
+      t.eq(await s.text(`#js-listwrap .js-row[data-role="${listed.slug}"] .js-row__under`), `Opened ${on(opened.openedAtUtc)}. Updated ${on(updated)}, not opened since.`,
+        `${frame}: and its row beside says so at once`);
+    }
 
     if (s.phone) await s.press('#js-back', { wait: 400 });
     await s.until('#js-listwrap .js-row--gone', 'the list');
@@ -2134,38 +2244,111 @@ GROUPS.sentScreen = async (t) => {
   }
 };
 
-/* "Opened by {Organization} on {day}" with a long name: on a phone it wraps inside the box, on desktop beside "Copy link", which stays whole on the same row. */
+/* Where the role's head puts each thing: the boxes of Close, "Copy link", the title, the employer line, Apply and the application's lines. */
+const headOf = (s) => s.page.evaluate(() => {
+  const q = (sel) => document.querySelector(`#js-sheet ${sel}`);
+  const box = (el) => {
+    const r = el?.getBoundingClientRect();
+    return r && r.height ? { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) } : null;
+  };
+  const line = [...document.querySelectorAll('#js-sheet .js-applied__state')].find((el) => el.getBoundingClientRect().height > 0);
+  const holder = line && (line.closest('.js-role__on') ?? line.closest('.js-applied'));
+  return {
+    close: box(q('#js-back')), share: box(q('#js-share')), shareText: q('#js-share')?.innerText, shareInHead: !!q('.js-role__top #js-share'),
+    title: box(q('.js-role__title')), who: box(q('.js-role__who')), apply: box(q('#js-apply')), on: box(q('.js-role__on')), facts: box(q('.js-facts')),
+    applyShown: !!q('#js-apply') && getComputedStyle(q('#js-apply')).visibility === 'visible',
+    held: document.getElementById('js').hasAttribute('data-hold'),
+    lines: line ? Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight)) : 0,
+    inside: !line || (line.getBoundingClientRect().left >= holder.getBoundingClientRect().left - 0.5
+      && line.getBoundingClientRect().right <= holder.getBoundingClientRect().right + 0.5 && line.scrollWidth <= line.clientWidth + 1),
+    page: document.documentElement.scrollWidth <= window.innerWidth,
+  };
+});
+const meets = (a, b) => !!a && !!b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+/* On a wide screen "Copy link" is the role's: whole on Close's line at the head's right, touching nothing else in the head. */
+function copyLinkPlaced(t, label, head) {
+  const mid = (r) => (r.t + r.b) / 2;
+  const others = ['title', 'who', 'apply', 'on'].filter((key) => meets(head.share, head[key]));
+  return t.ok(!!head.share && head.shareInHead && Math.abs(mid(head.share) - mid(head.close)) <= 2 && head.share.l > head.close.r + 24
+    && head.share.b - head.share.t <= 46 && Math.abs(head.share.r - 12 - head.facts.r) <= 2 && !others.length,
+  `${label}: "Copy link" is whole on Close's line, its words ending where the text column does, touching nothing else in the head`, { head, others });
+}
+
+/* Design §17.16: "Copy link" reads as an action on the role in every state of the wide head (not applied, Apply held, applied
+   and opened, a change after the opening, a long name), on the line of Close and never beside the application's lines. The long
+   lines wrap within their place at 1440 and 1024 (the stacked layout) and inside the box on a phone, which keeps "Share" under the facts. */
 GROUPS.openedBy = async (t) => {
   const owner = await person(`${unique('opened-by-owner')}@example.org`, 'Opened By Owner');
   const church = `The Episcopal Church of Saint Bartholomew and All Saints in the Diocese of Northern Virginia ${unique('Parish')}`;
   const role = await publish(owner, roleBody(church, 'Opened by role'));
-  for (const frame of ['desktop', 'phone']) {
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  for (const frame of ['desktop', 'laptop', 'phone']) {
     const seeker = { email: `${unique('opened-by')}@example.org`, name: 'Opened By Seeker' };
-    const made = await applyOverApi(await person(seeker.email, seeker.name), role.slug, pdfBytes(), 'cv.pdf');
-    await markOpened(owner, role, made.id);
+    const who = await person(seeker.email, seeker.name);
+    const made = await applyOverApi(who, role.slug, pdfBytes(), 'cv.pdf');
+    const opened = await markOpened(owner, role, made.id);
     const s = await open(frame, `/role/${role.slug}`, t);
+    const wide = frame !== 'phone';
+    await s.until('#js-sheet #js-share', 'the role');
+    const before = await headOf(s);
+    if (wide) {
+      copyLinkPlaced(t, `${frame}, not applied`, before);
+      t.ok(before.applyShown && !meets(before.apply, before.share), `${frame}, not applied: Apply stands alone under the employer line`, before.apply);
+      await s.save('head-not-applied');
+    }
     await s.signIn(seeker.email, seeker.name);
     await s.until('#js-sheet .js-applied__state', 'the line');
-    t.eq(await stateLine(s), `Opened by ${church} on ${today()}`, `${frame}: the role page names who opened it`);
-    const look = await s.page.evaluate(() => {
-      const line = [...document.querySelectorAll('#js-sheet .js-applied__state')].find((el) => el.getBoundingClientRect().height > 0);
-      const r = line.getBoundingClientRect();
-      const holder = (line.closest('.js-role__on') ?? line.closest('.js-applied')).getBoundingClientRect();
-      const share = document.querySelector('#js-sheet .js-role__acts #js-share')?.getBoundingClientRect();
-      const on = line.closest('.js-role__on')?.getBoundingClientRect();
-      return {
-        lines: Math.round(r.height / parseFloat(getComputedStyle(line).lineHeight)),
-        inside: r.left >= holder.left - 0.5 && r.right <= holder.right + 0.5 && line.scrollWidth <= line.clientWidth + 1,
-        page: document.documentElement.scrollWidth <= window.innerWidth,
-        beside: share && on ? share.left >= on.right && share.top < on.bottom && share.bottom > on.top && share.width >= 80 : null,
-      };
-    });
-    t.ok(look.lines >= 2 && look.inside && look.page, `${frame}: the long line wraps within its place, nothing wider than the screen`, look);
-    if (frame === 'desktop') t.eq(look.beside, true, 'desktop: "Copy link" stays whole beside it, on the same row');
-    await s.save('opened-by-long');
+    t.eq(await stateLine(s), `Opened by ${church} on ${dayIn(opened.openedAtUtc, here)}`, `${frame}: the role page names who opened it`);
+    let head = await headOf(s);
+    t.ok(head.lines >= 2 && head.inside && head.page, `${frame}: the long line wraps within its place, nothing wider than the screen`, head);
+    if (wide) {
+      copyLinkPlaced(t, `${frame}, applied and opened`, head);
+      t.eq(head.share, before.share, `${frame}: where it was before applying`);
+      t.ok(head.on.t >= head.who.b && head.on.r <= head.facts.r + 1, `${frame}: the application's lines sit under the employer line, in the text column`, head.on);
+    } else {
+      t.ok(!head.shareInHead && head.share?.t >= head.facts?.b, 'phone: "Share" stays under the facts, away from the application', head.share);
+    }
+    await s.save('head-applied-opened');
+
+    const changed = await changeOverApi(who, made.id, 'Changed after the long-named church opened it.');
+    await s.reload();
+    await s.until(() => /not opened since\.$/.test(document.querySelector('#js-sheet .js-applied__state')?.textContent ?? ''), 'the line after a change', 15000);
+    t.eq(await stateLine(s), `Opened by ${church} on ${dayIn(opened.openedAtUtc, here)}. Updated ${dayIn(changed.updatedAtUtc, here)}, not opened since.`,
+      `${frame}: a change after the opening keeps it`);
+    head = await headOf(s);
+    t.ok(head.lines >= 2 && head.inside && head.page, `${frame}: and that longer line wraps within its place too`, head);
+    if (wide) {
+      copyLinkPlaced(t, `${frame}, changed after the opening`, head);
+      t.eq(head.share, before.share, `${frame}: still where it was`);
+    }
+    await s.save('head-changed');
+
+    if (wide) {
+      const slowRefresh = { match: (url) => /\/api\/v1\/auth\/refresh/.test(url), delay: 2500 };
+      s.rules.push(slowRefresh);
+      await s.reload();
+      await s.until(() => document.getElementById('js')?.hasAttribute('data-hold') && !!document.querySelector('#js-sheet #js-share'), 'Apply held while the session is restored');
+      const held = await headOf(s);
+      t.ok(held.held && !held.applyShown, `${frame}, held: Apply waits unseen in its place`, held);
+      copyLinkPlaced(t, `${frame}, held`, held);
+      t.eq(held.share, before.share, `${frame}, held: "Copy link" where it is in every other state`);
+      await s.save('head-held');
+      s.rules.splice(s.rules.indexOf(slowRefresh), 1);
+      await s.until('#js-sheet .js-applied__state', 'the line once the session is back', 15000);
+    }
+
     await s.accountMenu('applied');
     await s.until('#js-listwrap .js-row__under', 'the list');
-    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${today()}`], `${frame}: the row in "Roles you applied for" keeps "Opened {day}"`);
+    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${dayIn(opened.openedAtUtc, here)}. Updated ${dayIn(changed.updatedAtUtc, here)}, not opened since.`],
+      `${frame}: the row in "Roles you applied for" carries the short form`);
+    const row = await s.page.evaluate(() => {
+      const under = document.querySelector('#js-listwrap .js-row__under');
+      const r = under.getBoundingClientRect();
+      const rowBox = under.closest('.js-row').getBoundingClientRect();
+      return r.left >= rowBox.left && r.right <= rowBox.right + 0.5 && under.scrollWidth <= under.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth;
+    });
+    t.ok(row, `${frame}: and it wraps within the row`);
+    await s.save('applied-list-changed');
     await s.close();
   }
 };

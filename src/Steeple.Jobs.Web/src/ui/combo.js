@@ -119,6 +119,28 @@ export function install(root, specOf, picked, typed, answer) {
   // `held`: the answer the open box had, while it is typed in.
   const state = { field: null, active: -1, quiet: null, whole: false, pressing: null, held: null };
 
+  const phone = () => window.matchMedia('(max-width: 860px)').matches;
+
+  /* On a phone an open list makes the page taller and its question is scrolled to the top. Closed, the list would leave
+     the page shorter than where it stands and the browser would pull the page up, so the page keeps the height it
+     needs and gives it up as the person scrolls back up. */
+  function holdFloor() {
+    if (!phone()) return;
+    root.style.minHeight = root.offsetHeight + 'px';
+    window.addEventListener('scroll', lowerFloor, { passive: true });
+  }
+
+  function lowerFloor() {
+    if (!root.style.minHeight) return;
+    const needed = root.getBoundingClientRect().height + window.scrollY + window.innerHeight - document.documentElement.scrollHeight;
+    if (window.scrollY > 0 && phone()) {
+      root.style.minHeight = needed + 'px';
+      if (root.offsetHeight <= needed + 0.5) return;
+    }
+    root.style.minHeight = '';
+    window.removeEventListener('scroll', lowerFloor);
+  }
+
   const inputOf = (field) => root.querySelector('#js-f-' + field);
   const listOf = (field) => root.querySelector('#js-f-' + field + '-list');
 
@@ -130,6 +152,7 @@ export function install(root, specOf, picked, typed, answer) {
     list.innerHTML = rowsHTML(spec, state.whole && exact(spec.options, input.value) ? '' : input.value, state.active);
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
+    holdFloor();
     const active = list.querySelector('.is-active');
     if (active) {
       input.setAttribute('aria-activedescendant', active.id);
@@ -146,8 +169,7 @@ export function install(root, specOf, picked, typed, answer) {
     const input = inputOf(field);
     const list = listOf(field);
     if (list) { list.hidden = true; list.innerHTML = ''; }
-    const held = input?.closest('.js-page');
-    if (held) held.style.minHeight = '';
+    lowerFloor();
     if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
     if (state.field === field) state.field = null;
     state.active = -1;
@@ -163,10 +185,7 @@ export function install(root, specOf, picked, typed, answer) {
     draw(field);
     // On a phone the keyboard takes the lower half of the screen; the question goes to the top, its label still in view, so the rows stay above the keyboard.
     const label = root.querySelector('label[for="js-f-' + field + '"]') || input;
-    if (label && window.matchMedia('(max-width: 860px)').matches) window.scrollBy(0, label.getBoundingClientRect().top - 12);
-    // While the list is open the page keeps its height, so a shorter list never pulls the page, and the box, up under the person typing.
-    const held = input?.closest('.js-page');
-    if (held) held.style.minHeight = held.offsetHeight + 'px';
+    if (label && phone()) window.scrollBy(0, label.getBoundingClientRect().top - 12);
     // A choice already made is replaced by what is typed next. The caret is set otherwise: after a tap Chrome can leave its selection in the last box typed in, and drop what is typed here.
     if (!input) return;
     if (exact(specOf(field)?.options ?? [], input.value)) input.select();

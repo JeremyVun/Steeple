@@ -24,6 +24,7 @@ import * as api from '../../data/api.js';
 import { neverArrived, problemText, timedOut, toWireSchedule } from '../../data/correspondence.js';
 import * as session from '../../data/session.js';
 import { mirrorApplication, mirrorBooking } from '../../data/store.js';
+import { BOT_CHECK_REFUSED } from '../copy.js';
 
 const ACTIVITY_TOKENS = {
   Children: 'children',
@@ -138,11 +139,8 @@ export async function sendRequest(draft, { turnstileToken = null } = {}) {
     }
     return {
       ok: false,
-      problem: problemText(error),
+      problem: error?.code === 'turnstile_failed' ? BOT_CHECK_REFUSED : problemText(error),
       signedOut: error?.status === 401,
-      // A Turnstile token is spent by the check it fails as surely as by the
-      // one it passes: the widget has to be asked for another before a retry.
-      refused: error?.code === 'turnstile_failed',
       // A send this browser stopped waiting for is not a send that never
       // happened: it keeps its key and says so, rather than promising the guest
       // that nothing left (D8).

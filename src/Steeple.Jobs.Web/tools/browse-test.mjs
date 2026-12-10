@@ -611,14 +611,18 @@ GROUPS.still = async (t) => {
       still(t, 'desktop, second row', base, await s.map(), `town:${townKeyOf(one)}`);
       await s.press('#js-back');
       const closed = await s.map();
-      still(t, 'desktop, Close', base, closed, `town:${townKeyOf(one)}`);
+      still(t, 'desktop, Close', base, closed);
       t.eq(closed.probe.openId, null, 'desktop, Close: the role closes');
+      t.ok(!closed.marks.some((m) => m.pinned), 'desktop, Close: no pin stays once its role is closed; its town has its own mark again (design §17.16)', closed.marks.filter((m) => m.pinned));
+      await s.press(row(one.slug), { scroll: true });
       await s.press('.js-mk.is-pinned .js-mk__hit');
       const again = await s.map();
-      still(t, 'desktop, the role\'s pin', base, again, `town:${townKeyOf(one)}`);
-      t.eq(again.probe.openId, one.slug, 'desktop, pin: the role opens');
+      still(t, 'desktop, the open role\'s pin', base, again, `town:${townKeyOf(one)}`);
+      t.eq(again.probe.openId, one.slug, 'desktop, pin: its role stays open');
       await s.key('Escape');
-      still(t, 'desktop, Escape', base, await s.map(), `town:${townKeyOf(one)}`);
+      const escaped = await s.map();
+      still(t, 'desktop, Escape', base, escaped);
+      t.ok(!escaped.marks.some((m) => m.pinned), 'desktop, Escape: no pin stays either');
     }
 
     await s.press('#js-filters-open');
@@ -1002,12 +1006,13 @@ GROUPS.back = async (t) => {
     t.eq([after.probe.openId, kept(after.probe)], [null, kept(focused)], 'desktop, Back from a role opened in a focused area: the area is still the place');
     t.eq(after.probe.focusMarks, `place:${big}`, 'desktop, Back: the area\'s mark is still the selected one');
     t.eq(after.zoom, base.zoom, 'desktop, Back: the map\'s zoom is as it was');
+    t.ok(!after.marks.some((m) => m.pinned), 'desktop, Back: the closed role leaves no pin (design §17.16)');
 
-    await s.press('.js-mk.is-pinned .js-mk__hit');
-    t.eq((await s.probe()).openId, slug, 'desktop, from the map: the pin opens its role');
+    await s.press(row(slug));
+    t.eq((await s.probe()).openId, slug, 'desktop, the same role opened again');
     await s.back();
     const again = await s.probe();
-    t.eq([again.openId, kept(again)], [null, kept(focused)], 'desktop, Back from a role opened on the map: place, filters and scroll');
+    t.eq([again.openId, kept(again)], [null, kept(focused)], 'desktop, Back from it again: place, filters and scroll');
 
     await s.back();
     const home = await s.map();

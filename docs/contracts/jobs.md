@@ -31,6 +31,9 @@ application opened and sets their own status on it (`PATCH`); `MyJobApplication`
 `applicantName`, `openedAtUtc` and `updatedAtUtc`, `ReceivedJobApplication` gains `status`,
 `openedAtUtc` and `updatedAtUtc`; and `PATCH /jobs/{id}` takes a new `organization.name`
 (C2, "Changing the employer's name" below).
+Changed 10 December 2026 once more (design §17.16, phase 19h): a change no longer clears
+`openedAtUtc`. An application is unopened while `openedAtUtc` is null or earlier than
+`updatedAtUtc` ("Opened" below); the fields are unchanged in name and order.
 
 ## Shapes shared by the reads
 
@@ -1029,7 +1032,7 @@ newest first, at most 200. A caller who has sent none gets `{"items": []}`.
 | `replyEmail` | string | The address the caller gave |
 | `note` | string | The note as stored (trimmed). Plain text that may hold line breaks; never HTML |
 | `resume` | `{fileName, contentType, sizeBytes}` | See Résumés |
-| `openedAtUtc` | instant or null | When the role's owner first opened it since it was sent or last changed; null until then |
+| `openedAtUtc` | instant or null | When the role's owner last opened it while it was unopened; null until the first time. A change keeps it ("Opened") |
 | `updatedAtUtc` | instant or null | When the caller last changed it; null when never |
 | `listed` | bool | Whether the role is on the board now. False means `GET /jobs/{slug}` answers `404`, so show the role from `job` and do not link to it |
 | `job` | `JobSummary` | The role as it reads now, whether or not it is listed |
@@ -1087,7 +1090,7 @@ an employer can still read what a closed role received.
 | `extra` | object of string to string | `{}` when no answers were given |
 | `resume` | `{fileName, contentType, sizeBytes}` | See Résumés |
 | `status` | string | The owner's own mark, a `jobApplicationStatuses` token: `new` until they set another |
-| `openedAtUtc` | instant or null | When the owner first opened it since it was sent or last changed |
+| `openedAtUtc` | instant or null | When the owner last opened it while it was unopened; null until the first time. A change keeps it ("Opened") |
 | `updatedAtUtc` | instant or null | When the applicant last changed it; null when never |
 
 No applicant's account id or account email is returned.
@@ -1129,8 +1132,8 @@ The body is `multipart/form-data` with the parts and rules of applying, except:
 - `note`, `replyEmail` and `extra` replace the stored ones whole (`extra` absent means no
   answers).
 
-`200` with the `MyJobApplication`. It sets `updatedAtUtc`, clears `openedAtUtc` (the employer
-has not read the new words) and leaves `status` and `appliedAtUtc` alone. No notification and
+`200` with the `MyJobApplication`. It sets `updatedAtUtc`, which makes the application unopened
+again ("Opened" below), and leaves `openedAtUtc`, `status` and `appliedAtUtc` alone. No notification and
 no email. Errors: `404 not_found` ("Application not found.") for anyone but its sender and for
 an id that does not exist (the role's owner included); otherwise the applying errors
 `400 invalid_request`, `422 validation_failed`, `422 unsupported_file` and `429 rate_limited`,
@@ -1174,18 +1177,19 @@ owner reads who withdrew, for the inbox's 12 months.
 
 A withdrawal, a change and the owner's mark each take a row lock on the application, so two
 withdrawals at the same moment withdraw once and notify once; a change or mark that arrives
-after a withdrawal answers `404`; and a change and a mark at the same moment are applied one
-after the other, so a change is never left marked opened by an open that read the words before
-it.
+after a withdrawal answers `404`; and a change and an open at the same moment are applied one
+after the other. Either the open came first (it is kept, and the change leaves the application
+unopened) or the change did (the open moves `openedAtUtc` to its own time, not earlier than
+`updatedAtUtc`); never an open that read the words before the change counting for them.
 
 ### `PATCH /api/v1/me/jobs/{id}/applications/{applicationId}` ✅
 
 The role's owner. Rate policy `manage`. Body, JSON: `{"opened": true}`, `{"status": "new" |
 "contacted" | "notAFit"}`, or both.
 
-- `opened: true` sets `openedAtUtc` when it is null and never moves it; a change by the
-  applicant clears it, and the next open sets it again.
-- Setting a status also marks the application opened.
+- `opened: true` sets `openedAtUtc` to now when the application is unopened, and otherwise
+  leaves it, so it only ever moves forward.
+- Setting a status also marks the application opened, by the same rule.
 - `200` with the `ReceivedJobApplication` as it now stands.
 - `400 invalid_request` when the body has neither `opened: true` nor a status ("Send opened as
   true, a status, or both."), or the status is not a `jobApplicationStatuses` token ("Send status
@@ -1195,6 +1199,19 @@ The role's owner. Rate policy `manage`. Body, JSON: `{"opened": true}`, `{"statu
   `{applicationId}` is an application to it.
 
 No notification and no email: the applicant sees only `openedAtUtc` on `MyJobApplication`.
+
+#### Opened
+
+An application is **unopened** when `openedAtUtc` is null or earlier than `updatedAtUtc`
+(an `updatedAtUtc` that is null counts as never changed). Both clients derive it from the two
+wire fields by exactly that rule; there is no third field. The applicant's line follows from
+the pair (copy deck §0, Round 6): null and never changed is "Not opened yet"; opened and not
+changed since is opened on `openedAtUtc`; changed and never opened is "Updated {day}, not
+opened yet"; changed after an opening keeps that opening and says the update is not opened
+since; opened again after the change shows the later `openedAtUtc`. The employer's list sets
+apart the unopened ones by the same rule. A change sets only `updatedAtUtc`; an open sets
+`openedAtUtc` only while unopened, to now (or to `updatedAtUtc`, should this server's clock
+read earlier than the one that saved the change).
 
 ### `GET /api/v1/me/job-applications/{id}/resume` ✅
 
@@ -1353,9 +1370,9 @@ turn a token into words themselves and must tolerate one they do not know.
 - status, as an owner reads it: `open`, `closed`, `expired`, `takenDown`
 - an application's status, the owner's own mark: `new`, `contacted`, `notAFit`
 
-## Dev seed (`db/changelog/028-jobs-dev-seed.sql`)
+## Dev seed (`db/changelog/028-jobs-dev-seed.sql`, `033-jobs-dev-seed-about.sql`)
 
-A fixture, never deployed (`tools/check-deploy-migrations.py` excludes it). Every employer,
+A fixture, never deployed (`tools/check-deploy-migrations.py` excludes both files). Every employer,
 person and sentence in it is invented; the towns and their coordinates are real. It is
 what local work and the job-board browser suites read.
 
@@ -1375,6 +1392,10 @@ what local work and the job-board browser suites read.
   `miriam.okoye@example.org` the nonprofits, mission boards and denominations. Every seeded
   organization has already confirmed the statement, with version `2026-11-21`.
 - Seed ids start `5eed0000-`; tests that count seed roles filter on those owners.
+- Every seeded organization has a website on the reserved `.example` domain and two or three
+  sentences of About, in its own voice (`033-jobs-dev-seed-about.sql`, a fixture applied after
+  028 and excluded from deployment like it; design §17.16). Needwood Classical School, for one,
+  is `https://www.needwoodclassical.example`.
 - Roles that ask applicants to agree (`statementOfFaith` true) show Steeple's statement on the
   role page like any other; no seed holds a link to an employer's own statement (031, which
   added such links on 9 December, was deleted with the column). Applications sent to a seeded

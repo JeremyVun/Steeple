@@ -243,25 +243,28 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
 
         Fact(html, "Pay", role.Pay is null ? "Not stated" : RoleText.Pay(role.Pay), RoleText.PayQualifier(role.Pay), none: role.Pay is null);
         Fact(html, "Employment", RoleText.EmploymentFact(role.Employment, role.HoursPerWeek), Quoted(RoleText.HoursNote(role.HoursNote, role.HoursPerWeek)));
-        Fact(
-            html,
-            "Closes",
-            role.NoClosingDate ? "Open until filled" : role.ClosingDate is { } closes ? RoleText.Date(closes) : "Not stated",
-            note: null,
-            none: !role.NoClosingDate && role.ClosingDate is null);
-        Fact(html, "Posted", RoleText.Date(JobListingRule.ClosingDay(role.PublishedAtUtc)), note: null);
-        Fact(html, "Tradition", employer.Tradition ?? "Not stated", note: null, none: employer.Tradition is null);
-        switch (role.StatementOfFaith)
+        if (role.NoClosingDate)
         {
-            case true:
-                StatementFact(html, employer.Name);
-                break;
-            case false:
-                Fact(html, "Statement of faith", "Not required", note: null);
-                break;
-            default:
-                Fact(html, "Statement of faith", "Not stated", note: null, none: true);
-                break;
+            Fact(html, "Closes", "Open until filled", note: null);
+        }
+        else if (role.ClosingDate is { } closes)
+        {
+            Fact(html, "Closes", RoleText.Date(closes), note: null);
+        }
+
+        Fact(html, "Posted", RoleText.Date(JobListingRule.ClosingDay(role.PublishedAtUtc)), note: null);
+        if (!string.IsNullOrWhiteSpace(employer.Tradition))
+        {
+            Fact(html, "Tradition", employer.Tradition, note: null);
+        }
+
+        if (role.StatementOfFaith == true)
+        {
+            StatementFact(html, employer.Name);
+        }
+        else
+        {
+            Fact(html, "Statement of faith", RoleText.StatementOfFaith(role.StatementOfFaith), note: null, none: role.StatementOfFaith is null);
         }
 
         if (role.Housing == true)
@@ -322,7 +325,7 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
 
     /// <summary>The fact and its statement control; the job site's <c>statementHTML</c> in <c>data/questions.js</c> draws the same.</summary>
     private static void StatementFact(StringBuilder html, string? organization) =>
-        html.Append("<div class=\"js-fact\"><dt>Statement of faith</dt><dd><span class=\"js-fact__value\">Applicants must agree</span>")
+        html.Append("<div class=\"js-fact\"><dt>Statement of faith</dt><dd><span class=\"js-fact__value\">").Append(RoleText.StatementOfFaith(true)).Append("</span>")
             .Append(" <details class=\"js-statement\"><summary><span class=\"js-statement__show\">Read the statement</span>")
             .Append("<span class=\"js-statement__hide\">Hide the statement</span></summary><blockquote class=\"js-quote\">")
             .Append(Text(JobStatement.Text)).Append("</blockquote>")

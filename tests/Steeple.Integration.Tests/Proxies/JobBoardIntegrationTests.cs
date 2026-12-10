@@ -136,7 +136,8 @@ public sealed class JobBoardIntegrationTests(PostgresDatabaseFixture database)
             Assert.Equal("schoolLeader", root.GetProperty("roleType").GetString());
             Assert.Equal("fullTime", root.GetProperty("employment").GetString());
             Assert.Equal("schoolK12", root.GetProperty("employer").GetProperty("kind").GetString());
-            Assert.Equal("https://www.example.org/needwood", root.GetProperty("employer").GetProperty("website").GetString());
+            Assert.Equal("https://www.needwoodclassical.example", root.GetProperty("employer").GetProperty("website").GetString());
+            Assert.StartsWith("Needwood Classical School was founded in 1998", root.GetProperty("employer").GetProperty("about").GetString());
             Assert.Equal("Rockville", root.GetProperty("place").GetProperty("town").GetString());
             Assert.Equal("dc-metro", root.GetProperty("place").GetProperty("areaKey").GetString());
             Assert.Equal(115000m, root.GetProperty("pay").GetProperty("min").GetDecimal());

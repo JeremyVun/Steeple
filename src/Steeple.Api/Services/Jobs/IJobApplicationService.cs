@@ -15,7 +15,7 @@ public interface IJobApplicationService
 
     /// <summary>
     /// Replaces what the caller sent, whatever the role's status: the form's fields, and the résumé when one
-    /// is attached. Clears when the employer opened it; sends nothing.
+    /// is attached. Stamps when it changed, which makes it unread again for the employer; sends nothing.
     /// </summary>
     Task<JobPostingResult<MyJobApplicationDto>> ChangeAsync(
         Guid callerId, Guid applicationId, JobApplicationSubmission submission, CancellationToken ct = default);
@@ -26,7 +26,10 @@ public interface IJobApplicationService
     /// </summary>
     Task<bool> WithdrawAsync(Guid callerId, Guid applicationId, CancellationToken ct = default);
 
-    /// <summary>The role owner marks an application opened, sets their own status on it, or both.</summary>
+    /// <summary>
+    /// The role owner marks an application opened, sets their own status on it, or both. Either marks an
+    /// unread application opened now; one already read keeps its time.
+    /// </summary>
     Task<JobPostingResult<ReceivedJobApplicationDto>> MarkAsync(
         Guid callerId, Guid jobId, Guid applicationId, MarkJobApplicationRequest mark, CancellationToken ct = default);
 

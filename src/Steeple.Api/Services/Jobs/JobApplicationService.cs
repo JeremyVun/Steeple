@@ -199,9 +199,8 @@ public sealed class JobApplicationService(
                         application.ResumeSizeBytes = form.ResumeBytes.Length;
                     }
 
-                    // The employer has not read the new words. Timed under the lock, so an open that follows is later.
+                    // Timed under the lock, so an open that follows is later and one that came before is earlier.
                     now = clock.GetUtcNow();
-                    application.OpenedAtUtc = null;
                     application.UpdatedAtUtc = now;
                     await applications.SaveChangesAsync(ct).ConfigureAwait(false);
                     return application;
@@ -318,7 +317,14 @@ public sealed class JobApplicationService(
 
                 var statusChanged = status is { } chosen && chosen != application.Status;
                 application.Status = status ?? application.Status;
-                application.OpenedAtUtc ??= clock.GetUtcNow();
+                if (IsUnopened(application))
+                {
+                    var now = clock.GetUtcNow();
+
+                    // A host whose clock lags the one that saved the change still marks it opened.
+                    application.OpenedAtUtc = application.UpdatedAtUtc > now ? application.UpdatedAtUtc : now;
+                }
+
                 await applications.SaveChangesAsync(ct).ConfigureAwait(false);
                 return (application, statusChanged);
             },
@@ -381,6 +387,13 @@ public sealed class JobApplicationService(
             content, application.ResumeContentType, application.ResumeFileName,
             ResumeFileRule.OpensInline(application.ResumeContentType));
     }
+
+    /// <summary>
+    /// Never opened, or changed since it last was: <c>OpenedAtUtc</c> null or earlier than <c>UpdatedAtUtc</c>.
+    /// Both clients read the two wire fields by the same rule (<c>jobs.md</c>, "Opened").
+    /// </summary>
+    private static bool IsUnopened(JobApplication application) =>
+        application.OpenedAtUtc is not { } opened || application.UpdatedAtUtc > opened;
 
     private static MyJobApplicationDto ToMineDto(JobApplication application, Job job, DateTimeOffset now) =>
         new(

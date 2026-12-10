@@ -437,7 +437,7 @@ public class RoleDocumentRendererTests
     }
 
     [Theory]
-    [InlineData(false, "Not required", "")]
+    [InlineData(false, "Not required of applicants", "")]
     [InlineData(null, "Not stated", " is-none")]
     public void A_role_that_asks_for_no_statement_says_so_in_the_facts_words(bool? statementOfFaith, string value, string none)
     {
@@ -449,6 +449,33 @@ public class RoleDocumentRendererTests
             StringComparison.Ordinal);
         Assert.DoesNotContain("<details", html, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Closes_and_tradition_are_rows_only_when_given_while_pay_still_says_it_is_not_stated()
+    {
+        var role = RoleFixtures.Role();
+        var full = RoleFixtures.Render(role);
+        var bare = RoleFixtures.Render(role with
+        {
+            Pay = null,
+            ClosingDate = null,
+            NoClosingDate = false,
+            Employer = role.Employer with { Tradition = null },
+        });
+        var untilFilled = RoleFixtures.Render(role with { ClosingDate = null, NoClosingDate = true });
+
+        Assert.Equal(["Pay", "Employment", "Closes", "Posted", "Tradition", "Statement of faith"], FactLabels(full));
+        Assert.Equal(["Pay", "Employment", "Posted", "Statement of faith"], FactLabels(bare));
+        Assert.Contains("<dt>Pay</dt><dd><span class=\"js-fact__value is-none\">Not stated</span>", bare, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(RoleFixtures.VisibleText(bare), "Not stated"));
+        Assert.Contains("<dt>Closes</dt><dd><span class=\"js-fact__value\">Open until filled</span>", untilFilled, StringComparison.Ordinal);
+
+        var unstated = RoleFixtures.Render(role with { ClosingDate = null, Employer = role.Employer with { Tradition = null } });
+        Assert.Equal(RoleFixtures.Posting(full).GetRawText(), RoleFixtures.Posting(unstated).GetRawText());
+    }
+
+    private static string[] FactLabels(string html) =>
+        Regex.Matches(html, "<div class=\"js-fact\"><dt>([^<]*)</dt>").Select(match => match.Groups[1].Value).ToArray();
 
     [Fact]
     public void Housing_that_comes_with_the_role_is_provided()

@@ -111,6 +111,11 @@ async function next(s, wait = 300) {
 }
 
 const stepNow = async (s) => (await s.probe()).step;
+/* Back up to the top of the step, as a person scrolls to "Posted elsewhere?": on desktop it takes no press until the scroll has drawn it (design §17.16). */
+const toTop = async (s) => {
+  await s.page.evaluate(() => { window.scrollTo(0, 0); document.getElementById('js-sheet').scrollTop = 0; });
+  await s.settle(60);
+};
 /* After a reload the session is restored from its cookie before the step's form is drawn again. */
 const restored = (s) => s.until(() => document.getElementById('js').dataset.account === 'in' && !!document.querySelector('.js-step'), 'the session to be restored', 15000);
 const checked = (s, sel) => s.page.evaluate((one) => document.querySelector(one)?.getAttribute('aria-checked'), sel);
@@ -242,13 +247,42 @@ const rulesBetween = (s) => s.page.evaluate(() => {
   return blocks.slice(1).map((block, i) => atFoot(blocks[i]) + (ruled(block, 'Top') ? 1 : 0));
 });
 
-/* Each Review block's Edit link, and how far it sits from the block's top right corner. */
+/* Each Review block's heading and its Edit, and where they sit in the block (design §17.16). */
 const editPlaces = (s) => s.page.evaluate(() => [...document.querySelectorAll('.js-review__block')].map((block) => {
   const b = block.getBoundingClientRect();
-  const edit = block.querySelector(':scope > .js-edit');
+  const bar = block.firstElementChild;
+  const head = bar.querySelector('h2');
+  const edit = bar.querySelector('.js-edit');
+  const h = head?.getBoundingClientRect();
   const e = edit.getBoundingClientRect();
-  return { say: edit.innerText.trim(), fromRight: Math.round(b.right - e.right), fromTop: Math.round(e.top - b.top), inside: e.left > b.left + b.width / 2 };
+  const look = (el) => { const st = getComputedStyle(el); return [parseFloat(st.fontSize), Number(st.fontWeight)]; };
+  const label = document.createElement('p');
+  label.className = 'js-label';
+  document.querySelector('.js-step').append(label);
+  const labelLook = look(label);
+  label.remove();
+  return {
+    head: head?.innerText.trim() ?? null, say: edit.innerText.trim(), name: edit.getAttribute('aria-label'),
+    fromRight: Math.round(b.right - e.right), fromTop: Math.round(e.top - b.top), inside: e.left > b.left + b.width / 2,
+    oneLine: !!h && Math.abs((h.top + h.bottom) / 2 - (e.top + e.bottom) / 2) <= 2, headLeft: h ? Math.round(h.left - b.left) : null,
+    headLook: head ? look(head) : null, labelLook,
+    titleLook: look(document.querySelector('.js-role--preview .js-role__title')),
+  };
 }));
+
+const REVIEW_HEADS = ['The role', 'Pay and dates', 'Description', 'Organization'];
+const REVIEW_EDITS = ['Edit the role', 'Edit the pay and dates', 'Edit the description', 'Edit the organization'];
+
+/* Design §17.16: each block under its step's name, quiet as a label, with "Edit" on the same line at its right, named for what it edits. */
+function reviewHeads(t, f, edits) {
+  t.eq(edits.map((one) => one.head), REVIEW_HEADS, `${f}: each Review block is headed by its step's name`);
+  t.eq([edits.map((one) => one.say), edits.map((one) => one.name)], [REVIEW_HEADS.map(() => 'Edit'), REVIEW_EDITS],
+    `${f}: with "Edit" beside it, whose name says what it edits`);
+  t.ok(edits.every((one) => one.oneLine && one.inside && Math.abs(one.fromRight) <= 12 && one.headLeft === 0), `${f}: the heading at the block's left and "Edit" at its right, on one line`, edits);
+  t.eq(new Set(edits.map((one) => one.fromTop)).size, 1, `${f}: each the same distance from its block's top`, edits);
+  t.ok(edits.every((one) => one.headLook[0] <= one.labelLook[0] && one.headLook[1] <= one.labelLook[1] && one.headLook[0] <= one.titleLook[0] / 2),
+    `${f}: the headings no larger or heavier than a field's label, at most half the title’s size`, edits[0]);
+}
 
 async function journey(t, frame) {
   const f = frame;
@@ -537,15 +571,11 @@ async function journey(t, frame) {
     await s.save('post-review-statement');
     await s.press('.js-role--preview .js-fact .js-statement > summary', { wait: 200 });
     t.eq(await shown(s, GONE.review), [], `${f}: Review has no lead sentence, no "Add a few lines about" and no "Start again"`);
-    const edits = await editPlaces(s);
-    t.eq(edits.map((one) => one.say), ['Edit the role', 'Edit the pay and dates', 'Edit the description', 'Edit the organization'],
-      `${f}: each block's Edit link is written in full`);
-    t.ok(edits.every((one) => one.inside && Math.abs(one.fromRight) <= 12 && one.fromTop <= 14), `${f}: at the top right of the block it edits`, edits);
-    t.eq([new Set(edits.map((one) => one.fromTop)).size, new Set(edits.map((one) => one.fromRight)).size], [1, 1],
-      `${f}: each the same distance from its block's top and right edges`, edits);
+    reviewHeads(t, f, await editPlaces(s));
+    t.eq(await shown(s, REVIEW_EDITS), [], `${f}: and no "Edit the …" link is written out`);
     t.eq(await rulesBetween(s), [1, 1, 1], `${f}: one rule between blocks, never two`);
     t.eq([await s.text('#js-review-org-name'), await s.text('#js-review-org-kind'), await s.page.evaluate(() => [...document.querySelectorAll('.js-review__block')].pop().querySelector('.js-edit').id)],
-      [employer, 'Church', 'js-review-organization'], `${f}: Review ends with the organization, its name and kind, and "Edit the organization"`);
+      [employer, 'Church', 'js-review-organization'], `${f}: Review ends with the organization, its name and kind, and its Edit`);
     t.ok((await s.texts('.js-role--preview .js-fact dt')).includes('Tradition'), `${f}: and the facts keep Tradition where seekers see it`);
     t.eq((await s.text('.js-role--preview')).split('Southern Baptist').length - 1, 1, `${f}: Tradition is printed once, in the facts`);
     const reviewWidth = await s.page.evaluate(() => Math.round(document.querySelector('.js-step').getBoundingClientRect().width));
@@ -800,6 +830,7 @@ async function fromLink(t, frame) {
 
     // An answer given since: the next link asks first.
     s.rules.push(importing(json(imported(employer, { title: 'Children’s Pastor', roleType: 'children', closingDate: daysOn(40), missing: ['organization.kind', 'pay', 'sof'] }))));
+    await toTop(s);
     await s.press('#js-fill-open', { wait: 200 });
     await s.type('#js-url', 'https://listing.example.org/job/director-2');
     const before = reads;
@@ -996,8 +1027,9 @@ async function measure(t) {
     await s.type('#js-f-summary', 'Play for Sunday worship.');
     await go();
     t.eq(await stepNow(s), 'review', 'phone: a blank role reaches Review');
-    t.eq([await s.text('#js-review-org-name'), await s.text('#js-review-org-kind'), await s.text('#js-review-organization')],
-      ['Suite Measure Church', 'Church', 'Edit the organization'], 'phone: with no website or About, Review still ends with the organization and "Edit the organization"');
+    t.eq([await s.text('#js-review-org-name'), await s.text('#js-review-org-kind'), await s.text('#js-review-organization'),
+      await s.page.evaluate(() => document.getElementById('js-review-organization').getAttribute('aria-label'))],
+    ['Suite Measure Church', 'Church', 'Edit', 'Edit the organization'], 'phone: with no website or About, Review still ends with the organization and its Edit');
     t.ok(nexts <= 4, `phone: in ${nexts} Next presses from the first step, at most 4, then Publish`, nexts);
     await s.press('#js-next', { wait: 400 });
     await s.until(() => window.__probe().step === 'published', 'the role to be published');
@@ -2145,8 +2177,8 @@ GROUPS.reviewEdit = async (t) => {
     await s.until('#js-review-role', 'Review');
     // Review has no "Posted": the role page dates a role, Review shows it as it will read (docs/contracts/web-jobs.md).
     const page = (await facts(`/role/${role.slug}`)).filter(([label]) => label !== 'Posted');
-    t.eq(page.filter(([label]) => ['Closes', 'Statement of faith'].includes(label)), [['Closes', 'Not stated'], ['Statement of faith', 'Not stated']],
-      'desktop: the role page says "Not stated" for a closing date and a statement nobody stated');
+    t.eq(page.filter(([label]) => ['Closes', 'Tradition', 'Statement of faith'].includes(label)), [['Statement of faith', 'Not stated']],
+      'desktop: the role page says "Not stated" for a statement nobody stated, and prints no Closes or Tradition for what was not given (design §17.16)');
     t.eq(await facts(null), page, 'desktop: Review while editing reads as the role page does, but for its date');
     t.ok(!(await facts(null)).some(([label]) => label === 'Posted'), 'desktop: Review while editing shows no "Posted" row');
     await s.press('#js-review-role', { wait: 300 });
@@ -2306,7 +2338,9 @@ GROUPS.guess = async (t) => {
   // The board on a place in one state.
   s = await open('desktop', '/', t);
   try {
-    const area = await s.page.evaluate(async () => (await import('/src/data/board.js')).board.places.find((p) => p.states?.length === 1 && p.states[0] !== 'VA'));
+    // Read from the API: a module imported here is a second copy whenever the dev server has stamped the page's own with ?t= after an edit.
+    const found = (await api('GET', '/jobs')).body.areas.find((p) => p.states?.length === 1 && p.states[0] !== 'VA');
+    const area = found && { id: found.key, name: found.name, states: found.states };
     await s.goto(`/?at=${area.id}`);
     await s.press(postPill(s), { wait: 300 });
     await s.signIn(`${unique('guess-area')}@example.org`, 'Suite Employer');
@@ -2857,6 +2891,13 @@ const heldApplications = async (owner, jobId) => {
   return Object.fromEntries((got.body?.items ?? []).map((a) => [a.applicantName, [a.status, !!a.openedAtUtc]]));
 };
 
+/* Whether each application is unopened by design §17.16's rule, which holds whether or not the API keeps the opening through a change. */
+const heldUnopened = async (owner, jobId) => {
+  const got = await api('GET', `/me/jobs/${jobId}/applications`, { token: (await person(owner.email, owner.name)).token });
+  return Object.fromEntries((got.body?.items ?? []).map((a) => [a.applicantName,
+    !a.openedAtUtc || (!!a.updatedAtUtc && Date.parse(a.openedAtUtc) < Date.parse(a.updatedAtUtc))]));
+};
+
 /* An applicant changes what they sent (PUT /me/job-applications/{id}), keeping the file. */
 async function changeOverApi(who, id, note) {
   const form = new FormData();
@@ -2915,8 +2956,8 @@ GROUPS.inbox = async (t) => {
       await s.signIn(owner.email, owner.name);
       await s.until('.js-arow', 'the applications');
       t.eq((await appRows(s)).map((row) => [row.name, row.unopened, row.weight, row.tags]),
-        [['Cara Newest', true, '700', []], ['Ben Middle', true, '700', []], ['Ann Oldest', true, '700', []]],
-        `${f}: newest first, each unopened in bold, with nothing under a new one`);
+        [['Cara Newest', true, '700', ['New']], ['Ben Middle', true, '700', ['New']], ['Ann Oldest', true, '700', ['New']]],
+        `${f}: newest first, each unopened in bold, each carrying its mark, "New" included (design §17.16)`);
       t.eq(await s.exists('.js-app, .js-marks'), false, `${f}: the list shows no application itself and no marks`);
       await s.settle(800);
       t.eq(patches, [], `${f}: listing them marks none opened`);
@@ -2975,9 +3016,9 @@ GROUPS.inbox = async (t) => {
       await away(s);
       await s.until(() => document.querySelector('.js-arow.is-unopened .js-arow__tag') !== null, 'the change to be read');
       t.eq((await appRows(s)).map((row) => [row.name, row.unopened, row.tags]),
-        [['Cara Newest', false, []], ['Ben Middle', true, [`Updated ${todayShort()}`]], ['Ann Oldest', false, []]],
+        [['Cara Newest', false, ['New']], ['Ben Middle', true, ['New', `Updated ${todayShort()}`]], ['Ann Oldest', false, ['New']]],
         `${f}: after the applicant changed it, it is unopened again and says "Updated {day}"`);
-      t.eq((await heldApplications(owner, role.id))['Ben Middle'], ['new', false], `${f}: the API cleared its opened mark`);
+      t.eq((await heldUnopened(owner, role.id))['Ben Middle'], true, `${f}: the API holds it unopened: opened never, or before the change`);
       await s.save('19g-inbox-updated');
       await s.press(`#js-arow-${id('Ben Middle')}`, { wait: 400 });
       await s.until(`#js-app-name-${id('Ben Middle')}`, 'the changed application');
@@ -2998,13 +3039,13 @@ GROUPS.inbox = async (t) => {
       await s.press('#js-app-back', { wait: 400 });
       await s.until('.js-arow', 'the list');
       t.eq((await appRows(s)).map((row) => [row.name, row.tags]),
-        [['Ben Middle', ['Contacted', `Updated ${todayShort()}`]], ['Ann Oldest', []], ['Cara Newest', ['Not a fit']]],
-        `${f}: "Not a fit" sinks below the rest, the rest keep their order, and each row carries its mark but "New"`);
+        [['Ben Middle', ['Contacted', `Updated ${todayShort()}`]], ['Ann Oldest', ['New']], ['Cara Newest', ['Not a fit']]],
+        `${f}: "Not a fit" sinks below the rest, the rest keep their order, and each row carries its mark`);
       t.eq(await heldApplications(owner, role.id), { 'Cara Newest': ['notAFit', true], 'Ben Middle': ['contacted', true], 'Ann Oldest': ['new', true] },
         `${f}: as the database holds them`);
       await s.reload();
       await s.until('.js-arow', 'the list after a reload');
-      t.eq((await appRows(s)).map((row) => [row.name, row.unopened, row.tags.length]), [['Ben Middle', false, 2], ['Ann Oldest', false, 0], ['Cara Newest', false, 1]],
+      t.eq((await appRows(s)).map((row) => [row.name, row.unopened, row.tags.length]), [['Ben Middle', false, 2], ['Ann Oldest', false, 1], ['Cara Newest', false, 1]],
         `${f}: after a reload too`);
       await s.save('19g-inbox-marked');
     } finally { await s.close(); }
@@ -3303,6 +3344,291 @@ GROUPS.hours = async (t) => {
     const now = (await myRoles(owner))[0];
     t.eq([patches, now.hoursNote, now.hoursPerWeek], [[{ title: 'Pianist and organist' }], 'Sundays and Thursday rehearsals.', 25],
       'desktop: a title change sends the title alone, and the hours and their note stay');
+  } finally { await s.close(); }
+};
+
+/* Design §17.16: the marks say they are the owner's alone and a press is seen to take; every row carries its mark; an application is
+   unopened when it was never opened or was changed since, whether or not the API keeps the opening through the change. */
+GROUPS.marksSaid = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const owner = { email: `${unique('said')}@example.org`, name: 'Suite Employer' };
+    const role = await publish(await person(owner.email, owner.name), roleBody(`Suite Said ${unique('s')}`, 'Organist'));
+    const sent = {};
+    for (const name of ['Ida Earlier', 'Jo Later']) {
+      sent[name] = await applyOverApi(await person(`${unique('said-a')}@example.org`, name), role.slug, pdfBytes(), 'cv.pdf');
+      await sleep(1100);
+    }
+    const s = await open(frame, `/posted/${role.id}`, t);
+    const patches = watchMarks(s, role.id);
+    try {
+      await s.signIn(owner.email, owner.name);
+      await s.until('.js-arow', 'the applications');
+      t.eq((await appRows(s)).map((row) => [row.name, row.unopened, row.tags]), [['Jo Later', true, ['New']], ['Ida Earlier', true, ['New']]],
+        `${f}: a row for a New application reads "New", its weight still saying it is unopened`);
+      await s.save('19h-rows-new');
+      await s.press(`#js-arow-${sent['Jo Later'].id}`, { wait: 400 });
+      await s.until('.js-marks', 'the marks');
+      const said = await s.page.evaluate(() => {
+        const group = document.querySelector('.js-marks');
+        const who = document.getElementById(group.getAttribute('aria-describedby') ?? '');
+        const row = group.parentElement;
+        const g = group.getBoundingClientRect();
+        const w = who?.getBoundingClientRect();
+        const size = (el) => parseFloat(getComputedStyle(el).fontSize);
+        return {
+          name: group.getAttribute('aria-label'), text: who?.innerText ?? null, shown: !!who?.checkVisibility(),
+          alone: who?.parentElement === row && row.children.length === 2,
+          beside: !!w && ((Math.abs((w.top + w.bottom) / 2 - (g.top + g.bottom) / 2) <= 3 && w.left >= g.right && w.left - g.right <= 24)
+            || (w.top >= g.bottom && w.top - g.bottom <= 12 && Math.abs(w.left - g.left) <= 2)),
+          last: !row.nextElementSibling,
+          smaller: size(who) < size(document.querySelector('.js-app__note')),
+        };
+      });
+      t.eq([said.name, said.text], ['Mark application from Jo Later', 'Only you see this'], `${f}: the marks keep their name and are described by "Only you see this"`);
+      t.ok(said.shown && said.alone && said.beside && said.last && said.smaller,
+        `${f}: which is drawn beside the three pills, in a row holding nothing else, smaller than the note`, said);
+      const looks = () => s.page.evaluate(() => {
+        const look = (el) => { const st = getComputedStyle(el); return [st.backgroundColor, st.color]; };
+        const probe = document.createElement('div');
+        probe.className = 'js-seg';
+        probe.innerHTML = '<button type="button" class="js-seg__opt" role="radio" aria-checked="true">a</button>';
+        document.querySelector('.js-app').append(probe);
+        const employment = look(probe.firstChild);
+        probe.remove();
+        const pill = document.querySelector('.js-marks__opt');
+        const resume = document.querySelector('[id^="js-resume-"]');
+        const size = (el) => parseFloat(getComputedStyle(el).fontSize);
+        return {
+          chosen: look(document.querySelector('.js-marks__opt[aria-checked="true"]')),
+          others: [...document.querySelectorAll('.js-marks__opt[aria-checked="false"]')].map(look),
+          employment,
+          quieter: {
+            pill: size(pill), note: size(document.querySelector('.js-app__note')), resume: size(resume),
+            group: Math.round(document.querySelector('.js-marks').getBoundingClientRect().height), button: Math.round(resume.getBoundingClientRect().height),
+          },
+        };
+      });
+      let look = await looks();
+      t.eq(look.chosen, look.employment, `${f}: the chosen mark is filled as a chosen employment pill is`);
+      t.ok(look.others.every(([fill, ink]) => fill !== look.chosen[0] && ink !== look.chosen[1]), `${f}: and differs from the others by that fill and ink`, look);
+      const q = look.quieter;
+      t.ok(q.pill < q.note && q.pill < q.resume && q.group <= q.button + 2, `${f}: the pills stay quieter than the note and the résumé: a smaller face, the group no taller than its button`, q);
+      s.rules.push({ match: (url, req) => req.method() === 'PATCH' && MARK_OF(role.id).test(url), once: true, delay: 1200 });
+      await s.press('#js-mark-contacted', { wait: 60 });
+      look = await looks();
+      t.eq([await checkedMark(s), look.chosen], ['Contacted', look.employment], `${f}: a press fills its pill at once, before the answer`);
+      await sleep(1500);
+      await s.save('19h-marks-labelled');
+      await s.press('#js-app-back', { wait: 400 });
+      await s.until('.js-arow', 'the list');
+      t.eq((await appRows(s)).map((row) => [row.name, row.unopened, row.tags]), [['Jo Later', false, ['Contacted']], ['Ida Earlier', true, ['New']]],
+        `${f}: back on the list each row carries its mark`);
+
+      // The API is being changed to keep the opening through an applicant's change; its answers are given here in that shape.
+      const token = (await person(owner.email, owner.name)).token;
+      const real = (await api('GET', `/me/jobs/${role.id}/applications`, { token })).body;
+      const at = (ms) => new Date(Date.now() + ms).toISOString();
+      const kept = {
+        'Ida Earlier': { openedAtUtc: at(-7200e3), updatedAtUtc: at(-600e3) },
+        'Jo Later': { openedAtUtc: at(-60e3), updatedAtUtc: at(-3600e3) },
+      };
+      const items = real.items.map((a) => ({ ...a, ...kept[a.applicantName] }));
+      const LIST = new RegExp(`/api/v1/me/jobs/${role.id}/applications$`);
+      s.rules.push({ match: (url, req) => req.method() === 'GET' && LIST.test(url), answer: json({ ...real, items }) });
+      s.rules.push({
+        match: (url, req) => req.method() === 'PATCH' && MARK_OF(role.id).test(url) && /opened/.test(req.postData() ?? ''), once: true,
+        answer: json({ ...items.find((a) => a.applicantName === 'Ida Earlier'), openedAtUtc: at(0) }),
+      });
+      await s.reload();
+      await s.until('.js-arow', 'the list as the changed API answers');
+      t.eq((await appRows(s)).map((row) => [row.name, row.unopened, row.weight]), [['Jo Later', false, '400'], ['Ida Earlier', true, '700']],
+        `${f}: with the opening kept, one changed since it was opened is bold, one opened since its change is not`);
+      const before = patches.length;
+      await s.press(`#js-arow-${sent['Jo Later'].id}`, { wait: 400 });
+      await s.until('.js-marks', 'Jo again');
+      await sleep(700);
+      t.eq(patches.slice(before), [], `${f}: showing one opened since its change sends nothing`);
+      await s.press('#js-app-next', { wait: 400 });
+      await s.until(`#js-app-name-${sent['Ida Earlier'].id}`, 'Ida');
+      await sleep(700);
+      t.eq(patches.slice(before), [[sent['Ida Earlier'].id, { opened: true }]], `${f}: showing one changed since it was opened sends "opened", once`);
+      await s.press('#js-app-back', { wait: 400 });
+      await s.until('.js-arow', 'the list once more');
+      t.eq((await appRows(s)).map((row) => [row.name, row.unopened]), [['Jo Later', false], ['Ida Earlier', false]], `${f}: and it is plain on the list after`);
+    } finally { await s.close(); }
+  }
+};
+
+/* Design §17.16: Review's blocks are headed by their steps' names with "Edit" beside each; "Edit" goes where the old link went, the keyboard on the step's title. */
+GROUPS.reviewHeads = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const employer = `Suite Heads ${unique('h')}`;
+    const s = await open(frame, '/post', t);
+    try {
+      await s.signIn(`${unique('heads')}@example.org`, 'Suite Employer');
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      await seed(s, written(employer, { about: 'A parish in Leesburg.', website: 'https://example.org', tradition: 'Anglican (ACNA)', payMin: '40000' }), 'review');
+      reviewHeads(t, f, await editPlaces(s));
+      t.eq(await shown(s, REVIEW_EDITS), [], `${f}: the "Edit the …" links are gone`);
+      t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-step h1, .js-step h2, .js-step h3')].map((h) => h.tagName + ' ' + h.innerText.trim())),
+        ['H1 Review', 'H2 The role', 'H3 Verger', 'H2 Pay and dates', 'H2 Description', 'H2 Organization', `H3 ${employer}`],
+        `${f}: the step names head the blocks, the role and the organization under them`);
+      await s.save('19h-review-heads');
+      for (const [target, step] of [['pay', 'Pay and dates'], ['organization', 'Organization'], ['description', 'Description'], ['role', 'The role']]) {
+        await s.press(`#js-review-${target}`, { wait: 300 });
+        t.eq([await stepNow(s), await s.text('#js-step-title'), await s.focused()], [target, step, '#js-step-title'], `${f}: "Edit" beside ${step} opens it, the keyboard on its title`);
+        await s.back();
+        await s.until('#js-review-pay', 'Review again');
+      }
+    } finally { await s.close(); }
+  }
+};
+
+/* Design §17.16: "Draft saved" once something typed has been kept, said once to a screen reader, never on a form untouched, never moving anything. */
+GROUPS.draftSaved = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const owner = { email: `${unique('saved')}@example.org`, name: 'Suite Employer' };
+    const s = await open(frame, '/post', t);
+    const listen = () => s.page.evaluate(() => {
+      window.__said = [];
+      new MutationObserver((list) => {
+        for (const change of list) {
+          const live = (change.target.nodeType === 1 ? change.target : change.target.parentElement)?.closest('[role="status"].js-saved');
+          if (live?.textContent.trim() && live.checkVisibility()) window.__said.push([live.id, live.textContent.trim(), JSON.parse(sessionStorage.getItem('steeple-jobs-draft-2') ?? 'null')?.draft?.employer]);
+        }
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    const status = () => s.page.evaluate(() => [...document.querySelectorAll('.js-saved')].filter((el) => el.checkVisibility() && el.textContent.trim())
+      .map((el) => ({ id: el.id, text: el.textContent.trim() })));
+    const place = () => s.page.evaluate(() => {
+      const r = (sel) => { const el = document.querySelector(sel); if (!el?.checkVisibility()) return null; const b = el.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.left), Math.round(b.height)]; };
+      return { title: r('#js-step-title'), name: r('#js-f-employer'), count: r('#js-step-count'), steps: r('.js-steps'), saved: r('#js-saved-count') ?? r('#js-saved-steps') };
+    });
+    try {
+      await s.signIn(owner.email, owner.name);
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      await listen();
+      await s.settle(900);
+      t.eq(await status(), [], `${f}: nothing is said on a blank form`);
+      const was = await place();
+      await s.type('#js-f-employer', 'Suite Saved Chapel');
+      await s.settle(600);
+      const where = s.phone ? 'js-saved-count' : 'js-saved-steps';
+      t.eq(await status(), [{ id: where, text: 'Draft saved' }], `${f}: "Draft saved" once a typed name has been kept, ${s.phone ? 'beside "Step 1 of 5"' : 'under the steps'}`);
+      t.eq(await s.page.evaluate(() => window.__said), [[where, 'Draft saved', 'Suite Saved Chapel']], `${f}: said once, politely, and only after the tab held the name`);
+      const now = await place();
+      t.eq([now.title, now.name, now.count, now.steps], [was.title, was.name, was.count, was.steps], `${f}: nothing moved when it came`, { was, now });
+      t.ok(s.phone ? Math.abs(now.saved[0] - now.count[0]) <= 2 && now.saved[1] > now.count[1] : now.saved[0] >= now.steps[0] + now.steps[2] - 8,
+        `${f}: ${s.phone ? 'on the line of "Step 1 of 5", at its right' : 'directly under the list of steps'}`, now);
+      await s.save('19h-draft-saved');
+      await s.type('#js-f-about', 'A congregation of about 300.');
+      await s.settle(600);
+      t.eq((await s.page.evaluate(() => window.__said)).length, 1, `${f}: more typing says nothing more`);
+      await s.reload();
+      await restored(s);
+      await listen();
+      t.eq(await status(), [{ id: where, text: 'Draft saved' }], `${f}: a reload shows it at once`);
+      await s.press('#js-confirm');
+      await next(s);
+      await s.until(() => window.__probe().step === 'role', 'The role');
+      t.eq(await status(), [{ id: where, text: 'Draft saved' }], `${f}: and the next step keeps it`);
+      await s.type('#js-f-title', 'Organist');
+      await s.settle(600);
+      t.eq(await s.page.evaluate(() => window.__said), [], `${f}: without saying it again`);
+      await s.save('19h-draft-saved-role');
+      const role = await publish(await person(owner.email, owner.name), roleBody(`Suite Saved ${unique('e')}`, 'Sexton'));
+      await s.goto(`/post?edit=${role.id}`);
+      await s.until('#js-review-role', 'the edit');
+      await s.press('#js-review-role', { wait: 300 });
+      await s.type('#js-f-title', 'Sexton and verger');
+      await s.settle(600);
+      t.eq([await status(), await s.exists('.js-saved')], [[], false], `${f}: an edit, saved only by "Save changes", says nothing of a draft`);
+    } finally { await s.close(); }
+  }
+};
+
+/* Round 5: Enter or a tap on a suggestion never moves the page, on a phone or on desktop, in any of the form's three lists. */
+GROUPS.comboScroll = async (t) => {
+  for (const frame of ['phone', 'desktop']) {
+    const f = frame;
+    const s = await open(frame, '/post', t);
+    const at = () => s.page.evaluate(() => Math.round(window.scrollY + document.getElementById('js-sheet').scrollTop));
+    const choose = async (box, typed, how, want) => {
+      await s.type(box, typed);
+      const before = await at();
+      if (how === 'Enter') await s.key('Enter', 400);
+      else await s.press(`${box}-opt-0`, { scroll: false, wait: 400 });
+      t.eq([await s.value(box), await at()], [want, before], `${f}: ${how} on "${want}" in ${box.slice(6)} leaves the page where it was`);
+    };
+    try {
+      await s.signIn(`${unique('scroll')}@example.org`, 'Suite Employer');
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      await s.type('#js-f-employer', 'Suite Scroll Fellowship');
+      await choose('#js-f-tradition', 'calv', 'Enter', 'Calvary Chapel');
+      if (s.phone) t.ok(await at() > 0, `${f}: (the list had scrolled its question to the top)`, await at());
+      await choose('#js-f-tradition', 'bap', 'tap', 'Baptist');
+      await choose('#js-f-kind', 'chur', 'Enter', 'Church');
+      await choose('#js-f-kind', 'sch', 'tap', 'Christian school, K–6');
+      await s.save('19h-combo-after-enter');
+      await s.page.evaluate(() => window.scrollTo(0, 0));
+      await s.settle(120);
+      t.eq(await s.page.evaluate(() => document.getElementById('js-sheet').style.minHeight), '', `${f}: scrolled back to the top, the page is its own height again`);
+      await choose('#js-f-kind', 'chur', 'Enter', 'Church');
+      await s.press('#js-confirm');
+      await next(s);
+      await s.until(() => window.__probe().step === 'role', 'The role');
+      await s.type('#js-f-title', 'Verger');
+      await choose('#js-f-roleType', 'past', 'Enter', 'Senior pastor');
+      await choose('#js-f-roleType', 'wor', 'tap', 'Worship and music');
+    } finally { await s.close(); }
+  }
+};
+
+/* Round 5 (Opus, desktop frames 8 and 9): "Posted elsewhere? …" is never cut by the top bar's edge as the step scrolls under it. */
+GROUPS.fillCut = async (t) => {
+  const f = 'desktop';
+  const s = await open(f, '/post', t);
+  try {
+    await s.signIn(`${unique('cut')}@example.org`, 'Suite Employer');
+    await s.until(() => window.__probe().step === 'organization', 'the first step');
+    await s.type('#js-f-employer', 'Suite Cut Fellowship');
+    const sweep = async (dy) => {
+      const seen = [];
+      for (let i = 0; i < 80; i += 1) {
+        const one = await s.page.evaluate(() => {
+          const sheet = document.getElementById('js-sheet');
+          const link = document.querySelector('.js-fill');
+          const edge = Math.max(sheet.getBoundingClientRect().top, document.getElementById('js-top').getBoundingClientRect().bottom);
+          const r = link.getBoundingClientRect();
+          return { y: Math.round(sheet.scrollTop), drawn: Number(getComputedStyle(link).opacity) > 0 && link.checkVisibility(), top: r.top - edge, bottom: r.bottom - edge };
+        });
+        seen.push(one);
+        if ((dy > 0 && one.y >= (await s.page.evaluate(() => { const el = document.getElementById('js-sheet'); return el.scrollHeight - el.clientHeight; })) - 1) || (dy < 0 && one.y <= 0)) break;
+        await s.page.mouse.wheel({ deltaY: dy });
+        await s.settle(30);
+      }
+      return seen;
+    };
+    await s.page.mouse.move(900, 500);
+    const down = await sweep(7);
+    const up = await sweep(-7);
+    const all = down.concat(up);
+    const cut = all.filter((one) => one.drawn && one.top < -0.5);
+    t.ok(down.length > 4 && down.at(-1).y > 20, `${f}: the step scrolls under the bar (to ${down.at(-1).y}px in ${down.length} wheel turns)`, down.at(-1));
+    t.eq(cut.map((one) => one.y), [], `${f}: at no scroll position is the link drawn with its top under the bar's edge`);
+    t.ok(all.some((one) => one.drawn && one.top >= 0) && all.some((one) => !one.drawn), `${f}: it is drawn whole at the top and gone once it would be cut`);
+    await s.page.evaluate(() => { document.getElementById('js-sheet').scrollTop = 1e6; });
+    await s.settle(120);
+    await s.save('19h-fill-gone');
+    await s.page.focus('#js-f-employer');
+    await s.page.keyboard.down('Shift');
+    await s.key('Tab', 200);
+    await s.page.keyboard.up('Shift');
+    t.eq([await s.focused(), await s.inView('#js-fill-open'), Number(await s.page.evaluate(() => getComputedStyle(document.querySelector('.js-fill')).opacity))],
+      ['#js-fill-open', true, 1], `${f}: Shift+Tab from the name reaches it, drawn whole`);
   } finally { await s.close(); }
 };
 
