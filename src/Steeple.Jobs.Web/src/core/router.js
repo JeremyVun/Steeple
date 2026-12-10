@@ -97,7 +97,7 @@ export function roleAddress(slug) {
 
 // Emails link to /?goto=<path> (design §9). Only this site's own addresses are
 // followed; anything else is dropped from the address and ignored.
-const GOTO = [/^\/posted(\/[^/?#]+(\/applications(\/[^/?#]+)?)?)?$/, /^\/role\/[^/?#]+$/, /^\/applied$/];
+const GOTO = [/^\/posted(\/[^/?#]+(\/applications(\/[^/?#]+)?)?)?$/, /^\/role\/[^/?#]+$/, /^\/applied(\?role=[^&#]+)?$/];
 
 export function resolveGoto() {
   const p = new URLSearchParams(window.location.search);

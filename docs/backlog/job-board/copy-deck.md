@@ -403,6 +403,28 @@ Unchanged and still printed: "The role is remote" (now directly above Location);
 role's "Remote" and, for a role published before this round with a head-office town, "Head
 office in {Town}, {ST}." The form no longer asks for one.
 
+**Round 11 (19n, seeker; design §17.23). From the first hands-on pass, 10 December. These
+overrule earlier rounds where they differ.**
+
+- "Sign out" with an application not yet sent asks: "You have an application you haven’t
+  sent. Sign out and discard it?" With unsaved changes to a sent application: "You have
+  changes to an application you haven’t sent. Sign out and discard them?" Both with "Sign
+  out" and "Cancel", as posting's question (S12).
+- An empty résumé file is refused on the form with "That file is empty." (S15). The API's
+  own sentence, "That file is empty. Choose another file.", is unchanged and no longer
+  reached from the job site.
+- The board's page title says "in" or "near" as the place does: "Steeple: ministry roles
+  in Virginia, DC and Maryland", "Steeple: ministry roles near Alexandria, VA" (S5).
+- "Loading your applications" is also what "Roles you applied for" says while the session
+  is still being restored (seen once).
+- The confirmation email's link line keeps its words ("See what you sent on Steeple:"); its
+  address is now the application, `/applied?role={slug}` (S4).
+- The venue site's Privacy and Terms say: `"Delete account" is in the account menu, under
+  your initial at the top right.` (S3).
+- When Send finds the role already applied for and that application can no longer be read,
+  it says "Couldn’t send your application. Try again in a moment." (the existing sentence,
+  S13).
+
 ## 1. Names
 
 One thing has one name everywhere on the site.
@@ -435,7 +457,7 @@ One thing has one name everywhere on the site.
 |---|---|---|---|
 | `index.html` `<title>` | Steeple: ministry roles in Virginia, DC and Maryland | (unchanged) | |
 | `index.html` `<meta name="description">` | Ministry roles at churches, Christian schools, seminaries, mission boards and faith-based non-profits in Virginia, DC and Maryland. Browse without an account and apply on Steeple. | Ministry roles at churches, Christian schools, seminaries, mission boards and faith-based nonprofits in Virginia, DC and Maryland. Browse without an account and apply on Steeple. | American spelling (`nonprofits`). |
-| `app.js` `titleFor` (browse) | Steeple: ministry roles in {place} | (unchanged) | `{place}` is `the United States` for `nation`, else `S.where.label` with lowercase `near`. |
+| `app.js` `titleFor` (browse) | Steeple: ministry roles in {place} | Steeple: ministry roles {in or near the place} | `inPhrase(S.where)`: "in the United States", "in Virginia, DC and Maryland", "near Alexandria, VA" (Round 11). |
 | `app.js` `titleFor` (role / apply) | {open.title} at {open.employer} \| Steeple | (unchanged) | |
 | `app.js` `titleFor` (post, new) | Post a role \| Steeple | (unchanged) | |
 | `app.js` `titleFor` (post, edit) | Edit the role \| Steeple | (unchanged) | |

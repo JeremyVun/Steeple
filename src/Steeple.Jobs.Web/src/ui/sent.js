@@ -122,6 +122,25 @@ function stateOf(application) {
 
 export const editing = (application) => !!stateOf(application)?.editing;
 
+const differs = (a, b) => String(a ?? '').trim() !== String(b ?? '').trim();
+
+/** Whether an edit of a sent application holds changes not sent yet, which signing out would drop. */
+export function unsaved() {
+  const user = session.currentUser();
+  if (!user) return false;
+  const ids = new Set(open.keys());
+  try {
+    Object.keys(window.sessionStorage).filter((key) => key.startsWith(KEPT)).forEach((key) => ids.add(key.slice(KEPT.length)));
+  } catch { /* storage refused: only this page's edits count */ }
+  return [...ids].some((id) => {
+    const application = account.applications.find((one) => one.id === id);
+    const e = application ? stateOf(application) : null;
+    if (!e?.editing) return false;
+    return !!e.file || differs(e.answers.note, application.note) || differs(e.answers.replyEmail, application.replyEmail)
+      || (apply.nameless(user) && differs(e.answers.name, application.applicantName));
+  });
+}
+
 function errorSlot(id, e) {
   const says = e.errors[id] || '';
   return '<p class="js-q__error" role="alert" id="js-c-err-' + id + '"' + (says ? '' : ' hidden') + '>' + esc(says) + '</p>';

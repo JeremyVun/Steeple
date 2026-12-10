@@ -269,7 +269,7 @@ it is not in the `type` list above, not a wire token (`tests/fixtures/wire-token
 it out) and never reaches a client. It is written through `IEmailOutbox.EnqueueAsync` (the
 dispatcher's email-only path) as one email `notification_outbox` row in the application's
 transaction, with the same CTA line every email gets ("See what you sent on Steeple",
-deep link `/role/{slug}`), `aboutId` = the application id in place of `notificationId`, and
+deep link `/applied?role={slug}`), `aboutId` = the application id in place of `notificationId`, and
 `notification_sent` with `channel: "email"`. Deleting the application deletes that row.
 `POST /api/v1/me/notifications/read` — `{ids: […]}` (at most 100 ids, matching the maximum
 inbox page; foreign/unknown ids ignored). More than 100 → `400 too_many_notification_ids`;

@@ -42,9 +42,12 @@ export function openable() {
     .map((application) => application.job.slug);
 }
 
-export function appliedLeft(signedIn) {
+const LOADING = '<div class="js-empty" role="status"><p class="js-empty__say">Loading your applications</p></div>';
+
+/** `restoring`: the session is still being read, so the list is on its way, as it is while the account loads. */
+export function appliedLeft(signedIn, restoring) {
   if (!signedIn) {
-    return { head: TITLE, list: '' };
+    return { head: TITLE, list: restoring ? LOADING : '' };
   }
   if (account.status === 'failed') {
     return {
@@ -54,7 +57,7 @@ export function appliedLeft(signedIn) {
     };
   }
   if (account.status !== 'ready') {
-    return { head: TITLE, list: '<div class="js-empty" role="status"><p class="js-empty__say">Loading your applications</p></div>' };
+    return { head: TITLE, list: LOADING };
   }
   if (!account.applications.length) {
     return {

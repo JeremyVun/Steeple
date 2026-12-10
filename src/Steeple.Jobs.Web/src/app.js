@@ -10,7 +10,7 @@ import {
   account, joinBoard, load as loadAccount, loadReceived, onChange as onAccountChange, ownRole, recount, roleById,
 } from './data/account.js';
 import {
-  NATION, REGION_ID, addJob, board, detailOf, detailState, inRegion, inWhere, load, loadDetail, parentOf, refresh,
+  NATION, REGION_ID, addJob, board, detailOf, detailState, inPhrase, inRegion, inWhere, load, loadDetail, parentOf, refresh,
   townKey, whereById, whereNearPoint, whereNearTown, wherePlace, whereTown, whereTowns,
 } from './data/board.js';
 import * as events from './data/events.js';
@@ -46,12 +46,14 @@ const mapOverEl = document.getElementById('js-mapover');
 const sheetEl = document.getElementById('js-sheet');
 const layerEl = document.getElementById('js-layer');
 const mapWrapEl = document.getElementById('js-mapwrap');
+const skipEl = document.createElement('button');
 
 let depth = 0;
 let mapFrameKey = null;
 let fitPending = true;
 let fitEntry = false;
 let revealPin = false;
+let liftMark = false;
 let listYBeforeMap = 0;
 
 /* ── render ─────────────────────────────────────────────────────────── */
@@ -127,15 +129,20 @@ function renderMap() {
       left,
       under,
     },
-  }, needFit, revealPin && (left > 0 || under > 0));
+  }, needFit, revealPin && (left > 0 || under > 0), liftMark);
   revealPin = false;
+  liftMark = false;
 }
 
 /* A role applied for that has left the board is shown from the application's own copy, beside that list. */
 const keptOpen = (id) => S.screen === 'applied' && (account.status !== 'ready' || !!applied.gone(id));
 
 function normalize() {
-  if (S.selectedId && !job(S.selectedId) && !keptOpen(S.selectedId)) S.selectedId = null;
+  if (S.selectedId && !job(S.selectedId) && !keptOpen(S.selectedId)) {
+    S.selectedId = null;
+    // An address naming an application the account does not hold opens nothing, never another row.
+    if (S.screen === 'applied') S.appliedShown = true;
+  }
   if (!S.selectedId) S.open = false;
   if (S.screen === 'apply' && !job(S.applyId)) S.screen = 'browse';
   if (S.screen === 'post' && !S.post) post.arrive(S.postEditId);
@@ -153,7 +160,8 @@ function sheetContent() {
   if (S.missingId && S.screen === 'browse') return { key: null, html: missingHTML(), kind: 'missing' };
   if (S.open && S.selectedId && !job(S.selectedId)) {
     const gone = S.screen === 'applied' ? applied.gone(S.selectedId) : null;
-    return gone ? { key: null, html: goneHTML(gone), kind: 'role' } : null;
+    if (gone) return { key: null, html: goneHTML(gone), kind: 'role' };
+    return S.screen === 'applied' && !isPhone() ? { key: 'wait:applied-role', html: '', kind: 'role' } : null;
   }
   if (S.open && S.selectedId) return { key: null, html: roleHTML(job(S.selectedId)), kind: 'role' };
   if (S.screen === 'applied') return null;
@@ -174,13 +182,12 @@ function postTitle() {
 
 function titleFor() {
   const open = job(S.screen === 'apply' ? S.applyId : S.open ? S.selectedId : null);
-  const place = S.where.kind === 'nation' ? 'the United States' : S.where.label.replace(/^Near /, 'near ');
   if (S.screen === 'post') return postTitle() + ' | Steeple';
   if (S.screen === 'posted') return 'Roles you posted | Steeple';
   if (S.screen === 'applied') return 'Roles you applied for | Steeple';
   if (S.screen === 'apply' && open) return (apply.step() === 'sent' ? 'Application sent' : 'Apply: ' + open.title + ' at ' + open.employer) + ' | Steeple';
   if (S.missingId && S.screen === 'browse') return 'Role no longer listed | Steeple';
-  return open ? open.title + ' at ' + open.employer + ' | Steeple' : 'Steeple: ministry roles in ' + place;
+  return open ? open.title + ' at ' + open.employer + ' | Steeple' : 'Steeple: ministry roles ' + inPhrase(S.where);
 }
 
 /* Every screen is written out again on each change, which would drop the
@@ -314,14 +321,14 @@ function render(opts) {
   }
   fill(sheetEl, sheet, true);
 
-  const filtersOn = S.filtersOpen && S.screen === 'browse';
+  const filtersOn = S.filtersOpen && browsing;
   const dialog = accountPanel.dialogLayer();
   const signing = !dialog && !filtersOn ? accountPanel.signInLayer() : null;
   const over = filtersOn ? { html: filtersHTML(m) } : dialog || signing || posted.viewerLayer();
   fill(layerEl, over);
   root.setAttribute('data-layer', filtersOn ? 'filters' : dialog ? 'dialog' : signing ? 'signin' : over ? 'viewer' : '');
   // Behind a dialog, the sign-in panel or Filters nothing takes a press or the keyboard.
-  for (const part of [topEl, headEl.parentNode, sheetEl.parentNode]) part.inert = !!dialog || !!signing || filtersOn;
+  for (const part of [topEl, headEl.parentNode, sheetEl.parentNode, skipEl]) part.inert = !!dialog || !!signing || filtersOn;
   // The panel left the screen with the header's sign-in; the screen's own place for it takes it back.
   const home = document.getElementById('js-signin') ? null : root.querySelector('#js-signin-slot');
   if (home) signIn.mount(home);
@@ -387,6 +394,11 @@ function fillRole(id) {
   });
 }
 
+/* A role applied for that has left the board is drawn from the application's copy; there is no text to read. */
+function fillOpen() {
+  if (S.open && (S.screen !== 'applied' || job(S.selectedId))) fillRole(S.selectedId);
+}
+
 /* ── the address: every state a person can come back to ─────────────── */
 
 function address() {
@@ -420,7 +432,10 @@ function fromAddress() {
   if (S.filters.employer.indexOf('school') === -1) S.filters.grades = [];
   S.view = a.view;
   S.mapSheet = !!window.history.state?.sheet;
-  S.selectedId = a.selected && job(a.selected) ? a.selected : null;
+  S.sheetFrom = S.mapSheet ? window.history.state.sheetFrom ?? null : null;
+  schoolByGrade = false;
+  // A role applied for that has left the board is named by the address before the account's reads can find it.
+  S.selectedId = a.selected && (job(a.selected) || route.screen === 'applied') ? a.selected : null;
   S.open = false;
   S.missingId = null;
   S.applyId = null;
@@ -457,7 +472,7 @@ function saveScroll() {
 }
 
 function closeTransient() {
-  S.filtersOpen = false; S.whereOpen = false;
+  S.filtersOpen = false; S.whereOpen = false; filtersBefore = null;
   S.whereBusy = null; S.whereMiss = null; S.dialog = null;
   S.accountOpen = false; S.signInOpen = false;
 }
@@ -499,7 +514,7 @@ window.addEventListener('popstate', (event) => {
   else if (st.listY != null) listEl.scrollTop = st.listY;
   sheetEl.scrollTop = 0;
   if (S.selectedId && !S.open && S.screen === 'browse' && st.listY == null && st.winY == null) showRow(S.selectedId);
-  if (S.open) fillRole(S.selectedId);
+  if (S.open) fillOpen();
   else if (seen && rowOf(seen)) rowOf(seen).focus({ preventScroll: true });
 });
 
@@ -603,18 +618,64 @@ function setView(next) {
 
 function setWhere(where, searched, pressed) {
   closeTransient();
+  // The sheet's Close returns to the place held before the first mark was pressed.
+  if (pressed && !S.mapSheet) S.sheetFrom = { id: S.where.id, around: S.where.around || null };
+  if (!pressed) S.sheetFrom = null;
   S.where = where;
   S.mapSheet = !!pressed;
   S.open = false;
   S.missingId = null;
   S.screen = 'browse';
-  commit('push', { listTop: true, refit: !!searched }, pressed ? { sheet: true } : null);
+  liftMark = !!pressed && isPhone();
+  commit('push', { listTop: true, refit: !!searched }, sheetFlags());
   if (isPhone() && S.view === 'list') window.scrollTo(0, 0);
   if (S.selectedId) showRow(S.selectedId);
 }
 
+/* What Filters held when it opened. Closing it on a different set is one step for Back. */
+let filtersBefore = null;
+/* Whether "Christian schools" was turned on by pressing a grade, so un-pressing the last grade turns it off. */
+let schoolByGrade = false;
+const sameFilters = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const sheetFlags = () => (S.mapSheet ? { sheet: true, sheetFrom: S.sheetFrom } : null);
+
+function openFilters() {
+  S.filtersOpen = true;
+  S.whereOpen = false;
+  filtersBefore = structuredClone(S.filters);
+  render();
+  focusOn('#js-filters [data-act="filters-close"]');
+}
+
+/* Behind Filters everything is inert, so Tab would leave the page; it goes round the panel instead. */
+function holdInFilters(event) {
+  const panel = document.getElementById('js-filters');
+  const stops = panel ? [...panel.querySelectorAll('button:not([disabled]), select')].filter((el) => el.getClientRects().length) : [];
+  if (!stops.length) return;
+  const at = stops.indexOf(document.activeElement);
+  const next = event.shiftKey ? (at <= 0 ? stops.length - 1 : null) : (at === -1 || at === stops.length - 1 ? 0 : null);
+  if (next === null) return;
+  event.preventDefault();
+  stops[next].focus();
+}
+
+/* The entry Filters opened on keeps the set it had; the new set is a new entry. */
+function closeFilters() {
+  const before = filtersBefore;
+  filtersBefore = null;
+  S.filtersOpen = false;
+  if (!before || sameFilters(before, S.filters)) { render(); return; }
+  const now = S.filters;
+  S.filters = before;
+  try { window.history.replaceState(window.history.state, '', address()); } catch { /* see saveScroll */ }
+  S.filters = now;
+  commit('push', null, sheetFlags());
+}
+
+/* Inside Filters a change rewrites the entry; outside it, removing a chip or clearing them is a step of its own. */
 function changeFilters(group) {
-  commit('replace', { listTop: true });
+  if (S.filtersOpen) commit('replace', { listTop: true });
+  else commit('push', { listTop: true }, sheetFlags());
   events.filterChanged(group, filterCount(S.filters));
 }
 
@@ -805,41 +866,68 @@ const ACT = {
     events.whereChanged(where.kind, 'list');
     setWhere(where, false, !!el.closest('.js-mapcard'));
   },
+  'sheet-close': () => {
+    const from = S.sheetFrom;
+    if (!from) { ACT['where-out'](); return; }
+    const where = whereById(from.id, from.around);
+    events.whereChanged(where.kind, 'out');
+    setWhere(where);
+  },
   'where-out': () => {
     const parent = parentOf(S.where);
     if (!parent) return;
     events.whereChanged(parent.kind, 'out');
     setWhere(parent);
   },
-  'filters-open': () => {
-    S.filtersOpen = !S.filtersOpen;
-    S.whereOpen = false;
-    render();
-    if (S.filtersOpen) focusOn('#js-filters [data-act="filters-close"]');
+  'filters-open': () => { if (S.filtersOpen) closeFilters(); else openFilters(); },
+  'filters-close': () => { closeFilters(); },
+  'filters-clear': () => {
+    const inside = S.filtersOpen;
+    S.filters = emptyFilters();
+    schoolByGrade = false;
+    changeFilters('all');
+    focusOn(inside ? '#js-filters [data-act="filters-close"]' : '#js-filters-open');
   },
-  'filters-close': () => { S.filtersOpen = false; render(); },
-  'filters-clear': () => { S.filters = emptyFilters(); changeFilters('all'); },
   'filter-toggle': (el) => {
     const group = el.getAttribute('data-group');
     const key = el.getAttribute('data-key');
     toggleIn(S.filters[group], key);
-    if (key === 'school') S.filters.grades = [];
+    if (key === 'school') {
+      S.filters.grades = [];
+      schoolByGrade = false;
+    }
     changeFilters(group);
   },
   'filter-grade': (el) => {
     const f = S.filters;
-    const on = f.employer.indexOf('school') !== -1;
-    if (!on) { f.employer.push('school'); f.grades = [el.getAttribute('data-key')]; } else toggleIn(f.grades, el.getAttribute('data-key'));
+    const key = el.getAttribute('data-key');
+    if (f.employer.indexOf('school') === -1) {
+      f.employer.push('school');
+      f.grades = [key];
+      schoolByGrade = true;
+    } else {
+      toggleIn(f.grades, key);
+      if (!f.grades.length && schoolByGrade) {
+        f.employer.splice(f.employer.indexOf('school'), 1);
+        schoolByGrade = false;
+      }
+    }
     changeFilters('employer');
   },
   'filter-flag': (el) => { const k = el.getAttribute('data-key'); S.filters[k] = !S.filters[k]; changeFilters(k); },
   'filter-remove': (el) => {
+    const at = [...headEl.querySelectorAll('[data-act="filter-remove"]')].indexOf(el);
     const group = el.getAttribute('data-group');
     if (group === 'pay' || group === 'housing') S.filters[group] = false;
     else if (group === 'tradition') S.filters.tradition = '';
     else toggleIn(S.filters[group], el.getAttribute('data-key'));
-    if (S.filters.employer.indexOf('school') === -1) S.filters.grades = [];
+    if (S.filters.employer.indexOf('school') === -1) {
+      S.filters.grades = [];
+      schoolByGrade = false;
+    }
     changeFilters(group);
+    const left = [...headEl.querySelectorAll('[data-act="filter-remove"]')];
+    (left[at] || left[at - 1] || document.getElementById('js-filters-open'))?.focus({ preventScroll: true });
   },
   'show-remote': () => {
     if (isPhone() && S.view !== 'list') setView('list');
@@ -901,7 +989,18 @@ const ACT = {
   },
 };
 
+/* The second press of a double-click on a button that opened a panel would shut it again, or land on what it opened. */
+const OPENERS = new Set(['filters-open', 'signin-open', 'account-menu', 'where-open']);
+let justOpened = false;
+
 function listen() {
+  document.addEventListener('click', (event) => {
+    if (event.detail > 1 && justOpened) {
+      event.stopPropagation();
+      event.preventDefault();
+    } else if (event.detail <= 1) justOpened = false;
+  }, { capture: true });
+
   root.addEventListener('click', (event) => {
     const el = event.target.closest('[data-act]');
     if (!el || !root.contains(el) || el.disabled) return;
@@ -910,8 +1009,12 @@ function listen() {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
       event.preventDefault();
     }
-    const act = ACT[el.getAttribute('data-act')];
+    const name = el.getAttribute('data-act');
+    const act = ACT[name];
+    const layers = () => [S.filtersOpen, S.signInOpen, S.accountOpen, S.whereOpen];
+    const before = layers();
     if (act) act(el);
+    justOpened = event.detail === 1 && OPENERS.has(name) && layers().some((open, i) => open && !before[i]);
   });
 
   document.addEventListener('click', (event) => {
@@ -919,9 +1022,9 @@ function listen() {
     if (S.whereOpen && !event.target.closest('.js-where')) { S.whereOpen = false; render(); }
     // A chip pressed inside Filters has been written out again by the time this runs.
     if (S.filtersOpen && event.target.isConnected && !event.target.closest('#js-filters, #js-filters-open')) {
-      S.filtersOpen = false;
-      render();
-      focusOn('#js-filters-open');
+      closeFilters();
+      const at = document.activeElement;
+      if (!at || at === document.body || !root.contains(at)) focusOn('#js-filters-open');
     }
   });
 
@@ -963,7 +1066,9 @@ function listen() {
         ACT['dialog-close']();
       } else if (postedUi.closeViewer()) {
         return;
-      } else if (S.whereOpen || S.filtersOpen) {
+      } else if (S.filtersOpen) {
+        closeFilters();
+      } else if (S.whereOpen) {
         closeTransient();
         render();
       } else if (S.open && (S.screen === 'browse' || S.screen === 'applied')) {
@@ -972,6 +1077,7 @@ function listen() {
       return;
     }
     if (postUi.keydown(event) || postedUi.keydown(event)) return;
+    if (event.key === 'Tab' && S.filtersOpen) { holdInFilters(event); return; }
     if (event.target.id !== 'js-where-input') return;
     const items = suggestions(S.whereQuery, S.filters);
     if (event.key === 'Enter' && items[S.whereActive]) {
@@ -1042,7 +1148,7 @@ async function boot() {
   applyUi.settle();
   settleApplied();
   if (S.selectedId && !isPhone()) showRow(S.selectedId);
-  if (S.open) fillRole(S.selectedId);
+  fillOpen();
   if (board.status === 'ready' && S.screen === 'browse') events.boardViewed(board.jobs.length);
   if (S.open) events.roleViewed(S.selectedId, 'address');
 }
@@ -1057,12 +1163,11 @@ function frame() {
   main.id = 'js-main';
   headEl.parentNode.before(main);
   main.append(headEl.parentNode, sheetEl.parentNode);
-  const skip = document.createElement('button');
-  skip.type = 'button';
-  skip.className = 'js-skip';
-  skip.setAttribute('data-act', 'skip');
-  skip.textContent = 'Skip to content';
-  root.prepend(skip);
+  skipEl.type = 'button';
+  skipEl.className = 'js-skip';
+  skipEl.setAttribute('data-act', 'skip');
+  skipEl.textContent = 'Skip to content';
+  root.prepend(skipEl);
 }
 
 export function start() {

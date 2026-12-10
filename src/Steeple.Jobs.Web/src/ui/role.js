@@ -117,6 +117,9 @@ const SPACE = '[\\t-\\r\\x85\\p{Z}]';
 const ITEM = new RegExp('^(?:[-–—•·*]|[0-9]{1,3}[.)])' + SPACE + '+([^]+)$', 'u');
 const EDGES = new RegExp('^' + SPACE + '+|' + SPACE + '+$', 'gu');
 const headsList = (row, next) => row.length <= 60 && !'.!?,;'.includes(row[row.length - 1]) && next !== undefined && ITEM.test(next);
+/* A short line on its own after a blank line or a list, with a paragraph after it ("Benefits" above its text). */
+const standsAlone = (row, before, next) => row.length <= 40 && !'.!?,;'.includes(row[row.length - 1])
+  && before !== undefined && (before === '' || ITEM.test(before)) && next !== undefined && !ITEM.test(next);
 
 export function summaryHTML(summary) {
   const out = [];
@@ -126,13 +129,16 @@ export function summaryHTML(summary) {
     items = [];
   };
   const rows = String(summary || '').split('\n').map((raw) => raw.replace(EDGES, ''));
+  const nextOf = (at) => rows.slice(at + 1).find(Boolean);
+  // Only a text that already has a list heading gets headings from lines standing alone.
+  const headed = rows.some((row, at) => row && !ITEM.test(row) && headsList(row, nextOf(at)));
   rows.forEach((row, at) => {
     const item = ITEM.exec(row);
     if (item) { items.push(item[1]); return; }
     endList();
     if (!row) return;
-    const next = rows.slice(at + 1).find(Boolean);
-    if (headsList(row, next)) out.push('<h3 class="js-role__subhead">' + esc(row.replace(/:+$/, '')) + '</h3>');
+    const next = nextOf(at);
+    if (headsList(row, next) || (headed && standsAlone(row, rows[at - 1], next))) out.push('<h3 class="js-role__subhead">' + esc(row.replace(/:+$/, '')) + '</h3>');
     else out.push('<p' + (out.length ? '' : ' class="js-role__lead"') + '>' + esc(row) + '</p>');
   });
   endList();

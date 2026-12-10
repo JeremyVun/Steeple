@@ -11,6 +11,7 @@ Read this before running or extending anything in `tools/`.
 | `browse-test.mjs` | The browsing suite: the owner's rulings in design §9, asserted by real presses. Exits 1 on any failed assertion. See "The browsing suite" below. |
 | `apply-test.mjs` | The applying suite: Apply through sign-in to "Application sent", "Roles you applied for", a role of one's own, the account menu, sign out and delete account. See "The apply and post suites" below. |
 | `post-test.mjs` | The posting suite. `desktop`, `phone` and `narrow` walk the steps with a blank role, then a second role and an edit. `import` covers the link button ("Already posted this role elsewhere? Paste its link and Steeple fills in the form."), from canned answers. `combo` covers the searchable lists, `measure` checks that steps fit at 390×844 and counts presses. `startWipes` and `stale` are the audit's two probes, moved in. `mail` and `states` cover "Roles you posted", applications, the résumé and the emailed link; `back` its "Browse roles". `expiry`, `reloadEdit`, `replay`, `twoTabs`, `truncate`, `expiredEdit` and `editDrops` guard the audit's seven data-loss defects on the employer's side; `editOther` and `reviewEdit` guard edits of several roles and Review while editing. Phase 19d-P's groups follow the audits' and playtests' numbers: `typing`, `keyboardUp`, `guess`, `closeOnce`, `oneApplication` (19e-P), `longName`, `editSignedOut`, `reviewTop`, `reloadStep` and `keys` (a posting by keyboard alone); `orgStale`, `orgName`, `closeRace`, `saveRace`, `publishedReload` and `notHere` are the second correctness audit's probes C1, C2, C6, C7, C9 and C10, moved in; `replayClosed` and `closingDay` settle its two suspicions. Phase 19g-P's are `inbox`, `marks`, `gone` and `hours` (design §17.15); phase 19h-P's are `marksSaid`, `reviewHeads`, `draftSaved`, `comboScroll` and `fillCut` (design §17.16); phase 19i-P's are `reviewSteps`, `markSaved`, `fillOffer` and `stepBar` (design §17.17). On a phone the pinned Next hides only while the keyboard is up; the suite's `next()` still blurs first, as a person puts the keyboard away. |
+| `press-test.mjs` | The hands-on suite: every fault a hands-on pass finds, pressed as the tester pressed it, with a real pointer, finger, keyboard and file chooser only. Phase 19n's groups hold S1 to S18 and the two seen-once items (design §17.23). See "The press suite" below. |
 | `suite.mjs` | What those two share: starting the servers, requests to the API, people, fixtures, `Group` and `Screen`. A new suite for an account screen starts from it. |
 | `botcheck-test.mjs` | The bot check (Turnstile) switched on, against the dev server or the image: `pages` (every page that loads the widget, content policy, console, layout, focus), `stories` (an employer imports, publishes and reads; a seeker applies; real widget tokens), `failing` and `spent` (refused twice under a test secret, then through), `field` (a field refused after the check), `blocked` (the always-blocking site key). See "The bot check" below. |
 | `driver.mjs` | What the tools share: finding Puppeteer, the four frame sizes, the expected 401, and `blockExternalProtocols`. Every new driver takes these from here. |
@@ -297,6 +298,57 @@ What they need and what they do about it:
 - **A console error the test asked for is declared** with `s.expect(pattern)` before it
   happens (a 422, a 409, a revoked blob). Anything else fails the page at `close()`.
 - Screenshots go to `runs/apply-test/` and `runs/post-test/`, one per screen and frame.
+
+## The press suite
+
+`node tools/press-test.mjs` (`npm run test:press`), with `--group a,b` and `--list` as the
+others. It is the home of every regression a hands-on pass finds (design §17.22): a new
+fault gets a group here, named for what it holds, and the group says the fault's id.
+
+- **Real input only.** `Hand` wraps a `Screen`: `press` reads where the control is drawn,
+  fails when something else is on top of its middle (`covered by …`) or it is outside the
+  window, and presses there with `page.mouse` (desktop, laptop) or `touchscreen.tap`
+  (phone); `count: 2` is a double-click. `scrollBy` is the wheel over the control's own
+  scrolling box, or a finger's drag on a phone; `reach` scrolls only when the control has a
+  scrolling box or is outside the window, so it never sends a wheel over the map. `typeIn`
+  presses the field and types; `keys` presses keys; `choose` presses "Choose a file" and
+  answers the real file chooser; `back`, `forward` and `reload` are the browser's. Never
+  `el.click()`, a dispatched event or a value set by script in a group here.
+- **A control under an inert layer cannot be found by `press`**: `elementFromPoint` gives
+  the layer. To press where a covered button is drawn (a press outside Filters), keep the
+  box `press` returned and use `pressAt(x, y)`.
+- **Two taps within about half a second are one double-tap** on a phone (`detail` 2, 3),
+  and the app drops the second press of a double press on a button that opened a layer
+  (S7). Wait 600 ms between taps that must count as two presses.
+- The dev server's client is stubbed (`VITE_CLIENT_STUB`), because another session saving a
+  file would reload the page and empty a form mid-group.
+- `STEEPLE_JOBS_PG` names the database container, as for the other suites; the run puts
+  the board back as it found it.
+
+| Group | Holds | Frames |
+|---|---|---|
+| `filtersApply` | S1 Filters beside the apply form; a press outside keeps the keyboard where it went | desktop |
+| `appliedGone` | S2 `/applied?role=` on reload, listed or not, with the account's reads late | desktop, phone |
+| `emailLink` | S4 the confirmation email's link opens the application, through sign-in | desktop, phone |
+| `legal` | S3 Privacy and Terms name the account menu | desktop |
+| `title` | S5 "near" in the board's title | desktop |
+| `filterBack` | S6 one history entry per closed panel, removed chip and "Clear filters" | desktop, phone |
+| `double` | S7 a double press on each opener leaves it open; a quick tap after a closing tap opens again | desktop, phone |
+| `chipKeys` | S8 the keyboard after a chip goes and after "Clear filters" | desktop |
+| `whereStill` | S9 nothing under the Where box moves as it opens and closes | desktop, phone |
+| `sheetMark` | S10, S11 each mark's sheet leaves it clear; Close puts the place back and does not move the map | phone |
+| `signOutAsk` | S12 "Sign out" with an application half written asks; Cancel keeps it | desktop, phone |
+| `twoTabs` | S13 Send replaces an application sent from another tab | desktop |
+| `grades` | S14 a grade pressed twice undoes the school it turned on | desktop |
+| `emptyFile` | S15 "That file is empty." | desktop, phone |
+| `skipTrap` | S16 the Filters panel holds the keyboard | desktop |
+| `marksWhole` | S17 every mark whole on arrival | desktop, laptop |
+| `headings` | S18 a short line alone is a heading, in the app and the API's page | desktop |
+| `waiting` | seen once: "Loading your applications" while the session is restored | desktop |
+| `emptySend` | seen once: an empty Send on a phone leaves the page where it was | phone |
+
+The whole suite runs in about three minutes; split it with `--group` if a tool call is
+shorter.
 
 ## The bot check
 

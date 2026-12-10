@@ -122,7 +122,12 @@ How `summary` is read, by the role page in the app (`summaryHTML` in
   `Faith-based school`) is ordinary text.
 - A line that is not an item, is 60 characters or fewer, does not end in `.`, `!`, `?`, `,`
   or `;`, and whose next non-empty line is an item, is that list's **heading**, with a
-  trailing `:` removed. Every other line is a paragraph.
+  trailing `:` removed.
+- In a text with at least one such heading, a line standing alone is a heading too
+  (design §17.23 S18): not an item, 40 characters or fewer, not ending in `.`, `!`, `?`,
+  `,` or `;`, after an empty line or an item, and with a next non-empty line that is not an
+  item ("Benefits" above its paragraph). A text with no list heading is untouched. Every
+  other line is a paragraph.
 
 ## `GET /api/v1/jobs` ✅
 
@@ -884,13 +889,14 @@ resume=<the file, with its name>
 
   {organization} has your note and résumé. If they want to talk, they will email {replyEmail}.
 
-  See what you sent on Steeple: {Email:WebBaseUrl}/?goto=%2Frole%2F{slug}
+  See what you sent on Steeple: {Email:WebBaseUrl}/?goto=%2Fapplied%3Frole%3D{slug}
   ```
 
   `{date}` is the day the application was sent in `America/New_York`, written
   `December 10, 2026`. The last line is the dispatcher's call to action, built as every
   email's is (`applications.md`, "Every email ends with one CTA line"): the deep link
-  `/role/{slug}`, which the job site's `?goto=` accepts (`web-jobs.md`); with no
+  `/applied?role={slug}`, the application as sent (design §17.23 S4), which the job
+  site's `?goto=` accepts (`web-jobs.md`); with no
   `Email:WebBaseUrl` the email has no link line. The reply address is named once, as above;
   the note and the résumé are never in it. When the application is deleted (account
   deletion, the retention sweep) the email's outbox row goes with it, as the employer's does.
@@ -924,6 +930,8 @@ The sentences (copy deck, 9 December 2026): `note` "Write a note." or "Keep your
 valid email address."; `resume` "Add your résumé.", "That file is empty. Choose another
 file.", "That file is over 5 MB. Choose a smaller one." or "That file isn’t a PDF or Word
 document."; `name` "Enter your name."
+The job site refuses an empty file before sending it, with "That file is empty." (design
+§17.23 S15).
 
 ```json
 { "type": "…", "title": "Unprocessable Entity", "status": 422, "traceId": "…",

@@ -152,7 +152,7 @@ public class JobApplicationServiceTests
 
         var row = scenario.Applications.Rows[0];
         var (to, kind, email, deepLink, about) = Assert.Single(scenario.Emails.Sent);
-        Assert.Equal(("ruth@example.org", NotificationType.JobApplicationSent, $"/role/{job.Slug}", row.Id), (to, kind, deepLink, about));
+        Assert.Equal(("ruth@example.org", NotificationType.JobApplicationSent, $"/applied?role={job.Slug}", row.Id), (to, kind, deepLink, about));
         Assert.Equal("Application sent: Youth Minister at Round Chapel", email.Subject);
         Assert.Equal(
             "You applied for Youth Minister at Round Chapel on November 21, 2026.\n\n"

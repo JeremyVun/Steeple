@@ -482,12 +482,63 @@ function showPin() {
   if (dx || dy) map.panBy([dx, dy], { animate: false });
 }
 
-export function render(next, refit, reveal) {
+/* A whole-region view shows every mark whole: moved by the least that brings the marks its edges cut inside, or,
+   when no move fits them all, zoomed out about its centre by the least snap that does. */
+function wholeMarks() {
+  for (let round = 0; round < 3; round += 1) {
+    const box = map.getContainer().getBoundingClientRect();
+    const seen = marks.map((m) => m.el.querySelector('.js-mk__hit').getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom);
+    const gap = {
+      left: Math.min(...seen.map((r) => r.left - box.left)) - 4,
+      right: Math.min(...seen.map((r) => box.right - r.right)) - 4,
+      top: Math.min(...seen.map((r) => r.top - box.top)) - 4,
+      bottom: Math.min(...seen.map((r) => box.bottom - r.bottom)) - 4,
+    };
+    const shift = (low, high) => (low < 0 && high + low >= 0 ? -low : high < 0 && low + high >= 0 ? high : 0);
+    const dx = shift(gap.left, gap.right);
+    const dy = shift(gap.top, gap.bottom);
+    if (gap.left + gap.right >= 0 && gap.top + gap.bottom >= 0) {
+      if (dx || dy) map.panBy([-dx, -dy], { animate: false });
+      return;
+    }
+    const half = { x: box.width / 2, y: box.height / 2 };
+    let scale = 1;
+    seen.forEach((r) => {
+      const reach = Math.max(r.width, r.height) / 2 + 4;
+      const x = Math.abs(r.left + r.width / 2 - box.left - half.x);
+      const y = Math.abs(r.top + r.height / 2 - box.top - half.y);
+      if (x > half.x - reach) scale = Math.min(scale, (half.x - reach) / x);
+      if (y > half.y - reach) scale = Math.min(scale, (half.y - reach) / y);
+    });
+    if (scale >= 1) return;
+    const snap = map.options.zoomSnap;
+    map.setZoom(Math.floor((map.getZoom() + Math.log2(scale)) / snap) * snap, { animate: false });
+  }
+}
+
+/* The other move the map makes after a press (a phone's sheet): the pressed mark and its name, just clear above the sheet. */
+function liftFocus() {
+  const box = map.getContainer().getBoundingClientRect();
+  const parts = marks.filter((m) => m.item.focus).flatMap((m) => [...m.el.querySelectorAll('.js-mk__hit, .js-mk__tag')])
+    .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+  if (!parts.length) return;
+  const top = Math.min(...parts.map((r) => r.top)) - box.top;
+  const bottom = Math.max(...parts.map((r) => r.bottom)) - box.top;
+  const floor = box.height - view.cover.bottom - 8;
+  const ceiling = view.cover.top + 8;
+  const dy = bottom > floor ? Math.min(bottom - floor, top - ceiling) : 0;
+  if (dy > 0) map.panBy([0, dy], { animate: false });
+}
+
+export function render(next, refit, reveal, lift) {
   view = next;
   if (!map) return;
   map.invalidateSize({ animate: false });
   if (refit) fit();
   build();
+  if (refit && (view.where.kind === 'nation' || (view.where.kind === 'place' && view.where.id === REGION_ID))) wholeMarks();
+  if (lift) liftFocus();
   if (reveal) showPin();
   const pin = pinLatLng();
   if (pin && refit && view.fitSelected && pinInView() !== true) {

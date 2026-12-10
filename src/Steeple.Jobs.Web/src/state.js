@@ -20,6 +20,8 @@ export const S = {
   selectedId: null,
   /** Whether a mark was pressed for the place shown: on a phone its roles are in a sheet over the map. */
   mapSheet: false,
+  /** The place held before the sheet's first mark was pressed: `{id, around}`. */
+  sheetFrom: null,
   open: false,
   /** A role address whose role is not listed. */
   missingId: null,
@@ -39,7 +41,7 @@ export const S = {
   dialog: null,
   /** The header's account menu, and the sign-in panel opened from the header. */
   accountOpen: false,
-  /** What the menu's "Sign out" would discard, while it asks first: 'new' or 'edit' (ui/post.js `unsaved`). */
+  /** What the menu's "Sign out" would discard, while it asks first: 'new' or 'edit' (ui/post.js `unsaved`), 'apply' or 'change' (ui/apply.js, ui/sent.js). */
   accountAsk: null,
   signInOpen: false,
 };

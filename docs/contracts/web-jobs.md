@@ -54,7 +54,8 @@ the way back to the board is the board as it was left.
 
 `/?goto=<path>` (links in emails) is resolved against a closed list (`/posted`,
 `/posted/{id}`, `/posted/{id}/applications`, `/posted/{id}/applications/{applicationId}`,
-`/role/…`, `/applied`) and anything else is dropped (`core/router.js`, `resolveGoto`).
+`/role/…`, `/applied`, `/applied?role={slug}`) and anything else is dropped (`core/router.js`,
+`resolveGoto`). The confirmation email's link is `/applied?role={slug}` (design §17.23 S4).
 `/posted/{id}/applications` (the withdrawal email's link, added 10 December 2026) opens the
 same screen as `/posted/{id}`, and the app writes `/posted/{id}` back as its address. An
 application opened from its row pushes `/posted/{id}/applications/{applicationId}` with
@@ -139,6 +140,10 @@ Shared with the venue site, imported through the alias `@steeple-data`
   not resized. The note at the map's foot is not drawn there, so names may use that strip.
 - A board with no role fits the map to `REGION.bounds` (`board.js`), so the whole region
   shows at every size.
+- **A whole-region or nation view shows every mark whole** (design §17.23 S17): after its
+  fit, `wholeMarks()` in `ui/map.js` moves the map by the least that brings inside the
+  marks its edges cut, and only when no move fits them all zooms out about the centre by
+  the least half step that does. A finer zoom would be snapped back by the next move.
 - `board.js` treats `isRemote` roles as not on the map, even with a head-office town.
 - `fromWire` (`board.js`) keeps a role's `lat`/`lng` on the **town centre** (`place.townLat`/`townLng`), so town marks, counts, areas and "near" never see an address. A role with a street address also carries `addressLine`, `postcode` and `at: {lat, lng}`, its own point, which only the open role's pin reads (`pinPoint` in `ui/map.js`). The pin replaces the role's town mark while the role is open, as before, and stands at the address; no other mark moves (post `address`).
 - No `mailto:`, `tel:` or `sms:` anywhere but one link: "Reply by email" under an
@@ -255,6 +260,10 @@ Shared with the venue site, imported through the alias `@steeple-data`
   attributes (`focusRestore`); a control that has gone hands the focus to the one that
   opened it. Opening a role or Filters moves the focus into it; Escape, Close and Back
   return it to the row or button it came from. `ui/map.js` does the same for a mark.
+  A chip removed by keyboard hands the focus to the next chip, else the one before, else
+  "Filters"; "Clear filters" to the panel's Close in the panel and to "Filters" on the
+  board (S8). While Filters is open, Tab and Shift+Tab go round its controls
+  (`holdInFilters`), and "Skip to content" is inert with the rest (S16).
   A new control needs an id or a `data-act` to keep its place.
 - **Where the keyboard lands** (design §17.12, U6). After a change of screen, step, open
   role or place, `render()` queues `land()`, which leaves the focus alone when a visible,
@@ -284,11 +293,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
   "Skip to content" button (`.js-skip`, `data-act="skip"`, drawn only while it has the
   keyboard) first. Tab order: skip, wordmark, "Sign in" or the account button, "Post a
   role", the Where box.
-- **What is covered is inert** (U4, U5, P7): `#js-top`, `#js-left` and `#js-right`
-  while a dialog, the header's sign-in panel or Filters is open (a press outside Filters
-  closes them and gives the focus back to "Filters"), and `#js-mapwrap` whenever the map
+- **What is covered is inert** (U4, U5, P7): `#js-top`, `#js-left`, `#js-right` and the
+  skip button while a dialog, the header's sign-in panel or Filters is open (a press
+  outside Filters closes it and gives the focus back to "Filters" unless the press put it
+  in a box of its own), and `#js-mapwrap` whenever the map
   is not shown (`mapVisible()`): behind posting, the account screens and a phone's list.
-- **Page titles** (`titleFor`, U15): the board "Steeple: ministry roles in {place}", a
+- **Page titles** (`titleFor`, U15): the board "Steeple: ministry roles {inPhrase}"
+  ("in Virginia, DC and Maryland", "near Alexandria, VA"; S5), a
   role "{title} at {employer} | Steeple", "Role no longer listed | Steeple", "Apply:
   {title} at {employer}", "Application sent", "Roles you applied for", "Roles you
   posted", "Sign in to post a role", "{Step}, step n of 5" (from `STEPS` in
@@ -308,10 +319,25 @@ Shared with the venue site, imported through the alias `@steeple-data`
   map's handlers and from the sheet's "more roles" button, and kept in the history entry
   as `sheet`), the map's foot holds `#js-mapcard` with "{n} roles in {place}" (`inPhrase`)
   and the rows, or, for one role, that row alone (`.js-mapcard--one`); its "Close"
-  (`#js-mapcard-close`, `data-act="where-out"`) goes back out. A place chosen in the
+  (`#js-mapcard-close`, `data-act="sheet-close"`) puts back the place the Where box held
+  before the first mark was pressed (`S.sheetFrom`, kept in the history entry beside
+  `sheet`), or goes out a level when there is none (S11). A place chosen in the
   Where box, or "Show on the map", draws no sheet (design §17.13). `fitSheet()` in
   `app.js` sets the rows' `max-height` to the whole rows that fit in two fifths of the
-  map, less the sheet's head; the rest scroll in the sheet. The map does not move.
+  map, less the sheet's head; the rest scroll in the sheet. The map does not zoom; it
+  pans only by the least that stands the pressed mark and its name clear above the
+  sheet (`liftFocus()` in `ui/map.js`, S10).
+- **Filters and history** (S1, S6, S14). The Filters button works on the apply form and
+  "Application sent" as on the board, the open screen staying as it is. Changes made in
+  the open panel replace the address as they go; closing it with a set different from
+  the one it opened with makes one history entry, so Back restores the set before. A chip
+  removed under the Where box and "Clear filters" on the board are one entry each. A grade
+  that turned on "Christian schools" (`schoolByGrade`) turns it off again with the last
+  grade; one the person pressed stays.
+- **A second press of a double-click** on "Filters", "Sign in", the account button or the
+  Where box does nothing (`OPENERS`, `justOpened` in `app.js`, S7): a capture listener
+  drops a click whose `detail` is above 1 when the press before it opened a layer. A press
+  that closed one arms nothing, so a quick press after it opens again.
 - **The board's place** (item 17 of phase 19d): `noteBoard()` keeps where the board's list
   was left (`boardLeft`: the list's or the window's scroll, keyed by place, filters and
   view) while the board is shown; the wordmark and "Browse roles" (`ACT.home`)
@@ -459,10 +485,15 @@ Shared with the venue site, imported through the alias `@steeple-data`
   (`.js-row--gone`, ending "No longer listed.", built from the application's own copy);
   it opens at `/applied?role={slug}` to `goneHTML` in `role.js`: "This role is no longer
   listed." and the "You applied on" box under it. `keptOpen()` in `app.js` keeps such a
-  role open, since it is not on the board.
+  role open, since it is not on the board. Until the account's applications arrive, the
+  address keeps its role and the desktop's pane is empty (`wait:applied-role`); an
+  address naming no application of the account then opens nothing, never another row
+  (S2). While the session is still being restored the list says "Loading your
+  applications" (`appliedLeft`).
 - **Applying** (`ui/apply.js`, design §17.4). `S.apply` lives across "Back to the role"
   and history, so the note and the chosen file survive leaving the form; it belongs to
-  one account (`userId`) and is emptied when another person signs in or on sign-out. The
+  one account (`userId`) and is emptied when another person signs in or on sign-out
+  ("Sign out" from the menu asks first while it holds anything unsent, below). The
   note, a changed reply address and a typed name are kept in `sessionStorage` under
   `steeple-jobs-apply-1:{slug}` as `{userId, name, note, replyEmail}` (the account id
   and nothing else about the person), written as they are typed and removed on send, on
@@ -471,14 +502,18 @@ Shared with the venue site, imported through the alias `@steeple-data`
   tick, and the request carries `note`, `replyEmail`, `resume`, `extra` and, where asked,
   `name` and `turnstileToken`.
   The file is never stored.
-  A chosen file is checked at once (`refusal()`): over `MAX_BYTES` (5 MB), or whose first
+  A chosen file is checked at once (`refusal()`): empty ("That file is empty.", S15), over
+  `MAX_BYTES` (5 MB), or whose first
   bytes are not a PDF, a .docx (zip) or a .doc (OLE) (`KINDS`), it is refused beside the
   résumé in copy-deck §0 "Audit pass" words, dropped, and the keyboard goes back to
   "Choose a file". The upload has a
   5-minute timeout (`UPLOAD_TIMEOUT_MS`); when no answer comes back, `send()` reads the
   person's applications again before saying anything; when that read fails too it says
-  "Couldn’t reach Steeple. Check your connection and try again." (C4), and a second Send
-  that the API answers `409 already_applied` reads the account and shows "Application
+  "Couldn’t reach Steeple. Check your connection and try again." (C4). **Send sends what
+  is on the screen** (S13): when the API answers `409 already_applied` (applied from
+  another tab, or a lost answer), `replace()` reads the account and, unless the held
+  application already matches the screen's note, reply address and file name, sends the
+  screen's answers as a change (`PUT`, as "Send changes" does) before showing "Application
   sent". "Your name" (`#js-q-name`) is asked
   only when the account's name is empty or is its email's local part, and sent as `name`.
   "Application sent" says where replies go and, when the account has an email address,
@@ -559,8 +594,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
   colour. On desktop the menu is placed so it covers the map's zoom buttons whole. Arrow keys, Home and End move
   among the items; Escape, Tab and a press outside close it, and the focus returns to the
   button. `accountPanel.keydown` takes the keys before the rest of the page.
-  "Sign out" with a role half written (`post.unsaved()` answers `'new'` or `'edit'`) asks
-  first, in the menu (`S.accountAsk`): the sentence `#js-acct-ask`, then
+  "Sign out" with something unsent asks first, in the menu (`S.accountAsk`): a role half
+  written (`post.unsaved()` answers `'new'` or `'edit'`), an application not sent
+  (`apply.unsaved()`: `'apply'`) or changes to a sent one not saved (`sent.unsaved()`:
+  `'change'`), design §17.23 S12, which overrules the silent drop recorded here before.
+  The sentence `#js-acct-ask` comes from `SIGN_OUT_ASKS` in `header.js`, then
   `#js-acct-signout-yes` ("Sign out") and `#js-acct-signout-no` ("Cancel", which takes the
   focus). Only the yes, and deleting the account, call `post.discard()`.
 - **"Sign in" from the header** opens `#js-signpop` in the layer (`S.signInOpen`, root
