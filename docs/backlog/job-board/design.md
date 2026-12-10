@@ -2163,3 +2163,63 @@ The suites walk scripted paths with the events a script finds convenient. The fa
 - Each fault is written down with the steps, what happened, what a person would expect and
   a capture. Every one is fixed, and each fix brings a test that presses the way the tester
   did. Then the same two passes are run again on the fixed site and must come back clean.
+
+### 17.23 What the first hands-on pass found, seeker's side (phase 19n)
+
+The tester's report, with steps, captures and replay scripts, is
+`src/Steeple.Jobs.Web/runs/qa-seeker/faults.md` (ids S1 to S18). Nothing blocked the story.
+Every fault is fixed; where a fix is a choice, it is made here.
+
+- **S1 Filters beside the apply form (desktop).** The list column is on screen beside a role,
+  the apply form and "Application sent", so its Filters button works there exactly as on the
+  board: the panel opens, a change narrows the list, and the open role or form stays as it
+  is. A press outside an open panel never takes the keyboard from the box that was pressed.
+- **S2 `/applied?role=` on reload.** The address shows the application it names, listed or
+  not, on both sizes, however late the account's applications arrive. It never falls to
+  another row. Until they arrive the pane shows nothing selectable.
+- **S3 The legal pages.** Privacy and Terms say where "Delete account" is: in the account
+  menu, under your initial at the top right (`src/Steeple.Web.v2/public/privacy.html`,
+  `terms.html`; check the venue site's own sentence beside it is still true).
+- **S4 The confirmation email's link** goes to the application, not the role:
+  `/applied?role={slug}`. Signed out, that address asks for sign-in and then shows what was
+  sent. The link's words stay.
+- **S5 The title** for a "near" place is "Steeple: ministry roles near Alexandria, VA".
+- **S6 Back takes off the last thing done.** Closing Filters with a different set than it
+  opened with makes one history entry; so does removing a chip under the Where box and
+  "Clear filters" on the board. Back restores the set before; Forward puts it back. A place
+  and a filter are two entries.
+- **S7 A double press opens.** On every button that opens a panel or menu (Filters, Sign in,
+  the account menu, the Where box's own button if it has one), the second press of a
+  double-click does nothing.
+- **S8 The keyboard after a chip goes.** After a chip is removed by keyboard, the focus is on
+  the next chip, else the one before, else "Filters". After "Clear filters" in the panel it
+  is on the panel's first control; on the board, on "Filters".
+- **S9** Nothing under the Where box moves when it opens or closes.
+- **S10 Phone map.** When a mark is tapped and its sheet opens, the map pans by the least
+  needed for the mark and its name to stand clear above the sheet.
+- **S11** "Close" on that sheet puts the Where box back to the place it held before the
+  mark was tapped.
+- **S12 Signing out with an application half written** asks first, with the same dialog and
+  words as posting's unsaved role. (This overrules `web-jobs.md`, which recorded the silent
+  drop as intended.)
+- **S13 Send always sends what is on the screen.** If the person has already applied for the
+  role (from another tab), Send replaces that application with the note, file and reply
+  address on screen, as "Send changes" would, and lands on "Application sent" showing them.
+- **S14 A grade pressed twice undoes itself.** When pressing a grade is what turned on
+  "Christian schools", un-pressing the last grade turns "Christian schools" off again. If
+  the person had pressed "Christian schools" themselves, it stays.
+- **S15** A 0-byte résumé is refused with **That file is empty.**
+- **S16** With Filters open, "Skip to content" cannot be reached; the panel holds the keyboard.
+- **S17 Arrival.** The first view of the map shows every mark whole: none under the header,
+  none cut by an edge.
+- **S18 Headings in a role's text.** In a text that already has a heading by the list rule, a
+  short line standing alone as its own paragraph (at most 40 characters, ending in no full
+  stop, question mark or comma; a closing colon is allowed) with a paragraph after it is a
+  heading too. Texts with no list heading are untouched.
+- **Seen once.** While the session is still being restored, `/applied` shows what every other
+  screen shows while it waits, not a bare heading. After an empty Send on a phone the page
+  is not left scrolled under the header.
+
+Each fix brings a test that presses as the tester did (real pointer, touch and keys). They
+live in a new suite, `tools/press-test.mjs`, the home of every hands-on regression from now
+on, documented in `tools/HARNESS.md` and run in the gate with the other five.
