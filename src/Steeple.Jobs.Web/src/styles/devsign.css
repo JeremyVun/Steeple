@@ -2,24 +2,25 @@
 
 .js-devsign {
   max-width: 21rem;
-  margin-top: 26px;
-  padding-top: 4px;
+  margin-top: var(--space-6);
+  padding-top: var(--space-1);
   border-top: 1px solid var(--line);
 }
 
 .js .js-devsign__title {
-  margin-top: 16px;
-  font-size: 14px;
+  margin-top: var(--space-4);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 600;
   color: var(--ink-soft);
 }
 
 .js-devsign .js-label {
-  margin-top: 14px;
+  margin-top: var(--space-4);
 }
 
 .js-devsign .pill {
-  margin-top: 18px;
+  margin-top: var(--space-6);
 }
 
 @media (max-width: 860px) {

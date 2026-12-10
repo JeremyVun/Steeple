@@ -451,8 +451,10 @@ function still(t, label, before, after, pinKey) {
 
 const GROUPS = {};
 
+/* Design §17.20 sets a row at 12 above and below and the header at 60, which holds 8 at 1440×900, 7 at 390×844 and
+   5 at 360×740; behaviour 1's 10, 9 and 7 were measured on the old, smaller rows. */
 GROUPS.fold = async (t) => {
-  for (const [frame, least] of [['desktop', 10], ['phone', 9], ['narrow', 7]]) {
+  for (const [frame, least] of [['desktop', 8], ['phone', 7], ['narrow', 5]]) {
     const s = await open(frame, '/', t);
     const n = await s.page.evaluate(() => [...document.querySelectorAll('#js-listwrap .js-row')].filter((el) => {
       const r = el.getBoundingClientRect();
@@ -1184,6 +1186,52 @@ GROUPS.empty = async (t) => {
   }
 };
 
+/* Design §17.20, the two things the owner pointed at: the header bar is a 44 control with 8 above and below it and
+   the column's gutter at its right, and the empty board says its sentence in the body face, soft, with the button 16 under it. */
+GROUPS.scales = async (t) => {
+  for (const frame of ['desktop', 'laptop', 'phone', 'narrow']) {
+    const s = await open(frame, '/?debug=empty', t);
+    const got = await s.page.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect();
+      const root = document.getElementById('js');
+      const css = getComputedStyle(root);
+      const px = (name) => parseFloat(css.getPropertyValue(name));
+      const phone = matchMedia('(max-width: 860px)').matches;
+      const bar = phone ? document.getElementById('js-top') : document.querySelector('.js-nav--pane');
+      const brand = phone ? bar : document.querySelector('.js-brand');
+      const post = [...bar.querySelectorAll('.js-navpost')].find((el) => box(el).width > 0);
+      const b = box(bar);
+      const p = box(post);
+      const rule = phone ? 0 : parseFloat(getComputedStyle(bar).borderBottomWidth);
+      const say = document.querySelector('.js-empty__say');
+      const sayStyle = getComputedStyle(say);
+      const ink = document.createElement('span');
+      ink.style.color = 'var(--ink-soft)';
+      say.append(ink);
+      const soft = getComputedStyle(ink).color;
+      ink.remove();
+      return {
+        bar: b.height - rule, brand: box(brand).height, control: p.height, above: p.top - b.top, below: b.bottom - rule - p.bottom,
+        right: b.right - p.right, gutter: px('--gutter'), touch: px('--touch-target'), space2: px('--space-2'), space4: px('--space-4'),
+        place: box(document.getElementById('js-where')).height, control48: px('--control-height'),
+        say: { size: sayStyle.fontSize, lead: sayStyle.lineHeight, serif: /Iowan|Palatino|Georgia/.test(sayStyle.fontFamily), color: sayStyle.color, soft },
+        sayBody: [px('--text-body') + 'px', px('--lead-body') + 'px'],
+        gap: box(document.getElementById('js-empty-post')).top - box(say).bottom,
+      };
+    });
+    t.ok(got.control === got.touch, `${frame}: the header's button is a touch target tall`, got);
+    t.ok(Math.abs(got.above - got.space2) < 0.6 && Math.abs(got.below - got.space2) < 0.6, `${frame}: the header's button has 8 above and 8 below it`, got);
+    t.ok(got.bar === got.control + 2 * got.space2, `${frame}: the header bar is the button and its two gaps, 60 tall`, got);
+    t.ok(got.brand === got.bar, `${frame}: the wordmark's bar is as tall as the header's`, got);
+    t.ok(Math.abs(got.right - got.gutter) < 0.6, `${frame}: the header's right gutter is the column's`, got);
+    t.ok(got.place === got.control48, `${frame}: the place box is 48 tall with one line in it`, got);
+    t.eq([got.say.size, got.say.lead], got.sayBody, `${frame}: the empty board's sentence is 16/24`);
+    t.ok(!got.say.serif && got.say.color === got.say.soft, `${frame}: the empty board's sentence is in the sans, soft ink`, got.say);
+    t.ok(Math.abs(got.gap - got.space4) < 0.6, `${frame}: the empty board's button is 16 under its sentence`, got.gap);
+    await s.close();
+  }
+};
+
 const PASTORS = ['seniorPastor', 'associatePastor'];
 const SCHOOLS = { any: ['schoolK6', 'school712', 'schoolK12'], k6: ['schoolK6', 'schoolK12'], 712: ['school712', 'schoolK12'] };
 
@@ -1907,6 +1955,8 @@ GROUPS.header = async (t) => {
     t.ok(!await s.exists('.js-acct__btn') && !await s.exists('#js-top [data-act="applied"], #js-top [data-act="posted"], #js-nav [data-act="applied"], #js-nav [data-act="posted"]'),
       `${frame}: signed out, no account button and no lists in the header`);
     const check = async (label) => {
+      // The items are hidden until the session's answer is in (the 'wait' standing); a reload's refresh can land after the board.
+      await accountIs(s, state === 'signed in' ? 'in' : 'out');
       await s.page.evaluate(() => window.scrollTo(0, 0));
       const screen = (await s.probe()).screen;
       const posting = screen === 'post';
@@ -2213,8 +2263,17 @@ GROUPS.rolepage = async (t) => {
   t.ok(!!after && after.scrolled > 300 && after.pinned, 'desktop: scrolled to the end, the head is still at the top of the panel', after);
   t.eq(after?.shown, ['#js-back', '.js-role__title', '.js-role__who', '#js-apply', '#js-share'], 'desktop: Close, the title, the employer line, Apply and the share button stay in view');
   t.ok(!!after && after.line, 'desktop: with text beneath it the head has a line under it', after);
-  t.eq(await s.page.evaluate(() => getComputedStyle(document.querySelector('.js-role__top'), '::after').height), '18px',
-    'desktop: the fade under the head is 18px (design §17.14), not a row\'s height');
+  const fade = await s.page.evaluate(() => {
+    const head = document.querySelector('.js-role__top');
+    const probe = document.createElement('div');
+    probe.style.height = 'var(--fade-under-head)';
+    head.append(probe);
+    const want = probe.getBoundingClientRect().height;
+    probe.remove();
+    return { drawn: parseFloat(getComputedStyle(head, '::after').height), want, row: document.querySelector('.js-row')?.getBoundingClientRect().height ?? 0 };
+  });
+  t.ok(fade.drawn === fade.want && fade.drawn <= 24 && fade.drawn < fade.row / 2,
+    'desktop: the fade under the head is --fade-under-head, no more than a line (design §17.14), not a row\'s height', fade);
   await s.save('role-head-scrolled');
 
   // Design §17.10: where the rule cuts through a line of text, nothing of that line shows just under the rule.

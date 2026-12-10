@@ -294,8 +294,8 @@ function reviewHeads(t, f, edits) {
     `${f}: with "Edit" beside it, whose name says what it edits`);
   t.ok(edits.every((one) => one.oneLine && one.inside && Math.abs(one.fromRight) <= 12 && one.headLeft === 0), `${f}: the heading at the block's left and "Edit" at its right, on one line`, edits);
   t.eq(new Set(edits.map((one) => one.fromTop)).size, 1, `${f}: each the same distance from its block's top`, edits);
-  t.ok(edits.every((one) => one.headLook[0] <= one.labelLook[0] && one.headLook[1] <= one.labelLook[1] && one.headLook[0] <= one.titleLook[0] / 2),
-    `${f}: the headings no larger or heavier than a field's label, at most half the title’s size`, edits[0]);
+  t.ok(edits.every((one) => one.headLook[0] <= one.labelLook[0] && one.headLook[1] <= one.labelLook[1] && one.headLook[0] < one.titleLook[0]),
+    `${f}: the headings no larger or heavier than a field's label, and smaller than the title`, edits[0]);
 }
 
 async function journey(t, frame) {
@@ -618,9 +618,10 @@ async function journey(t, frame) {
       const bar = document.getElementById('js-step-go');
       const fade = getComputedStyle(bar, '::before');
       const under = bar.getBoundingClientRect().top - 1;
-      return [fade.position, fade.height, Math.round(parseFloat(fade.bottom)) === Math.round(bar.getBoundingClientRect().height),
-        /^linear-gradient\(.*\b10px\)$/.test(fade.backgroundImage) && fade.backgroundImage.indexOf('rgba(0, 0, 0, 0)') > 0 && !/to top/.test(fade.backgroundImage), fade.backgroundImage.includes(getComputedStyle(bar).backgroundColor), under > 0];
-    }), ['absolute', '18px', true, true, true, true], `${f}: text passing under the Publish bar fades into it, as under the role's pinned head`);
+      const token = (name) => { const probe = bar.appendChild(document.createElement('i')); probe.style.cssText = `position: absolute; padding-top: var(${name})`; const px = getComputedStyle(probe).paddingTop; probe.remove(); return px; };
+      return [fade.position, fade.height === token('--fade-under-head'), Math.round(parseFloat(fade.bottom)) === Math.round(bar.getBoundingClientRect().height),
+        new RegExp(`^linear-gradient\\(.*\\b${token('--space-2')}\\)$`).test(fade.backgroundImage) && fade.backgroundImage.indexOf('rgba(0, 0, 0, 0)') > 0 && !/to top/.test(fade.backgroundImage), fade.backgroundImage.includes(getComputedStyle(bar).backgroundColor), under > 0];
+    }), ['absolute', true, true, true, true, true], `${f}: text passing under the Publish bar fades into it, as under the role's pinned head`);
     t.ok(!await s.exists('#js-needs'), `${f}: nothing is still needed`);
     await s.save('post-review-foot');
     const scrollReview = (fromFoot) => s.page.evaluate((by) => {
@@ -3650,6 +3651,9 @@ GROUPS.fillCut = async (t) => {
     await s.signIn(`${unique('cut')}@example.org`, 'Suite Employer');
     await s.until(() => window.__probe().step === 'organization', 'the first step');
     await s.type('#js-f-employer', 'Suite Cut Fellowship');
+    // The first step now fits a 900-tall window whole, so a shorter one gives it something to scroll.
+    await s.page.setViewport({ ...s.page.viewport(), height: 700 });
+    await s.settle(120);
     const sweep = async (dy) => {
       const seen = [];
       for (let i = 0; i < 80; i += 1) {

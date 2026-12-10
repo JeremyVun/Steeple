@@ -131,6 +131,7 @@ Type scale (sizes in logical px/sp at 1.0 text scale; must survive user text sca
 | `displaySerif` | serif 600 | 28 / 34 | `headlineMedium` | Screen heroes, listing detail title |
 | `headlineSerif` | serif 600 | 22 / 28 | `headlineSmall` | Section heads, card-stack titles |
 | `titleLg` | sans 600 | 18 / 24 | `titleLarge` | App-bar titles, dialog titles |
+| `titleLgSerif` | serif 400 | 18 / 24 | (web only) | Job board: a row's role title, the place box, a role's fact values |
 | `title` | sans 600 | 16 / 22 | `titleMedium` | Card titles, list-row primary |
 | `body` | sans 400 | 16 / 24 | `bodyLarge` | Default body copy |
 | `bodySm` | sans 400 | 14 / 20 | `bodyMedium` | Card meta, secondary copy |
@@ -652,8 +653,12 @@ success replaces the action with a readable fact identifying which side recorded
 - Lint/review rule: **no raw `Color(0x…)`, no `Colors.*`, no `TextStyle(fontSize:…)`
   outside `app/theme/`.** Shared widgets in `core/widgets/` implement §8.
 
-**Web:** `site.css` `:root` vars are the token binding; new CSS must use vars, never raw
-hex. Web has no dark theme yet — when it lands it reuses this doc's dark column.
+**Web:** `Steeple.Web.v2`'s `src/styles/main.css` `:root` vars are its token binding; new CSS
+must use vars, never raw hex. The job board (`Steeple.Jobs.Web`) binds the §3 type scale
+(`--text-*` with `--lead-*`) and the §4 spacing scale (`--space-*`) in `src/styles/tokens.css`;
+`tools/tokens-check.mjs`, part of its `npm run lint`, fails any raw font size, line height,
+padding, margin or gap that has no comment on the line above. Web has no dark theme yet — when
+it lands it reuses this doc's dark column.
 
 ## 12. Decision log
 
@@ -664,3 +669,4 @@ hex. Web has no dark theme yet — when it lands it reuses this doc's dark colum
 | 2026-07-04 | Mobile brand serif = bundled Lora; body = platform sans | Iowan Old Style isn't on Android; one bundled variable font fits the size budget |
 | 2026-07-04 | `danger` split from terracotta | Terracotta is the action color; destructive/error must not look like the primary CTA |
 | 2026-07-04 | US English for product copy | Beachhead is NoVA; brand defaults previously mixed AU spelling |
+| 2026-12-10 | Job board bound to the §3 and §4 scales, with a serif `titleLgSerif` step (18/24) and the serif used only at 28, 22 and 18 | The owner found its sizes and padding off; fluid and one-off values gave each screen its own scale. Rows are 12 above and below, the header 60 (a 44 control, 8 above and below), fields 48 |

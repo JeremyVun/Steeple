@@ -100,7 +100,7 @@ src/ui/combo.js       the searchable list (role="combobox"; its listbox in the p
 src/ui/posted.js      "Roles you posted": status, close, reopen, the applications list, one application at a time with its marks, marking opened, the résumé viewer; reads again on each visit and on a return to the tab
 src/ui/accountPanel.js  the account menu's behaviour, the sign-in panel opened from the header, Delete account and its dialog
 src/debug/probe.js    window.__probe() and ?debug=empty; dev and debug builds only
-src/styles/tokens.css the product tokens, copied from the venue site's :root
+src/styles/tokens.css the product tokens: the venue site's colours, faces and radii, and the type (--text-*, --lead-*) and spacing (--space-*) scales of DESIGN_SYSTEM §3 and §4
 src/styles/base.css   the few venue rules the prototype relied on
 src/styles/app.css    the prototype's stylesheet, with the product's additions at the end
 src/styles/devsign.css the dev sign-in form's rules, imported by ui/signIn.js in the dev server only (21rem wide on desktop, the text column's width at 860px and under)
@@ -151,13 +151,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **The role's head** (design §17.3). On desktop `.js-role__top` (Close, title, employer
   line, `#js-apply`, `#js-share`) is sticky at the top of the panel, and `updateHead()` in
   `app.js` adds `.is-under` (its hairline) while the panel is scrolled; its `::after` is a
-  fade of the sheet's colour under the rule, `--fade-under-head` (18 px) tall, so no line of
+  fade of the sheet's colour under the rule, `--fade-under-head` (20 px, `--space-5`) tall, so no line of
   text shows sliced under the head (design §17.14; phase 19e's row-high fade read as
   half-visible text). A phone's Filters foot keeps the longer fade, `--fade-over-foot`
-  (44 px, a chip's height, `.js-filters__foot::before`), and its body ends with that much
+  (48 px, `--space-12`, taller than a chip, `.js-filters__foot::before`), and its body ends with that much
   padding so nothing is faded scrolled to the end; Filters' `scroll-padding` keeps a chip
   reached by Tab clear of it. Its pinned head (`.js-filters__head::after`) has the role
-  head's 18 px fade under its rule, and the body starts that far down, so nothing is faded
+  head's fade under its rule, and the body starts that far down, so nothing is faded
   at the top. On a phone the
   head is not sticky; Apply is `#js-apply-foot` in `.js-stick`, fixed to the foot from first
   paint, and the text holds no second Apply. The own-role and applied variants draw no Apply.
@@ -195,12 +195,18 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `clamp(360px, 30vw, 460px)` (design §17.13), and does not change with it. List, role and
   map: 384, 606, 289 at 1280; 432, 660, 347 at 1440; 460, 660, 799 at 1920 (browse
   `column`).
-- **A row is sized to its column.** `.js-row__title` and `.js-row__pay` take
-  `(--col − 2 × --gutter) × 17/358` and `× 14/358` (a phone's sizes over a 390 px phone's
-  358 px of row), held between the phone's and the old desktop's sizes, so a title and its
-  pay share a line wherever they do on a 390 px phone (on a 360 px phone at 1280). The
-  Where box's type shrinks with the column the same way so "Virginia, DC and Maryland" is
-  one line; a longer place, and the count line, wrap balanced (`text-wrap: balance`).
+- **Sizes come from the scales** (DESIGN_SYSTEM §3 and §4, design §17.20), never fluid:
+  `tools/tokens-check.mjs`, run by `npm run lint`, fails any font size, line height,
+  padding, margin or gap not on a token unless a comment sits on the line above (three do).
+  The header bar is 60 tall (`--bar`: a 44 control with 8 above and below) under a 1 px rule,
+  and the right column's content starts under the rule; its right gutter is `--gutter` (24,
+  16 on a phone). A row is 12 above and below with the gutter at its sides and 4 between its
+  lines; its title is serif 18/24 and its pay sans 14/20. The Where box is 48 tall with its
+  place in serif 18/24; a long place, and the count line, wrap balanced (`text-wrap:
+  balance`) and the box grows. A role's title is 28/34 on desktop and 22/28 on a phone. The
+  serif is used only at 28, 22 and 18. Form fields: label, 8, a 48-tall control (12 by 16
+  inside), 24 between fields, 32 between groups. Every font size is paired with its own line
+  height, since an absolute line height inherits as a length.
 - **A mark the map's edge cuts** (`place()` in `map.js`) gets `tabindex="-1"`: it can be
   pressed, but its focus ring would be cut, so Tab passes it.
 - **"Posted {date}" is a fact** after "Closes" (`factsHTML` in `role.js`, drawn only when
@@ -280,9 +286,9 @@ Shared with the venue site, imported through the alias `@steeple-data`
   reads answer (the screen waits for them), so the form arriving is a change of step and
   the keyboard goes to the note.
 - **The note box grows** (`.js-input--note`, design §17.18), on applying and on Edit: four
-  lines tall to start (120 px), so that at 1440 × 900 "Agree and send application" is in the
+  lines tall to start (`--note-start`, 122 px: four 24 px lines, 12 px padding, a 1 px border), so that at 1440 × 900 "Agree and send application" is in the
   window on arrival, then as tall as its text (`field-sizing: content`) up to
-  `max(120px, 45vh)`, past which it scrolls inside. A browser without `field-sizing` gets
+  `max(var(--note-start), 45vh)`, past which it scrolls inside. A browser without `field-sizing` gets
   the same from `apply.fit(scope)`, run on each keystroke, on every render of the apply form
   and on every render `sent.js` asks for; it keeps the page's and the panel's scroll where
   they were. The box grows downward only, so the page does not move as it grows.
@@ -335,8 +341,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   not behind it. On a phone the heading does not stick. A test that picks a row by where it
   is drawn checks it can be pressed there: the list itself starts about 200 px down.
 - The Filters panel is one group to a row; Employment has five chips, with Contract
-  (`HOURS_LABELS` in `vocab.js`). The Where box's hint shrinks with its column so it is
-  read whole at every width.
+  (`HOURS_LABELS` in `vocab.js`). The Where box's hint is read whole at every width from
+  1024 up.
 
 ### The account screens
 
@@ -713,8 +719,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   this." are two lines inside the pills' height. The pane is rebuilt on each render, so the
   words are said by `#js-mark-said`, an empty `.js-sr` `role="status"` in the row, into which
   `sayMarkSaved` writes "Saved." 150 ms after the save's render: once per save. The chosen pill is filled as a chosen employment
-  pill is (`--sage-deep`, white); the others ink-soft. The pills are 13 px, under the note's
-  16 and the résumé button's 14; on a phone each is a 44 px target whose fill is drawn
+  pill is (`--sage-deep`, white); the others ink-soft. The pills are 14 px, under the note's
+  and the résumé button's 16; on a phone each is a 44 px target whose fill is drawn
   inside a 2 px transparent border (`background-clip: padding-box`), so the group stands
   46 px, about the résumé button's height.
 - **An application no longer there** (withdrawn, or its applicant deleted): its address, or
@@ -756,7 +762,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   as the form's other text links (`.js-step .js-statement > summary`: `--sage-deep`,
   underlined 3 px below); the shared `.js-statement` rules stay the role page's.
 - **Review's blocks** (`reviewBlock`, design §17.16): each opens with `.js-review__bar`, the
-  step's own name as an `h2.js-review__name` (13 px, 600, ink-soft: a label, not a title)
+  step's own name as an `h2.js-review__name` (14/20, 600, ink-soft: a field label's size, not a title)
   and "Edit" (`.js-edit#js-review-{step}`) at its right on the same line, its
   `aria-label` "Edit the role", "Edit the pay and dates", "Edit the description" or "Edit
   the organization". The role's title and the organization's name under them are `h3`

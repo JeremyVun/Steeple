@@ -1398,6 +1398,9 @@ Two agents, one after the other, both Opus (visual work).
   `base.css` and `devsign.css` moved onto the tokens, the header, and a screen-by-screen
   review of the seeker's side (board, empty board, filters, role, sign-in, apply, sent,
   applied) at 1440 and 390. `browse-test`, `apply-test`, `probe-test` green.
+  **19l-A done [x]** (10 December): 592 declarations moved onto the tokens, three commented
+  exceptions, `tools/tokens-check.mjs` in `npm run lint`; browse 2,971 (all but `image`),
+  apply 1,402 (all but `hold`), probe 179, post 1,977, all green.
 - **19l-B.** The same review of the employer's side (posting steps, Review, Published, roles
   posted, an application, the account menu, dialogs). `post-test`, `botcheck-test` green.
 - **19l-B runs after phase 19m is merged**, since 19m changes the posting form.

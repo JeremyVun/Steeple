@@ -192,18 +192,24 @@ const appliedTag = (s, slug) => s.page.evaluate((one) => {
   const tops = (list) => new Set(list.map((r) => Math.round(r.top))).size;
   const last = rects.at(-1);
   const mark = box(tag);
-  const narrowed = Object.assign(document.createElement('span'), { className: 'js-row__meta', textContent: meta.textContent });
-  Object.assign(narrowed.style, { display: 'block', position: 'absolute', visibility: 'hidden', width: `${pay.left - 12 - title.left - Math.max(0, mark.width - pay.width)}px` });
-  row.append(narrowed);
-  const range = document.createRange();
-  range.selectNodeContents(narrowed);
-  const before = tops([...range.getClientRects()].filter((r) => r.width > 0));
-  narrowed.remove();
+  const linesAt = (width) => {
+    const probe = Object.assign(document.createElement('span'), { className: 'js-row__meta', textContent: meta.textContent });
+    Object.assign(probe.style, { display: 'block', position: 'absolute', visibility: 'hidden', width: `${width}px` });
+    row.append(probe);
+    const range = document.createRange();
+    range.selectNodeContents(probe);
+    const n = tops([...range.getClientRects()].filter((r) => r.width > 0));
+    probe.remove();
+    return n;
+  };
+  const before = linesAt(pay.left - 12 - title.left - Math.max(0, mark.width - pay.width));
+  // With the pay in the sans (design §17.20) its column is narrow, so for some lengths the two widths take as many lines.
+  const across = linesAt(pay.right - title.left);
   return {
     tag: tag.innerText, underPay: mark.top >= pay.bottom - 1, rightAligned: Math.abs(mark.right - pay.right) <= 1,
     wide: rects.every((r) => r.left >= title.left - 1 && r.right <= pay.right + 1) && (rects.length < 2 || Math.max(...rects.map((r) => r.right)) > pay.left),
     besideOrUnder: Math.round(mark.top) >= Math.round(last.bottom) - 1 || (Math.abs(mark.top - last.top) <= 2 && last.right <= mark.left - 11),
-    fewer: tops(rects) === 1 || tops(rects) < before,
+    fewer: tops(rects) === 1 || tops(rects) < before || (tops(rects) === across && across === before),
     metaWhole: getComputedStyle(meta).textOverflow !== 'ellipsis' && !meta.textContent.includes('Applied'),
   };
 }, slug);
@@ -744,7 +750,7 @@ GROUPS.row = async (t) => {
     await s.page.evaluate((slug) => document.querySelector(`#js-listwrap .js-row[data-role="${slug}"]`)?.scrollIntoView({ block: 'center' }), role.slug);
     await s.settle(200);
     t.eq(await appliedTag(s, role.slug), { tag: 'Applied', underPay: true, rightAligned: true, wide: true, besideOrUnder: true, fewer: true, metaWhole: true },
-      `${frame}: "Applied" under the pay at the row's right; the employer line runs under the pay up to the mark, in fewer lines than beside the pay's column`);
+      `${frame}: "Applied" under the pay at the row's right; the employer line runs under the pay up to the mark, in fewer lines than beside the pay's column where the two widths differ in lines`);
     const meta = await lay(s, `#js-listwrap .js-row[data-role="${role.slug}"] .js-row__meta`, employer);
     t.ok(meta?.lines >= 2, `${frame}: a long employer line wraps onto a further line instead of ending in "…"`, meta);
     const plain = await s.page.evaluate(() => {
@@ -760,7 +766,8 @@ GROUPS.row = async (t) => {
         rowGap: look.rowGap, padding: [look.paddingTop, look.paddingBottom],
       };
     });
-    t.eq(plain, { tag: false, spans: true, columns: 2, titleBeside: true, rowGap: '2px', padding: ['8px', s.phone ? '8px' : '9px'] },
+    // Design §17.20: a row is 12 above and below, 4 between its lines.
+    t.eq(plain, { tag: false, spans: true, columns: 2, titleBeside: true, rowGap: '4px', padding: ['12px', '12px'] },
       `${frame}: a row not applied for is unchanged: two columns, the title beside the pay, its second line under both`);
     await s.save('row-applied');
     await s.close();
@@ -2492,6 +2499,8 @@ const noteBox = (s, id) => s.page.evaluate((sel) => {
     height: Math.round(r.height), top: Math.round(r.top), inner: box.scrollHeight > box.clientHeight + 1, max: Math.round(parseFloat(getComputedStyle(box).maxHeight)),
     scrolled: Math.round(window.scrollY + sheet.scrollTop), sendTop: Math.round(send.getBoundingClientRect().top), sendBottom: Math.round(send.getBoundingClientRect().bottom),
     pinned: !!send.closest('.js-stick') || getComputedStyle(send).position === 'fixed', window: window.innerHeight,
+    lead: parseFloat(getComputedStyle(box).lineHeight),
+    chrome: ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, k) => n + parseFloat(getComputedStyle(box)[k]), 0),
   };
 }, id);
 
@@ -2516,7 +2525,8 @@ GROUPS.noteGrows = async (t) => {
       if (!s.phone) {
         t.ok(first.sendBottom <= first.window && first.scrolled === 0, `${frame}: "${AGREE_AND_SEND}" is wholly inside the window on arrival, with nothing scrolled`, first);
       }
-      t.eq([first.height, first.inner, first.pinned], [120, false, false], `${frame}: the note box starts four lines tall, with no scrollbar, the button in the form's flow`);
+      const lines4 = 4 * first.lead + first.chrome;
+      t.eq([first.height, first.inner, first.pinned], [lines4, false, false], `${frame}: the note box starts four lines tall, with no scrollbar, the button in the form's flow`);
       await s.save('note-arrival');
 
       await s.press('#js-q-note', { wait: 60 });
@@ -2529,7 +2539,7 @@ GROUPS.noteGrows = async (t) => {
       const limit = seen[0].max;
       const growing = seen.filter((one) => one.height < limit - 1);
       t.ok(seen.every((one, i) => i === 0 || one.height >= seen[i - 1].height), `${frame}: the box never shrinks while lines are typed`, seen.map((one) => one.height));
-      t.ok(seen[5].height - seen[3].height === 48 && seen[3].height === 120, `${frame}: from the fifth line it grows one line at a time`, seen.map((one) => one.height));
+      t.ok(seen[5].height - seen[3].height === 2 * first.lead && seen[3].height === lines4, `${frame}: from the fifth line it grows one line at a time`, seen.map((one) => one.height));
       t.ok(growing.length >= 10 && growing.every((one) => !one.inner), `${frame}: with no scrollbar of its own while it grows`, growing.map((one) => [one.height, one.inner]));
       t.ok(seen.at(-1).height === limit && seen.at(-1).inner, `${frame}: at its limit of ${limit}px it scrolls inside`, seen.at(-1));
       t.ok(limit >= 360 && limit <= 0.45 * first.window + 1, `${frame}: a limit of 15 lines or more, no taller than 45% of the window`, limit);
@@ -2544,7 +2554,7 @@ GROUPS.noteGrows = async (t) => {
       await s.until(isSent, '"Application sent"');
       await s.press('#js-sent-edit', { wait: 300 });
       const edit = await noteBox(s, '#js-c-note');
-      t.ok(edit.height === 9 * 24 + 24 && !edit.inner, `${frame}: the edit form's box opens tall enough for the whole note as sent, with no scrollbar`, edit);
+      t.ok(edit.height === 9 * edit.lead + edit.chrome && !edit.inner, `${frame}: the edit form's box opens tall enough for the whole note as sent, with no scrollbar`, edit);
       await s.save('note-edit');
       await s.close();
     }

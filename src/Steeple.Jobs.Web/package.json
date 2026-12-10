@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:debug": "VITE_DEBUG=on vite build --outDir dist-debug",
     "preview": "vite preview",
-    "lint": "eslint .",
+    "lint": "eslint . && node tools/tokens-check.mjs",
     "shoot": "node tools/shoot.mjs",
     "test:browse": "node tools/browse-test.mjs",
     "test:apply": "node tools/apply-test.mjs",

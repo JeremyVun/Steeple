@@ -16,14 +16,15 @@
   --dm-tile-wash: var(--paper-deep);
   --dm-tile-filter: saturate(0.56) sepia(0.22) hue-rotate(-6deg) brightness(1.06) contrast(0.92);
   --dm-tile-opacity: 0.93;
-  --gutter: 28px;
+  --gutter: var(--space-6);
   --col: clamp(360px, 30vw, 460px);
-  --bar: 48px;
+  /* A 44 control with 8 above and below it (design §17.20). */
+  --bar: calc(var(--touch-target) + 2 * var(--space-2));
   --band: 34px;
   /* How far text fades as it passes under something pinned. Under a role's head a longer fade reads as half-visible text;
-     above Filters' foot it is a chip's height, so no chip shows sliced. */
-  --fade-under-head: 18px;
-  --fade-over-foot: 44px;
+     above Filters' foot it is taller than a chip, so no chip shows sliced. */
+  --fade-under-head: var(--space-5);
+  --fade-over-foot: var(--space-12);
   /* A field's edge, at 3:1 against paper and card (WCAG 1.4.11). */
   --field-edge: color-mix(in srgb, var(--ink-faint) 60%, var(--line-strong));
 
@@ -33,8 +34,10 @@
   background: var(--paper);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
+  /* no paragraph ends on a word alone */
+  text-wrap: pretty;
 }
 
 .js [hidden] {
@@ -70,6 +73,12 @@
 .js select,
 .js textarea {
   font-family: inherit;
+}
+
+/* A control's text is the page's unless its own rule says otherwise, never the browser's 13px. */
+:where(.js) :where(button, input, select, textarea) {
+  font-size: inherit;
+  line-height: inherit;
 }
 
 .js :focus-visible {
@@ -114,7 +123,7 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: var(--bar) minmax(0, 1fr);
+  grid-template-rows: calc(var(--bar) + 1px) minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--line);
@@ -130,25 +139,26 @@
 .js-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
 }
 
 .js-nav--pane {
   justify-content: flex-end;
-  padding: 0 20px;
+  padding: 0 var(--gutter);
   border-bottom: 1px solid var(--line);
   background: var(--paper);
 }
 
 .js-navlink {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 12px;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: var(--text-button);
+  line-height: var(--lead-button);
   font-weight: 550;
   cursor: pointer;
 }
@@ -158,7 +168,7 @@
 }
 
 .js .js-navpost {
-  margin-left: 8px;
+  margin-left: var(--space-2);
 }
 
 .js .js-navpost.is-away,
@@ -193,7 +203,7 @@
 
 .js-pane {
   max-width: 62rem;
-  padding: 6px 48px 110px;
+  padding: var(--space-2) var(--space-12) var(--space-12);
 }
 
 /* An open role is a panel beside the list. The map stays where it was, in view
@@ -216,7 +226,7 @@
   }
 
   .js[data-kind='role'] .js-pane {
-    padding: 4px 28px 72px;
+    padding: 0 var(--gutter) var(--space-12);
   }
 
   .js[data-kind='role'] .js-pane:has(> .js-role > .js-role__top) {
@@ -228,8 +238,8 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    margin: 0 -28px;
-    padding: 4px 28px 18px;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: var(--space-1) var(--gutter) var(--space-4);
     border-bottom: 1px solid transparent;
     background: var(--sheet);
   }
@@ -251,7 +261,7 @@
   }
 
   .js-role__acts {
-    margin-top: 18px;
+    margin-top: var(--space-4);
   }
 
   .js-role__acts:has(> .js-share:only-child) {
@@ -262,15 +272,16 @@
      The API's printed page has the same markup, so it is placed by this rule too. */
   .js[data-kind='role'] .js-role__top .js-share {
     position: absolute;
-    top: 4px;
-    right: 16px;
-    min-height: 44px;
-    padding: 0 12px;
+    top: var(--space-1);
+    right: calc(var(--gutter) - var(--space-3));
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
     border: 0;
     border-radius: 6px;
     background: none;
     color: var(--ink-soft);
-    font-size: 14px;
+    font-size: var(--text-body-sm);
+    line-height: var(--lead-body-sm);
   }
 
   .js[data-kind='role'] .js-role__top .js-share:hover {
@@ -286,13 +297,13 @@
   .js .js-role__on {
     min-width: 0;
     font-family: var(--serif);
-    font-size: 19px;
-    line-height: 1.3;
+    font-size: var(--text-title-lg);
+    line-height: var(--lead-title-lg);
     color: var(--sage-deep);
   }
 
   .js-role__what {
-    margin-bottom: 22px;
+    margin-bottom: var(--space-6);
   }
 
   /* The list's own column names the screen beside the sign-in panel. */
@@ -301,7 +312,7 @@
   }
 
   .js[data-kind='role'] .js-role__cols {
-    margin-top: 2px;
+    margin-top: 0;
   }
 
   .js[data-kind='role'] .js-mapover {
@@ -309,22 +320,22 @@
   }
 
   .js[data-kind='role'] .js-role__title {
-    font-size: 28px;
-    line-height: 1.13;
+    font-size: var(--text-display);
+    line-height: var(--lead-display);
     letter-spacing: -0.006em;
   }
 
   .js[data-kind='role'] .js-role__who {
-    margin-top: 8px;
+    margin-top: var(--space-2);
   }
 
   .js[data-kind='role'] .js-facts {
-    margin-top: 16px;
+    margin-top: var(--space-4);
   }
 
   .js[data-kind='role'] .js-fact {
     grid-template-columns: 8.25rem minmax(0, 1fr);
-    column-gap: 12px;
+    column-gap: var(--space-3);
   }
 }
 
@@ -332,26 +343,30 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
-  line-height: normal;
+  font-size: var(--text-button);
+  line-height: var(--lead-button);
+  font-weight: 600;
   letter-spacing: 0;
   text-align: center;
 }
 
 .js .pill--primary {
-  padding: 11px 24px;
-  font-size: 15px;
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--space-6);
+  font-size: var(--text-button);
+  line-height: var(--lead-button);
 }
 
 .js-textbtn {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 12px;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   text-align: left;
   cursor: pointer;
@@ -373,8 +388,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: 0;
   border-radius: 50%;
   background: none;
@@ -392,7 +407,7 @@
 .js-head {
   position: relative;
   z-index: 5;
-  padding: 2px var(--gutter) 10px;
+  padding: 0 var(--gutter) var(--space-3);
 }
 
 .js-where {
@@ -406,10 +421,10 @@
 .js-where__box {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
-  min-height: 56px;
-  padding: 6px 16px;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--field-edge);
   border-radius: var(--radius-input);
   background: var(--card);
@@ -430,12 +445,11 @@
   color: var(--terracotta-strong);
 }
 
-/* The region's name, which the box shows on arrival, stays on one line as the column narrows. */
 .js-where__label,
 .js-where__input {
   font-family: var(--serif);
-  font-size: min(26px, calc((var(--col) - 117px) / 12.1));
-  line-height: 1.15;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
   color: var(--ink);
 }
 
@@ -445,8 +459,8 @@
 
 .js .js-where__input {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
-  min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -454,21 +468,22 @@
   outline: none;
 }
 
-/* The hint is one line that must be read whole, so it shrinks with the column. */
 .js-where__input::placeholder {
   color: var(--ink-faint);
   opacity: 0.9;
-  font-size: min(26px, calc((var(--col) - 124px) / 14.4));
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 .js-where.is-open .js-where__box {
+  padding-block: 0;
   border-color: var(--sage-deep);
   box-shadow: 0 0 0 1px var(--sage-deep);
 }
 
 .js-suggest {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + var(--space-1));
   right: 0;
   left: 0;
   z-index: 3;
@@ -480,7 +495,7 @@
 }
 
 .js .js-suggest {
-  padding: 6px;
+  padding: var(--space-1);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -493,16 +508,16 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--ink);
-  font-size: 16px;
-  line-height: 1.35;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   text-align: left;
   cursor: pointer;
 }
@@ -514,13 +529,15 @@
 
 .js-suggest__note {
   flex: none;
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-faint);
 }
 
 .js-suggest__none {
-  padding: 12px;
-  font-size: 14px;
+  padding: var(--space-3);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -531,16 +548,16 @@
 .js-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  margin-top: var(--space-2);
 }
 
 .js .js-count {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
-  line-height: 1.35;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink);
   text-wrap: balance;
 }
@@ -564,7 +581,7 @@
 }
 
 .js-filterbtn {
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .js .js-filterbtn.is-set {
@@ -578,12 +595,12 @@
   place-items: center;
   min-width: 20px;
   height: 20px;
-  padding: 0 5px;
+  padding: 0 var(--space-1);
   border-radius: 10px;
   background: var(--sage-deep);
   color: #fff;
-  font-size: 12px;
-  line-height: 1;
+  font-size: var(--text-label);
+  line-height: var(--lead-label);
 }
 
 .js-switch {
@@ -596,13 +613,14 @@
 .js-switch__option {
   display: flex;
   min-width: 56px;
-  min-height: 44px;
-  padding: 4px;
+  min-height: var(--touch-target);
+  padding: var(--space-1);
   border: 0;
   border-radius: var(--radius-pill);
   background: none;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: var(--text-button);
+  line-height: var(--lead-button);
   font-weight: 550;
   cursor: pointer;
 }
@@ -612,7 +630,7 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: 0 13px;
+  padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
 }
 
@@ -624,14 +642,14 @@
 .js-active {
   display: flex;
   flex-wrap: wrap;
-  margin: 0 -6px -8px;
+  margin: 0 calc(-1 * var(--space-1)) calc(-1 * var(--space-2));
 }
 
 .js-active__chip {
   display: flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 4px;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-1);
   border: 0;
   background: none;
   cursor: pointer;
@@ -640,13 +658,14 @@
 .js-active__pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 32px;
-  padding: 0 11px 0 13px;
+  padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
   background: var(--sage-tint);
   color: var(--sage-deep);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
 }
 
@@ -669,12 +688,12 @@
 
 .js-filters {
   position: absolute;
-  top: calc(var(--bar) + 14px);
-  left: calc(var(--col) + 15px);
+  top: calc(var(--bar) + var(--space-3));
+  left: calc(var(--col) + var(--space-4));
   display: flex;
   flex-direction: column;
-  width: min(724px, calc(100vw - var(--col) - 30px));
-  max-height: calc(100vh - var(--bar) - 28px);
+  width: min(724px, calc(100vw - var(--col) - 2 * var(--space-4)));
+  max-height: calc(100vh - var(--bar) - 2 * var(--space-3));
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   background: var(--card);
@@ -685,20 +704,21 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 8px 0 22px;
+  padding: var(--space-2) var(--space-2) 0 var(--space-6);
 }
 
 .js .js-filters__title {
   font-family: var(--serif);
-  font-size: 22px;
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
 }
 
 .js-filters__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px 32px;
+  gap: var(--space-6) var(--space-8);
   min-height: 0;
-  padding: 4px 22px 18px;
+  padding: var(--space-1) var(--space-6) var(--space-4);
   overflow-y: auto;
 }
 
@@ -710,8 +730,9 @@
 .js-fg__label {
   display: block;
   padding: 0;
-  margin-bottom: 6px;
-  font-size: 14px;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 600;
   color: var(--ink);
 }
@@ -719,17 +740,18 @@
 .js-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .js-chip {
-  min-height: 44px;
-  padding: 0 15px;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--card);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -754,6 +776,7 @@
 }
 
 .js-chipset .js-chip + .js-chip {
+  /* the halves share one border */
   margin-left: -1px;
 }
 
@@ -762,13 +785,13 @@
 }
 
 .js-chipset .js-chip:last-child {
-  padding-right: 17px;
+  padding-right: var(--space-4);
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
 }
 
 .js-chipset__part {
   min-width: 56px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   color: var(--ink-soft);
 }
 
@@ -787,8 +810,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px 12px 10px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6) var(--space-3) var(--space-3);
   border-top: 1px solid var(--line);
 }
 
@@ -813,25 +836,26 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   min-height: var(--bar);
-  padding: 4px 20px 4px 48px;
+  padding: var(--space-1) var(--space-5) var(--space-1) var(--space-12);
   border-bottom: 1px solid var(--line-strong);
   background: var(--paper);
 }
 
 .js .js-viewer__name {
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .js-viewer__page {
   flex: 1;
-  width: min(40rem, calc(100% - 96px));
-  margin: 28px 48px;
-  padding: 52px 56px;
+  width: min(40rem, calc(100% - 2 * var(--space-12)));
+  margin: var(--space-8) var(--space-12);
+  padding: var(--space-12);
   overflow-y: auto;
   background: var(--card);
   box-shadow: var(--shadow-sheet);
@@ -839,22 +863,23 @@
 
 .js .js-viewer__who {
   font-family: var(--serif);
-  font-size: 26px;
-  line-height: 1.2;
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
 }
 
 .js .js-viewer__mail {
-  margin-bottom: 26px;
-  padding-bottom: 18px;
+  margin-bottom: var(--space-6);
+  padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--line-strong);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js .js-viewer__line {
-  margin-bottom: 0.9em;
-  font-size: 16px;
-  line-height: 1.55;
+  margin-bottom: var(--space-3);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 /* ── the list ─────────────────────────────────────────────────────────── */
@@ -862,7 +887,7 @@
 .js-listwrap {
   flex: 1;
   min-height: 0;
-  padding-bottom: 40px;
+  padding-bottom: var(--space-10);
   overflow-y: auto;
   border-top: 1px solid var(--line);
 }
@@ -898,7 +923,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   height: 44px;
   padding: 0 var(--gutter);
   border: 0;
@@ -914,8 +939,8 @@
 
 .js-band__name {
   font-family: var(--serif);
-  font-size: 16px;
-  line-height: 1.2;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 button.js-band:hover .js-band__name {
@@ -934,14 +959,14 @@ button.js-band:hover .js-disc {
   place-items: center;
   min-width: 22px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--paper);
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: var(--text-label);
   font-weight: 650;
-  line-height: 1;
+  line-height: var(--lead-label);
   font-variant-numeric: tabular-nums;
 }
 
@@ -954,11 +979,11 @@ button.js-band:hover .js-disc {
 .js-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 12px;
+  gap: var(--space-1) var(--space-3);
   align-items: baseline;
   width: 100%;
-  min-height: 44px;
-  padding: 8px var(--gutter) 9px;
+  min-height: var(--touch-target);
+  padding: var(--space-3) var(--gutter);
   border: 0;
   background: none;
   color: var(--ink);
@@ -981,32 +1006,28 @@ button.js-band:hover .js-disc {
   cursor: default;
 }
 
-/* Sized to the column as a phone's row is to its 358 px, so a title and its pay share a line where they do there. */
 .js-row__title {
   font-family: var(--serif);
-  font-size: clamp(17px, calc((var(--col) - 2 * var(--gutter)) * 17 / 358), 19px);
-  line-height: 1.25;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
   text-wrap: pretty;
 }
 
 .js-row__pay {
-  font-family: var(--serif);
-  font-size: clamp(14px, calc((var(--col) - 2 * var(--gutter)) * 14 / 358), 16px);
-  line-height: 1.25;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   text-align: right;
   white-space: nowrap;
 }
 
 .js-row__pay.is-none {
-  font-family: var(--sans);
-  font-size: 13px;
   color: var(--ink-faint);
 }
 
 .js-row__sub {
   grid-column: 1 / -1;
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
 }
 
 .js-row__sub .js-row__meta {
@@ -1016,11 +1037,11 @@ button.js-band:hover .js-disc {
 /* Floated after the organization's line, so it sits at the right of that line's last line, or under it when there is no room. */
 .js-row__tag {
   float: right;
-  margin-left: 12px;
+  margin-left: var(--space-3);
   color: var(--sage-deep);
-  font-size: 13px;
+  font-size: var(--text-body-sm);
   font-weight: 650;
-  line-height: 19.6px;
+  line-height: var(--lead-body-sm);
 }
 
 .js-row--status .js-row__title {
@@ -1029,8 +1050,8 @@ button.js-band:hover .js-disc {
 
 .js-row__meta {
   grid-column: 1 / -1;
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
   text-wrap: pretty;
 }
@@ -1041,27 +1062,27 @@ button.js-band:hover .js-disc {
 }
 
 .js .js-sub {
-  padding: 26px var(--gutter) 10px;
+  padding: var(--space-6) var(--gutter) var(--space-2);
   border-bottom: 1px solid var(--line-strong);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: var(--lead-body-sm);
   color: var(--ink);
 }
 
 .js-empty {
-  padding: 24px var(--gutter) 26px;
+  padding: var(--space-6) var(--gutter);
   border-bottom: 1px solid var(--line);
 }
 
 .js .js-empty__say {
-  font-family: var(--serif);
-  font-size: 22px;
-  line-height: 1.28;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
+  color: var(--ink-soft);
 }
 
 .js-empty .pill {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .js-outrow {
@@ -1072,10 +1093,10 @@ button.js-band:hover .js-disc {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   width: 100%;
-  min-height: 48px;
-  padding: 10px var(--gutter);
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--gutter);
   border: 0;
   background: none;
   color: var(--ink);
@@ -1089,14 +1110,15 @@ button.js-band:hover .js-disc {
 
 .js-placerow__name {
   font-family: var(--serif);
-  font-size: 19px;
-  line-height: 1.25;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 .js-placerow__n {
   flex: none;
   max-width: 58%;
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
   text-align: right;
 }
@@ -1128,10 +1150,12 @@ button.js-band:hover .js-disc {
 }
 
 .js .dm-map .leaflet-bar a {
-  width: 44px;
-  height: 44px;
-  line-height: 44px;
-  font-size: 19px;
+  display: grid;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 .js-mk {
@@ -1144,8 +1168,8 @@ button.js-band:hover .js-disc {
   left: -22px;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   padding: 0;
   border: 0;
   background: none;
@@ -1163,16 +1187,16 @@ button.js-band:hover .js-disc {
   place-items: center;
   min-width: 28px;
   height: 28px;
-  padding: 0 6px;
+  padding: 0 var(--space-1);
   border: 2px solid var(--paper);
   border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--paper);
   box-shadow: 0 2px 6px -2px rgba(42, 38, 32, 0.6);
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: var(--text-label);
   font-weight: 650;
-  line-height: 1;
+  line-height: var(--lead-label);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1184,7 +1208,7 @@ button.js-band:hover .js-disc {
   flex-direction: column;
   width: max-content;
   max-width: 176px;
-  padding: 4px 9px 5px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: 7px;
   background: var(--paper);
@@ -1195,21 +1219,21 @@ button.js-band:hover .js-disc {
 
 .js-mk__name {
   font-family: var(--serif);
-  font-size: 14px;
-  line-height: 1.16;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
 }
 
 .js-mk__who {
-  margin-top: 1px;
-  font-size: 12px;
-  line-height: 1.3;
+  margin-top: 0;
+  font-size: var(--text-caption);
+  line-height: var(--lead-caption);
   color: var(--ink-soft);
 }
 
 .js-mk__more {
-  margin-top: 1px;
-  font-size: 12px;
-  line-height: 1.3;
+  margin-top: 0;
+  font-size: var(--text-caption);
+  line-height: var(--lead-caption);
   color: var(--ink-faint);
 }
 
@@ -1291,20 +1315,21 @@ button.js-band:hover .js-disc {
 
 .js-mapout {
   position: absolute;
-  top: 12px;
-  left: 14px;
+  top: var(--space-3);
+  left: var(--space-3);
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
   max-width: calc(100% - 80px);
-  padding: 0 16px 0 14px;
+  padding: 0 var(--space-4) 0 var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--paper);
   box-shadow: var(--shadow-chip);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   text-align: left;
   cursor: pointer;
@@ -1320,13 +1345,13 @@ button.js-band:hover .js-disc {
 
 .js-mapfoot {
   position: absolute;
-  right: 14px;
-  bottom: 24px;
-  left: 14px;
+  right: var(--space-3);
+  bottom: var(--space-6);
+  left: var(--space-3);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   pointer-events: none;
 }
 
@@ -1334,23 +1359,23 @@ button.js-band:hover .js-disc {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 6px;
+  gap: 0 var(--space-1);
   width: fit-content;
   max-width: 100%;
-  padding: 9px 14px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-input);
   background: var(--paper-sheet);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js-mapnote a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  margin: -12px 0;
+  min-height: var(--touch-target);
+  margin: calc(-1 * var(--space-3)) 0;
   white-space: nowrap;
 }
 
@@ -1363,7 +1388,7 @@ button.js-band:hover .js-disc {
   flex: none;
   width: 14px;
   height: 14px;
-  margin: 3px 3px 0 0;
+  margin: var(--space-1) var(--space-1) 0 0;
   border: 1.5px solid var(--ink-soft);
   border-radius: 50%;
   background: var(--paper);
@@ -1376,7 +1401,7 @@ button.js-band:hover .js-disc {
 /* ── the role ─────────────────────────────────────────────────────────── */
 
 .js-backrow {
-  margin: 0 0 2px -12px;
+  margin: 0 0 0 calc(-1 * var(--space-3));
 }
 
 .js[data-screen='posted'] .js-backrow {
@@ -1385,27 +1410,28 @@ button.js-band:hover .js-disc {
 
 .js[data-screen='posted'] .js-backrow--office {
   display: block;
-  padding-top: 10px;
+  padding-top: var(--space-2);
 }
 
 .js-backrow--office .js-back {
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .js[data-screen='applied'] .js-backrow--office {
-  padding-top: 10px;
+  padding-top: var(--space-2);
 }
 
 .js-back {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 12px;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   text-align: left;
   text-decoration: none;
@@ -1419,7 +1445,7 @@ button.js-band:hover .js-disc {
 .js-back__desk {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .js-back svg {
@@ -1433,16 +1459,16 @@ button.js-band:hover .js-disc {
 .js .js-role__title {
   max-width: 21em;
   font-family: var(--serif);
-  font-size: 38px;
-  line-height: 1.1;
+  font-size: var(--text-display);
+  line-height: var(--lead-display);
   letter-spacing: -0.012em;
   text-wrap: pretty;
 }
 
 .js .js-role__who {
-  margin-top: 10px;
-  font-size: 16px;
-  line-height: 1.4;
+  margin-top: var(--space-2);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
   text-wrap: wrap;
 }
@@ -1479,22 +1505,22 @@ button.js-band:hover .js-disc {
 .js-fact {
   display: grid;
   grid-template-columns: 9.5rem minmax(0, 1fr);
-  column-gap: 16px;
+  column-gap: var(--space-4);
   align-items: baseline;
-  padding: 10px 0 11px;
+  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--line);
 }
 
 .js-fact dt {
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-faint);
 }
 
 .js-fact__value {
   font-family: var(--serif);
-  font-size: 19px;
-  line-height: 1.3;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 .js-fact__value.is-none {
@@ -1503,9 +1529,9 @@ button.js-band:hover .js-disc {
 
 .js-fact__note {
   display: block;
-  margin-top: 3px;
-  font-size: 14px;
-  line-height: 1.45;
+  margin-top: var(--space-1);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -1513,11 +1539,11 @@ button.js-band:hover .js-disc {
 
 .js .js-quote {
   margin: 0;
-  padding: 2px 0 2px 16px;
+  padding: 0 0 0 var(--space-4);
   border-left: 3px solid var(--terracotta-strong);
   font-family: var(--serif);
-  font-size: 20px;
-  line-height: 1.4;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
   text-wrap: pretty;
 }
 
@@ -1532,7 +1558,8 @@ button.js-band:hover .js-disc {
   min-height: 36px;
   border-radius: 6px;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
@@ -1558,18 +1585,19 @@ button.js-band:hover .js-disc {
 }
 
 .js-statement[open] .js-quote {
-  margin: 6px 0 4px;
+  margin: var(--space-2) 0 var(--space-1);
 }
 
 .js .js-statement__who {
-  margin: 8px 0 6px 19px;
+  /* under the quotation's text, past its 3px rule */
+  margin: var(--space-2) 0 var(--space-1) 19px;
   color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
 }
 
 .js-fact .js-statement {
-  margin-bottom: -6px;
+  margin-bottom: calc(-1 * var(--space-2));
 }
 
 @supports selector(::details-content) {
@@ -1594,18 +1622,18 @@ button.js-band:hover .js-disc {
 }
 
 .js-act {
-  margin-top: 24px;
+  margin-top: var(--space-6);
 }
 
 .js-role__sent {
-  margin-top: 18px;
+  margin-top: var(--space-4);
 }
 
 .js-act__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .js .js-pill--said.is-said {
@@ -1616,7 +1644,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-draft {
-  padding: 10px 12px 8px;
+  padding: var(--space-2) var(--space-3);
   border-radius: 6px;
   background: var(--paper-deep);
 }
@@ -1625,110 +1653,114 @@ button.js-band:hover .js-disc {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  margin-top: 10px;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
 }
 
 .js .js-draft__label {
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js .js-draft__main {
-  margin-top: 2px;
+  margin-top: var(--space-1);
   font-family: var(--serif);
-  font-size: 16px;
-  line-height: 1.3;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
   overflow-wrap: anywhere;
 }
 
 .js .js-draft__more {
-  margin-top: 2px;
-  font-size: 14px;
-  line-height: 1.4;
+  margin-top: var(--space-1);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
   overflow-wrap: anywhere;
 }
 
+.js .js-applied > :first-child {
+  margin-top: 0;
+}
+
 .js-applied {
-  padding: 13px 18px 15px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-input);
   background: var(--sage-tint);
 }
 
 .js .js-applied__say {
   font-family: var(--serif);
-  font-size: 22px;
-  line-height: 1.3;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
   color: var(--sage-deep);
 }
 
 .js .js-applied__more {
   max-width: 36rem;
-  margin-top: 4px;
-  font-size: 14px;
-  line-height: 1.5;
+  margin-top: var(--space-1);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js .js-applied__note {
   max-width: 36rem;
-  margin-top: 10px;
-  font-size: 16px;
-  line-height: 1.55;
+  margin-top: var(--space-2);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   white-space: pre-line;
 }
 
 /* What was sent starts apart from the lines about when it was sent and opened. */
 .js .js-applied__state + .js-applied__note {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 .js .js-applied__file {
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 1.4;
+  margin-top: var(--space-2);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js-applied + .js-act__row {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .js-role__body {
-  margin-top: 36px;
+  margin-top: var(--space-8);
 }
 
 .js .js-role__body p {
-  margin-bottom: 1em;
-  font-size: 16px;
-  line-height: 1.62;
+  margin-bottom: var(--space-4);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js .js-role__body .js-role__lead {
   font-family: var(--serif);
-  font-size: 19px;
-  line-height: 1.5;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 .js .js-h2 {
-  margin: 34px 0 10px;
+  margin: var(--space-8) 0 var(--space-2);
   font-family: var(--serif);
-  font-size: 22px;
-  line-height: 1.25;
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
 }
 
 .js .js-points {
-  margin-bottom: 1em;
-  padding-left: 1.15em;
+  margin-bottom: var(--space-4);
+  padding-left: var(--space-5);
 }
 
 .js-points li {
-  margin-bottom: 0.5em;
-  padding-left: 0.2em;
-  font-size: 16px;
-  line-height: 1.58;
+  margin-bottom: var(--space-2);
+  padding-left: var(--space-1);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js-points li::marker {
@@ -1746,8 +1778,9 @@ button.js-band:hover .js-disc {
 }
 
 .js .js-role__body .js-role__posted {
-  margin-top: 34px;
-  font-size: 14px;
+  margin-top: var(--space-8);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-faint);
 }
 
@@ -1758,75 +1791,77 @@ button.js-band:hover .js-disc {
 }
 
 .js-page--top {
-  padding-top: 20px;
+  padding-top: var(--space-5);
 }
 
 .js .js-h1 {
   font-family: var(--serif);
-  font-size: 26px;
-  line-height: 1.15;
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
   letter-spacing: -0.006em;
   text-wrap: balance;
 }
 
 .js .js-lead {
   max-width: 34rem;
-  margin-top: 12px;
-  font-size: 16px;
-  line-height: 1.55;
+  margin-top: var(--space-3);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   color: var(--ink-soft);
 }
 
 .js-page__row {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 .js-page__row--pair {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 22px;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
 }
 
 .js-page > .pill {
-  margin-top: 24px;
+  margin-top: var(--space-6);
 }
 
 .js .js-apply__for {
-  margin-top: 14px;
-  padding: 12px 0 13px;
+  margin-top: var(--space-3);
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line-strong);
   border-bottom: 1px solid var(--line);
   font-family: var(--serif);
-  font-size: 19px;
-  line-height: 1.3;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 .js-apply__for span {
   display: block;
-  margin-top: 2px;
+  margin-top: var(--space-1);
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js-sso {
   display: grid;
-  gap: 10px;
+  gap: var(--space-2);
   max-width: 21rem;
-  margin-top: 22px;
+  margin-top: var(--space-6);
 }
 
 .js-sso__btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 18px;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
-  font-size: 16px;
+  font-size: var(--text-button);
+  line-height: var(--lead-button);
   font-weight: 550;
   cursor: pointer;
 }
@@ -1850,44 +1885,45 @@ button.js-band:hover .js-disc {
 
 .js-sso:has(.js-sso__google) .js-sso__btn--apple {
   width: 200px;
-  min-height: 44px;
-  padding: 0 14px;
-  font-size: 15px;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  font-size: var(--text-button);
+  line-height: var(--lead-button);
   white-space: nowrap;
 }
 
 .js .js-note {
   max-width: 32rem;
-  margin-top: 12px;
-  font-size: 14px;
-  line-height: 1.5;
+  margin-top: var(--space-3);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js .js-label {
   display: block;
-  margin: 24px 0 8px;
-  font-size: 14px;
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--text-body-sm);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: var(--lead-body-sm);
   color: var(--ink);
 }
 
 .js .js-label--tight {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 .js-input {
   display: block;
   width: 100%;
-  min-height: 48px;
-  padding: 11px 14px;
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--field-edge);
   border-radius: var(--radius-input);
   background: var(--card);
   color: var(--ink);
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js-input::placeholder {
@@ -1897,8 +1933,9 @@ button.js-band:hover .js-disc {
 
 /* Four lines to start, so the form's button is in view on arrival; it grows with the note (ui/apply.js fit where the browser cannot). */
 .js-input--note {
-  min-height: 120px;
-  max-height: max(120px, 45vh);
+  --note-start: calc(4 * var(--lead-body) + 2 * var(--space-3) + 2px);
+  min-height: var(--note-start);
+  max-height: max(var(--note-start), 45vh);
   field-sizing: content;
   resize: vertical;
 }
@@ -1907,22 +1944,23 @@ button.js-band:hover .js-disc {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: var(--space-2) var(--space-3);
 }
 
 .js-file__kinds {
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js-file__name {
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 /* The statement a role asks applicants to agree with, between what is sent and the press that agrees to it. */
 .js-agree {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .js-agree:focus {
@@ -1934,7 +1972,7 @@ button.js-band:hover .js-disc {
 }
 
 .js .js-apply__sent {
-  margin-top: 20px;
+  margin-top: var(--space-5);
 }
 
 .js .js-apply__sent > :first-child {
@@ -1942,20 +1980,20 @@ button.js-band:hover .js-disc {
 }
 
 .js-submit {
-  margin-top: 28px;
-  padding-top: 18px;
+  margin-top: var(--space-8);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--line);
 }
 
 .js .js-sees {
   max-width: 32rem;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   text-wrap: pretty;
 }
 
 .js .js-sees__change {
-  margin: 0 0 0 -12px;
+  margin: 0 0 0 calc(-1 * var(--space-3));
 }
 
 /* An email address stays on one line where it fits and breaks anywhere only where it cannot. */
@@ -1966,7 +2004,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-submit #js-send-application {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .js .js-h1[tabindex='-1']:focus {
@@ -1977,59 +2015,59 @@ button.js-band:hover .js-disc {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  margin-top: 24px;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-6);
 }
 
 /* the left column when it is not the list of roles */
 
 .js-head--office {
-  padding-bottom: 12px;
+  padding-bottom: var(--space-3);
 }
 
 .js .js-office__title {
   display: flex;
   align-items: center;
-  min-height: 56px;
+  min-height: var(--control-height);
   font-family: var(--serif);
-  font-size: 26px;
-  line-height: 1.15;
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
   text-wrap: balance;
 }
 
 .js .js-office__intro {
   max-width: 31rem;
-  padding-bottom: 4px;
-  font-size: 16px;
-  line-height: 1.55;
+  padding-bottom: var(--space-1);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   color: var(--ink-soft);
 }
 
 .js-prose {
   max-width: 31rem;
-  padding: 20px var(--gutter) 4px;
+  padding: var(--space-5) var(--gutter) var(--space-1);
 }
 
 .js .js-prose p {
-  margin-bottom: 1em;
-  font-size: 16px;
-  line-height: 1.6;
+  margin-bottom: var(--space-4);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   color: var(--ink-soft);
 }
 
 .js-office__go {
-  padding: 20px var(--gutter);
+  padding: var(--space-5) var(--gutter);
 }
 
 /* the role page while its employer is checking it */
 
 .js-role--edit {
   max-width: 37.5rem;
-  padding-top: 20px;
+  padding-top: var(--space-5);
 }
 
 .js-role--edit .js-facts {
-  margin-top: 24px;
+  margin-top: var(--space-6);
 }
 
 .js-fact--edit {
@@ -2040,7 +2078,7 @@ button.js-band:hover .js-disc {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .js-fact--ask {
@@ -2048,7 +2086,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-fact--ask dt {
-  padding-top: 16px;
+  padding-top: var(--space-4);
 }
 
 .js-fact__left {
@@ -2056,31 +2094,32 @@ button.js-band:hover .js-disc {
 }
 
 .js-q {
-  padding: 4px 0 6px;
+  padding: var(--space-1) 0 var(--space-2);
 }
 
 .js-q--found {
-  padding: 13px 16px 15px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-input);
   background: var(--terracotta-tint);
 }
 
 .js .js-q__ask {
   font-family: var(--serif);
-  font-size: 19px;
-  line-height: 1.3;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 .js .js-q__why {
-  margin-top: 4px;
-  font-size: 14px;
-  line-height: 1.45;
+  margin-top: var(--space-1);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js .js-q__error {
-  margin-top: 8px;
-  font-size: 14px;
+  margin-top: var(--space-2);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   color: var(--terracotta-deep);
 }
@@ -2089,8 +2128,8 @@ button.js-band:hover .js-disc {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .js .js-q__leave {
@@ -2115,14 +2154,15 @@ button.js-band:hover .js-disc {
 
 .js-edit {
   flex: none;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 10px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--sage-deep);
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -2133,7 +2173,7 @@ button.js-band:hover .js-disc {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .js-sect--bare p {
@@ -2143,42 +2183,42 @@ button.js-band:hover .js-disc {
 .js-pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 7rem;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .js .js-done {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 /* the last step before publishing: sign in, and the statement, once */
 
 .js-sign {
-  padding: 22px var(--gutter) 0;
+  padding: var(--space-6) var(--gutter) 0;
 }
 
 .js .js-sign__ask {
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   color: var(--ink-soft);
 }
 
 .js-sign .js-sso {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 .js-check {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-3);
   width: 100%;
-  min-height: 56px;
-  padding: 10px 16px;
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-input);
   background: var(--card);
   color: var(--ink);
-  font-size: 16px;
-  line-height: 1.35;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   text-align: left;
   cursor: pointer;
 }
@@ -2206,32 +2246,32 @@ button.js-band:hover .js-disc {
 }
 
 .js-affirm {
-  margin-top: 20px;
+  margin-top: var(--space-5);
 }
 
 .js .js-affirm .js-quote {
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-4);
 }
 
 .js .js-sign__go {
-  margin-top: 20px;
+  margin-top: var(--space-5);
 }
 
 .js .js-office__note {
   margin: 0;
-  padding: 14px var(--gutter) 0;
+  padding: var(--space-3) var(--gutter) 0;
 }
 
 /* how seekers will see it */
 
 .js-role--preview {
   max-width: 37.5rem;
-  padding-top: 4px;
+  padding-top: var(--space-1);
 }
 
 
 .js-preview {
-  margin-top: 18px;
+  margin-top: var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-input);
   background: var(--paper);
@@ -2245,56 +2285,58 @@ button.js-band:hover .js-disc {
 /* applications */
 
 .js-inbox {
-  padding-top: 20px;
+  padding-top: var(--space-5);
 }
 
 .js .js-apps {
-  margin-top: 24px;
+  margin-top: var(--space-6);
   border-top: 1px solid var(--line-strong);
   list-style: none;
 }
 
 .js-app {
-  padding: 6px 0 22px;
+  padding: var(--space-2) 0 var(--space-6);
 }
 
 .js-app__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .js .js-app__name {
   font-family: var(--serif);
-  font-size: 26px;
-  line-height: 1.15;
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
   text-wrap: balance;
 }
 
 .js .js-app__when {
   flex: none;
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js .js-app__email {
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js .js-app__note {
   max-width: 38rem;
-  margin: 10px 0 14px;
-  font-size: 16px;
-  line-height: 1.6;
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   text-wrap: pretty;
 }
 
 .js-app__act {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* ── phone: one column, a list or a map ───────────────────────────────── */
@@ -2308,7 +2350,7 @@ button.js-band:hover .js-disc {
   }
 
   .js {
-    --gutter: 16px;
+    --gutter: var(--space-4);
     display: block;
     height: auto;
     min-height: 100vh;
@@ -2338,9 +2380,9 @@ button.js-band:hover .js-disc {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    min-height: calc(2px + var(--touch-target));
-    padding: 2px 12px 0 16px;
+    gap: var(--space-1);
+    min-height: var(--bar);
+    padding: 0 var(--gutter);
   }
 
   .js-top .js-nav {
@@ -2348,13 +2390,13 @@ button.js-band:hover .js-disc {
   }
 
   .js-navlink {
-    padding: 0 8px;
+    padding: 0 var(--space-2);
   }
 
   .js .js-navpost {
-    margin-left: 4px;
-    padding-right: 13px;
-    padding-left: 13px;
+    margin-left: var(--space-1);
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
   }
 
   .js-brand,
@@ -2389,37 +2431,19 @@ button.js-band:hover .js-disc {
 
   .js-pane {
     max-width: none;
-    padding: 0 16px;
+    padding: 0 var(--gutter);
   }
 
   .js[data-pane='both'] .js-pane {
-    padding-top: 6px;
+    padding-top: var(--space-2);
   }
 
   .js-head {
     position: sticky;
     top: 0;
-    padding: 6px 16px 5px;
+    padding: var(--space-2) var(--gutter);
     border-bottom: 1px solid var(--line);
     background: var(--paper);
-  }
-
-  .js-where__box {
-    min-height: 46px;
-    padding: 1px 14px;
-  }
-
-  .js-where__label,
-  .js-where__input {
-    font-size: 22px;
-  }
-
-  .js-where__input::placeholder {
-    font-size: min(22px, calc((100vw - 96px) / 14.4));
-  }
-
-  .js-controls {
-    margin-top: 4px;
   }
 
   /* The open place list lies over the row of buttons under the box, not between them. */
@@ -2436,7 +2460,7 @@ button.js-band:hover .js-disc {
   }
 
   .js-listwrap {
-    padding-bottom: 48px;
+    padding-bottom: var(--space-12);
     overflow: visible;
     border-top: 0;
   }
@@ -2448,36 +2472,19 @@ button.js-band:hover .js-disc {
   .js-outrow {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-2);
     width: 100%;
-    min-height: 44px;
-    padding: 0 16px;
+    min-height: var(--touch-target);
+    padding: 0 var(--gutter);
     border: 0;
     border-bottom: 1px solid var(--line);
     background: none;
     color: var(--ink-soft);
-    font-size: 14px;
+    font-size: var(--text-body-sm);
+    line-height: var(--lead-body-sm);
     font-weight: 550;
     text-align: left;
     cursor: pointer;
-  }
-
-  .js-row {
-    column-gap: 12px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-  }
-
-  .js-row__title {
-    font-size: 17px;
-  }
-
-  .js-row__pay {
-    font-size: 14px;
-  }
-
-  .js-placerow__name {
-    font-size: 17px;
   }
 
   /* map view holds the viewport: bar, where, map */
@@ -2508,16 +2515,8 @@ button.js-band:hover .js-disc {
     flex: 1;
   }
 
-  .js-mapout {
-    top: 10px;
-    left: 10px;
-  }
-
   .js-mapfoot {
-    right: 10px;
-    bottom: 24px;
-    left: 10px;
-    --gutter: 14px;
+    --gutter: var(--space-4);
   }
 
   .js-mapcard {
@@ -2533,13 +2532,14 @@ button.js-band:hover .js-disc {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 2px 4px 2px 14px;
+    padding: 0 var(--space-1) 0 var(--gutter);
     border-bottom: 1px solid var(--line);
   }
 
   .js .js-mapcard__name {
     font-family: var(--serif);
-    font-size: 16px;
+    font-size: var(--text-title-lg);
+    line-height: var(--lead-title-lg);
   }
 
   .js-mapcard__rows {
@@ -2570,25 +2570,26 @@ button.js-band:hover .js-disc {
   }
 
   .js-mapcard--one .js-row {
-    padding-right: 4px;
+    padding-right: var(--space-1);
     border-radius: 13px 0 0 13px;
   }
 
   .js-mapcard--one .js-iconbtn {
-    margin: 4px 2px 0 0;
+    margin: var(--space-1) 0 0 0;
   }
 
   .js-mapcard__more {
     grid-column: 1 / -1;
     width: 100%;
-    min-height: 44px;
-    padding: 0 14px;
+    min-height: var(--touch-target);
+    padding: 0 var(--gutter);
     border: 0;
     border-top: 1px solid var(--line);
     border-radius: 0 0 13px 13px;
     background: none;
     color: var(--ink);
-    font-size: 14px;
+    font-size: var(--text-body-sm);
+    line-height: var(--lead-body-sm);
     font-weight: 550;
     text-align: left;
     text-decoration: underline;
@@ -2598,8 +2599,9 @@ button.js-band:hover .js-disc {
   }
 
   .js .js-mapcard__none {
-    padding: 14px;
-    font-size: 14px;
+    padding: var(--space-3) var(--gutter);
+    font-size: var(--text-body-sm);
+    line-height: var(--lead-body-sm);
     color: var(--ink-soft);
   }
 
@@ -2620,7 +2622,7 @@ button.js-band:hover .js-disc {
     position: sticky;
     top: 0;
     z-index: 1;
-    padding: 4px 6px 4px 16px;
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--gutter);
     border-bottom: 1px solid var(--line);
     background: var(--paper);
   }
@@ -2641,12 +2643,12 @@ button.js-band:hover .js-disc {
     display: block;
     min-height: calc(100vh - 122px);
     min-height: calc(100dvh - 122px);
-    padding: var(--fade-under-head) 16px var(--fade-over-foot);
+    padding: var(--fade-under-head) var(--gutter) var(--fade-over-foot);
     overflow: visible;
   }
 
   .js-fg + .js-fg {
-    margin-top: 20px;
+    margin-top: var(--space-6);
   }
 
   /* A chip reached by Tab scrolls clear of the pinned head and foot. */
@@ -2657,7 +2659,7 @@ button.js-band:hover .js-disc {
   .js-filters__foot {
     position: sticky;
     bottom: 0;
-    padding: 10px 16px 10px 4px;
+    padding: var(--space-2) var(--gutter) var(--space-2) var(--space-1);
     border-top-color: var(--line-strong);
     background: var(--paper);
   }
@@ -2681,25 +2683,25 @@ button.js-band:hover .js-disc {
   }
 
   .js-viewer__bar {
-    padding: 4px 12px 4px 16px;
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4);
   }
 
   .js-viewer__page {
     width: auto;
-    margin: 12px;
-    padding: 28px 22px;
+    margin: var(--space-3);
+    padding: var(--space-6) var(--space-5);
   }
 
   .js-backrow,
   .js[data-screen='posted'] .js-backrow {
     display: block;
-    margin: 0 -12px 2px;
+    margin: 0 calc(-1 * var(--space-3));
   }
 
   .js-back__phone {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-2);
   }
 
   .js-back__desk {
@@ -2708,44 +2710,39 @@ button.js-band:hover .js-disc {
 
   .js .js-role__title {
     max-width: none;
-    font-size: 26px;
-    line-height: 1.14;
+    font-size: var(--text-headline);
+    line-height: var(--lead-headline);
     letter-spacing: -0.006em;
   }
 
   .js .js-role__who {
-    margin-top: 8px;
+    margin-top: var(--space-2);
   }
 
   .js .js-facts {
-    margin-top: 16px;
+    margin-top: var(--space-4);
   }
 
   .js-fact {
     grid-template-columns: 7.75rem minmax(0, 1fr);
-    column-gap: 12px;
-    padding: 9px 0 10px;
-  }
-
-  .js-fact__value {
-    font-size: 17px;
+    column-gap: var(--space-3);
   }
 
   .js-act {
-    margin-top: 18px;
+    margin-top: var(--space-6);
   }
 
   .js .js-act__row .pill {
-    padding-right: 16px;
-    padding-left: 16px;
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
   }
 
   .js-role__body {
-    margin-top: 28px;
+    margin-top: var(--space-6);
   }
 
   .js .js-h2 {
-    margin-top: 28px;
+    margin-top: var(--space-6);
   }
 
   /* Apply is pinned to the foot of the role from the moment it opens; the text ends clear of it. */
@@ -2755,22 +2752,22 @@ button.js-band:hover .js-disc {
     bottom: 0;
     left: 0;
     z-index: 5;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    padding: var(--space-3) var(--gutter) calc(var(--space-3) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--sheet);
   }
 
   .js-role:has(.js-stick) {
-    padding-bottom: 72px;
+    padding-bottom: calc(var(--control-height) + var(--space-8));
   }
 
   .js-page {
     max-width: none;
-    padding-bottom: 56px;
+    padding-bottom: var(--space-12);
   }
 
   .js-page--top {
-    padding-top: 16px;
+    padding-top: var(--space-4);
   }
 
   .js-sso {
@@ -2783,23 +2780,29 @@ button.js-band:hover .js-disc {
 
   .js-head--office {
     position: static;
-    padding-top: 6px;
+    padding-top: var(--space-2);
     padding-bottom: 0;
     border-bottom: 0;
   }
 
+  /* Its back link where a role's and Apply's are, right under the header. */
+  .js[data-screen='applied'] .js-head--office,
+  .js[data-screen='applied'] .js-backrow--office {
+    padding-top: 0;
+  }
+
   .js .js-office__title {
-    min-height: 44px;
+    min-height: var(--touch-target);
   }
 
   .js-prose {
-    padding-top: 6px;
+    padding-top: var(--space-2);
   }
 
   .js[data-screen='post'] .js-listwrap,
   .js[data-screen='posted'] .js-listwrap,
   .js[data-screen='applied'] .js-listwrap {
-    padding-bottom: 20px;
+    padding-bottom: var(--space-5);
   }
 
   .js[data-screen='post'][data-step='published'] .js-left,
@@ -2815,8 +2818,8 @@ button.js-band:hover .js-disc {
   }
 
   .js-role--edit {
-    padding-top: 16px;
-    padding-bottom: 28px;
+    padding-top: var(--space-4);
+    padding-bottom: var(--space-8);
   }
 
   .js-fact--ask {
@@ -2824,11 +2827,11 @@ button.js-band:hover .js-disc {
   }
 
   .js-fact--ask dt {
-    padding: 0 0 6px;
+    padding: 0 0 var(--space-2);
   }
 
   .js[data-screen='post'] .js-sub {
-    padding-top: 16px;
+    padding-top: var(--space-4);
   }
 
   .js-inbox {
@@ -2898,7 +2901,7 @@ button.js-band:hover .js-disc {
   }
 
   .js[data-kind='role'] .js-mapfoot {
-    bottom: 12px;
+    bottom: var(--space-3);
   }
 
   .js[data-kind='role'] .js-mapnote:not(.js-mapnote--keyed) {
@@ -2916,7 +2919,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-sso__google {
-  min-height: 44px;
+  min-height: var(--touch-target);
 }
 
 .js-signin a {
@@ -2925,7 +2928,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-signin__check {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 .js-scrim {
@@ -2940,7 +2943,7 @@ button.js-band:hover .js-disc {
   left: 50%;
   width: min(30rem, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
-  padding: 26px 28px 22px;
+  padding: var(--space-6);
   overflow-y: auto;
   border-radius: var(--radius-card);
   background: var(--paper);
@@ -2950,28 +2953,28 @@ button.js-band:hover .js-disc {
 
 .js .js-dialog__title {
   font-family: var(--serif);
-  font-size: 24px;
-  line-height: 1.2;
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
 }
 
 .js .js-dialog__say {
-  margin-top: 12px;
-  font-size: 16px;
-  line-height: 1.5;
+  margin-top: var(--space-3);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js-dialog .js-points {
-  margin: 8px 0 0 1.2em;
-  font-size: 16px;
-  line-height: 1.5;
+  margin: var(--space-2) 0 0 var(--space-5);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js-dialog__acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin-top: 22px;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-6);
 }
 
 /* The posting form's own fields (ui/post.js). */
@@ -3006,16 +3009,16 @@ button.js-band:hover .js-disc {
 }
 
 .js-check--plain {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .js .js-static {
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js-sect--add {
-  margin: 14px 0 0 -12px;
+  margin: var(--space-3) 0 0 calc(-1 * var(--space-3));
 }
 
 .js-sect__text {
@@ -3027,16 +3030,16 @@ button.js-band:hover .js-disc {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin-bottom: 22px;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-6);
 }
 
 /* Turnstile's frame is 65px tall once Cloudflare answers; holding that height from the
-   start keeps the button under it from moving. A line height of 0 drops the gap left
-   under an inline frame. */
+   start keeps the button under it from moving. */
 .js-botcheck {
   min-height: 65px;
-  margin: 14px 0 4px;
+  margin: var(--space-3) 0 var(--space-1);
+  /* drops the gap left under an inline frame */
   line-height: 0;
 }
 
@@ -3051,11 +3054,11 @@ button.js-band:hover .js-disc {
 
 /* A posted role and its applications (ui/posted.js). */
 .js-inbox__acts {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .js-inbox__acts .js-inbox__shut {
-  margin-left: 4px;
+  margin-left: var(--space-1);
   text-decoration: underline;
   text-decoration-color: var(--ink-faint);
   text-underline-offset: 3px;
@@ -3069,12 +3072,12 @@ button.js-band:hover .js-disc {
 
   .js-inbox__acts .js-inbox__shut {
     justify-self: start;
-    margin-left: -12px;
+    margin-left: calc(-1 * var(--space-3));
   }
 }
 
 .js-inbox .js-q {
-  margin-top: 18px;
+  margin-top: var(--space-4);
 }
 
 .js .js-app__note {
@@ -3083,7 +3086,8 @@ button.js-band:hover .js-disc {
 
 .js-app__asked {
   display: block;
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 600;
 }
 
@@ -3102,7 +3106,7 @@ a.pill.js-pill {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 a.js-viewer__save {
@@ -3119,18 +3123,19 @@ a.js-viewer__save {
 }
 
 .js .js-viewer__wait {
-  padding: 28px 48px;
-  font-size: 16px;
+  padding: var(--space-6) var(--space-12);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   color: var(--ink-soft);
 }
 
 @media (max-width: 860px) {
   .js-dialog {
-    padding: 22px 20px 18px;
+    padding: var(--space-5);
   }
 
   .js .js-viewer__wait {
-    padding: 20px 16px;
+    padding: var(--space-5) var(--space-4);
   }
 
   .js-fact--edit:has(> .js-fact__fields) {
@@ -3138,7 +3143,7 @@ a.js-viewer__save {
   }
 
   .js-fact--edit:has(> .js-fact__fields) dt {
-    padding: 0 0 6px;
+    padding: 0 0 var(--space-2);
   }
 }
 
@@ -3184,13 +3189,13 @@ a.js-viewer__save {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 /* "Draft saved": a fact about the form, as quiet as "Step n of 5", in a place kept for it so nothing moves when it comes. */
 .js .js-saved {
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -3203,14 +3208,15 @@ a.js-viewer__save {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 
 .js .js-step__count {
   display: none;
-  margin-bottom: 4px;
-  font-size: 13px;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   letter-spacing: 0.02em;
   color: var(--ink-soft);
@@ -3221,15 +3227,15 @@ a.js-viewer__save {
 }
 
 .js .js-step__lead {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
 }
 
 .js-step__go {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  margin-top: 28px;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-8);
 }
 
 .js-step__go .pill {
@@ -3253,34 +3259,35 @@ a.js-viewer__save {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  margin: 28px 0 0 -12px;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-6) 0 0 calc(-1 * var(--space-3));
 }
 
 .js .js-field__note {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .js .js-field__note--above {
-  margin: -4px 0 8px;
+  margin: calc(-1 * var(--space-1)) 0 var(--space-2);
 }
 
 .js-steps {
-  padding: 18px 0 8px;
+  padding: var(--space-4) 0 var(--space-2);
   list-style: none;
 }
 
 .js-steps__row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
-  min-height: 44px;
-  padding: 6px var(--gutter);
+  min-height: var(--touch-target);
+  padding: var(--space-1) var(--gutter);
   border: 0;
   background: none;
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   text-align: left;
 }
 
@@ -3305,7 +3312,8 @@ button.js-steps__row:hover .js-steps__name {
   height: 26px;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
-  font-size: 13px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 600;
 }
 
@@ -3321,21 +3329,22 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-radios {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .js-radio {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   min-height: 52px;
-  padding: 10px 16px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-input);
   background: var(--card);
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   text-align: left;
   cursor: pointer;
 }
@@ -3358,29 +3367,30 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-step__group {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .js-radios + .js-step__group {
-  margin-top: 18px;
-  padding-top: 4px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-1);
   border-top: 1px solid var(--line);
 }
 
 .js-seg {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .js-seg__opt {
-  min-height: 44px;
-  padding: 0 15px;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--card);
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -3398,7 +3408,7 @@ button.js-steps__row:hover .js-steps__name {
 /* The searchable lists carry the selects' chevron, so they read as lists before they open. */
 .js-step .js-select,
 .js-combo__input {
-  padding-right: 40px;
+  padding-right: var(--space-10);
   background-image:
     linear-gradient(45deg, transparent calc(50% - 0.8px), var(--ink-soft) calc(50% - 0.8px), var(--ink-soft) calc(50% + 0.8px), transparent calc(50% + 0.8px)),
     linear-gradient(135deg, transparent calc(50% - 0.8px), var(--ink-soft) calc(50% - 0.8px), var(--ink-soft) calc(50% + 0.8px), transparent calc(50% + 0.8px));
@@ -3413,7 +3423,7 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-combo__list {
   max-height: calc(6 * 44px + 2px);
-  margin-top: 4px;
+  margin-top: var(--space-1);
   overflow-y: auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-input);
@@ -3442,10 +3452,10 @@ button.js-steps__row:hover .js-steps__name {
 .js-combo__none {
   display: flex;
   align-items: center;
-  min-height: 44px;
-  padding: 8px 14px;
-  font-size: 16px;
-  line-height: 1.3;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js-combo__opt {
@@ -3468,7 +3478,7 @@ button.js-steps__row:hover .js-steps__name {
 .js-payrow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 9rem);
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .js-payrow .js-input--num {
@@ -3484,16 +3494,16 @@ button.js-steps__row:hover .js-steps__name {
 .js-money__sign {
   position: absolute;
   top: 50%;
-  left: 14px;
+  left: var(--space-4);
   color: var(--ink);
-  font-size: 16px;
-  line-height: 1;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   transform: translateY(-50%);
   pointer-events: none;
 }
 
 .js-payrow .js-money .js-input--num {
-  padding-left: 27px;
+  padding-left: calc(var(--space-4) + var(--space-3));
 }
 
 .js-input--desc {
@@ -3506,14 +3516,14 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-step .js-closes__date {
-  margin-top: 10px;
+  margin-top: var(--space-2);
 }
 
 .js-review__block {
   display: flex;
   flex-direction: column;
-  margin-top: 22px;
-  padding-top: 4px;
+  margin-top: var(--space-6);
+  padding-top: var(--space-1);
   border-top: 1px solid var(--line);
 }
 
@@ -3522,20 +3532,20 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .js .js-review__name {
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: var(--text-body-sm);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: var(--lead-body-sm);
   letter-spacing: 0.02em;
   color: var(--ink-soft);
 }
 
 .js-review__bar .js-edit {
-  margin-right: -10px;
+  margin-right: calc(-1 * var(--space-3));
 }
 
 .js-review__block--head {
@@ -3553,29 +3563,29 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-review__block .js-facts,
 .js-role--preview .js-review__block .js-role__body {
-  margin-top: 2px;
+  margin-top: var(--space-1);
 }
 
 .js-role--preview .js-role__body {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 /* The facts a block holds follow its own lines (the role's title and place, the organization's name and kind) a little apart. */
 .js .js-review__block .js-role__head + .js-facts {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .js .js-review__kind:has(+ .js-facts) {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
 }
 
 .js .js-review__kind + .js-facts + p {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .js-needs {
-  margin-top: 24px;
-  padding: 12px 16px 10px;
+  margin-top: var(--space-6);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-input);
   background: var(--terracotta-tint);
 }
@@ -3586,14 +3596,14 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-needs__list {
   list-style: none;
-  margin: 2px 0 0 -12px;
+  margin: var(--space-1) 0 0 calc(-1 * var(--space-3));
 }
 
 @media (max-width: 860px) {
   /* A step is the screen alone, its way on pinned to the foot (design §16.1).
      The way on never sits over a field being typed in. */
   .js-step {
-    padding-bottom: 96px;
+    padding-bottom: calc(var(--control-height) + var(--space-12));
   }
 
   .js-step__go {
@@ -3603,7 +3613,7 @@ button.js-steps__row:hover .js-steps__name {
     left: 0;
     z-index: 5;
     margin: 0;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    padding: var(--space-3) var(--gutter) calc(var(--space-3) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--paper);
   }
@@ -3647,24 +3657,24 @@ button.js-steps__row:hover .js-steps__name {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
+  gap: var(--space-1) var(--space-3);
 }
 
 .js .js-orgcard__meta {
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js-orgcard .js-textbtn {
-  margin-right: -12px;
+  margin-right: calc(-1 * var(--space-3));
 }
 
 .js .js-role__body .js-role__subhead {
-  margin: 1.6em 0 0.5em;
-  font-size: 16px;
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--text-title);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: var(--lead-title);
   color: var(--ink);
 }
 
@@ -3674,7 +3684,7 @@ button.js-steps__row:hover .js-steps__name {
 
 /* "Fill in from a link" at the top of the first step, and the link box it opens in place. */
 .js-fill {
-  margin: 2px 0 6px -12px;
+  margin: 0 0 var(--space-2) calc(-1 * var(--space-3));
 }
 
 .js-sheet.is-past-fill .js-fill:not(.is-open, :focus-within) {
@@ -3686,7 +3696,7 @@ button.js-steps__row:hover .js-steps__name {
   color: var(--sage-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
-  line-height: 1.45;
+  line-height: var(--lead-body-sm);
   text-wrap: balance;
 }
 
@@ -3702,8 +3712,8 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-fill.is-open {
-  margin: 6px 0 4px;
-  padding-bottom: 20px;
+  margin: var(--space-2) 0 var(--space-1);
+  padding-bottom: var(--space-5);
   border-bottom: 1px solid var(--line);
 }
 
@@ -3711,13 +3721,14 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  margin-top: 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .js .js-fill__say {
-  margin-top: 14px;
-  font-size: 15px;
+  margin-top: var(--space-3);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   color: var(--ink);
 }
@@ -3732,10 +3743,10 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 2px;
-  margin-top: 2px;
-  font-size: 15px;
-  line-height: 1.4;
+  gap: 0;
+  margin-top: var(--space-1);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -3749,8 +3760,8 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 2px;
-  margin: -6px 0;
+  gap: 0;
+  margin: calc(-1 * var(--space-1)) 0;
 }
 
 .js-app__address {
@@ -3770,20 +3781,20 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-published .js-link {
-  margin-top: 16px;
+  margin-top: var(--space-4);
   margin-bottom: 0;
 }
 
 .js-step[data-step='review'] .js-post__mail {
-  margin-top: 20px;
+  margin-top: var(--space-5);
 }
 
 .js-step__for {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 4px;
-  margin-bottom: 4px;
+  gap: 0 var(--space-1);
+  margin-bottom: var(--space-1);
 }
 
 .js-step__for .js-lead {
@@ -3813,11 +3824,12 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js .js-posted__said {
-  padding: 10px 14px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-input);
   background: var(--sage-tint);
   color: var(--sage-deep);
-  font-size: 15px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
 }
 
@@ -3827,8 +3839,8 @@ button.js-steps__row:hover .js-steps__name {
     position: sticky;
     bottom: 0;
     z-index: 2;
-    margin-top: 20px;
-    padding: 14px 0 18px;
+    margin-top: var(--space-5);
+    padding: var(--space-4) 0;
     border-top: 1px solid var(--line-strong);
     background: var(--sheet);
   }
@@ -3840,8 +3852,8 @@ button.js-steps__row:hover .js-steps__name {
     right: 0;
     bottom: calc(100% + 1px);
     left: 0;
-    height: 18px;
-    background: linear-gradient(transparent, var(--sheet) 10px);
+    height: var(--fade-under-head);
+    background: linear-gradient(transparent, var(--sheet) var(--space-2));
     pointer-events: none;
   }
 
@@ -3852,8 +3864,8 @@ button.js-steps__row:hover .js-steps__name {
     z-index: 2;
     top: 0;
     display: block;
-    height: 18px;
-    margin: -18px 0 0;
+    height: var(--fade-under-head);
+    margin: calc(-1 * var(--fade-under-head)) 0 0;
     background: linear-gradient(var(--sheet) 8px, transparent);
     pointer-events: none;
   }
@@ -3874,8 +3886,8 @@ button.js-steps__row:hover .js-steps__name {
     right: 0;
     bottom: calc(100% + 1px);
     left: 0;
-    height: 18px;
-    background: linear-gradient(transparent, var(--paper) 10px);
+    height: var(--fade-under-head);
+    background: linear-gradient(transparent, var(--paper) var(--space-2));
     pointer-events: none;
   }
 }
@@ -3884,7 +3896,7 @@ button.js-steps__row:hover .js-steps__name {
 .js-nav__items {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
 }
 
 /* Until the page knows whether a session exists, the items keep their room and show nothing. */
@@ -3900,7 +3912,8 @@ button.js-steps__row:hover .js-steps__name {
   right: 0;
   left: calc(var(--col) + 1px);
   z-index: 5;
-  height: var(--bar);
+  /* its rule lies under the bar, so the items are centred in the whole bar and what scrolls starts under the rule */
+  height: calc(var(--bar) + 1px);
 }
 
 .js-main {
@@ -3913,12 +3926,13 @@ button.js-steps__row:hover .js-steps__name {
   left: 8px;
   z-index: 50;
   min-height: var(--touch-target);
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--card);
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--text-button);
+  line-height: var(--lead-button);
   font-weight: 550;
   transform: translateY(-200%);
 }
@@ -3928,19 +3942,19 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js .js-role__gone {
-  margin-bottom: 18px;
+  margin-bottom: var(--space-4);
   color: var(--ink-soft);
 }
 
 @media (max-width: 860px) {
   .js .js-role__gone {
-    margin-top: 16px;
+    margin-top: var(--space-4);
   }
 }
 
 .js-acct {
   position: relative;
-  margin-left: 6px;
+  margin-left: var(--space-2);
 }
 
 .js-acct__btn {
@@ -3965,8 +3979,8 @@ button.js-steps__row:hover .js-steps__name {
   background: var(--sage-tint);
   color: var(--sage-deep);
   font-family: var(--serif);
-  font-size: 17px;
-  line-height: 1;
+  font-size: var(--text-title-lg);
+  line-height: var(--lead-title-lg);
 }
 
 .js-acct__btn:hover .js-acct__initial,
@@ -3981,8 +3995,8 @@ button.js-steps__row:hover .js-steps__name {
   z-index: 40;
   width: max-content;
   min-width: 15rem;
-  max-width: min(21rem, calc(100vw - 24px));
-  padding: 6px 0;
+  max-width: min(21rem, calc(100vw - 2 * var(--space-3)));
+  padding: var(--space-1) 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-input);
   background: var(--card);
@@ -3991,25 +4005,25 @@ button.js-steps__row:hover .js-steps__name {
 
 /* Its right edge passes the map's zoom buttons below it, so none of them shows beside it. */
 .js-nav--pane .js-acct__menu {
-  right: -10px;
+  right: calc(var(--space-2) - var(--gutter));
 }
 
 .js-acct__who {
-  margin-bottom: 6px;
-  padding: 10px 16px 12px;
+  margin-bottom: var(--space-1);
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--line);
 }
 
 .js .js-acct__name {
-  font-size: 15px;
+  font-size: var(--text-title);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: var(--lead-title);
   color: var(--ink);
 }
 
 .js .js-acct__email {
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -4018,11 +4032,12 @@ button.js-steps__row:hover .js-steps__name {
   align-items: center;
   width: 100%;
   min-height: var(--touch-target);
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border: 0;
   background: none;
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   text-align: left;
   cursor: pointer;
 }
@@ -4042,15 +4057,15 @@ button.js-steps__row:hover .js-steps__name {
 
 .js .js-acct__ask {
   max-width: 17rem;
-  padding: 4px 16px 8px;
-  font-size: 15px;
-  line-height: 1.4;
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink);
 }
 
 .js-acct__rule {
   height: 1px;
-  margin: 6px 0;
+  margin: var(--space-1) 0;
   background: var(--line);
 }
 
@@ -4060,11 +4075,11 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-signpop {
   position: absolute;
-  top: calc(var(--bar) + 6px);
-  right: 20px;
-  width: min(25rem, calc(100vw - 24px));
-  max-height: calc(100vh - var(--bar) - 20px);
-  padding: 14px 22px 22px;
+  top: calc(var(--bar) + var(--space-1));
+  right: var(--gutter);
+  width: min(25rem, calc(100vw - 2 * var(--space-3)));
+  max-height: calc(100vh - var(--bar) - var(--space-5));
+  padding: var(--space-3) var(--space-6) var(--space-6);
   overflow-y: auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
@@ -4080,24 +4095,24 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-right: -12px;
+  margin-right: calc(-1 * var(--space-3));
 }
 
 .js .js-signpop__title {
   font-family: var(--serif);
-  font-size: 22px;
-  line-height: 1.2;
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
 }
 
 .js-signpop .js-sso {
-  margin-top: 10px;
+  margin-top: var(--space-2);
 }
 
 .js .js-signin__terms {
   max-width: 32rem;
-  margin-top: 14px;
-  font-size: 14px;
-  line-height: 1.5;
+  margin-top: var(--space-3);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -4108,27 +4123,27 @@ button.js-steps__row:hover .js-steps__name {
   }
 
   .js-acct {
-    margin-left: 4px;
+    margin-left: var(--space-1);
   }
 
   .js-signpop {
-    top: 54px;
-    right: 12px;
-    left: 12px;
+    top: calc(var(--bar) + var(--space-1));
+    right: var(--space-3);
+    left: var(--space-3);
     width: auto;
-    max-height: calc(100dvh - 66px);
-    padding: 12px 18px 20px;
+    max-height: calc(100dvh - var(--bar) - var(--space-5));
+    padding: var(--space-3) var(--space-4) var(--space-5);
   }
 }
 
 /* What was sent (ui/sent.js, design §17.15): whether it has been opened, under the day it was sent, then two quiet text actions. */
 .js .js-applied__state {
-  margin-top: 2px;
+  margin-top: var(--space-1);
   overflow-wrap: break-word;
   text-wrap: pretty;
   font-family: var(--sans);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -4140,45 +4155,45 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-applied__line + .js-applied__line,
 .js-row__line + .js-row__line {
-  margin-top: 3px;
+  margin-top: var(--space-1);
 }
 
 .js-sent__acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 6px;
-  margin: 4px 0 -12px -12px;
+  gap: 0 var(--space-1);
+  margin: var(--space-1) 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3));
 }
 
 .js .js-sent__q {
   max-width: 32rem;
-  margin-top: 14px;
-  font-size: 15px;
-  line-height: 1.45;
+  margin-top: var(--space-3);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js-sent__ask .js-act__row {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .js .js-sent__said,
 .js .js-role__said {
-  font-size: 14px;
+  font-size: var(--text-body-sm);
   font-weight: 550;
-  line-height: 1.45;
+  line-height: var(--lead-body-sm);
   color: var(--sage-deep);
 }
 
 .js .js-sent__said {
-  margin-top: 10px;
+  margin-top: var(--space-2);
 }
 
 .js .js-role__said {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 .js-role__said + .js-role__acts {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .js-applied.is-editing {
@@ -4188,11 +4203,11 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-role__what.is-editing > .js-label:first-child {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .js-change__go {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 /* While a reload may be restoring someone who applied, Apply keeps its place, unseen and unpressable (ui/role.js applyHeld). */
@@ -4220,8 +4235,8 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-row__under {
   grid-column: 1 / -1;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
   text-wrap: pretty;
 }
@@ -4230,7 +4245,7 @@ button.js-steps__row:hover .js-steps__name {
   .js-change__go {
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .js-change__go .js-textbtn {
@@ -4256,12 +4271,11 @@ button.js-steps__row:hover .js-steps__name {
 .js-arow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 3px 12px;
+  gap: var(--space-1) var(--space-3);
   align-items: baseline;
-  width: calc(100% + 24px);
-  min-height: 56px;
-  margin: 0 -12px;
-  padding: 13px 12px 14px;
+  width: calc(100% + 2 * var(--space-3));
+  margin: 0 calc(-1 * var(--space-3));
+  padding: var(--space-3);
   border: 0;
   background: none;
   color: var(--ink);
@@ -4280,13 +4294,14 @@ button.js-steps__row:hover .js-steps__name {
 .js-arow__name {
   min-width: 0;
   font-family: var(--serif);
-  font-size: 18px;
+  font-size: var(--text-title-lg);
   font-weight: 400;
-  line-height: 1.3;
+  line-height: var(--lead-title-lg);
 }
 
 .js-arow__when {
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -4303,28 +4318,29 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   grid-column: 1 / -1;
   flex-wrap: wrap;
-  gap: 0 8px;
-  font-size: 14px;
+  gap: 0 var(--space-2);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js-arow__tag + .js-arow__tag::before {
   content: '·' / '';
-  margin-right: 8px;
+  margin-right: var(--space-2);
 }
 
 .js-appbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin: 0 -12px 6px;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-3)) var(--space-2);
 }
 
 .js-appbar .js-back {
   flex: 0 1 auto;
   min-width: 0;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .js-appbar .js-back > span {
@@ -4337,7 +4353,8 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   flex: none;
   align-items: center;
-  font-size: 14px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -4350,8 +4367,8 @@ button.js-steps__row:hover .js-steps__name {
 .js-appstep__go {
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: 0;
   border-radius: 6px;
   background: none;
@@ -4373,14 +4390,15 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js .js-app__updated {
-  margin-top: 4px;
-  font-size: 14px;
+  margin-top: var(--space-1);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
 .js-app__head + .js-app__email,
 .js-app__updated + .js-app__email {
-  padding-top: 8px;
+  padding-top: var(--space-2);
 }
 
 /* The owner's marks and the words that say they are the owner's alone (design §17.16). */
@@ -4388,8 +4406,8 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  margin-top: 18px;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-4);
 }
 
 /* Both wordings share one cell, the one not said held unseen, so the label's room is the longer one's from the start. */
@@ -4397,8 +4415,8 @@ button.js-steps__row:hover .js-steps__name {
   display: grid;
   flex: 1 1 0;
   min-width: 6.75rem;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   color: var(--ink-soft);
 }
 
@@ -4416,20 +4434,21 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-marks {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--space-1);
+  padding: var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 }
 
 .js-marks__opt {
   min-height: 34px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-pill);
   background: none;
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   cursor: pointer;
 }
@@ -4449,7 +4468,7 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-markrow + .js-q__error {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .js-input--hours {
@@ -4463,12 +4482,12 @@ button.js-steps__row:hover .js-steps__name {
   }
 
   .js-marks__opt {
-    min-height: 44px;
+    min-height: var(--touch-target);
     border: 2px solid transparent;
     background-clip: padding-box;
   }
 
   .js-appbar {
-    margin-top: 4px;
+    margin-top: var(--space-1);
   }
 }

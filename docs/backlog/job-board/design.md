@@ -2052,6 +2052,15 @@ height that is not a token and on a padding, margin or gap that is not a spacing
 "a press never moves the map". Nothing is restyled beyond what the scales require; where two
 on-scale values are possible the smaller is taken.
 
+**The fold (ruled after 19l-A, 10 December).** On the scales a row is 72 tall and the header
+60, so the first screen of the board holds 8 rows at 1440×900, 7 at 390×844 and 5 at
+360×740, where behaviour 1 had asked for 10, 9 and 7. The scales win: the rows are not
+tightened off them to get the old counts back. `browse-test` holds 8, 7 and 5.
+
+**Carried to 19l-B.** Every screen in the right-hand pane shares one frame: the same left
+edge (the pane's gutter) and the same place for its back or close link. The role page and
+the apply form differ by 24 across and 4 down today.
+
 ### 17.21 What the owner found on the live posting form (phase 19m)
 
 His words are in `docs/JOB_BOARD_DESIGN.md`, "On the live posting form — 10 December 2026".
