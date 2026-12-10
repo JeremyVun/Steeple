@@ -1679,6 +1679,12 @@ button.js-band:hover .js-disc {
   color: var(--ink-faint);
 }
 
+/* About is written as lines and paragraphs, and is read as it was written. */
+.js .js-role__body .js-h2 + p:not(.js-role__site),
+.js .js-role__about {
+  white-space: pre-line;
+}
+
 .js .js-role__body .js-role__site a {
   color: var(--ink);
   text-decoration-color: var(--line-strong);
@@ -3704,7 +3710,8 @@ button.js-steps__row:hover .js-steps__name {
   color: var(--ink-soft);
 }
 
-.js-kindline .js-textbtn {
+.js-kindline .js-textbtn,
+.js-orgcard .js-textbtn {
   color: var(--sage-deep);
   text-decoration: underline;
   text-underline-offset: 3px;

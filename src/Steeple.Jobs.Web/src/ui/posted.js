@@ -536,8 +536,12 @@ export function install(page) {
       } catch (error) {
         if (blobsFor !== role.id) return;
         readGone(error, role.id);
-        u.files[id] = 'failed';
-        if (u.viewer && u.viewer.id === id) u.viewer.status = 'failed';
+        // The open viewer says so itself; the application says it only when the viewer was closed while the file was on its way.
+        const shown = u.viewer && u.viewer.id === id;
+        if (shown) {
+          u.viewer.status = 'failed';
+          delete u.files[id];
+        } else u.files[id] = 'failed';
         page.render();
         return;
       }

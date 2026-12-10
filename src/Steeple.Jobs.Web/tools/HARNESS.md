@@ -122,13 +122,17 @@ What it needs and what it does about it:
 ## The pressing suite
 
 ```bash
-npm run test:press-post                                  # 19 groups, about 4 minutes
+npm run test:press-post                                  # 31 groups, about 9 minutes: run it in two --group calls
 node tools/press-post-test.mjs --group draftKept,published
 ```
 
 It runs against the dev server as the post suite does, and every group starts from a new
 account. Its `Hand` presses where a control is drawn and fails when something covers that
 point; `next()` waits 450 ms first, as a step takes no press in its first 400 ms (E1).
+`press(sel, { hold })` keeps the mouse button down that long: a press of no length does not
+show what Chrome does to a text selection when a real press ends (`pressThenType`). The
+groups from `pressThenType` down are the second hands-on pass's (design §17.27); each was
+red on the commit before its fix, run against a second worktree's dev server.
 
 | Group | What it asserts |
 |---|---|
@@ -150,6 +154,18 @@ point; `next()` waits 450 ms first, as a step takes no press in its first 400 ms
 | `small` | Letter case settles to the entry on leaving a box; the pay period's three pills; no "Step n of 5" on an edit; Tab follows Back and Next as drawn |
 | `noneLine` | Location's "Nothing found" line is static, with no inline style and no shadow |
 | `locationPlain` | Location has no chevron and a text box's padding; the list boxes keep theirs |
+| `pressThenType` | F1: with a choice just made in Kind of organization or Location, a held mouse press (or a tap) on the box and then typing leaves only what was typed; Escape puts the choice back |
+| `rowsClear` | F2, 390×844 and 360×740: Location and its three rows are above the pinned bar with nothing over them, also with the viewport 300 px shorter (a keyboard); a tap on the last row where it is drawn chooses it |
+| `aboutLines` | F3: About typed as two paragraphs shows three lines (the blank one between) on Review and on the role's page |
+| `backFocus` | F4: after "Back to review", the browser's Back and its Forward the focus is on the step's title; Enter straight after "Back to review" publishes nothing |
+| `publishedKeys` | F5, F7: Enter on Publish and again as Published is drawn stays on Published; "Link copied" reads "Copy link" again after two seconds; "See the role" then opens the role |
+| `publishingStill` | F6: with the publish held back 2.5 s, "Edit" beside The role, a step in the list (desktop) and Back open nothing; Published follows |
+| `reloadRole` | F8: The role reached from Organization, reloaded, has Back, no link offer and no "For {organization}"; Back shows Organization as typed |
+| `importCancel` | F9: Cancel, then Escape, while a link is "Reading" close the box with the focus on its offer, and the page read 1.5 s later changes nothing |
+| `orgKept` | F10: a name and About typed under "Another organization" and a website typed under the known organization's details are there when each radio is pressed again; the other organization's role has an empty Location (E5) and the known one's has its place again |
+| `orgLine` | F11 to F13: the known organization's line reads "Church, trinity.example.org"; "Edit details" has the colour and underline of "Change" and puts the focus in Kind of organization with its list closed and Website in view |
+| `staleBlank` | F16, two tabs: after the first role is published in one tab and the other is shown again, "Post a role" starts at The role "For {organization}" with no radios drawn |
+| `lookupSays` | F17, F18: a search held back 2 s says "Searching", then shows its rows; one answered 500 or 429 says "Couldn’t reach Steeple. …" or "Too many attempts. …", not "Nothing found" |
 | `titleStill` | Nothing below the title moves while it is typed; "Listed under …" takes the list's place once the title is left, a press on Employment then lands on its pill, and Tab goes on to the list when it comes back |
 
 ## The apply and post suites
@@ -390,7 +406,7 @@ shorter.
 ## The roles-posted press suite
 
 ```bash
-npm run test:press-posted                                      # 12 groups, about 4 minutes
+npm run test:press-posted                                      # 13 groups, about 4 minutes
 node tools/press-posted-test.mjs --group address,deleted       # some groups
 ```
 
@@ -418,6 +434,8 @@ group does not depend on the posting form.
 | `copy` | 390 and 1440: a long applicant address wraps inside its box and "Copy" sits after its last line, inside the column |
 | `steps` | 1440 and 390: from an emailed link, "Next application" then Back returns to the first, Forward to the next; from the list, each Next and Previous is undone by Back; the back link from a stepped-to application reaches the list in one press |
 | `see` | 390 and 1440: "See the role" from Roles you posted names its way back "Roles you posted" on a phone ("Close" on desktop) and goes there |
+| `editFocus` | F14 (design §17.27), 1440 and 390: after "Save changes" ("Your changes are saved.") and after "Discard changes" the focus is on the role's title |
+| `resumeFails` | F19, 1440: a résumé answered 500 is said once, in the viewer; closed, the application says nothing and the focus is on the résumé's button, which opens the file on the next press |
 
 The API's `jobs-account` limit is 120 reads and marks a minute per account (it was the
 shared `manage` 30, which a quick hand-made run met within 40 seconds). Each group makes its
