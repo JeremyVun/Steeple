@@ -3263,6 +3263,10 @@ a.js-viewer__save {
   margin: var(--space-6) 0 0 calc(-1 * var(--space-3));
 }
 
+.js-step__ask {
+  margin-top: var(--space-6);
+}
+
 .js .js-field__note {
   margin-top: var(--space-2);
 }
@@ -3756,10 +3760,10 @@ button.js-steps__row:hover .js-steps__name {
   text-underline-offset: 3px;
 }
 
+/* A long address wraps inside its own box, and "Copy" stays at the end of its last line. */
 .js .js-app__email {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: last baseline;
   gap: 0;
   margin: calc(-1 * var(--space-1)) 0;
 }
@@ -3768,6 +3772,10 @@ button.js-steps__row:hover .js-steps__name {
   min-width: 0;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+.js .js-app__copy {
+  flex: none;
 }
 
 .js .js-app__name[tabindex='-1']:focus {
@@ -4262,6 +4270,13 @@ button.js-steps__row:hover .js-steps__name {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Kept in view, so the keyboard reaching one never scrolls the page. */
+.js-sr.js-edge {
+  position: fixed;
+  top: 0;
+  left: 0;
 }
 
 .js-apps > li {

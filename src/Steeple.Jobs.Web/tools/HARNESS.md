@@ -11,6 +11,7 @@ Read this before running or extending anything in `tools/`.
 | `browse-test.mjs` | The browsing suite: the owner's rulings in design §9, asserted by real presses. Exits 1 on any failed assertion. See "The browsing suite" below. |
 | `apply-test.mjs` | The applying suite: Apply through sign-in to "Application sent", "Roles you applied for", a role of one's own, the account menu, sign out and delete account. See "The apply and post suites" below. |
 | `post-test.mjs` | The posting suite. `desktop`, `phone` and `narrow` walk the steps with a blank role, then a second role and an edit. `import` covers the link button ("Already posted this role elsewhere? Paste its link and Steeple fills in the form."), from canned answers. `combo` covers the searchable lists, `measure` checks that steps fit at 390×844 and counts presses. `startWipes` and `stale` are the audit's two probes, moved in. `mail` and `states` cover "Roles you posted", applications, the résumé and the emailed link; `back` its "Browse roles". `expiry`, `reloadEdit`, `replay`, `twoTabs`, `truncate`, `expiredEdit` and `editDrops` guard the audit's seven data-loss defects on the employer's side; `editOther` and `reviewEdit` guard edits of several roles and Review while editing. Phase 19d-P's groups follow the audits' and playtests' numbers: `typing`, `keyboardUp`, `guess`, `closeOnce`, `oneApplication` (19e-P), `longName`, `editSignedOut`, `reviewTop`, `reloadStep` and `keys` (a posting by keyboard alone); `orgStale`, `orgName`, `closeRace`, `saveRace`, `publishedReload` and `notHere` are the second correctness audit's probes C1, C2, C6, C7, C9 and C10, moved in; `replayClosed` and `closingDay` settle its two suspicions. Phase 19g-P's are `inbox`, `marks`, `gone` and `hours` (design §17.15); phase 19h-P's are `marksSaid`, `reviewHeads`, `draftSaved`, `comboScroll` and `fillCut` (design §17.16); phase 19i-P's are `reviewSteps`, `markSaved`, `fillOffer` and `stepBar` (design §17.17). On a phone the pinned Next hides only while the keyboard is up; the suite's `next()` still blurs first, as a person puts the keyboard away. |
+| `press-posted-test.mjs` | The employer's side after posting, pressed as a person presses (design §17.22, §17.24): real pointer, finger and keys only, the browser's own Back and Forward, a second tab brought to the front. See "The roles-posted press suite" below. |
 | `suite.mjs` | What those two share: starting the servers, requests to the API, people, fixtures, `Group` and `Screen`. A new suite for an account screen starts from it. |
 | `botcheck-test.mjs` | The bot check (Turnstile) switched on, against the dev server or the image: `pages` (every page that loads the widget, content policy, console, layout, focus), `stories` (an employer imports, publishes and reads; a seeker applies; real widget tokens), `failing` and `spent` (refused twice under a test secret, then through), `field` (a field refused after the check), `blocked` (the always-blocking site key). See "The bot check" below. |
 | `driver.mjs` | What the tools share: finding Puppeteer, the four frame sizes, the expected 401, and `blockExternalProtocols`. Every new driver takes these from here. |
@@ -184,13 +185,13 @@ presses where it is drawn and fails when something else is on top).
 | post | `twoTabs` | Audit defect 7: with unsaved changes in one tab and a save in another, a reload shows the stored role with the tab's own change kept, says once on Review that it was changed elsewhere, and saves its own field alone; an edit opened from a list read earlier starts from the stored role; an edit costs at most three account reads |
 | post | `truncate` | Audit defect 8: no field on any step has a `maxlength`; a name, a tradition, an About text, a title and a description over their limits are kept whole with "{n} characters over the limit of {limit}." under the field, singular at one; Next stays and focuses the field; a reload keeps all of it; at the limit the sentence goes; Review names an optional field that is over |
 | post | `expiredEdit` | Audit defect 10: an expired role opens for editing with nothing still needed and its title saves alone; a passed date is refused in the reopen question's sentence; a future date sends `{closingDate, noClosingDate}`, answers `open`, and the page says "Live on Steeple." and "The role is back on the board." with "Close the role"; "See the role" opens it |
-| post | `editOther` | Edits of two roles kept apart: each role's unsaved changes under `steeple-jobs-edit-2:{jobId}`, leaving an edit asks nothing, reopening one lands on Review with its own changes, saving one sends its changes alone and leaves the other's, "Sign out" asks while a role not on screen has unsaved changes, "Discard changes" drops that role's alone |
+| post | `editOther` | Edits of two roles kept apart: each role's unsaved changes under `steeple-jobs-edit-2:{jobId}`, leaving an edit asks nothing, reopening one lands on Review with its own changes, saving one sends its changes alone and leaves the other's, "Sign out" asks while a role not on screen has unsaved changes, "Discard changes", answered **Discard**, drops that role's alone |
 | post | `reviewEdit` | Review while editing reads as the role page does: pay nobody stated as "Not stated", no Closes, Tradition or Location row for what was not given and no fact about a statement; a street address chosen in the edit is Review's "Location", and the town chosen again leaves no such row; the page's "Posted" left out, since Review has none, and asserted absent from Review |
 | post | `editDrops` | Audit defect 15: each save's `PATCH` body exactly: the title alone; nothing for a tick pressed and pressed back; pay figures with `text: null`; a closing date set ("On a date", from "Open until filled" for a role with none) and taken away ("Open until filled"); "The role is remote" ticked and unticked brings Location back and sends nothing; a street address chosen is sent as `place` alone; the hours alone. The hours note, housing `false`, the unstated closing date, the extra sections and the source link are compared with the role as published |
 | post | `typing` | Audit U2 and U13: at 390×844 and 720×450, after a link that could not be read, what is typed in "Kind of organization" lands and filters the list while the page stays put; Down to the last row scrolls the list, not the page; Enter chooses. On desktop, Tab from the name opens the kind's list, Tab from that open list goes to Tradition, from Tradition's to Website, then About, then the tick |
 | post | `keyboardUp` | Playtest P4: on a phone the pinned Next stays with a box focused and no keyboard, steps aside while the visual viewport is shorter (faked by redefining `visualViewport.height`), and is back when it is not, the box still focused; Next pressed from there goes on to The role with the kind read from the name |
 | post | `guess` | Audit U17: "… Church", "… Christian School", "… Seminary" and "Calvary Chapel of Ashburn" fill in Kind of organization as the field's value, a name with no clue fills nothing; opening the box selects the guess; a chosen kind survives a later name; Location is never guessed from the board: a first role's is empty, a second role's is the organization's newest role's place, a new role after a remote one has none, and a location the person chose stays when the organization is chosen again |
-| post | `closeOnce` | Audit U19: closing and reopening each say so once, in the status line, which is `role="status"` and takes the focus; the removed second sentences absent; a closed role with no applications says so once, and its row "Closed. No applications." |
+| post | `closeOnce` | Audit U19: closing and reopening each say so once, in the status line, which is `role="status"`; after closing the focus is on "Reopen the role", which the line describes (§17.24), after reopening on the line; the removed second sentences absent; a closed role with no applications says so once, and its row "Closed. No applications." |
 | post | `oneApplication` | Design §17.13: the emailed link to a role's only application, on desktop and a phone: no step bar, the back link naming the role, its name holding the keyboard |
 | post | `longName` | Audit U23: a long organization name in the phone's back link is one line, cut with "…", inside the screen, whole in its text |
 | post | `editSignedOut` | Audit U16: signed out, `/post?edit=` is headed "Edit the role" above the sign-in panel on a phone and on desktop |
@@ -297,6 +298,42 @@ What they need and what they do about it:
 - **A console error the test asked for is declared** with `s.expect(pattern)` before it
   happens (a 422, a 409, a revoked blob). Anything else fails the page at `close()`.
 - Screenshots go to `runs/apply-test/` and `runs/post-test/`, one per screen and frame.
+
+## The roles-posted press suite
+
+```bash
+npm run test:press-posted                                      # 12 groups, about 4 minutes
+node tools/press-posted-test.mjs --group address,deleted       # some groups
+```
+
+Against the dev server and a Development API, as the apply and post suites (same
+environment variables, same `suite.mjs`). Every input is real: `Screen.press` (a mouse
+click or a finger's tap where the control is drawn), `page.keyboard`, `page.goBack()` and
+`page.goForward()` for the browser's own Back and Forward, and a second tab brought to the
+front and closed again for "the tab is shown again" (headless Chrome hides the first page
+for it, a real `visibilitychange`). Text is typed by keys into boxes it pressed; nothing is
+clicked, valued or dispatched in the page. Applicants are other people applying over the
+API. The one thing set in the page is `fresh`'s way to Published: a history entry holding
+the role (`{post: 'published', made}`, which is what a reload of Published reads), so the
+group does not depend on the posting form.
+
+| Group | What it asserts |
+|---|---|
+| `address` | E4, 1440: on `/posted` a press on an application's row gives it its own address; a reload shows it; Back returns to the list, Forward to it, the back link to the list |
+| `deleted` | E7, 390 at 80 ms and 350 ms and 1440 at 120 ms: a double press on "Delete account" sends one `DELETE /me` and "Your account is deleted" stays; a press on the scrim and (desktop) Escape leave it, the focus on "Browse roles", which closes it on the board |
+| `count` | E13, 1440 and 390: with the applications' read held back 2.5 s, the role's sentence is "Live on Steeple." alone until they are read, then counts them |
+| `fresh` | E14, 1440 and 390: back on a role's list from an application, the list is read again (a withdrawn one gone, a changed one "Updated"), and its row beside it counts again; the tab shown again reads it again; "Roles you posted" arrived at again counts the newest; beside Published (1440) the tab shown again reads the roles' counts |
+| `viewer` | E15, 1440: the PDF viewer opens on Close; nine Tabs and nine Shift+Tabs stay in it, round Download, Close and the frame; nothing behind is reachable (`inert`); Escape gives the focus back to the résumé's button; a press beside the viewer puts it away and does nothing else |
+| `dialogs` | E16, 1440: the sign-in panel and Filters (signed out), "Delete your account?" and "Your account is deleted" each hold Tab and Shift+Tab; Escape closes the question with the focus on the account button |
+| `discard` | E19, 1440 and 390: "Discard changes" with nothing changed leaves at once; with a change it asks **Discard changes?**, the focus on **Keep editing**, which keeps the change (Escape too); left by the wordmark, the role reads **Continue editing**, after a reload too, and brings the change back; **Discard** drops it, the role reads "Edit the role" and the API holds the old title |
+| `reopen` | 1440 and 390: a double press on "Close the role" closes once, reopens nothing, and leaves the focus on "Reopen the role"; Enter there reopens |
+| `copy` | 390 and 1440: a long applicant address wraps inside its box and "Copy" sits after its last line, inside the column |
+| `steps` | 1440 and 390: from an emailed link, "Next application" then Back returns to the first, Forward to the next; from the list, each Next and Previous is undone by Back; the back link from a stepped-to application reaches the list in one press |
+| `see` | 390 and 1440: "See the role" from Roles you posted names its way back "Roles you posted" on a phone ("Close" on desktop) and goes there |
+
+The API's "manage" limit is 30 reads and writes a minute per account. Each group makes
+its own employer, so groups do not share it; a hand-made run that signs one employer in on
+many pages within a minute meets a 429 and "Couldn’t load your roles."
 
 ## The bot check
 

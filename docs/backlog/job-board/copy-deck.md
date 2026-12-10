@@ -403,6 +403,24 @@ Unchanged and still printed: "The role is remote" (now directly above Location);
 role's "Remote" and, for a role published before this round with a head-office town, "Head
 office in {Town}, {ST}." The form no longer asks for one.
 
+**Round 13 (19n, roles posted) (design §17.24, the employer's side after posting).**
+
+Added:
+
+- "Discard changes?": the question in place of "Discard changes" while a posted role is
+  being edited with changes not yet saved, with **Discard** (it throws them away) and **Keep
+  editing** (it closes the question). With nothing changed, "Discard changes" asks nothing.
+- "Continue editing": the button on a posted role under "Roles you posted", in place of
+  "Edit the role", while that role has changes not yet saved.
+- "Roles you posted": on a phone, the back link above a role opened by "See the role" from
+  "Roles you posted" (it read the region's name, though it led back to the list).
+
+Changed:
+
+- A role's sentence under "Roles you posted" ("Live on Steeple. 2 applications, newest
+  first.") says nothing about applications until they are read: "Live on Steeple." alone
+  while "Loading applications" shows, never "No applications yet." before it is known.
+
 ## 1. Names
 
 One thing has one name everywhere on the site.

@@ -140,12 +140,13 @@ export function install(page) {
         page.render();
         focus('js-delete-cancel');
       },
+      // "Your account is deleted" closes only by its own button (design §17.24, E7).
       'dialog-close': () => {
-        if (!S.dialog || S.dialog.status === 'busy') return;
-        const done = S.dialog.status === 'done';
+        if (S.dialog?.status === 'done') focus('js-delete-done');
+        if (!S.dialog || S.dialog.status === 'busy' || S.dialog.status === 'done') return;
         S.dialog = null;
         page.render();
-        if (!done) focus(accountButtonId());
+        focus(accountButtonId());
       },
       'account-delete-confirm': async () => {
         if (S.dialog.status === 'busy') return;

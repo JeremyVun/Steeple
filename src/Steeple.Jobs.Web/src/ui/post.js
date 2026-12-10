@@ -188,6 +188,8 @@ function readRole(p) {
     p.reviewAt = Date.now();
     host.keep();
     host.redraw();
+    // "Loading the role" held the keyboard's place for the button that opened the edit.
+    if (document.activeElement === document.body) document.getElementById('js-step-title')?.focus({ preventScroll: true });
   });
 }
 
@@ -256,6 +258,7 @@ export function arrive(editId, wanted) {
       S.post.trail = ['review'];
     }
     const p = S.post;
+    p.discardAsk = false;
     // Arriving by anything but a step's own history entry is opening the edit, and that reads the role again.
     if (!isFormStep(wanted)) reopened(p);
     p.step = isFormStep(wanted) ? wanted : 'review';
@@ -633,6 +636,11 @@ function savedHTML(where) {
 
 function quietHTML() {
   if (S.post.mode !== 'edit') return '';
+  if (S.post.discardAsk) {
+    return '<div class="js-step__ask" role="group" aria-labelledby="js-edit-discard-ask"><p class="js-fill__say" id="js-edit-discard-ask">Discard changes?</p>'
+      + '<div class="js-fill__row"><button type="button" class="pill js-pill" id="js-edit-discard-yes" data-act="post-edit-discard-yes">Discard</button>'
+      + '<button type="button" class="js-textbtn" id="js-edit-discard-no" data-act="post-edit-discard-no">Keep editing</button></div></div>';
+  }
   return '<div class="js-step__quiet"><button type="button" class="js-textbtn" id="js-edit-discard" data-act="post-edit-discard">Discard changes</button></div>';
 }
 
@@ -829,6 +837,20 @@ export function install(page) {
     } else if (p.mode === 'edit' && back) reopened(p);
     if (S.screen === 'post' && (theirs || back)) redraw();
   });
+
+  function discardEdit() {
+    const id = S.post.editId;
+    draftStore.forget('edit', id);
+    S.post = null;
+    page.toPosted(id);
+  }
+
+  function keepEditing() {
+    S.post.discardAsk = false;
+    S.post.reviewAt = Date.now();
+    redraw();
+    document.getElementById('js-edit-discard')?.focus({ preventScroll: true });
+  }
 
   function focus(id) {
     const el = document.getElementById(id);
@@ -1328,6 +1350,7 @@ export function install(page) {
     },
     keydown(event) {
       if (S.screen !== 'post') return false;
+      if (event.key === 'Escape' && S.post?.discardAsk) { keepEditing(); return true; }
       if (comboUi.keydown(event)) return true;
       if (moveRadio(event)) return true;
       if (event.key !== 'Enter') return false;
@@ -1430,11 +1453,14 @@ export function install(page) {
         redraw();
       },
       'post-edit-discard': () => {
-        const id = S.post.editId;
-        draftStore.forget('edit', id);
-        S.post = null;
-        page.toPosted(id);
+        if (!draftStore.editUnsaved(S.post.editId, S.post)) { discardEdit(); return; }
+        S.post.discardAsk = true;
+        S.post.reviewAt = Date.now();
+        redraw();
+        document.getElementById('js-edit-discard-no')?.focus({ preventScroll: true });
       },
+      'post-edit-discard-yes': discardEdit,
+      'post-edit-discard-no': keepEditing,
     },
   };
 }

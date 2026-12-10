@@ -214,7 +214,8 @@ export function roleHTML(j) {
     + shareHTML(j) + '</div>';
   const said = canApply ? sent.noticeHTML(j.id) : '';
   return '<article class="js-role" data-role="' + esc(j.id) + '">'
-    + '<div class="js-role__top">' + backRow(S.screen === 'applied' ? 'Roles you applied for' : S.where.label, 'close', 'Close')
+    + '<div class="js-role__top">' + backRow(S.screen === 'applied' ? 'Roles you applied for'
+      : window.history.state?.from === 'posted' ? 'Roles you posted' : S.where.label, 'close', 'Close')
     + '<header class="js-role__head"><h1 class="js-role__title">' + esc(j.title) + '</h1>'
     + '<p class="js-role__who">' + esc(whoLine(j)) + '</p></header>' + said + acts + '</div>'
     + '<div class="js-role__cols">'

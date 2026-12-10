@@ -2119,8 +2119,9 @@ GROUPS.editOther = async (t) => {
       await s.key('Escape');
       await editFromList('First role');
       t.eq(await s.text('.js-role--preview .js-role__title'), 'First role, retitled and not saved', `${f}: the first role's changes outlived the other's save`);
-      await s.press('#js-edit-discard', { wait: 400 });
-      t.eq(await editsKept(s), [], `${f}: "Discard changes" drops them`);
+      await s.press('#js-edit-discard', { wait: 300 });
+      await s.press('#js-edit-discard-yes', { wait: 400 });
+      t.eq(await editsKept(s), [], `${f}: "Discard changes", asked and answered "Discard", drops them`);
       t.eq((await myRoles(owner)).map((one) => [one.title, one.summary === 'Second role, described again and not saved.']).sort(),
         [['First role', false], ['Second role', true]], `${f}: and the API holds the one save and nothing discarded`);
     } finally { await s.close(); }
@@ -2335,7 +2336,8 @@ GROUPS.closeOnce = async (t) => {
         await s.page.evaluate(() => document.getElementById('js-posted-status').getAttribute('role'))];
       const closed = await said();
       t.ok(/^Closed on .+\. It is off the board until you reopen it\./.test(closed[0]), `${frame}: closing says so in the status line`, closed[0]);
-      t.eq(closed.slice(1), [false, '#js-posted-status', 'status'], `${frame}: and nowhere else, the line taking the keyboard so it is read out`);
+      t.eq([...closed.slice(1), await s.page.evaluate(() => document.getElementById('js-posted-reopen').getAttribute('aria-describedby'))],
+        [false, '#js-posted-reopen', 'status', 'js-posted-status'], `${frame}: and nowhere else, the keyboard on "Reopen the role", which reads the line out (design §17.24)`);
       t.eq(await shown(s, ['The role is closed and off the board.']), [], `${frame}: the second sentence is gone`);
       await s.until(() => /No one applied while this role was listed\./.test(document.getElementById('js-sheet').innerText), 'the empty applications');
       t.eq(await shown(s, ['No applications yet.', 'No one applied while this role was listed.']), ['No one applied while this role was listed.'], `${frame}: a closed role with no applications says so once`);
@@ -2944,8 +2946,12 @@ GROUPS.inbox = async (t) => {
       await sleep(800);
       t.eq(patches.map(([one]) => one), [id('Ben Middle'), id('Ann Oldest')], `${f}: opening Ben's again sends nothing; stepping to Ann marks hers`);
       await s.back();
+      await s.until(`#js-app-name-${id('Ben Middle')}`, 'Back to the application before');
+      t.eq((await s.probe()).address.split('?')[0], `/posted/${role.id}/applications/${id('Ben Middle')}`,
+        `${f}: Back from a stepped-to application returns to the one before (design §17.24)`);
+      await s.back();
       await s.until('.js-arow', 'Back to the list');
-      t.eq((await s.probe()).address.split('?')[0], `/posted/${role.id}`, `${f}: Back from a stepped-to application returns to the list`);
+      t.eq((await s.probe()).address.split('?')[0], `/posted/${role.id}`, `${f}: and Back again to the list`);
 
       // A refused "opened" says nothing and is sent again at the next showing.
       s.expect(/status of 500/);

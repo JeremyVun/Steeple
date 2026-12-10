@@ -215,7 +215,7 @@ function focusOn(selector) {
 /* After a screen changes, the keyboard goes to its heading or its first field,
    unless the screen has already put it somewhere, or the press that changed
    it is still there to hold it. */
-const shownAs = () => [S.screen, stepFor(), S.open ? S.selectedId : '', S.missingId || '', S.where.id].join('|');
+const shownAs = () => [S.screen, stepFor(), S.open ? S.selectedId : '', S.missingId || '', S.where.id, S.postedJobId || ''].join('|');
 let shown = null;
 let armed = false;
 
@@ -320,8 +320,11 @@ function render(opts) {
   const over = filtersOn ? { html: filtersHTML(m) } : dialog || signing || posted.viewerLayer();
   fill(layerEl, over);
   root.setAttribute('data-layer', filtersOn ? 'filters' : dialog ? 'dialog' : signing ? 'signin' : over ? 'viewer' : '');
-  // Behind a dialog, the sign-in panel or Filters nothing takes a press or the keyboard.
-  for (const part of [topEl, headEl.parentNode, sheetEl.parentNode]) part.inert = !!dialog || !!signing || filtersOn;
+  // Behind a dialog, a panel or the résumé nothing takes a press or the keyboard, and Tab goes round what is over it (design §17.24).
+  for (const part of root.children) {
+    if (part.classList.contains('js-edge')) part.tabIndex = over ? 0 : -1;
+    else if (part !== layerEl) part.inert = !!over;
+  }
   // The panel left the screen with the header's sign-in; the screen's own place for it takes it back.
   const home = document.getElementById('js-signin') ? null : root.querySelector('#js-signin-slot');
   if (home) signIn.mount(home);
@@ -559,6 +562,7 @@ function openRole(id, from) {
   // A row in the list of roles applied for opens the role beside that list.
   const stay = S.screen === 'applied' && from === 'list';
   const replacing = S.open && (S.screen === 'browse' || stay) && !isPhone();
+  const was = S.screen;
   closeTransient();
   S.selectedId = id;
   S.open = true;
@@ -566,7 +570,7 @@ function openRole(id, from) {
   revealPin = true;
   S.screen = stay ? 'applied' : 'browse';
   S.applyId = null;
-  commit(replacing ? 'replace' : 'push', { sheetTop: true }, replacing ? null : { opened: true });
+  commit(replacing ? 'replace' : 'push', { sheetTop: true }, replacing ? null : { opened: true, from: was });
   focusOn('#js-back');
   if (isPhone()) window.scrollTo(0, 0);
   if (!job(id)) return;
@@ -914,6 +918,13 @@ function listen() {
     if (act) act(el);
   });
 
+  // A press beside the résumé puts it away, and the keyboard stays on the résumé's button.
+  document.addEventListener('pointerdown', (event) => {
+    if (root.getAttribute('data-layer') !== 'viewer' || event.target.closest?.('#js-viewer')) return;
+    event.preventDefault();
+    postedUi.closeViewer();
+  }, { capture: true });
+
   document.addEventListener('click', (event) => {
     accountUi.pressed(event.target);
     if (S.whereOpen && !event.target.closest('.js-where')) { S.whereOpen = false; render(); }
@@ -955,6 +966,12 @@ function listen() {
   });
 
   document.addEventListener('keydown', (event) => {
+    // A frame still loading drops the keyboard it was handed; Tab from nowhere goes back into what is open.
+    if (event.key === 'Tab' && root.getAttribute('data-layer') && !layerEl.contains(document.activeElement)) {
+      event.preventDefault();
+      focusLayerEnd(!event.shiftKey);
+      return;
+    }
     if (accountUi.keydown(event) || sentUi.keydown(event)) return;
     // An open list in the posting form takes its own Escape first.
     if (event.key === 'Escape' && postUi.keydown(event)) return;
@@ -1047,6 +1064,14 @@ async function boot() {
   if (S.open) events.roleViewed(S.selectedId, 'address');
 }
 
+/* Tab past either end of a dialog or panel lands on an edge beside it, which hands the keyboard to the panel's other end. */
+function focusLayerEnd(first) {
+  const all = [...layerEl.querySelectorAll('a[href], button, input, select, textarea, iframe, [tabindex]')]
+    .filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0);
+  const el = (first ? all[0] : all[all.length - 1]) ?? layerEl.querySelector('[role="dialog"]');
+  el?.focus({ preventScroll: true });
+}
+
 /* The frame index.html and the API's role page share: the header's items come
    before the list in the keyboard's order, as they are on screen, and the
    list, the role and the map are the page's main content. */
@@ -1057,6 +1082,13 @@ function frame() {
   main.id = 'js-main';
   headEl.parentNode.before(main);
   main.append(headEl.parentNode, sheetEl.parentNode);
+  for (const last of [false, true]) {
+    const edge = document.createElement('span');
+    edge.className = 'js-sr js-edge';
+    edge.tabIndex = -1;
+    edge.addEventListener('focus', () => { focusLayerEnd(last); });
+    if (last) layerEl.after(edge); else layerEl.before(edge);
+  }
   const skip = document.createElement('button');
   skip.type = 'button';
   skip.className = 'js-skip';

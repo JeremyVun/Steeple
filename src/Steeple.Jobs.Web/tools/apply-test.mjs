@@ -1373,7 +1373,7 @@ GROUPS.account = async (t) => {
       t.eq(await s.text('#js-dialog-title'), 'Delete your account?', `${frame}: deleting asks first`);
       t.eq(await s.texts('#js-dialog li'), ['the applications you sent, with their résumés', 'the roles you posted, which come off the board', 'the applications sent to those roles, with their résumés'], `${frame}: the dialog says what is deleted`);
       t.eq(await s.focused(), '#js-delete-cancel', `${frame}: the keyboard starts on "Keep account"`);
-      t.eq(await s.page.evaluate(() => document.getElementById('js-left').inert && document.getElementById('js-right').inert && document.getElementById('js-top').inert), true, `${frame}: nothing behind the dialog can be pressed`);
+      t.eq(await s.page.evaluate(() => ['js-left', 'js-right', 'js-top'].every((id) => !!document.getElementById(id).closest('[inert]'))), true, `${frame}: nothing behind the dialog can be pressed`);
       await s.save('delete-account');
       await s.key('Escape');
       t.ok(!await s.exists('#js-dialog'), `${frame}: Escape closes the dialog`);

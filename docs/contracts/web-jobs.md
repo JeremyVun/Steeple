@@ -97,7 +97,7 @@ src/data/returning.js the one flag saying this browser may be signed in, so a re
 src/ui/sent.js        what was sent, wherever it is shown: whether it has been opened, the note and file, Edit (the apply form in place) and Withdraw
 src/ui/post.js        posting and editing a role in steps (design §16, §17.5, §17.10, §17.11): Organization, The role, Pay and dates, Description, Review, published; "Already posted this role elsewhere? Paste its link and Steeple fills in the form." above a new role's first step
 src/ui/combo.js       the searchable list (role="combobox"; its listbox in the page flow on a phone, floating on desktop): kind of organization, tradition, kind of role, and Location, whose rows the server finds
-src/ui/posted.js      "Roles you posted": status, close, reopen, the applications list, one application at a time with its marks, marking opened, the résumé viewer; reads again on each visit and on a return to the tab
+src/ui/posted.js      "Roles you posted": status, close, reopen, the applications list, one application at a time with its marks, marking opened, the résumé viewer; reads again on each showing and on a return to the tab
 src/ui/accountPanel.js  the account menu's behaviour, the sign-in panel opened from the header, Delete account and its dialog
 src/debug/probe.js    window.__probe() and ?debug=empty; dev and debug builds only
 src/styles/tokens.css the product tokens: the venue site's colours, faces and radii, and the type (--text-*, --lead-*) and spacing (--space-*) scales of DESIGN_SYSTEM §3 and §4
@@ -145,7 +145,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   application in "Roles you posted" (`a.js-app__reply`, a pill, built by `replyAddress` in
   `posted.js`) is `mailto:{address}?subject=Your application for {Role title} at
   {Organization}` (design §17.10, §17.13). The address itself is plain text
-  (`span.js-app__address`) with "Copy" beside it. No suite or check presses it, since a press opens a draft in a real mail app:
+  (`span.js-app__address`) with "Copy" beside it; a long address wraps inside its own box
+  and "Copy" stays at the end of its last line (`align-items: last baseline`). No suite or check presses it, since a press opens a draft in a real mail app:
   they read its `href`. `blockExternalProtocols` still stops every mail navigation, and the
   suites' scans allow that one link (`REPLY_HREF`, `externalInBuild` in `tools/driver.mjs`;
   the page scan in `suite.mjs` counts `a.js-app__reply`) and fail on any other.
@@ -255,6 +256,9 @@ Shared with the venue site, imported through the alias `@steeple-data`
   attributes (`focusRestore`); a control that has gone hands the focus to the one that
   opened it. Opening a role or Filters moves the focus into it; Escape, Close and Back
   return it to the row or button it came from. `ui/map.js` does the same for a mark.
+  `shownAs()` counts the role in view under "Roles you posted" (`S.postedJobId`), so on a
+  phone, where pressing a role's row hides the list, the keyboard lands on the role's
+  heading (`#js-posted-title`).
   A new control needs an id or a `data-act` to keep its place.
 - **Where the keyboard lands** (design §17.12, U6). After a change of screen, step, open
   role or place, `render()` queues `land()`, which leaves the focus alone when a visible,
@@ -284,10 +288,18 @@ Shared with the venue site, imported through the alias `@steeple-data`
   "Skip to content" button (`.js-skip`, `data-act="skip"`, drawn only while it has the
   keyboard) first. Tab order: skip, wordmark, "Sign in" or the account button, "Post a
   role", the Where box.
-- **What is covered is inert** (U4, U5, P7): `#js-top`, `#js-left` and `#js-right`
-  while a dialog, the header's sign-in panel or Filters is open (a press outside Filters
-  closes them and gives the focus back to "Filters"), and `#js-mapwrap` whenever the map
-  is not shown (`mapVisible()`): behind posting, the account screens and a phone's list.
+- **What is covered is inert** (U4, U5, P7, design §17.24 E15/E16): every child of `#js`
+  but `#js-layer` (the skip button, `#js-top`, `#js-main`) while anything is in the layer:
+  a dialog, the header's sign-in panel, Filters or the résumé viewer (a press outside
+  Filters closes them and gives the focus back to "Filters"; a press beside the viewer puts
+  it away, presses nothing else and gives the focus back to the résumé's button). Two
+  `span.js-edge` sit either side of `#js-layer`, tabbable only while it holds something:
+  Tab past the panel's last control lands on the one after it, which hands the focus to the
+  panel's first control (`focusLayerEnd`), and Shift+Tab the other way round, so the
+  keyboard goes round the panel, through a frame in it too. A Tab while the focus is outside
+  the layer (a PDF frame still loading drops what it was handed) goes into it. `#js-mapwrap`
+  is inert whenever the map is not shown (`mapVisible()`): behind posting, the account
+  screens and a phone's list.
 - **Page titles** (`titleFor`, U15): the board "Steeple: ministry roles in {place}", a
   role "{title} at {employer} | Steeple", "Role no longer listed | Steeple", "Apply:
   {title} at {employer}", "Application sent", "Roles you applied for", "Roles you
@@ -656,10 +668,15 @@ Shared with the venue site, imported through the alias `@steeple-data`
   the name in bold and the day in ink, as unread mail, and ", not opened" for a screen reader
   (`.js-sr`); no badge or dot. "Not a fit" rows sink below the rest (`ordered`), keeping
   their newest-first order.
-- **An application is shown alone**, from its row or an emailed link: `.js-appbar` holds the
-  back link naming the role (`#js-app-back`, Back through history when the row pushed it)
-  and, with more than one application, the step bar (`#js-app-prev`, `#js-app-next`, "{n}
-  of {m}"). The stepping order is frozen while reading (`orderFor`), so marking one "Not a
+- **An application is shown alone**, from its row or an emailed link, always at its own
+  address `/posted/{role}/applications/{id}` (design §17.24 E4: on desktop `/posted` shows
+  the newest role without naming it, and opening one of its applications names it).
+  Opening one from the list and stepping with `#js-app-prev` / `#js-app-next` each push a
+  history entry, so the browser's Back returns to the one before; the entry's `app` counts
+  the entries back to the list it was opened from (0 when it was opened by its address).
+  `.js-appbar` holds the back link naming the role (`#js-app-back`: `history.go(-app)` to
+  that list, or the list in place of the entry when there is none) and, with more than one
+  application, the step bar ("{n} of {m}"). The stepping order is frozen while reading (`orderFor`), so marking one "Not a
   fit" does not move Next. `settle()` focuses its name (`#js-app-name-{id}`,
   `tabindex="-1"`, no ring) once, and on the way back focuses the row it came from.
   A list is never opened in place: marking every application in view as opened would make "not opened" mean nothing.
@@ -701,8 +718,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   no longer here. The applicant may have withdrawn it or deleted their account.", which
   takes the keyboard; it is drawn alone when no application is left.
 - **Opening, marking and the résumé share the API's 30 requests a minute per account**
-  ("manage"). The list is not read again on the way back from an application; the role's
-  applications are read on each visit and on a return to the tab.
+  ("manage"), with the reads below, so opening an application reads nothing.
 - **The application pane is the posting pages' column**: `.js-inbox` takes `.js-page`'s
   36rem, the width of Review and Published, so an application is no wider than the role's
   head above it.
@@ -847,12 +863,31 @@ Shared with the venue site, imported through the alias `@steeple-data`
   sign-in, so closing a role while its applications load still lists them (C6).
 - **Published survives a reload** (C9): the role is kept in `history.state.made` and
   `arrive()` shows it again.
+- **Editing a posted role, left unsaved** (design §17.24 E19): "Discard changes" with
+  changes kept asks in place (`.js-step__ask`: **Discard changes?** · **Discard**
+  `#js-edit-discard-yes` · **Keep editing** `#js-edit-discard-no`, the focus on Keep
+  editing; Escape keeps editing too); with none it leaves at once. The role's pane under
+  "Roles you posted" reads **Continue editing** in place of "Edit the role" while
+  `draft.editUnsaved(id, S.post)` holds (the form in memory when it is that edit, else the
+  kept one). On Review the question needs `reviewAt` bumped, as Review's sheet stands.
+- **Closing and reopening a role** put the focus on the button that undoes it ("Reopen
+  the role", described by the status line, so the line is read out) after Close, and the
+  status line after Reopen. For 400 ms after either answers, the second press of a double
+  tap neither presses what the change drew under it (Reopen, Edit, See) nor moves the focus.
+- **"Your account is deleted"** closes only by its own button, "Browse roles": a press
+  outside and Escape leave it, with the focus on that button (E7).
+- **"See the role" from Roles you posted** marks its history entry `from: 'posted'`, and a
+  phone's back link above the role reads "Roles you posted", which is where it goes.
 - **A reload while the session is restored** keeps the posting's heading, step and step
   list; `post.step()` returns the kept step while `signIn.state()` is `unknown` or
   `checking`, and the form returns once the session is.
-- **Roles you posted read again** (§17.6). `tidy()` calls `visit()` on each arrival at
-  the list or at a role, and a `visibilitychange` after a minute away calls
-  `readAgain()`. Reads made in the last 3 s count as the visit's own. The list is keyed
+- **Roles you posted read again** (§17.6, §17.24 E14). `tidy()` calls `visit()` on every
+  render: arriving at "Roles you posted" or at Published reads the roles again
+  (`readRoles`), and each showing of a role's list of applications (arriving, another role,
+  back from an application) reads that list again (`readList`); its count then corrects the
+  role's row. Every `visibilitychange` to visible on those screens reads both. Reads made in
+  the last 3 s count as the showing's own. The role's sentence says nothing about how many
+  applications it has until its list is read (E13). The list is keyed
   by its roles and patched by `sync`, so it stays the same node; the role pane is
   rebuilt and `render()` keeps the focus and scroll.
 - **The combobox** wires itself once on the sheet (`combo.install`). Focus opens the
