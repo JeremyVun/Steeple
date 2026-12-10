@@ -1397,13 +1397,13 @@ seeker only: every Overall 8, and round 8's finding is no reviewer's ask
 (the image on 8084, the bot check on, mail through the dev mailbox); migration 030 in the
 infra bundle; deploy on Jeremy's word; the signed-in production checks with him.
 
-Done: [~] 10 December 2026. Done locally: the image built and run on 8084 with both
-image-only groups green, the entry files served `private, no-cache`, migration 030 written
-and applied to fresh databases, the deploy steps and their checks written into
-`docs/runbooks/mvp-release.md` ("Job board polish deploy"). Not done: the bot check on in a
-local run (the image was built with it disabled; it needs Cloudflare's test keys), copying
-030 into the infra bundle, the deploy itself and the signed-in production checks, all of
-which wait for the owner's word and a committed `main`.
+Done: [~] 10 December 2026. Deployed on the owner's word from `f8b951c`: both images built
+and pushed, changesets 030 to 032 in the infra bundle, the hard redeploy succeeded, and the
+signed-out smoke checks passed, including the visitor-address check and the entry files'
+`private, no-cache` through Cloudflare (`docs/runbooks/mvp-release.md`, "Job board polish
+deploy"). Not done: the signed-in production checks, which need the owner's Google and Apple
+accounts, and the items under "Owed by the owner" in the runbook (Resend DNS, the Google
+consent screen, the Apple relay, `JOBS_OPERATOR_EMAIL`). The bot check is off in production.
 
 ## After the last phase
 

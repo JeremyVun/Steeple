@@ -167,7 +167,33 @@ From `mobile/`, run `flutter analyze` and `flutter test --concurrency=1`. In the
 run `sh stacks/postgres/scripts/test-pg-backup.sh`. Follow the existing provider runbooks
 and the deploy-stack workflow for the actual release after `main` is clean.
 
-## Job board polish deploy — prepared 10 December 2026 (not yet deployed)
+## Job board polish deploy — deployed 10 December 2026
+
+**Deployed 10 December 2026**, on the owner's word, from app `main` `f8b951c` (phases 15 to
+19k) and infra `main` `71c8ed7`; deployctl job `04919c9cf2c21829d951f639e478344e`, succeeded.
+
+- Images on `:latest`: `steeple-api`
+  `sha256:d598bbdaf023dbb05f3159e4c7521f7b2fb98eb8f073c76fb5a20acdf7a02f2d`, `steeple-jobs-web`
+  `sha256:e18fb792769afb34e5386b2d7f0620a7b6f9140b9b8a4aac9fe1288afdc75a92`. `steeple-admin`
+  was not rebuilt. The images before it are tagged `pre-polish` (the digests under "Deploy",
+  step 1).
+- Changesets 030, 031 and 032 went into the infra bundle (`check-deploy-migrations.py` PASS,
+  28 migrations); all three add nullable or defaulted columns. 033 is a dev fixture.
+- The bot check is off in production (`TURNSTILE_MODE=disabled` in infra `config.env`), and
+  the image was built to match.
+- Signed out, after the deploy: `/`, `/post`, `/api/v1/jobs`, `/sitemap.xml`, `/robots.txt`
+  200; `/role/does-not-exist` 404; `/admin` 302 to `auth.jeremyvun.com`; the live `app.js`
+  and `app.css` hash the same as the new image's and answer `cache-control: private,
+  no-cache` with `cf-cache-status: BYPASS`; the visitor-address check printed
+  `400 400 400 400 400 400 429`; headless Chrome at 1440 and 390 showed no page errors and
+  no content-policy violations on `/` and `/post` (the one console line is the 401 from
+  `POST /api/v1/auth/refresh`, which is how a signed-out visitor's restore ends), and `/post`
+  showed Continue with Google and Continue with Apple. The board holds no roles.
+- Not done: "Smoke checks, signed in (the owner)" below, and everything under "Owed by the
+  owner". `JOBS_OPERATOR_EMAIL` is still blank.
+
+What follows is the plan as prepared, kept for the record; where it says phases 15 to 19f
+and one changeset, read 15 to 19k and three.
 
 This deploy ships phases 15 to 19f of `docs/backlog/job-board/` (design §17) and one
 changeset after 029. Nothing has been deployed, committed or pushed. One change is
