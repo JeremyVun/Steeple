@@ -274,11 +274,18 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `[data-land]` field (the name when asked, else the note) or its heading; the account
   screens' heading. It acts only after the person's first key or press (`armed`), so a
   page load takes no focus. A heading given the focus gets `tabindex="-1"` and draws no
-  ring: any `h1`–`h3`, `p`, `div`, `section` or `dl` with `tabindex="-1"` draws none when
+  ring: any `h1`–`h3`, `p`, `span`, `div`, `section` or `dl` with `tabindex="-1"` draws none when
   focused (`app.css`, design §17.13), so the count after a place is chosen is not boxed;
   controls keep `:focus-visible`. The apply form's step is `signin` until the account's
   reads answer (the screen waits for them), so the form arriving is a change of step and
   the keyboard goes to the note.
+- **The note box grows** (`.js-input--note`, design §17.18), on applying and on Edit: four
+  lines tall to start (120 px), so that at 1440 × 900 "Agree and send application" is in the
+  window on arrival, then as tall as its text (`field-sizing: content`) up to
+  `max(120px, 45vh)`, past which it scrolls inside. A browser without `field-sizing` gets
+  the same from `apply.fit(scope)`, run on each keystroke, on every render of the apply form
+  and on every render `sent.js` asks for; it keeps the page's and the panel's scroll where
+  they were. The box grows downward only, so the page does not move as it grows.
 - **The frame** (U3). `index.html` keeps the order of the elements the API's role page
   shares (`RoleDocumentRendererTests` compares them), so `frame()` changes it at start
   instead: it moves `#js-nav` into `#js-left` after `#js-brand` (drawn `position: fixed`
@@ -338,10 +345,15 @@ Shared with the venue site, imported through the alias `@steeple-data`
   keydown, ... }`. `app.js` merges the actions into `ACT` and passes typing and keys on.
   `page` is what a screen may ask of the app: `render`, `commit`, `closeTransient`, `sheet`, `list`,
   `copy`, `depth()`, `reloadBoard()`, `toRole(slug)`, `toPosted(id, said)`, `toEdit(id)`.
-- **A role applied for, in a row** (`rowHTML` in `browse.js`): the pay stays in the first
-  line and "Applied" (`.js-row__tag`, a direct child of the row) sits at the right of the
-  second line under it; the row is `.is-applied`, and its employer line wraps beside the
-  tag when it must. Rows not applied for are unchanged.
+- **A role applied for, in a row** (`rowHTML` in `browse.js`, design §17.18): the pay stays
+  in the first line; the row is `.is-applied`, and its second line is `.js-row__sub`, the
+  employer line (`.js-row__meta`, inline) then "Applied" (`.js-row__tag`, floated right).
+  The employer line takes the row's whole width, under the pay too, and "Applied" sits at
+  the right of its last line, or under it at the right when that line has no room. Rows not
+  applied for are unchanged: the employer line is a direct child under both columns.
+- **A row of "Roles you applied for"** (`rowHTML(j, { status })`, `.js-row--status`) is
+  three lines: the title with the row's whole width (no pay, no "Applied"), the employer
+  line, and `.js-row__under` with one `.js-row__line`, `sent.latestLine(application)`.
 - **Apply waits for a returning visitor** (`data/returning.js`, `role.js` `applyHeld()`). A
   reload cannot know who is signed in until `session.js` has refreshed the cookie and the
   account's reads have answered, and until then the role would offer Apply to someone who
@@ -367,8 +379,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   script runs only under the Content-Security-Policy's hash of it (Serving). The applying
   suite's `hold` group samples every frame from the document's start, on the dev server and
   on the image.
-- **What was sent, opened, changed and withdrawn** (`ui/sent.js`, design §17.15 to §17.17,
-  copy deck §0 Rounds 5 to 7). An application is unopened while `openedAtUtc` is null or
+- **What was sent, opened, changed and withdrawn** (`ui/sent.js`, design §17.15 to §17.18,
+  copy deck §0 Rounds 5 to 8). An application is unopened while `openedAtUtc` is null or
   earlier than `updatedAtUtc` (`jobs.md`, "Opened"); a change keeps the opening.
   `statusLines(application, by)` is one fact to a line, by state: never opened and never
   changed, "Not opened yet"; opened and not changed since, "Opened by {Organization} on
@@ -376,17 +388,20 @@ Shared with the venue site, imported through the alias `@steeple-data`
   opening, "Opened by {Organization} on {openedDay}" then "Changes sent {updatedDay}, not
   opened yet"; changed and opened again, "Opened by {Organization} on {day}" with the later
   day. `stateHTML` passes the application's `job.employer.name` as `by` on the role page and
-  a role no longer listed; the rows pass none and read "Opened {day}" (and, after a change,
-  "Changes sent …" under it). Each line is its own block (`.js-applied__line` in
-  `p.js-applied__state`, `.js-row__line` in the row's `.js-row__under`, `linesHTML`) with
+  a role no longer listed; the row of a role no longer listed passes none and reads "Opened
+  {day}" (and, after a change, "Changes sent …" under it). A listed role's row in "Roles you
+  applied for" holds the latest fact alone (`latestLine`): "Applied {day}, not opened yet",
+  "Opened {day}" or "Changes sent {day}, not opened yet". Each line is its own block
+  (`.js-applied__line` in `p.js-applied__state`, `.js-row__line` in the row's
+  `.js-row__under`, `linesHTML`) with
   3 px between lines, so a fact that wraps does not read as two and two facts never read as
   a paragraph. The lines take the head's whole text column on desktop and wrap there
   (`text-wrap: pretty`), and inside the box on a phone; days are `dateShort(localDay(…))`,
   the reader's own, as "You applied on" is. It is drawn only from an application the account has read, so it never
   shows a guess while the reads are out. It sits under "You applied on" on the role page
   and a role no longer listed (`.js-applied__state`), and under each row of "Roles you
-  applied for" (`.js-row__under`, `rowHTML`'s `under`); "Application sent" draws none.
-  `whatHTML(application)` is the note, the file and two quiet text buttons, `#js-sent-edit`
+  applied for" (`.js-row__under`); "Application sent" draws none.
+  `whatHTML(application, alone)` is the note, the file and two quiet text buttons, `#js-sent-edit`
   "Edit" and `#js-sent-withdraw` "Withdraw" (`.js-sent__acts`), on the role page, a role no
   longer listed and "Application sent". The rows carry no buttons: a row opens the role,
   where both are.
@@ -395,15 +410,24 @@ Shared with the venue site, imported through the alias `@steeple-data`
     `applicantName`), "Your note" (`#js-c-note`, which takes the keyboard), "Résumé" with the
     stored file's name and `#js-c-file` "Choose another file" (a new file is checked by
     `refusal()` as on applying, named with `#js-c-file-remove` "Remove", which puts the
-    stored one back), the reply sentence with "Use another email for this application"
-    (`#js-c-email`, `#js-c-replyEmail`), `#js-c-problem`, then `#js-sent-save` "Send changes"
+    stored one back), the sentence of copy deck §0 Round 8 ("Your changes replace what you
+    sent, so {Organization} sees only the latest version, with {email}. Steeple does not
+    email them about changes.", without "with {email}" while the address is open in its box)
+    with "Use another email for this application" (`#js-c-email`, `#js-c-replyEmail`),
+    `#js-c-problem`, then `#js-sent-save` "Send changes"
     (busy "Sending"; the button says where the changes go) and `#js-sent-cancel` "Cancel".
     The statement is never asked again. "Send changes" sends
     `PUT /me/job-applications/{id}` with `note`, `replyEmail`, `name` whenever the name box is
     shown (an absent `name` resets it to the account's) and `resume` only when a new file
     was chosen. Sent: the block shows the answer, and its lines are the answer's own state at
-    once (after an opening, "Opened by … on {day}" then "Changes sent {day}, not opened yet"),
-    and `#js-sent-said` "Your changes were sent." takes the keyboard. Cancel sends
+    once (after an opening, "Opened by … on {day}" then "Changes sent {day}, not opened yet").
+    On the role page and a role no longer listed that last line is the answer to the press:
+    it is `#js-sent-said` (`tabindex="-1"`, `role="status"`, no ring), takes the keyboard and
+    is the one thing said; nothing is printed under Edit and Withdraw. "Application sent",
+    which shows no status, says "Your changes were sent." (`p.js-sent__said#js-sent-said`,
+    `whatHTML(…, true)`) first in the box, above the note, and it takes the keyboard. On
+    desktop the line is in the pinned head; the block holding Edit is brought into view
+    first. Cancel sends
     nothing, forgets the edit and puts the keyboard on Edit. A refused field is said at it
     (`#js-c-err-{field}`); a 413 or a code-less 400 is "too large" at the résumé; 429, a
     timeout, no connection and anything else are the deck's sentences in `#js-c-problem`
@@ -432,7 +456,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
     a second press sends nothing. Apply, change and withdraw share the API's five a minute
     per account; a 429 says "Too many attempts. Try again in a minute."
   - **Lines said after a press belong to their screen.** `tidy()`, called by every render,
-    drops "Your changes were sent." and the notice once the screen or the open role changes.
+    drops the answer to "Send changes" and the notice once the screen or the open role changes.
     Each step's block is brought into view below the desktop's pinned head (`reveal`), since
     a form that closes leaves the panel's scroll where its Save button was.
 - **"Roles you applied for"** begins with "Browse roles" (`#js-applied-back`,

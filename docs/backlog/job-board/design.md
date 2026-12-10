@@ -1965,3 +1965,37 @@ mark, not to the width of the pay above it.
 **The apply form's button is in view on arrival.** At 1440 × 900, on a role that asks
 applicants to agree, "Agree and send application" is wholly inside the window when the form
 first shows. The note box starts shorter and grows with what is typed.
+
+### 17.19 What round 8 changes (phase 19k)
+
+Round 8, the seeker's story only (`runs/council/round-8/findings.md`): every Overall 8, round
+7's five faults gone, and one finding from all four reviews. Told that "Steeple does not
+email them about changes", every reviewer asked whether an edit to an application the
+organization had already opened would ever be read. Rounds 6 and 7 answered the same doubt
+with words. The fault is the thing: the organization is not told. Final words are in copy
+deck §0, "Round 9". This overrules "No email is added" in §17.17 and "No notification and no
+email" for a change in §17.15.
+
+**A change to an application the organization has opened is sent to them.** When
+`PUT /api/v1/me/job-applications/{id}` succeeds and the employer had opened the version being
+replaced (`OpenedAtUtc` is set and is not earlier than the `UpdatedAtUtc` it had before this
+change), the role's owner gets one notification, type `jobApplicationChanged`, with an email,
+the same way a withdrawal reaches them: who changed which application, never the note, the
+reply address or the résumé, with the link to the application. A change to an application
+the employer has not opened, or has not opened since the last change, sends nothing: they
+will read the latest version when they open it, and they already hold the email that told
+them it exists. So there is at most one email for each time the employer opens the
+application. The notification names the applicant the way a withdrawal's does, so deleting
+the applicant's account removes it.
+
+**The edit form says which of the two will happen.** Above "Send changes": when the employer
+has opened the version on screen, the sentence says the changes replace what was sent and
+that Steeple emails the organization; otherwise it says the changes replace what was sent and
+the organization will see only the latest version. Neither says what Steeple does not do.
+The form decides from `openedAtUtc` and `updatedAtUtc` on the application it already holds.
+
+**The status lines are unchanged.** "Changes sent {day}, not opened yet" is now true in the
+plain sense of "sent".
+
+**Phone sign-in.** The rule under the terms line and the controls under it are as wide as the
+page's other rules.

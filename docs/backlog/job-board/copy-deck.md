@@ -333,6 +333,25 @@ round 4, ruled on 10 December. These overrule earlier rounds where they differ.*
   opened yet"; "Opened {day}"; "Changes sent {day}, not opened yet". The row no longer prints
   "Applied {day}" at its right.
 
+**Round 9 (design §17.19). Drafted with Gemini 4 Neon from the round 8 findings, ruled on
+10 December. These overrule earlier rounds where they differ.**
+
+- The email to the employer when an application they had opened is changed. Subject:
+  "Application updated: {title}". Body: "{name} updated their application for {title} at
+  {organization}." then a blank line, then "Their latest note and résumé are on Steeple,
+  under Roles you posted." Then the link line the withdrawal email uses, pointing at the
+  application. The inbox line on the venue site and the phone says the first sentence.
+  ("Updated" is the employer's word: their row already says "Updated {day}".)
+- The sentence above "Send changes" while editing a sent application, replacing Round 8's.
+  The employer has opened the version on screen: "Your changes replace what you sent, and
+  Steeple will email {Organization} to say your application changed. Your reply address is
+  {email}." Otherwise: "Your changes replace what you sent, so {Organization} will see only
+  the latest version when they open it. Your reply address is {email}." While the address
+  box is open under "Use another email for this application", the last sentence is left out.
+- The applicant's status lines do not change. Neon's "…not opened yet. Steeple emailed them."
+  is not taken: the form has said it before the press, and the line would have to be true of
+  every later change as well.
+
 ## 1. Names
 
 One thing has one name everywhere on the site.

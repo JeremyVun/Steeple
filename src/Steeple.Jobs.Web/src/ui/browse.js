@@ -178,16 +178,17 @@ export function rowHTML(j, opts) {
   let meta;
   if (j.noFixedPlace) meta = (hours ? hours + ' and remote' : 'Remote') + ' for ' + j.employer;
   else meta = (hours ? hours + ' at ' : '') + j.employer + placeTail(j);
-  const right = opts.right ? '<span class="js-row__pay is-none">' + esc(opts.right) + '</span>'
-    : '<span class="js-row__pay' + (pay ? '' : ' is-none') + '">' + (pay || 'Pay not stated') + '</span>';
-  /* A role applied for says so under its pay; its second line wraps beside that. */
-  const applied = !opts.right && appliedTo(j.id);
+  const right = opts.status ? '' : '<span class="js-row__pay' + (pay ? '' : ' is-none') + '">' + (pay || 'Pay not stated') + '</span>';
+  /* A role applied for says so at the end of the organization's line, which keeps the row's whole width;
+     on a row of "Roles you applied for" the status line says it instead. */
+  const applied = !opts.status && appliedTo(j.id);
   return '<button type="button" class="js-row' + (opts.quiet ? ' js-row--quiet' : '') + (applied ? ' is-applied' : '')
-    + (current ? ' is-current' : '') + '" data-act="row" data-role="' + esc(j.id) + '"' + (current ? ' aria-current="true"' : '') + '>'
+    + (opts.status ? ' js-row--status' : '') + (current ? ' is-current' : '') + '" data-act="row" data-role="' + esc(j.id) + '"'
+    + (current ? ' aria-current="true"' : '') + '>'
     + '<span class="js-row__title">' + esc(j.title) + '</span>' + right
-    + (meta ? '<span class="js-row__meta">' + esc(meta) + '</span>' : '')
-    + (applied ? '<span class="js-row__tag">Applied</span>' : '')
-    + (opts.under ? '<span class="js-row__under">' + opts.under.map((line) => '<span class="js-row__line">' + esc(line) + '</span>').join('') + '</span>' : '')
+    + (applied ? '<span class="js-row__sub"><span class="js-row__meta">' + esc(meta) + '</span><span class="js-row__tag">Applied</span></span>'
+      : '<span class="js-row__meta">' + esc(meta) + '</span>')
+    + (opts.status ? '<span class="js-row__under"><span class="js-row__line">' + esc(opts.status) + '</span></span>' : '')
     + '</button>';
 }
 

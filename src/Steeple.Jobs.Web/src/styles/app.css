@@ -78,7 +78,7 @@
 }
 
 /* A heading or a line the page focuses so that a screen reader reads it is not a control. */
-.js :is(h1, h2, h3, p, div, section, dl)[tabindex='-1']:focus {
+.js :is(h1, h2, h3, p, span, div, section, dl)[tabindex='-1']:focus {
   outline: none;
 }
 
@@ -1003,18 +1003,28 @@ button.js-band:hover .js-disc {
   color: var(--ink-faint);
 }
 
+.js-row__sub {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.js-row__sub .js-row__meta {
+  display: inline;
+}
+
+/* Floated after the organization's line, so it sits at the right of that line's last line, or under it when there is no room. */
 .js-row__tag {
-  grid-column: 2;
-  grid-row: 2;
+  float: right;
+  margin-left: 12px;
   color: var(--sage-deep);
   font-size: 13px;
   font-weight: 650;
-  line-height: 1.4;
-  text-align: right;
+  line-height: 19.6px;
 }
 
-.js-row.is-applied .js-row__meta {
-  grid-column: 1;
+.js-row--status .js-row__title {
+  grid-column: 1 / -1;
 }
 
 .js-row__meta {
@@ -1885,8 +1895,11 @@ button.js-band:hover .js-disc {
   opacity: 0.9;
 }
 
+/* Four lines to start, so the form's button is in view on arrival; it grows with the note (ui/apply.js fit where the browser cannot). */
 .js-input--note {
-  min-height: 168px;
+  min-height: 120px;
+  max-height: max(120px, 45vh);
+  field-sizing: content;
   resize: vertical;
 }
 
@@ -1938,6 +1951,7 @@ button.js-band:hover .js-disc {
   max-width: 32rem;
   font-size: 14px;
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .js .js-sees__change {

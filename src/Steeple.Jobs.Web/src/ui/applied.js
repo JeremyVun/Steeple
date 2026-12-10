@@ -1,4 +1,4 @@
-// "Roles you applied for": each role with the day the application was sent.
+// "Roles you applied for": each role with the latest fact about its application.
 // A row opens the role; a role that has left the board opens the
 // application's own copy of it, with what was sent.
 
@@ -8,7 +8,7 @@ import { dateShort, esc, localDay } from '../data/vocab.js';
 import { S, job } from '../state.js';
 import { rowHTML, whoLine } from './browse.js';
 import { ICON } from './icons.js';
-import { linesHTML, statusLines, withdrawnCopy } from './sent.js';
+import { latestLine, linesHTML, statusLines, withdrawnCopy } from './sent.js';
 
 const BACK = '<div class="js-backrow js-backrow--office"><button type="button" class="js-back" id="js-applied-back" data-act="home">'
   + ICON.back + '<span>Browse roles</span></button></div>';
@@ -19,8 +19,8 @@ const appliedOn = (application) => 'Applied ' + dateShort(localDay(application.a
 
 function rowFor(application) {
   const listed = application.listed ? job(application.job.slug) : null;
+  if (listed) return rowHTML(listed, { status: latestLine(application) });
   const state = statusLines(application);
-  if (listed) return rowHTML(listed, { right: appliedOn(application), under: state });
   const gone = fromWire(application.job);
   const current = S.open && S.selectedId === gone.id;
   return '<button type="button" class="js-row js-row--gone' + (current ? ' is-current' : '') + '" data-act="row" data-role="' + esc(gone.id) + '"'

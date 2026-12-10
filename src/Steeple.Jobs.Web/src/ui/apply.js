@@ -39,6 +39,19 @@ export function nameless(user) {
   return !name || (!!local && name.toLowerCase() === local.toLowerCase());
 }
 
+const SIZES_ITSELF = globalThis.CSS?.supports?.('field-sizing', 'content') ?? false;
+
+/** Each note box in `scope` made as tall as its text, within its CSS bounds, where the browser cannot do it; the page stays where it was. */
+export function fit(scope) {
+  if (SIZES_ITSELF) return;
+  scope.querySelectorAll('.js-input--note').forEach((box) => {
+    const kept = [document.scrollingElement, box.closest('.js-sheet')].filter(Boolean).map((el) => [el, el.scrollTop]);
+    box.style.height = 'auto';
+    box.style.height = box.scrollHeight + box.offsetHeight - box.clientHeight + 'px';
+    kept.forEach(([el, top]) => { el.scrollTop = top; });
+  });
+}
+
 function questions(j, user) {
   return APPLY_QUESTIONS.filter((q) => asked(q, j, { nameless: nameless(user) }));
 }
@@ -169,7 +182,7 @@ function fieldHTML(q, j) {
   }
   if (q.kind === 'longText') {
     return '<label class="js-label" for="js-q-' + q.id + '">' + ask + '</label>'
-      + '<textarea class="js-input js-input--note" id="js-q-' + q.id + '" data-apply="' + q.id + '" data-land rows="6"' + tie + ' placeholder="'
+      + '<textarea class="js-input js-input--note" id="js-q-' + q.id + '" data-apply="' + q.id + '" data-land rows="4"' + tie + ' placeholder="'
       + esc(q.hint) + '">' + value + '</textarea>' + errorSlot(q.id);
   }
   if (q.kind === 'file') {
@@ -242,6 +255,7 @@ function syncForm(el) {
   const problem = el.querySelector('#js-apply-problem');
   problem.textContent = a.problem;
   problem.hidden = !a.problem;
+  fit(el);
 }
 
 const sameAddress = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
@@ -255,7 +269,7 @@ function sentHTML(j, first) {
   return '<h1 class="js-h1" id="js-sent-title" tabindex="-1">Application sent</h1>' + whoHTML(j)
     + '<p class="js-lead">' + esc(j.employer) + ' has your application and will email ' + addressHTML(made.replyEmail)
     + ' if they want to talk.' + confirmed + '</p>'
-    + '<div class="js-applied js-apply__sent' + (sent.editing(made) ? ' is-editing' : '') + '">' + sent.whatHTML(made) + '</div>'
+    + '<div class="js-applied js-apply__sent' + (sent.editing(made) ? ' is-editing' : '') + '">' + sent.whatHTML(made, true) + '</div>'
     + '<div class="js-page__row js-page__row--go"><button type="button" class="pill js-pill" id="js-apply-done" data-act="apply-done">'
     + 'Browse roles</button><button type="button" class="js-textbtn" id="js-sent-applied" data-act="applied">Roles you applied for</button></div>';
 }

@@ -1362,8 +1362,24 @@ One agent, seeker's side only (`ui/sent.js`, `ui/applied.js`, `ui/apply.js`, `ui
 `tools/walk.mjs`): the edit form's sentence; "Your changes were sent." said once; three-line
 rows in "Roles you applied for"; the organization's line beside "Applied"; the apply form's
 button in view on arrival. No API change. Then all gates on fresh databases, a seeker-only
-council round 8 to see the fixes land, commit, push. No further rounds: the scores have not
-moved since round 3 and the first asks are the owner's rulings.
+council round 8 to see the fixes land, commit, push.
+
+Done: [x] 10 December 2026. On databases recreated from the changelog, the image rebuilt:
+`post-test` 52 groups, 1,976; `browse-test` 24 groups, 3,151; `apply-test` 35 groups, 1,484;
+`probe-test` 180, and `address` 30; lint and build clean; no .NET file changed since 19i. The
+first run of `post-test` and `apply-test` stalled together under load from other projects'
+captures on the machine and was rerun. Council round 8, seeker only: every Overall 8, the
+five faults gone, one finding for 19k (`runs/council/round-8/findings.md`).
+
+## Phase 19k — What round 8 found (design §17.19)
+
+One agent, API and both sides of the wire. `JobApplicationService.ChangeAsync` notifies the
+role's owner (`jobApplicationChanged`, with an email) when the version being replaced had
+been opened; the notification type on every client that switches on it (the venue site's
+inbox, the mobile enums, the contracts); the edit form's two sentences; the phone sign-in
+rule. Unit and integration tests for when the email is and is not sent, `apply-test` for the
+sentences and the email in the dev mailbox. Then all gates on fresh databases, a seeker-only
+round 9 to see it land, commit, push.
 
 Done: [ ]
 

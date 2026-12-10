@@ -32,7 +32,7 @@ const day = (instant) => dateShort(localDay(instant));
 /* jobs.md, "Opened": a change after the last opening is unread, and the opening is kept. */
 const changedSince = ({ openedAtUtc: opened, updatedAtUtc: updated }) => !!updated && (!opened || Date.parse(opened) < Date.parse(updated));
 
-/** The application's state, one fact to a line, naming who opened it when `by` is given (the role page) and short without (a row). */
+/** The application's state, one fact to a line, naming who opened it when `by` is given (the role page) and short without (a row of a role no longer listed). */
 export function statusLines(application, by) {
   const { openedAtUtc: opened, updatedAtUtc: updated } = application;
   const unread = updated ? ['Changes sent ' + day(updated) + ', not opened yet'] : ['Not opened yet'];
@@ -41,10 +41,21 @@ export function statusLines(application, by) {
   return changedSince(application) ? [openedOn, ...unread] : [openedOn];
 }
 
+/** The latest fact alone, for a row in "Roles you applied for". */
+export function latestLine(application) {
+  if (changedSince(application)) return 'Changes sent ' + day(application.updatedAtUtc) + ', not opened yet';
+  return application.openedAtUtc ? 'Opened ' + day(application.openedAtUtc) : 'Applied ' + day(application.appliedAtUtc) + ', not opened yet';
+}
+
 export const linesHTML = (lines, cls) => lines.map((line) => '<span class="' + cls + '">' + esc(line) + '</span>').join('');
 
+/** The status lines; just after a change was sent here, its line is the answer to the press, so it takes the focus. */
 export function stateHTML(application) {
-  return '<p class="js-applied__state">' + linesHTML(statusLines(application, application.job?.employer?.name), 'js-applied__line') + '</p>';
+  const lines = statusLines(application, application.job?.employer?.name);
+  const answered = open.get(application.id)?.said === SENT;
+  return '<p class="js-applied__state">' + lines.map((line, at) => (answered && at === lines.length - 1
+    ? '<span class="js-applied__line" id="js-sent-said" tabindex="-1" role="status">' + esc(line) + '</span>'
+    : '<span class="js-applied__line">' + esc(line) + '</span>')).join('') + '</p>';
 }
 
 function readKept(key) {
@@ -130,10 +141,12 @@ function fileRowHTML(application, e) {
 
 function emailHTML(employer, e) {
   if (!e.emailOpen) {
-    return '<p class="js-sees">' + esc(employer) + ' sees your name, ' + addressHTML(e.answers.replyEmail, ',') + ' your note and résumé. Nothing else.</p>'
+    return '<p class="js-sees">Your changes replace what you sent, so ' + esc(employer) + ' sees only the latest version, with '
+      + addressHTML(e.answers.replyEmail, '.') + ' Steeple does not email them about changes.</p>'
       + '<button type="button" class="js-textbtn js-sees__change" id="js-c-email" data-act="sent-email"' + of(e) + '>Use another email for this application</button>';
   }
-  return '<p class="js-sees">' + esc(employer) + ' sees your name, email address, note and résumé. Nothing else.</p>'
+  return '<p class="js-sees">Your changes replace what you sent, so ' + esc(employer)
+    + ' sees only the latest version. Steeple does not email them about changes.</p>'
     + '<label class="js-label js-label--tight" for="js-c-replyEmail">' + esc(ASK.replyEmail.ask) + '</label>'
     + '<input class="js-input" type="email" id="js-c-replyEmail" data-change="replyEmail"' + of(e) + ' autocomplete="email" inputmode="email"'
     + invalid('replyEmail', e) + ' value="' + esc(e.answers.replyEmail) + '">' + errorSlot('replyEmail', e);
@@ -146,7 +159,7 @@ function formHTML(application, e) {
       + 'data-change="name"' + of(e) + ' autocomplete="name"' + invalid('name', e) + ' value="' + esc(e.answers.name) + '">' + errorSlot('name', e)
     : '')
     + '<label class="js-label" for="js-c-note">' + esc(ASK.note.ask) + '</label><textarea class="js-input js-input--note" id="js-c-note" '
-    + 'data-change="note"' + of(e) + ' rows="6"' + invalid('note', e) + ' placeholder="' + esc(ASK.note.hint) + '">' + esc(e.answers.note) + '</textarea>'
+    + 'data-change="note"' + of(e) + ' rows="4"' + invalid('note', e) + ' placeholder="' + esc(ASK.note.hint) + '">' + esc(e.answers.note) + '</textarea>'
     + errorSlot('note', e)
     + '<p class="js-label" id="js-c-resume-label">' + esc(ASK.resume.ask) + '</p><p class="js-file">' + fileRowHTML(application, e) + '</p>'
     + '<input type="file" id="js-c-file-input" data-change-file' + of(e) + ' accept="' + ASK.resume.accept + '" hidden>' + errorSlot('resume', e)
@@ -169,17 +182,18 @@ function askHTML(application, e) {
     + e.busy + '">Keep application</button></div></div>';
 }
 
-/** The note and the file as sent, then Edit and Withdraw; or the form, or the question, while one is open. */
-export function whatHTML(application) {
+/** The note and the file as sent, then Edit and Withdraw; or the form, or the question, while one is open.
+    Where no status line is shown (`alone`, "Application sent"), a change just sent is said above the note. */
+export function whatHTML(application, alone) {
   const e = stateOf(application);
   if (e?.editing) return formHTML(application, e);
-  return (application.note ? '<p class="js-applied__note">' + esc(application.note) + '</p>' : '')
+  return (alone && e?.said ? '<p class="js-sent__said" id="js-sent-said" tabindex="-1" role="status">' + esc(e.said) + '</p>' : '')
+    + (application.note ? '<p class="js-applied__note">' + esc(application.note) + '</p>' : '')
     + (application.resume?.fileName ? '<p class="js-applied__file">' + esc(application.resume.fileName) + '</p>' : '')
     + (e?.asking ? askHTML(application, e)
       : '<div class="js-sent__acts"><button type="button" class="js-textbtn" id="js-sent-edit" data-act="sent-edit" data-id="' + esc(application.id)
         + '">Edit</button><button type="button" class="js-textbtn" id="js-sent-withdraw" data-act="sent-withdraw" data-id="' + esc(application.id)
-        + '">Withdraw</button></div>')
-    + (e?.said ? '<p class="js-sent__said" id="js-sent-said" tabindex="-1" role="status">' + esc(e.said) + '</p>' : '');
+        + '">Withdraw</button></div>');
 }
 
 /** The line a role shows once the application for it has gone, or ''. */
@@ -262,6 +276,11 @@ function trouble(error, otherwise) {
 }
 
 export function install(page) {
+  const draw = () => {
+    page.render();
+    apply.fit(document);
+  };
+
   /* The application has gone: the role offers Apply again, and says why. */
   function gone(application, text, answers) {
     const slug = application.job.slug;
@@ -281,7 +300,10 @@ export function install(page) {
     open.set(e.id, { ...blank(made, session.currentUser()), said: SENT });
     say();
     changedApplication(made);
-    page.render();
+    draw();
+    // On desktop the status line is in the role's head, apart from the note it answers for; both are brought into view.
+    const edit = document.getElementById('js-sent-edit');
+    if (edit) reveal(edit);
     focus('js-sent-said');
   }
 
@@ -294,12 +316,12 @@ export function install(page) {
     e.errors = check(e);
     if (Object.keys(e.errors).length) {
       if (e.errors.replyEmail) e.emailOpen = true;
-      page.render();
+      draw();
       focusFirstError(e);
       return;
     }
     e.busy = true;
-    page.render();
+    draw();
 
     const form = new FormData();
     const sent = { note: String(e.answers.note).trim(), replyEmail: String(e.answers.replyEmail).trim() };
@@ -337,7 +359,7 @@ export function install(page) {
       return;
     }
     if (error?.status === 401) {
-      page.render();
+      draw();
       return;
     }
     if (error?.status === 422 && problem?.errors) {
@@ -345,18 +367,18 @@ export function install(page) {
         e.errors[key === 'extra' ? 'note' : key] = Array.isArray(sentences) ? sentences[0] : String(sentences);
       });
       if (e.errors.replyEmail) e.emailOpen = true;
-      page.render();
+      draw();
       focusFirstError(e);
       return;
     }
     if (error?.status === 413 || (error?.status === 400 && !error.code)) {
       e.errors.resume = apply.TOO_LARGE;
-      page.render();
+      draw();
       focusFirstError(e);
       return;
     }
     e.problem = trouble(error, 'Couldn’t send your changes. Try again.');
-    page.render();
+    draw();
   }
 
   async function withdraw(id) {
@@ -365,7 +387,7 @@ export function install(page) {
     if (!e || e.busy) return;
     e.busy = true;
     e.problem = '';
-    page.render();
+    draw();
     try {
       await jobsApi.withdrawApplication(id);
       gone(application, WITHDRAWN);
@@ -377,9 +399,9 @@ export function install(page) {
         if (account.status === 'ready' && !find(id)) { gone(application, WITHDRAWN); return; }
       }
       e.busy = false;
-      if (error?.status === 401) { page.render(); return; }
+      if (error?.status === 401) { draw(); return; }
       e.problem = trouble(error, 'Couldn’t withdraw your application. Try again in a moment.');
-      page.render();
+      draw();
     }
   }
 
@@ -405,6 +427,7 @@ export function install(page) {
       const e = id && editOf(el);
       if (!e) return false;
       e.answers[id] = el.value;
+      apply.fit(el.parentElement);
       if (e.errors[id]) {
         delete e.errors[id];
         const slot = document.getElementById('js-c-err-' + id);
@@ -424,7 +447,7 @@ export function install(page) {
         if (open.get(e.id) !== e) return;
         e.file = problem ? null : file;
         if (problem) e.errors.resume = problem; else delete e.errors.resume;
-        page.render();
+        draw();
         focus(e.file ? 'js-c-file-remove' : 'js-c-file');
       });
       return true;
@@ -450,7 +473,7 @@ export function install(page) {
         });
         e.emailOpen = !e.email || e.answers.replyEmail !== e.email;
         keep(e);
-        page.render();
+        draw();
         const field = document.getElementById(document.getElementById('js-c-name') ? 'js-c-name' : 'js-c-note');
         if (!field) return;
         field.scrollIntoView({ block: 'center' });
@@ -461,7 +484,7 @@ export function install(page) {
         const found = entry(el);
         if (!found || found.e.busy) return;
         forget(found.application.id);
-        page.render();
+        draw();
         focus('js-sent-edit');
       },
       'sent-save': (el) => { void save(el.getAttribute('data-id')); },
@@ -471,7 +494,7 @@ export function install(page) {
         if (!e) return;
         e.file = null;
         delete e.errors.resume;
-        page.render();
+        draw();
         focus('js-c-file');
       },
       'sent-email': (el) => {
@@ -479,7 +502,7 @@ export function install(page) {
         if (!e) return;
         e.emailOpen = true;
         keep(e);
-        page.render();
+        draw();
         const input = document.getElementById('js-c-replyEmail');
         if (input) {
           input.focus({ preventScroll: true });
@@ -490,14 +513,14 @@ export function install(page) {
         const found = entry(el);
         if (!found) return;
         Object.assign(found.e, { asking: true, said: '', problem: '' });
-        page.render();
+        draw();
         focus('js-sent-keep');
       },
       'sent-keep': (el) => {
         const found = entry(el);
         if (!found || found.e.busy) return;
         forget(found.application.id);
-        page.render();
+        draw();
         focus('js-sent-withdraw');
       },
       'sent-withdraw-yes': (el) => { void withdraw(el.getAttribute('data-id')); },
