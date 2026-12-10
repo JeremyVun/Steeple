@@ -2296,3 +2296,22 @@ first).
   the one before.
 
 Tests go in `tools/press-test.mjs` (§17.23), pressed as the tester pressed.
+
+### 17.25 Added after the merges (phase 19n)
+
+From the orchestrator's own look at the merged posting form, built with §17.24's fixes:
+
+- **Location has no chevron.** It is a search box; a press with nothing typed opens nothing,
+  so it does not wear the mark of a list. The three real lists keep theirs.
+- **Nothing moves while the role title is typed.** "Kind of role" gives way to "Listed under
+  {kind}. Change" only when the title box is left, and a press under way on something below
+  it still lands on what was aimed at.
+
+Two faults the seeker-side fix agent saw and left, built after the employer fixes merge:
+
+- **A filter that excludes the open role (phone).** The role's card and pin do not stay on
+  the map once a filter has taken the role out of the list.
+- **The Where box offers a place whatever the filters.** A place with roles is offered even
+  when none of its roles pass the filters now set; choosing it shows the empty board for
+  that place with "Clear filters". It never says "No matching place" for a place that has
+  roles.
