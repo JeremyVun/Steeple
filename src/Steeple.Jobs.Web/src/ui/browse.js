@@ -23,7 +23,7 @@ export function placeTail(j) {
 
 export function whoLine(j) {
   if (j.noFixedPlace) return j.employer + (j.city ? '. Remote, head office in ' + townState(j.city, j.state) + '.' : '. Remote.');
-  return j.employer + placeTail(j);
+  return j.city ? j.employer + placeTail(j) : j.employer;
 }
 
 function boardAddress(whereId) {

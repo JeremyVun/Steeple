@@ -179,7 +179,7 @@ export function roleBody(employer, title, more = {}) {
   return {
     title, organization: { name: employer, kind: 'church' }, roleType: 'other', employment: 'fullTime',
     summary: 'A role made by a suite. It is published so that a page can apply for it, read its applications and close it, and it is deleted when the run ends.', place: { town: 'Leesburg', state: 'VA' },
-    statementVersion: '2026-11-21', ...more,
+    ...more,
   };
 }
 
@@ -187,6 +187,22 @@ export async function publish(who, body) {
   const made = await api('POST', '/jobs', { token: who.token, body, headers: { 'idempotency-key': crypto.randomUUID() } });
   if (made.status !== 201) throw new Error(`publishing "${body.title}" answered ${made.status}: ${JSON.stringify(made.body)}`);
   return made.body;
+}
+
+/* The rows the posting form's Location box is showing, or null when its list is closed. */
+export const locationRows = (s) => s.page.evaluate(() => {
+  const list = document.getElementById('js-f-location-list');
+  return list && !list.hidden ? [...list.children].map((row) => row.innerText.trim()) : null;
+});
+
+export const rowsHold = (s, label) => s.page.waitForFunction((want) => [...document.querySelectorAll('#js-f-location-list .js-combo__opt')]
+  .some((row) => row.innerText.trim() === want), { timeout: 10000 }, label).then(() => s.settle(60));
+
+/* Answer Location as a person does: type, wait for the rows, press the one that reads `label`. */
+export async function chooseLocation(s, typed, label = typed) {
+  await s.type('#js-f-location', typed);
+  await rowsHold(s, label);
+  await s.press(`#js-f-location-opt-${(await locationRows(s)).indexOf(label)}`, { wait: 250 });
 }
 
 export async function applyOverApi(who, slug, bytes, fileName) {

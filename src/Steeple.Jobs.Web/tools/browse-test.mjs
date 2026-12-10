@@ -2377,13 +2377,13 @@ async function tabThrough(s, t, label) {
   t.ok(lost.length === 0, `${label}: the focused control is on screen`, [...new Set(lost)].slice(0, 6));
 }
 
-/* The API's printed role and the app's panel put the head, Apply, the share button, "Show on the map", the facts
-   and the statement's control in the same places, so nothing above the fold moves when the app takes over (web-jobs.md, Serving). */
+/* The API's printed role and the app's panel put the head, Apply, the share button, "Show on the map" and the facts
+   in the same places, so nothing above the fold moves when the app takes over (web-jobs.md, Serving). */
 GROUPS.handoff = async (t) => {
-  const job = wire.placed.filter(inRegion).find((one) => one.statementOfFaith === true);
-  if (!t.ok(!!job, 'the seed has a placed role in the region that asks applicants to agree with the statement')) return;
+  const job = wire.placed.filter(inRegion)[0];
+  if (!t.ok(!!job, 'the seed has a placed role in the region')) return;
   const PARTS = ['.js-back', '.js-role__title', '.js-role__who', '.js-role__acts .js-apply', '.js-role__acts .js-share', '.js-stick .pill--primary',
-    '.js-role__main > .js-act .js-share', '.js-role__main > .js-act .js-near', '.js-facts', '.js-statement > summary', '#js-role-body'];
+    '.js-role__main > .js-act .js-share', '.js-role__main > .js-act .js-near', '.js-facts', '#js-role-body'];
   const spots = (s) => s.page.evaluate((parts) => {
     const out = {};
     const take = (name, el) => {
@@ -2400,7 +2400,7 @@ GROUPS.handoff = async (t) => {
       const el = [...document.querySelectorAll(`#js-sheet ${sel}`)].find((one) => one.getBoundingClientRect().width > 0);
       if (el) words[sel] = el.innerText.trim();
     });
-    return { key: document.getElementById('js-sheet').dataset.key ?? null, out, words, open: !!document.querySelector('#js-sheet details.js-statement[open]') };
+    return { key: document.getElementById('js-sheet').dataset.key ?? null, out, words };
   }, PARTS);
   for (const frame of ['desktop', 'phone']) {
     // The printed page alone: the app's entry file answers with nothing.
@@ -2416,7 +2416,6 @@ GROUPS.handoff = async (t) => {
     const after = await spots(s);
     t.eq([before.key, after.key], ['printed-role', null], `${frame}: measured on the API's printed role, then on the app's own panel`);
     t.ok(Object.keys(after.out).length >= 8, `${frame}: the head, Apply and the facts are above the fold`, Object.keys(after.out));
-    t.ok(!!after.out['.js-statement > summary'] && !after.open, `${frame}: the statement's control is above the fold, closed`, after.open);
     if (frame === 'phone') t.ok(!!after.out['.js-role__main > .js-act .js-near'], 'phone: "Show on the map" is above the fold');
     t.eq(before.out, after.out, `${frame}: nothing above the fold moves when the app takes over ([left, top, height] of each)`);
     t.eq(before.words, after.words, `${frame}: the back link, the employer line and the facts read the same before and after`);
@@ -2741,7 +2740,7 @@ async function onPostStep(s, step) {
     window.history.replaceState(Object.assign({}, window.history.state, { post: one.step }), '');
   }, {
     mode: 'blank', step, url: '', editId: null, attempt: null, seen: STEPS.map(([id]) => id),
-    draft: { pick: '', employer: 'Shell Church', kind: 'church', confirmed: true, title: 'Verger', roleType: 'other', employment: 'fullTime', city: 'Leesburg', state: 'VA', summary: 'A role the shell group writes.' },
+    draft: { pick: '', employer: 'Shell Church', kind: 'church', title: 'Verger', roleType: 'other', employment: 'fullTime', location: { label: 'Leesburg, VA', town: 'Leesburg', state: 'VA' }, locationText: 'Leesburg, VA', summary: 'A role the shell group writes.' },
   });
   await s.reload();
   await s.page.waitForFunction((want) => window.__probe().step === want, { timeout: 10000 }, step);
@@ -2906,6 +2905,70 @@ GROUPS.pinsheet = async (t) => {
       still(t, `${frame}, Close after ${label}`, zoomed, await s.map());
     }
     await s.close();
+  }
+};
+
+/* Design §17.21 A, with a real pointer: a press on the Where box opens its offers whether it holds the region or an answer chosen
+   from them, a press while they are open leaves them open, and the tradition list takes a press and a choice. */
+GROUPS.lists = async (t) => {
+  const offers = (s) => s.page.evaluate(() => {
+    const list = document.getElementById('js-suggest-list');
+    if (!list || !list.getClientRects().length) return null;
+    return [...list.querySelectorAll('.js-suggest__item')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return r.height > 0 && !!at && el.contains(at);
+    }).map((el) => el.children[0].innerText);
+  });
+  const keyboardIn = (s) => s.page.evaluate(() => document.activeElement?.id ?? null);
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, '/', t);
+    const town = wire.placed.filter(inRegion)[0].place.town;
+    try {
+      await s.press('#js-where', { wait: 200 });
+      const first = await offers(s);
+      t.ok(first?.length > 1 && await keyboardIn(s) === 'js-where-input', `${frame}: a press on the Where box opens its offers, uncovered, with the keyboard in the box`, first);
+      await s.press('#js-where-input', { wait: 200 });
+      t.eq(await offers(s), first, `${frame}: a press on the box while they are open leaves them open`);
+      await s.page.keyboard.type(town.slice(0, 4).toLowerCase());
+      await s.settle(150);
+      const typed = await offers(s);
+      const at = typed?.findIndex((name) => name.startsWith(town)) ?? -1;
+      if (!t.ok(at >= 0, `${frame}: typing "${town.slice(0, 4).toLowerCase()}" offers ${town}`, typed)) continue;
+      await s.press('#js-suggest .js-suggest__item', { nth: at, wait: 500 });
+      const answer = await s.text('#js-where');
+      t.ok(!await s.exists('#js-where-input') && answer.includes(town), `${frame}: a press on that offer makes it the answer and closes the box`, answer);
+      await s.save('19m-where-answer');
+
+      await s.press('#js-where', { wait: 200 });
+      const again = await offers(s);
+      t.ok(again?.length > 1 && await keyboardIn(s) === 'js-where-input', `${frame}: a press on the Where box with an answer in it opens its offers`, again);
+      await s.save('19m-where-open-again');
+      await s.press('#js-where-input', { wait: 200 });
+      t.eq(await offers(s), again, `${frame}: and a second press leaves them open`);
+      await s.key('Escape', 200);
+      t.eq([await s.exists('#js-where-input'), await s.text('#js-where')], [false, answer], `${frame}: Escape closes them and keeps the answer`);
+      await s.press('#js-where', { wait: 200 });
+      t.eq(await offers(s), again, `${frame}: and the next press opens them again`);
+      await s.key('Escape', 200);
+
+      // A desktop browser's own list, once a pointer opens it, is outside the page and takes no keys from this harness, so there
+      // a second press closes it and its entries are reached by their first letter; a phone's is pressed open and chosen from.
+      await s.press('#js-filters-open', { wait: 300 });
+      const names = await s.page.evaluate(() => [...document.querySelectorAll('#js-tradition option')].map((o) => o.value));
+      await s.press('#js-tradition', { wait: 200, scroll: true });
+      t.eq(await keyboardIn(s), 'js-tradition', `${frame}: a press on the tradition list gives it the keyboard`);
+      if (s.phone) {
+        await s.key('ArrowDown', 80);
+        await s.key('Enter', 300);
+      } else {
+        await s.press('#js-tradition', { wait: 200 });
+        await s.page.keyboard.type(names[1][0].toLowerCase());
+        await s.settle(300);
+      }
+      const chosen = await s.page.evaluate(() => document.getElementById('js-tradition').value);
+      t.ok(names.slice(1).includes(chosen) && (await s.probe()).filters.includes(chosen), `${frame}: and a choice from it filters the board`, { chosen, filters: (await s.probe()).filters });
+    } finally { await s.close(); }
   }
 };
 

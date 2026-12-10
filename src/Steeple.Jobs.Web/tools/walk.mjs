@@ -14,8 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STATEMENT } from '../src/data/questions.js';
-import { API, api, clientAddress, mailbox, main, open, pdfBytes, person, sleep } from './suite.mjs';
+import { API, api, chooseLocation, clientAddress, mailbox, main, open, pdfBytes, person, sleep } from './suite.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'runs', 'walk', process.env.STEEPLE_WALK_OUT ?? 'latest');
@@ -45,7 +44,6 @@ async function applyWithNote(who, slug, note, fileName) {
   form.append('replyEmail', who.email);
   form.append('resume', new Blob([pdfBytes(`${who.name}. Worship leader, six years.`)]), fileName);
   form.append('extra', '{}');
-  form.append('statementVersion', STATEMENT.version);
   const response = await fetch(`${API}/api/v1/jobs/${slug}/applications`, {
     method: 'POST', body: form, headers: { authorization: `Bearer ${who.token}`, 'x-forwarded-for': clientAddress() },
   });
@@ -124,9 +122,6 @@ async function seek(t, frame) {
     });
     if (await w.down(520)) await w.step('role-lower', 'Scrolled down.');
     if (await w.down(3000)) await w.step('role-foot', 'Scrolled to the end.');
-    if (await s.exists('.js-statement summary')) {
-      await w.step('statement-open', 'Pressed “Read the statement”.', () => w.tap('.js-statement summary', 300));
-    }
     await w.step('apply-signin', 'Pressed the apply button.', async () => {
       await s.press((await s.exists('#js-apply-foot')) ? '#js-apply-foot' : '#js-apply', { wait: 500 });
     });
@@ -228,14 +223,12 @@ async function post(t, frame) {
       await w.blur();
     });
     if (await w.down(3000)) await w.step('org-foot', 'Scrolled to the end.');
-    await w.step('org-confirmed', 'Ticked the box.', async () => { await s.press('#js-confirm', { wait: 300 }); });
     await w.step('role', 'Pressed Next.', async () => { await next(); });
-    await w.step('role-filled', 'Typed the title "Worship Leader", pressed Part-time, typed 20 hours a week, typed the town and chose the state.', async () => {
+    await w.step('role-filled', 'Typed the title "Worship Leader", pressed Part-time, typed 20 hours a week, typed “leesburg” in Location and pressed “Leesburg, VA”.', async () => {
       await s.type('#js-f-title', 'Worship Leader');
       await s.press('#js-hours-partTime', { wait: 200 });
       await s.type('#js-f-hours', '20');
-      await s.type('#js-f-city', 'Ashburn');
-      await s.pick('#js-f-state', 'VA');
+      await chooseLocation(s, 'leesburg', 'Leesburg, VA');
       await w.blur(); await w.top();
     });
     if (await w.down(3000)) await w.step('role-foot', 'Scrolled to the end.');

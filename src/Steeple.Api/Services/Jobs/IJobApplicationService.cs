@@ -47,10 +47,9 @@ public interface IJobApplicationService
 /// <param name="Resume">The uploaded file's bytes from their start, or null when none was attached.</param>
 /// <param name="TurnstileToken">Read when applying; a change does not read it.</param>
 /// <param name="Name">The name the applicant typed, or null when the form sent none and the account's name is used.</param>
-/// <param name="StatementVersion">The statement of faith's version the applicant agreed to; read only when applying to a role that asks.</param>
 public sealed record JobApplicationSubmission(
     string? Note, string? ReplyEmail, string? Extra, Stream? Resume, string? ResumeFileName, string? TurnstileToken,
-    string? Name = null, string? StatementVersion = null);
+    string? Name = null);
 
 /// <summary>A résumé on its way out. The caller disposes <paramref name="Content"/>.</summary>
 /// <param name="Inline">True when it may open on the page; false when it must be saved.</param>

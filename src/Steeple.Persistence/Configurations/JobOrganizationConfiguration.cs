@@ -20,18 +20,11 @@ public class JobOrganizationConfiguration : IEntityTypeConfiguration<JobOrganiza
         builder.Property(o => o.Tradition).HasMaxLength(80);
         builder.Property(o => o.Website).HasMaxLength(300);
         builder.Property(o => o.About).HasMaxLength(1500);
-        builder.Property(o => o.StatementVersion).HasMaxLength(50);
 
         builder
             .HasOne(o => o.Owner)
             .WithMany()
             .HasForeignKey(o => o.OwnerUserId)
             .OnDelete(DeleteBehavior.Cascade);
-
-        builder
-            .HasOne<User>()
-            .WithMany()
-            .HasForeignKey(o => o.AffirmedByUserId)
-            .OnDelete(DeleteBehavior.SetNull);
     }
 }

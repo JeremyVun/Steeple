@@ -110,11 +110,6 @@ export function hoursNoteBeyond(job) {
   return /[\p{L}\p{N}]/u.test(note.replace(figure, '')) ? note : null;
 }
 
-/* The statement-of-faith fact for a role that asks (true), says it does not (false), or says neither (RoleText.StatementOfFaith). */
-export function statementFact(asks) {
-  return asks === true ? 'Applicants must agree' : asks === false ? 'Not required of applicants' : 'Not stated';
-}
-
 export function esc(text) {
   return String(text == null ? '' : text)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -123,6 +118,12 @@ export function esc(text) {
 /* "Town, ST", held together across a line break. */
 export function townState(town, state) {
   return town + ',\u00a0' + state;
+}
+
+/* A role's street address in full, its town, state and postcode held together (RoleText.Address); null for a role with none. */
+export function addressFact(job) {
+  if (job.noFixedPlace || !job.addressLine) return null;
+  return job.addressLine + ', ' + townState(job.city, job.state) + (job.postcode ? '\u00a0' + job.postcode : '');
 }
 
 /* An email address stays whole on its line, and breaks anywhere only when no line can hold it (styles/app.css). */

@@ -148,7 +148,6 @@ public sealed class AdminJobsIntegrationTests(PostgresDatabaseFixture database)
             Assert.All(first.Jobs.Skip(1), row => Assert.Equal(0, row.Applications));
             Assert.Equal($"Adminpage {graph.Marker}, VA", first.Jobs[0].Town);
             Assert.Equal(graph.Organization.Name, first.Jobs[0].Employer);
-            Assert.Equal(graph.Organization.AffirmedAtUtc, first.Jobs[0].StatementConfirmedAt);
 
             var second = workspace.Jobs(graph.Marker, 2);
             Assert.Equal(graph.JobIds[^1], Assert.Single(second.Jobs).Id);
@@ -183,7 +182,6 @@ public sealed class AdminJobsIntegrationTests(PostgresDatabaseFixture database)
         var organization = new JobOrganization
         {
             Id = Guid.NewGuid(), OwnerUserId = owner.Id, Name = $"Admin Page Chapel {marker}", Kind = JobEmployerKind.Church,
-            StatementVersion = "2026-11-21", AffirmedAtUtc = now.AddDays(-3), AffirmedByUserId = owner.Id,
             CreatedAtUtc = now, UpdatedAtUtc = now,
         };
         var place = new JobPlace

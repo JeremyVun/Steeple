@@ -379,9 +379,7 @@ Employer, with Google:
    Do the same with a second Google account that is not the developer's: this proves the
    consent screen is published.
 2. Choose "Fill in from a link" with the JazzHR address in `audit-integrations.md` §6.
-   Then finish the steps:
-   - Leave the statement of faith ticked.
-   - Reload once mid-way; nothing typed is lost.
+   Then finish the steps. Reload once mid-way; nothing typed is lost.
 3. Publish. Check:
    - The role is on the board.
    - Its `/role/<slug>` page shows the organization's website as its host.

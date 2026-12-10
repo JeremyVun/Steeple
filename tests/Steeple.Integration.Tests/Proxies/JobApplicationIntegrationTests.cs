@@ -427,40 +427,21 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
     }
 
     [Fact]
-    public async Task Http_ARoleThatAsksForAgreement_TakesTheCurrentVersionOnly_AndStoresIt()
+    public async Task Http_AStatementVersionSentByAnOlderPage_IsIgnored_AndNoAnswerCarriesOne()
     {
         await using var host = await StartHostAsync();
         var owner = await NewAccountAsync();
         var seeker = await NewAccountAsync();
-        var asking = await NewJobAsync(owner, role => role.StatementOfFaith = true);
-        var notAsking = await NewJobAsync(owner, role => role.StatementOfFaith = false);
-        var token = host.Token(userId: seeker.Id);
-        var path = $"/api/v1/jobs/{asking.Slug}/applications";
+        var job = await NewJobAsync(owner);
+        var form = Form();
+        form.Add(new StringContent("2026-11-21"), "statementVersion");
 
-        using var missing = await AssertProblemAsync(
-            await host.Send(HttpMethod.Post, path, token, Form()), HttpStatusCode.UnprocessableEntity, "affirmation_required");
-        using var old = await AssertProblemAsync(
-            await host.Send(HttpMethod.Post, path, token, Form(statementVersion: "2025-01-01")), HttpStatusCode.BadRequest, "invalid_statement");
-        using var fieldsFirst = await AssertProblemAsync(
-            await host.Send(HttpMethod.Post, path, token, Form(note: null)), HttpStatusCode.UnprocessableEntity, "validation_failed");
-        using var agreed = await host.Send(HttpMethod.Post, path, token, Form(statementVersion: JobStatement.CurrentVersion));
-        using var ignored = await host.Send(
-            HttpMethod.Post, $"/api/v1/jobs/{notAsking.Slug}/applications", token, Form(statementVersion: "2025-01-01"));
+        using var sent = await host.Send(HttpMethod.Post, $"/api/v1/jobs/{job.Slug}/applications", host.Token(userId: seeker.Id), form);
 
-        Assert.Equal("To apply, you need to agree with this statement.", missing.RootElement.GetProperty("detail").GetString());
-        Assert.Equal(
-            "The statement of faith has changed. Reload the page and read it again.", old.RootElement.GetProperty("detail").GetString());
-        Assert.All([missing, old], problem =>
-            Assert.Equal(JobStatement.CurrentVersion, problem.RootElement.GetProperty("statementVersion").GetString()));
-        Assert.Equal((HttpStatusCode.Created, HttpStatusCode.Created), (agreed.StatusCode, ignored.StatusCode));
-        Assert.DoesNotContain("statementVersion", await agreed.Content.ReadAsStringAsync());
-        await using var db = CreateContext();
-        var stored = await db.JobApplications.Where(application => application.ApplicantUserId == seeker.Id)
-            .ToDictionaryAsync(application => application.JobId, application => application.StatementVersion);
-        Assert.Equal(JobStatement.CurrentVersion, stored[asking.Id]);
-        Assert.Null(stored[notAsking.Id]);
-        using var received = await host.Send(HttpMethod.Get, $"/api/v1/me/jobs/{asking.Id}/applications", host.Token(userId: owner.Id));
-        Assert.DoesNotContain("statementVersion", await received.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Created, sent.StatusCode);
+        Assert.DoesNotContain("statement", await sent.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        using var received = await host.Send(HttpMethod.Get, $"/api/v1/me/jobs/{job.Id}/applications", host.Token(userId: owner.Id));
+        Assert.DoesNotContain("statement", await received.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -1022,15 +1003,9 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
 
     private static MultipartFormDataContent Form(
         string? note = "I would like to apply.", string? replyEmail = "seeker@example.org", string? extra = null,
-        byte[]? file = null, string fileName = "my cv.pdf", string claimedType = "application/pdf", string? name = null,
-        string? statementVersion = null)
+        byte[]? file = null, string fileName = "my cv.pdf", string claimedType = "application/pdf", string? name = null)
     {
         var form = new MultipartFormDataContent();
-        if (statementVersion is not null)
-        {
-            form.Add(new StringContent(statementVersion), "statementVersion");
-        }
-
         if (name is not null)
         {
             form.Add(new StringContent(name), "name");
@@ -1195,8 +1170,7 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
             organization = new JobOrganization
             {
                 Id = Guid.NewGuid(), OwnerUserId = owner.Id, Name = $"Applied Chapel {Guid.NewGuid():N}"[..23],
-                Kind = JobEmployerKind.Church, StatementVersion = JobStatement.CurrentVersion, AffirmedAtUtc = now,
-                AffirmedByUserId = owner.Id, CreatedAtUtc = now, UpdatedAtUtc = now,
+                Kind = JobEmployerKind.Church, CreatedAtUtc = now, UpdatedAtUtc = now,
             };
             db.JobOrganizations.Add(organization);
         }

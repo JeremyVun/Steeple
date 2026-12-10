@@ -90,7 +90,6 @@ public sealed record AdminJobRow(
     DateTimeOffset PostedAt,
     AdminJobStatus Status,
     int Applications,
-    DateTimeOffset? StatementConfirmedAt,
     string? TakenDownBy);
 
 /// <summary>One page of roles, newest first, with the search that produced it.</summary>

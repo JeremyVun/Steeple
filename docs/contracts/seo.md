@@ -347,21 +347,15 @@ date, because the page prints the employer's own text too. `robots.txt` and the 
   again), HTML-encoded in `href`: the last line of the "About {employer}" block,
   `<p class="js-role__site"><a href="…" rel="noopener nofollow">{host}</a></p>`, the host
   without a leading `www.`. The block is drawn when the employer has `about` text or a website.
-- The "Statement of faith" fact (design §17.11). For a role that asks applicants to agree,
-  its `<dd>` is the value, then a native `<details>` that opens Steeple's statement under the
-  row without script; both labels are printed and the site's CSS shows one by
-  `details[open]`. Exactly, the app printing the same:
-  `<dd><span class="js-fact__value">Applicants must agree</span> <details class="js-statement"><summary><span class="js-statement__show">Read the statement</span><span class="js-statement__hide">Hide the statement</span></summary><blockquote class="js-quote">{JobStatement.Text, HTML-encoded}</blockquote><p class="js-statement__who">Steeple’s statement of faith. Every organization on Steeple agrees with it, and {Employer.Name, HTML-encoded} asks applicants to agree too.</p></details></dd>`
-  (the words since design §17.13, phase 19e; the closing line since §17.14, phase 19f, and
-  with a blank name it ends "…agrees with it."; `statementHTML(organization)` in the job site
-  prints the same, and browse `handoff` and apply `facts` compare them).
-  A role that does not ask prints "Not required of applicants", and one that did not say "Not
-  stated" (`is-none`), each a plain value with no `<details>` (`RoleText.StatementOfFaith`:
-  true, false, null; design §17.16, phase 19h). The statement is not in the
-  `JobPosting` data or the bootstrap JSON (`jobs.md`, "The statement of faith").
+- The "Location" fact (design §17.21 C): for a role that is not remote and has a street
+  address, the whole address, `25 W Market St, Leesburg, VA 20176`, the town, state and
+  postcode joined by no-break spaces (`RoleText.Address`; `addressFact` in the job site's
+  `vocab.js` prints the same, and apply `facts` compares them). A role placed by its town
+  alone has no such row. Nothing on the page speaks of a statement to agree with (design
+  §17.21 B, which removed that fact and its control).
 - The apply link says "Apply" and nothing under it explains it (design §17.3).
-- The facts, in order: Workplace (a remote role only), Pay, Employment, Closes, Posted,
-  Tradition, Statement of faith, Housing (provided only). A fact that says nothing is not a row
+- The facts, in order: Workplace (a remote role only), Location (a street address only), Pay,
+  Employment, Closes, Posted, Tradition, Housing (provided only). A fact that says nothing is not a row
   (design §17.16): "Closes" is printed only for a closing date or "Open until filled", and
   "Tradition" only when the employer gave one. "Pay" stays and says "Not stated" (`is-none`),
   because its absence is what a seeker looks for. The structured data does not change with these
@@ -402,7 +396,7 @@ and `title`; and as recommended: `applicantLocationRequirements`, `baseSalary`, 
 | `workHours` | only when the role states hours a week and is not full-time: `"20 hours a week"` (`"1 hour a week"` for one) |
 | `employmentType` | `fullTime` `FULL_TIME`, `partTime` and `bivocational` `PART_TIME`, `interim` `TEMPORARY`, `contract` `CONTRACTOR`, anything else `OTHER` |
 | `hiringOrganization` | `Organization` with `name`; `sameAs` only when the website is an absolute http(s) address |
-| `jobLocation` | `Place` with a `PostalAddress` of town, state and `addressCountry: US` (placed roles only; the board is US-only) |
+| `jobLocation` | `Place` with a `PostalAddress` of town (`addressLocality`), state (`addressRegion`) and `addressCountry: US`, and for a role with a street address its `streetAddress` and, when it has one, `postalCode` (placed roles only; the board is US-only) |
 | `jobLocationType`, `applicantLocationRequirements` | `TELECOMMUTE` and `Country` `USA`, for a remote role, which states no `jobLocation` even when it names a head office |
 | `baseSalary` | only when pay is stated: `MonetaryAmount` in `USD`, `minValue` and `maxValue` for a range or `value` for one figure, `unitText` `YEAR`, `MONTH` or `HOUR` |
 | `identifier` | `PropertyValue`: the employer's name and the slug |

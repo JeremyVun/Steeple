@@ -269,7 +269,8 @@ public class ManageIdempotencyIntegrationTests
         public Task<GeoPoint?> GeocodeAsync(string address, CancellationToken ct = default) =>
             Task.FromResult<GeoPoint?>(new GeoPoint(38.60, -77.60));
 
-        public Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(string text, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(
+            string text, bool unitedStatesOnly = false, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<AddressSuggestion>>([]);
     }
 

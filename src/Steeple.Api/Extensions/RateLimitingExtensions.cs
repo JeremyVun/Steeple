@@ -82,6 +82,12 @@ public static class RateLimitPolicies
     /// fetch a page from the internet, so it is the tightest public policy.
     /// </summary>
     public const string JobsImport = "jobs-import";
+
+    /// <summary>
+    /// Per-account limiter for the posting form's place suggestions. Each call reaches the metered
+    /// geocoder; its own budget so typing an address never spends the account's reads.
+    /// </summary>
+    public const string JobsPlaces = "jobs-places";
 }
 
 /// <summary>
@@ -107,6 +113,7 @@ public static class RateLimitingExtensions
     private const int JobsPostPermitLimit = 10;
     private const int JobsApplyPermitLimit = 5;
     private const int JobsImportPermitLimit = 6;
+    private const int JobsPlacesPermitLimit = 60;
     private const int GlobalPermitLimit = 300;
 
     // Both policies share a 1-minute window, which keeps the single OnRejected Retry-After honest.
@@ -275,6 +282,16 @@ public static class RateLimitingExtensions
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = JobsPostPermitLimit,
+                        Window = Window,
+                        QueueLimit = 0,
+                    }));
+
+            options.AddPolicy(RateLimitPolicies.JobsPlaces, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: context.User.FindFirst("sub")?.Value ?? ClientIp(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = JobsPlacesPermitLimit,
                         Window = Window,
                         QueueLimit = 0,
                     }));

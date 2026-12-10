@@ -26,14 +26,15 @@ public sealed class EfJobRepository(SteepleDbContext db) : IJobRepository
                 job.HoursPerWeek,
                 job.Place == null
                     ? null
-                    : new ListedJobPlace(job.Place.Town, job.Place.State, job.Place.Latitude, job.Place.Longitude, job.Place.AreaKey),
+                    : new ListedJobPlace(
+                        job.Place.Town, job.Place.State, job.Place.Latitude, job.Place.Longitude, job.Place.AreaKey,
+                        job.AddressLine, job.Postcode, job.Latitude, job.Longitude),
                 job.IsRemote,
                 job.PayMin,
                 job.PayMax,
                 job.PayPeriod,
                 job.PayText,
                 job.Housing,
-                job.StatementOfFaith,
                 job.ClosingDate,
                 job.NoClosingDate,
                 job.PublishedAtUtc))

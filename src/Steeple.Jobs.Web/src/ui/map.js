@@ -37,9 +37,12 @@ function selectedJob() {
   return job && !job.noFixedPlace ? job : null;
 }
 
+/* The open role's pin stands at its street address when it has one, else at its town's centre. */
+const pinPoint = (job) => job.at ?? job;
+
 function pinLatLng() {
   const job = selectedJob();
-  return job ? L.latLng(job.lat, job.lng) : null;
+  return job ? L.latLng(pinPoint(job).lat, pinPoint(job).lng) : null;
 }
 
 function focusLatLng() {
@@ -117,8 +120,9 @@ function items() {
     if (level === 'place') placeId = t.town.area === REGION_ID ? null : t.town.area;
     if (level === 'region') placeId = inRegion(t.town.state) ? REGION_ID : t.town.area;
     if (!placeId) {
+      const at = key === selectedTown ? pinPoint(selected) : t.town;
       out.push({
-        key: 'town:' + key, kind: 'town', id: key, lat: t.town.lat, lng: t.town.lng,
+        key: 'town:' + key, kind: 'town', id: key, lat: at.lat, lng: at.lng,
         name: t.town.name, full: t.town.name + ', ' + t.town.state, count: t.kept.length, hiddenCount: t.hidden.length,
         away: !all.some(here), pinned: key === selectedTown, focus: view.focusTowns.indexOf(key) !== -1,
       });
@@ -135,7 +139,7 @@ function items() {
   if (selected && !out.some((item) => item.pinned)) {
     const own = towns[selectedTown];
     out.push({
-      key: 'town:' + selectedTown, kind: 'town', id: selectedTown, lat: selected.lat, lng: selected.lng,
+      key: 'town:' + selectedTown, kind: 'town', id: selectedTown, lat: pinPoint(selected).lat, lng: pinPoint(selected).lng,
       name: selected.city, full: selected.city + ', ' + selected.state, count: own ? own.kept.length : 0,
       hiddenCount: own ? own.hidden.length : 0, away: false, pinned: true, focus: false,
     });
@@ -445,7 +449,7 @@ function place() {
 function fit() {
   const pts = view.frame.map((job) => [job.lat, job.lng]);
   const selected = selectedJob();
-  if (selected && view.fitSelected) pts.push([selected.lat, selected.lng]);
+  if (selected && view.fitSelected) pts.push([pinPoint(selected).lat, pinPoint(selected).lng]);
   const spread = pts.some((p) => p[0] !== pts[0][0] || p[1] !== pts[0][1]);
   const whole = !pts.length && view.where.bounds;
   if (!spread && !whole) {

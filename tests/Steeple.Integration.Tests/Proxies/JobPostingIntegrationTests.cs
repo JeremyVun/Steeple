@@ -36,22 +36,19 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
     }
 
     [Fact]
-    public async Task TwoPublishesForOneOrganization_ConfirmTheStatementOnce()
+    public async Task TwoPublishesUnderOneNameInAnyCapitals_ShareOneOrganization()
     {
         var owner = await NewAccountAsync();
-        var name = UniqueName("Confirm Once Chapel");
+        var name = UniqueName("Share Once Chapel");
 
         var first = await PublishAsync(owner, Role(name));
-        var second = await PublishAsync(owner, Role(name.ToUpperInvariant()) with { Title = "Organist", StatementVersion = null });
+        var second = await PublishAsync(owner, Role(name.ToUpperInvariant()) with { Title = "Organist" });
 
         Assert.True(first.Value!.Created);
         Assert.True(second.Value!.Created);
         await using var db = CreateContext();
         var organization = await db.JobOrganizations.SingleAsync(o => o.OwnerUserId == owner);
-        Assert.Equal((JobStatement.CurrentVersion, owner), (organization.StatementVersion, organization.AffirmedByUserId));
-        Assert.True(organization.AffirmedAtUtc <= first.Value.Resource.PublishedAtUtc);
         Assert.Equal(2, await db.Jobs.CountAsync(job => job.OrganizationId == organization.Id));
-        Assert.Single(_analytics.Names, "organization_affirmed");
     }
 
     [Fact]
@@ -68,7 +65,6 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
         await using var db = CreateContext();
         var organization = await db.JobOrganizations.SingleAsync(o => o.OwnerUserId == owner);
         Assert.Equal(2, await db.Jobs.CountAsync(job => job.OrganizationId == organization.Id));
-        Assert.Single(_analytics.Names, "organization_affirmed");
     }
 
     [Fact]
@@ -112,11 +108,9 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
 
         var ruths = await PublishAsync(ruth, Role(name), key);
 
-        var unconfirmed = await PublishAsync(sam, Role(name) with { StatementVersion = null });
         var sams = await PublishAsync(sam, Role(name), key);
         var samsAgain = await PublishAsync(sam, Role(name), key);
 
-        Assert.Equal(JobPostingErrorCodes.AffirmationRequired, unconfirmed.Error?.Code);
         Assert.True(sams.Value?.Created, sams.Error?.Detail);
         Assert.NotEqual(ruths.Value!.Resource.Id, sams.Value!.Resource.Id);
         Assert.Equal((false, sams.Value.Resource.Id), (samsAgain.Value!.Created, samsAgain.Value.Resource.Id));
@@ -217,7 +211,7 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
         var mine = await WithServiceAsync(service => service.GetMineAsync(owner));
         var row = Assert.Single(mine.Items);
         Assert.Equal((role.Id, "closed", 1), (row.Id, row.Status, row.ApplicationCount));
-        Assert.True(Assert.Single(mine.Organizations).StatementConfirmed);
+        Assert.Single(mine.Organizations);
         Assert.Empty((await WithServiceAsync(service => service.GetMineAsync(applicant))).Items);
 
         var reopened = await WithServiceAsync(service => service.ReopenAsync(owner, role.Id, null));
@@ -255,7 +249,8 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
             (item.GetProperty("status").GetString(), item.GetProperty("employer").GetProperty("name").GetString()));
         var organization = Assert.Single(listed.RootElement.GetProperty("organizations").EnumerateArray());
         Assert.Equal($"Grace Chapel {suffix}", organization.GetProperty("name").GetString());
-        Assert.True(organization.GetProperty("statementConfirmed").GetBoolean());
+        Assert.Equal(
+            ["name", "kind", "tradition", "website", "about"], organization.EnumerateObject().Select(property => property.Name));
         using var page = await host.Send(HttpMethod.Get, $"/api/v1/jobs/{slug}");
         Assert.Contains($"\"name\":\"Grace Chapel {suffix}\"", await page.Content.ReadAsStringAsync());
     }
@@ -409,33 +404,120 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
     }
 
     [Fact]
-    public async Task Http_ARoleThatAsksForAgreement_PrintsSteeplesStatementOnItsPage_AndNoAnswerCarriesIt()
+    public async Task Http_ARoleWithAStreetAddress_CarriesItAndItsOwnPoint_AndItsTownKeepsItsCentre()
+    {
+        await using var host = await SocketHost.Start(database.ConnectionString);
+        var owner = host.Token(userId: await NewAccountAsync());
+        var name = UniqueName("Addressed Chapel");
+        var address = new JobPlaceRequest("Arlington", "VA", "2100 Clarendon Blvd", "22201", 38.8904, -77.0855);
+
+        using var created = await host.Send(HttpMethod.Post, "/api/v1/jobs", owner, Role(name) with { Place = address });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var made = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var slug = made.RootElement.GetProperty("slug").GetString();
+        var id = made.RootElement.GetProperty("id").GetGuid();
+
+        const string expected =
+            """{"town":"Arlington","state":"VA","lat":38.8904,"lng":-77.0855,"areaKey":"dc-metro","addressLine":"2100 Clarendon Blvd","postcode":"22201","townLat":38.88,"townLng":-77.106}""";
+        Assert.Equal(expected, made.RootElement.GetProperty("place").GetRawText());
+        using (var read = await host.Send(HttpMethod.Get, $"/api/v1/jobs/{slug}"))
+        {
+            using var role = JsonDocument.Parse(await read.Content.ReadAsStringAsync());
+            Assert.Equal(expected, role.RootElement.GetProperty("place").GetRawText());
+        }
+
+        using (var board = await host.Send(HttpMethod.Get, "/api/v1/jobs"))
+        {
+            using var rows = JsonDocument.Parse(await board.Content.ReadAsStringAsync());
+            var row = rows.RootElement.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("slug").GetString() == slug);
+            Assert.Equal(expected, row.GetProperty("place").GetRawText());
+        }
+
+        using (var page = await host.Send(HttpMethod.Get, $"/role/{slug}"))
+        {
+            var html = await page.Content.ReadAsStringAsync();
+            Assert.Contains("<dt>Location</dt><dd><span class=\"js-fact__value\">2100 Clarendon Blvd, Arlington,&#xA0;VA&#xA0;22201</span>", html);
+            Assert.Contains("\"streetAddress\":\"2100 Clarendon Blvd\"", html);
+            Assert.Contains("\"postalCode\":\"22201\"", html);
+        }
+
+        using var toTown = await host.Send(HttpMethod.Patch, $"/api/v1/jobs/{id}", owner, new { place = new { town = "Arlington", state = "VA" } });
+        Assert.Equal(HttpStatusCode.OK, toTown.StatusCode);
+        using var town = JsonDocument.Parse(await toTown.Content.ReadAsStringAsync());
+        Assert.Equal(
+            """{"town":"Arlington","state":"VA","lat":38.88,"lng":-77.106,"areaKey":"dc-metro","addressLine":null,"postcode":null,"townLat":38.88,"townLng":-77.106}""",
+            town.RootElement.GetProperty("place").GetRawText());
+        await using var db = CreateContext();
+        var stored = await db.Jobs.SingleAsync(job => job.Id == id);
+        Assert.Equal((null, null, null, null), (stored.AddressLine, stored.Postcode, stored.Latitude, stored.Longitude));
+    }
+
+    [Fact]
+    public async Task Http_AnAddressOutsideItsTown_OrWithNoPoint_IsRefusedOnPlace_AndNothingIsStored()
+    {
+        await using var host = await SocketHost.Start(database.ConnectionString);
+        var owner = host.Token(userId: await NewAccountAsync());
+        var name = UniqueName("Misplaced Chapel");
+
+        using var far = await host.Send(HttpMethod.Post, "/api/v1/jobs", owner,
+            Role(name) with { Place = new JobPlaceRequest("Arlington", "VA", "900 E Broad St", "23219", 37.5413, -77.4332) });
+        using var pointless = await host.Send(HttpMethod.Post, "/api/v1/jobs", owner,
+            Role(name) with { Place = new JobPlaceRequest("Arlington", "VA", "2100 Clarendon Blvd", "22201") });
+
+        foreach (var refused in new[] { far, pointless })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            using var problem = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+            Assert.Equal("place_not_found", problem.RootElement.GetProperty("code").GetString());
+            Assert.Equal("Couldn’t find that location. Choose it from the list.", problem.RootElement.GetProperty("detail").GetString());
+            Assert.Equal(
+                "Couldn’t find that location. Choose it from the list.",
+                problem.RootElement.GetProperty("errors").GetProperty("place")[0].GetString());
+        }
+
+        await using var db = CreateContext();
+        Assert.False(await db.JobOrganizations.AnyAsync(organization => organization.Name == name));
+    }
+
+    [Fact]
+    public async Task Http_PlaceSuggestions_NeedAnAccount_AnswerRowsWithATownAndState_AndNothingForShortText()
     {
         await using var host = await SocketHost.Start(database.ConnectionString);
         var owner = host.Token(userId: await NewAccountAsync());
 
-        var name = UniqueName("Agreeing Chapel");
-        using var created = await host.Send(HttpMethod.Post, "/api/v1/jobs", owner, Role(name) with { StatementOfFaith = true });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var slug = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("slug").GetString();
+        using var anonymous = await host.Send(HttpMethod.Get, "/api/v1/jobs/place-suggestions?q=leesburg");
+        using var shortText = await host.Send(HttpMethod.Get, "/api/v1/jobs/place-suggestions?q=le", owner);
+        using var missing = await host.Send(HttpMethod.Get, "/api/v1/jobs/place-suggestions", owner);
+        using var found = await host.Send(HttpMethod.Get, "/api/v1/jobs/place-suggestions?q=%20Leesburg%20%20va", owner);
 
-        using (var page = await host.Send(HttpMethod.Get, $"/role/{slug}"))
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.Equal("[]", await shortText.Content.ReadAsStringAsync());
+        Assert.Equal("[]", await missing.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, found.StatusCode);
+        Assert.Equal(
+            """[{"label":"25 W Market St, Leesburg, VA 20176","addressLine":"25 W Market St","town":"Leesburg","state":"VA","postcode":"20176","lat":39.1154,"lng":-77.5653},"""
+            + """{"label":"750 Miller Dr SE, Leesburg, VA 20175","addressLine":"750 Miller Dr SE","town":"Leesburg","state":"VA","postcode":"20175","lat":39.0903,"lng":-77.5385},"""
+            + """{"label":"Leesburg, VA","addressLine":null,"town":"Leesburg","state":"VA","postcode":null,"lat":39.1157,"lng":-77.5636}]""",
+            await found.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Http_SixtyFirstPlaceSuggestionInAMinuteFromOneAccount_IsRateLimited_AndItsOtherReadsAreNot()
+    {
+        await using var host = await SocketHost.Start(database.ConnectionString);
+        var typing = host.Token(userId: await NewAccountAsync());
+        for (var i = 0; i < 60; i++)
         {
-            Assert.Contains(
-                $"<blockquote class=\"js-quote\">{JobStatement.Text}</blockquote><p class=\"js-statement__who\">Steeple’s statement of faith. "
-                + $"Every organization on Steeple agrees with it, and {name} asks applicants to agree too.</p></details>",
-                await page.Content.ReadAsStringAsync());
+            using var allowed = await host.Send(HttpMethod.Get, "/api/v1/jobs/place-suggestions?q=rockville", typing);
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         }
 
-        foreach (var path in new[] { "/api/v1/jobs", $"/api/v1/jobs/{slug}" })
-        {
-            using var read = await host.Send(HttpMethod.Get, path);
-            var body = await read.Content.ReadAsStringAsync();
-            Assert.DoesNotContain("Father, Son", body);
-        }
+        using var limited = await host.Send(HttpMethod.Get, "/api/v1/jobs/place-suggestions?q=rockville", typing);
+        using var mine = await host.Send(HttpMethod.Get, "/api/v1/me/jobs", typing);
 
-        using var mine = await host.Send(HttpMethod.Get, "/api/v1/me/jobs", owner);
-        Assert.DoesNotContain("Father, Son", await mine.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.Contains("rate_limited", await limited.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, mine.StatusCode);
     }
 
     [Fact]
@@ -447,8 +529,6 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
 
         using var invalid = await host.Send(HttpMethod.Post, "/api/v1/jobs", owner,
             Role(name) with { Title = "", Pay = new JobPayRequest(null, null, null, "Competitive") });
-        using var unconfirmed = await host.Send(HttpMethod.Post, "/api/v1/jobs", owner, Role(name) with { StatementVersion = null });
-        using var wrongStatement = await host.Send(HttpMethod.Post, "/api/v1/jobs", owner, Role(name) with { StatementVersion = "2025-01-01" });
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
         Assert.Equal("application/problem+json", invalid.Content.Headers.ContentType?.MediaType);
@@ -459,13 +539,6 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
         Assert.Equal(["pay", "title"], errors.EnumerateObject().Select(property => property.Name).Order());
         Assert.Equal("Give the role a title.", errors.GetProperty("title")[0].GetString());
 
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, unconfirmed.StatusCode);
-        using var affirmation = JsonDocument.Parse(await unconfirmed.Content.ReadAsStringAsync());
-        Assert.Equal("affirmation_required", affirmation.RootElement.GetProperty("code").GetString());
-        Assert.Equal(JobStatement.CurrentVersion, affirmation.RootElement.GetProperty("statementVersion").GetString());
-
-        Assert.Equal(HttpStatusCode.BadRequest, wrongStatement.StatusCode);
-        Assert.Contains("invalid_statement", await wrongStatement.Content.ReadAsStringAsync());
         await using var db = CreateContext();
         Assert.False(await db.JobOrganizations.AnyAsync(organization => organization.Name == name));
     }
@@ -504,13 +577,11 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
             Place: new JobPlaceRequest("Arlington", "VA"),
             Pay: null,
             Housing: null,
-            StatementOfFaith: null,
             ClosingDate: null,
             NoClosingDate: false,
             Summary: "Lead the youth ministry.",
             SourceUrl: null,
             Extra: null,
-            StatementVersion: JobStatement.CurrentVersion,
             TurnstileToken: "token");
 
     private static Job StoredJob(JobOrganization organization, DateTimeOffset now, string title)

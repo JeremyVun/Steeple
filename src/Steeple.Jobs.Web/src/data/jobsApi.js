@@ -133,6 +133,11 @@ export function findTown(q, { signal = null } = {}) {
   return request('GET', '/jobs/where', { query: { q }, notFoundAsNull: true, signal });
 }
 
+/** `GET /jobs/place-suggestions?q=`: up to six street addresses and towns in the United States for the words typed. */
+export function placeSuggestions(q) {
+  return signedIn('GET', '/jobs/place-suggestions', { query: { q } });
+}
+
 /** `POST /jobs/import`: the fields read from one page, with `missing`. */
 export function importJob(url, turnstileToken) {
   return request('POST', '/jobs/import', { body: { url, turnstileToken } });

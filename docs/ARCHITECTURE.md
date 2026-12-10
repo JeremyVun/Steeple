@@ -416,12 +416,15 @@ process for a day; its own `jobs-where` rate policy). Whether a role is listed i
 flips a status. A town's area is one rule, `JobAreas.KeyFor`, stored on the town's row.
 Posting is `JobPostingService`: `POST /jobs` (agreements-gated, Turnstile, honors
 `Idempotency-Key`), `PATCH /jobs/{id}`, close, reopen and `GET /me/jobs`, under the
-`jobs-post` rate policy. Publishing finds or creates the employer by (account, name),
-records its confirmation of the statement (`JobStatement.CurrentVersion`), finds or
-geocodes the town and stores the role in one transaction behind a per-account advisory
+`jobs-post` rate policy. Publishing finds or creates the employer by (account, name), finds or
+geocodes the town, keeps a street address sent with a point within 60 km of that town's centre
+(034: `jobs."AddressLine"`, `"Postcode"`, `"Latitude"`, `"Longitude"`; the town row is
+untouched) and stores the role in one transaction behind a per-account advisory
 lock, with at most 20 listed roles an account; afterwards it sends one plain email to
 `Jobs:OperatorEmail` (none when unset; a failure is logged and never fails the request).
-The field rules are `JobPostingRules`.
+The field rules are `JobPostingRules`. `GET /jobs/place-suggestions?q=` (`JobPlaceSuggestions`,
+signed in, `jobs-places` rate policy) is the posting form's Location box: up to six United
+States street addresses and towns from `IGeocodingGateway.AutocompleteAsync`, nothing stored.
 The role page is `GET /role/{slug}` on `WebDocumentController` (`Services/Seo/RoleDocumentRenderer`,
 wording in `RoleText`; `docs/contracts/seo.md`, "Role pages"): the role in words, a `JobPosting`
 block and the wire role as inert JSON on the job site's own frame, or one designed 404 for any
@@ -435,9 +438,8 @@ accepted on its bytes (`ResumeFileRule`: PDF, `.docx` or `.doc`, at most 5 MB), 
 `IPrivateDocumentStore` before the row, and removed again if the transaction fails; the row,
 the owner's `jobApplicationReceived` inbox row and its email work, and the applicant's
 confirmation email (`IEmailOutbox`, to the account's address; none without one) commit
-together. A role that asks applicants to agree with Steeple's statement of faith
-(`JobStatement`, the one statement and its version) requires the current `statementVersion`,
-stored on the application (030). One
+together. Nothing is agreed to on the way: Steeple's own statement, its version and its
+columns were removed on 10 December 2026 (034, design §17.21). One
 application per person per role at a time is the database's unique index, answered as
 `409 already_applied`. Its sender changes it (`PUT /me/job-applications/{id}`: a new file is
 stored first and the old one deleted after the save; `UpdatedAtUtc` set, which makes it unopened
@@ -514,8 +516,7 @@ job board:
 - **Overview** (`/admin`) — four real counts and a pointer at the queue.
 - **Jobs** (`/admin/jobs`, 2026-11-21) — the job board's roles, newest first, 50 to a page from
   a paged query (never `Snapshot()`), searched by title or employer in the database. Each row
-  shows title, employer, town, posted date, status, application count and when the employer
-  confirmed the statement. **Take down** stamps `TakenDownAtUtc`/`TakenDownBy` and **Restore**
+  shows title, employer, town, posted date, status and application count. **Take down** stamps `TakenDownAtUtc`/`TakenDownBy` and **Restore**
   clears them; both bump `UpdatedAtUtc`. The status shown is `AdminJobRule.StatusFor`, Admin's
   copy of the API's `JobListingRule.StatusFor` (Admin cannot reference the API), held equal by
   `AdminJobsIntegrationTests`. The page never shows a note, a reply address or a résumé.

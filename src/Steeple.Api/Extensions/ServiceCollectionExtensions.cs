@@ -73,6 +73,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJobReadService, JobReadService>();
         services.AddScoped<IJobRepository, EfJobRepository>();
         services.AddScoped<IJobPostingService, JobPostingService>();
+        services.AddScoped<IJobPlaceSuggestions, JobPlaceSuggestions>();
         services.AddScoped<IJobPostingRepository, EfJobPostingRepository>();
         services.AddScoped<IJobApplicationService, JobApplicationService>();
         services.AddScoped<IJobApplicationRepository, EfJobApplicationRepository>();

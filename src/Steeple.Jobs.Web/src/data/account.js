@@ -13,7 +13,7 @@ export const account = {
   status: 'idle',
   /** `MyJob` rows, newest first. */
   jobs: [],
-  /** The employers this person has posted for, with `statementConfirmed`. */
+  /** The employers this person has posted for. */
   organizations: [],
   /** `MyJobApplication` rows, newest first. */
   applications: [],
@@ -153,15 +153,6 @@ export function ownRole(slug) {
 
 export function roleById(id) {
   return account.jobs.find((job) => job.id === id) ?? null;
-}
-
-/**
- * Whether this person's employer of that name has confirmed the current
- * statement. Names are compared without regard to capitals, as the API does.
- */
-export function statementConfirmed(name) {
-  const wanted = String(name ?? '').trim().toLowerCase();
-  return account.organizations.some((org) => org.name.toLowerCase() === wanted && org.statementConfirmed);
 }
 
 export function organizationNamed(name) {

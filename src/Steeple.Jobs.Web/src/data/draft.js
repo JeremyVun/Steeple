@@ -6,7 +6,7 @@
 // profile, so sessionStorage may hold it (design §9): a reload, or a phone
 // that drops the tab, does not lose the role.
 
-import { payLong } from './vocab.js';
+import { STATES, payLong } from './vocab.js';
 
 // The steps' form replaced the one-page form on 22 November 2026; a draft kept
 // by the old form is not read into the new one. Each posted role's edit is kept
@@ -27,8 +27,7 @@ export const STEPS = [
 /* Which step owns each form field (design §16.8). */
 const STEP_OF = {
   employer: 'organization', kind: 'organization', tradition: 'organization', website: 'organization', about: 'organization',
-  confirm: 'organization',
-  title: 'role', roleType: 'role', employment: 'role', hours: 'role', hoursNote: 'role', city: 'role', state: 'role',
+  title: 'role', roleType: 'role', employment: 'role', hours: 'role', hoursNote: 'role', location: 'role',
   pay: 'pay', closes: 'pay',
   summary: 'description',
 };
@@ -45,8 +44,9 @@ const FIELD_OF = {
   employment: 'employment',
   hoursPerWeek: 'hours',
   hoursNote: 'hoursNote',
-  'place.town': 'city',
-  'place.state': 'state',
+  place: 'location',
+  'place.town': 'location',
+  'place.state': 'location',
   pay: 'pay',
   closingDate: 'closes',
   summary: 'summary',
@@ -58,7 +58,7 @@ export const FIELD_ORDER = Object.keys(STEP_OF);
 export const stepOf = (field) => STEP_OF[field] ?? null;
 
 /** The longest text the API stores for each field (docs/contracts/jobs.md). No box cuts what is typed; the step says how far over it is. */
-export const LIMITS = { employer: 200, tradition: 80, website: 300, about: 1500, title: 160, city: 120, summary: 10000 };
+export const LIMITS = { employer: 200, tradition: 80, website: 300, about: 1500, title: 160, summary: 10000 };
 
 const count = (n) => n.toLocaleString('en-US');
 
@@ -74,11 +74,45 @@ const orNull = (value) => text(value) || null;
 
 function empty() {
   return {
-    pick: null, employer: '', kind: '', tradition: '', website: '', about: '', confirmed: false,
-    title: '', roleType: '', employment: '', hours: '', hoursNote: '', city: '', state: '', remote: false,
-    payMin: '', payMax: '', payPeriod: 'year', payText: null, housing: false, closes: '', closesOnDate: false, sof: false,
-    summary: '', host: null, sourceUrl: null, extra: {}, typeGuessed: false, kindGuessed: false, stateGuessed: false,
+    pick: null, employer: '', kind: '', tradition: '', website: '', about: '',
+    title: '', roleType: '', employment: '', hours: '', hoursNote: '', location: null, locationText: '', remote: false,
+    payMin: '', payMax: '', payPeriod: 'year', payText: null, housing: false, closes: '', closesOnDate: false,
+    summary: '', host: null, sourceUrl: null, extra: {}, typeGuessed: false, kindGuessed: false,
   };
+}
+
+/**
+ * A town as the Location box's answer. A street address chosen from the box's
+ * list also carries its line, postcode and point (`placeAnswer`).
+ */
+export const townAnswer = (town, state) => ({
+  label: town + ', ' + state, addressLine: null, town, state, postcode: null, lat: null, lng: null,
+});
+
+/** A wire place (a suggestion's row, or a stored role's `place`) as the Location box's answer, or null when it names no town and state. */
+export function placeAnswer(place) {
+  if (!place?.town || !place?.state) return null;
+  if (!place.addressLine) return townAnswer(place.town, place.state);
+  return {
+    label: place.label ?? place.addressLine + ', ' + place.town + ', ' + place.state + (place.postcode ? ' ' + place.postcode : ''),
+    addressLine: place.addressLine, town: place.town, state: place.state, postcode: place.postcode ?? null, lat: place.lat, lng: place.lng,
+  };
+}
+
+const withLocation = (place) => {
+  const location = placeAnswer(place);
+  return { location, locationText: location ? location.label : text(place?.town) };
+};
+
+/**
+ * Words that read as a town, a comma and a state ("Leesburg, VA", "Leesburg, Virginia") as that town's
+ * answer, or null. It stands in for the list when the list has nothing to offer.
+ */
+export function townTyped(typed) {
+  const parts = /^([^,\d]+),\s*([^,\d]+)$/.exec(text(typed));
+  const said = parts ? parts[2].trim().toLowerCase() : '';
+  const state = said && STATES.find(([code, name]) => code.toLowerCase() === said || name.toLowerCase() === said);
+  return state && parts[1].trim() ? townAnswer(parts[1].trim(), state[0]) : null;
 }
 
 /** A blank role. */
@@ -86,7 +120,7 @@ export const blankDraft = () => empty();
 
 /**
  * Fill the organization's fields from one the person has posted for, and,
- * while the role has no place yet, the town of that organization's newest role.
+ * while the role has no location yet, that of the organization's newest role.
  * @param {object} draft
  * @param {object|null} org   a `MyJobOrganization`, or null for another organization
  * @param {object|null} last  that organization's newest `MyJob`, when there is one
@@ -100,9 +134,7 @@ export function useOrganization(draft, org, last) {
   Object.assign(draft, {
     employer: org.name, kind: org.kind ?? '', tradition: org.tradition ?? '', website: org.website ?? '', about: org.about ?? '',
   });
-  if (last?.place && !text(draft.city) && (!draft.state || draft.stateGuessed)) {
-    Object.assign(draft, { city: last.place.town ?? '', state: last.place.state ?? '', stateGuessed: false });
-  }
+  if (last?.place && !last.isRemote && !draft.location && !text(draft.locationText)) Object.assign(draft, withLocation(last.place));
   return draft;
 }
 
@@ -147,8 +179,7 @@ export function draftFromImport(answer, url) {
     employment: answer.employment ?? '',
     hours: answer.hoursPerWeek == null ? '' : String(answer.hoursPerWeek),
     remote: answer.isRemote === true,
-    city: answer.place?.town ?? '',
-    state: answer.place?.state ?? '',
+    ...withLocation(answer.place),
     payMin: figure(answer.pay?.min),
     payMax: figure(answer.pay?.max),
     payPeriod: answer.pay?.period ?? usualPeriod(answer.employment ?? 'fullTime'),
@@ -170,15 +201,13 @@ export function draftFromJob(job) {
     tradition: org.tradition ?? '',
     website: org.website ?? '',
     about: org.about ?? '',
-    confirmed: true,
     title: job.title ?? '',
     roleType: job.roleType ?? '',
     employment: job.employment ?? 'fullTime',
     hours: job.hoursPerWeek == null ? '' : String(job.hoursPerWeek),
     hoursNote: job.hoursNote ?? '',
     remote: job.isRemote === true,
-    city: job.place?.town ?? '',
-    state: job.place?.state ?? '',
+    ...withLocation(job.place),
     payMin: figure(job.pay?.min),
     payMax: figure(job.pay?.max),
     payPeriod: job.pay?.period ?? 'year',
@@ -186,7 +215,6 @@ export function draftFromJob(job) {
     housing: job.housing === true,
     closes: job.closingDate ?? '',
     closesOnDate: !!job.closingDate,
-    sof: job.statementOfFaith === true,
     summary: job.summary ?? '',
     sourceUrl: job.sourceUrl ?? null,
     extra: { ...(job.extra ?? {}) },
@@ -271,9 +299,14 @@ export function hoursOf(draft) {
 /** The closing date the role is sent with: a date kept while "Open until filled" is chosen is not one. */
 export const closingOf = (draft) => (draft.closesOnDate ? draft.closes || '' : '');
 
+/** The place a role is sent with: none for a remote role, whatever the box still holds. */
+export function placeOf(draft) {
+  const at = draft.remote ? null : draft.location;
+  return at ? { town: at.town, state: at.state, addressLine: at.addressLine, postcode: at.postcode, lat: at.lat, lng: at.lng } : null;
+}
+
 /** The role as `POST /jobs` and `PATCH /jobs/{id}` take it. */
 export function requestBody(draft) {
-  const town = text(draft.city);
   const closing = closingOf(draft);
   return {
     title: text(draft.title),
@@ -286,10 +319,9 @@ export function requestBody(draft) {
     hoursNote: orNull(draft.hoursNote),
     hoursPerWeek: hoursOf(draft),
     isRemote: draft.remote === true,
-    place: town || draft.state ? { town, state: draft.state } : null,
+    place: placeOf(draft),
     pay: payOf(draft),
     housing: draft.housing ? true : null,
-    statementOfFaith: draft.sof === true,
     closingDate: closing || null,
     noClosingDate: !closing,
     summary: text(draft.summary),
@@ -303,8 +335,8 @@ const SENT_WHOLE = ['title', 'organization', 'roleType', 'employment', 'isRemote
 /**
  * What `PATCH /jobs/{id}` is sent for an edit: only what the person changed from
  * `was`, the role as the server had it. A field the form cannot show (the hours
- * note, the pay wording, a closing date or statement of faith nobody stated)
- * is therefore never rewritten by saving something else.
+ * note, the pay wording, a closing date nobody stated, a remote role's head
+ * office) is therefore never rewritten by saving something else.
  * @param {object} draft
  * @param {object} was  `draftFromJob` of the stored role
  */
@@ -319,7 +351,6 @@ export function changes(draft, was, { rename = false } = {}) {
   if (now.hoursPerWeek !== stored.hoursPerWeek) out.hoursPerWeek = now.hoursPerWeek;
   // The employer's own pay wording described the old figures.
   if (!same('pay')) out.pay = now.pay && { ...now.pay, text: null };
-  if (!same('statementOfFaith')) out.statementOfFaith = now.statementOfFaith;
   if (closingOf(draft) !== closingOf(was)) Object.assign(out, { closingDate: now.closingDate, noClosingDate: now.noClosingDate });
   return out;
 }
@@ -349,8 +380,7 @@ export function closingProblem(iso, now = Date.now()) {
  * What one step still needs, by form field, in the API's words where it has
  * them. The API checks the same and is the authority.
  * @param {string} step
- * @param {{statement?: boolean, closes?: string}} ask  whether the organization must confirm the statement,
- *   and the closing date a posted role already has, which is not judged again (an expired role can be edited)
+ * @param {{closes?: string}} ask  the closing date a posted role already has, which is not judged again (an expired role can be edited)
  */
 export function problems(draft, step, ask = {}) {
   const out = {};
@@ -363,17 +393,13 @@ export function problems(draft, step, ask = {}) {
     if (!text(draft.employer)) need('employer', 'Enter the organization name.');
     if (!draft.kind) need('kind', 'Choose a kind of organization from the list.');
     if (text(draft.website) && !out.website && !looksLikeLink(webLink(draft.website))) need('website', 'Enter a web address, for example https://example.org.');
-    if (ask.statement && !draft.confirmed) need('confirm', 'Confirm the statement of faith to continue.');
   } else if (step === 'role') {
     if (!text(draft.title)) need('title', 'Give the role a title.');
     if (!draft.roleType) need('roleType', 'Choose a kind of role from the list.');
     if (!draft.employment) need('employment', 'Choose an employment type.');
     const hours = text(draft.hours);
     if (asksHours(draft) && hours && !(HOURS.test(hours) && Number(hours) >= 1 && Number(hours) <= 80)) need('hours', 'Enter a whole number from 1 to 80.');
-    if (!(draft.remote && !text(draft.city) && !draft.state)) {
-      if (!text(draft.city)) need('city', 'Enter the town.');
-      if (!draft.state) need('state', 'Choose the state.');
-    }
+    if (!draft.remote && !draft.location) need('location', text(draft.locationText) ? 'Choose a location from the list.' : 'Enter the location.');
   } else if (step === 'pay') {
     const pay = payOf(draft);
     const range = pay && SENSIBLE[pay.period];
@@ -417,8 +443,8 @@ export function fieldErrors(problem) {
 export const datePassed = (iso, now = Date.now()) => !!iso && iso < earliestClosing(now);
 
 /* The answers a person can lose by replacing the draft, as one comparable string. */
-const ANSWERS = ['pick', 'employer', 'kind', 'tradition', 'website', 'about', 'confirmed', 'title', 'roleType', 'employment', 'hours', 'city', 'state',
-  'remote', 'payMin', 'payMax', 'payPeriod', 'housing', 'closes', 'closesOnDate', 'sof', 'summary'];
+const ANSWERS = ['pick', 'employer', 'kind', 'tradition', 'website', 'about', 'title', 'roleType', 'employment', 'hours', 'locationText',
+  'remote', 'payMin', 'payMax', 'payPeriod', 'housing', 'closes', 'closesOnDate', 'summary'];
 
 export const answersOf = (draft) => JSON.stringify(ANSWERS.map((key) => (typeof draft[key] === 'string' ? draft[key].trim() : draft[key])));
 
@@ -433,7 +459,7 @@ export function save(kind, post) {
   try {
     window.sessionStorage.setItem(keyOf(kind, post.editId), JSON.stringify({
       mode: post.mode, step: post.step, url: post.url ?? '', draft: post.draft, editId: post.editId ?? null,
-      attempt: post.attempt ?? null, seen: post.seen ?? [], base: post.base ?? null, orgBase: post.orgBase ?? null, roleShown: post.roleShown === true,
+      attempt: post.attempt ?? null, seen: post.seen ?? [], base: post.base ?? null, orgBase: post.orgBase ?? null,
       owner: post.owner ?? null, was: post.was ?? null, elsewhere: post.elsewhere === true,
     }));
     return true;
@@ -442,13 +468,23 @@ export function save(kind, post) {
   }
 }
 
+/* A role kept by an earlier form, as this one holds it. */
+function current(kept) {
+  const draft = { ...kept };
+  // Kept before the closing date was a choice, a date meant "On a date".
+  if (draft.closesOnDate === undefined) draft.closesOnDate = !!draft.closes;
+  // Kept while Town and State were two boxes, the two are that town.
+  if (draft.location === undefined) Object.assign(draft, withLocation({ town: text(draft.city), state: draft.state }));
+  ['city', 'state', 'stateGuessed', 'sof', 'confirmed'].forEach((key) => { delete draft[key]; });
+  return Object.assign(empty(), draft);
+}
+
 function read(key) {
   try {
     const held = JSON.parse(window.sessionStorage.getItem(key) ?? 'null');
     if (!held || typeof held.draft !== 'object' || !held.draft) return null;
-    // Kept before the closing date was a choice, a date meant "On a date".
-    if (held.draft.closesOnDate === undefined) held.draft.closesOnDate = !!held.draft.closes;
-    held.draft = Object.assign(empty(), held.draft);
+    held.draft = current(held.draft);
+    if (held.was && typeof held.was === 'object') held.was = current(held.was);
     return held;
   } catch {
     return null;

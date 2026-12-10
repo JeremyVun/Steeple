@@ -41,7 +41,7 @@ public sealed partial class JobReadService(
         jobs.GetListedAddressesAsync(clock.GetUtcNow(), ct);
 
     /// <inheritdoc />
-    public async Task<JobPlaceDto?> FindWhereAsync(string? text, CancellationToken ct = default)
+    public async Task<JobTownDto?> FindWhereAsync(string? text, CancellationToken ct = default)
     {
         var query = Whitespace().Replace(text ?? "", " ").Trim();
         if (query.Length is < WhereMinLength or > WhereMaxLength)
@@ -62,7 +62,7 @@ public sealed partial class JobReadService(
             return null;
         }
 
-        var answer = new JobPlaceDto(
+        var answer = new JobTownDto(
             town.Town,
             town.State,
             town.Point.Latitude,

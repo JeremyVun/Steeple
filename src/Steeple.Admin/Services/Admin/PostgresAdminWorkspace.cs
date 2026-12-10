@@ -421,7 +421,6 @@ public sealed class PostgresAdminWorkspace : IAdminWorkspace
             {
                 Job = j,
                 Employer = j.Organization!.Name,
-                j.Organization.AffirmedAtUtc,
                 Town = j.Place == null ? null : j.Place.Town + ", " + j.Place.State,
                 Applications = db.JobApplications.Count(a => a.JobId == j.Id),
             })
@@ -434,7 +433,6 @@ public sealed class PostgresAdminWorkspace : IAdminWorkspace
                 r.Job.PublishedAtUtc,
                 AdminJobRule.StatusFor(r.Job, now),
                 r.Applications,
-                r.AffirmedAtUtc,
                 r.Job.TakenDownBy))
             .ToList();
 

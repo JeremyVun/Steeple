@@ -31,9 +31,6 @@ public sealed class JobPersistenceTests(PostgresDatabaseFixture database)
         Assert.Equal("Anglican (ACNA)", organization.Tradition);
         Assert.Equal("https://www.example.org/chapel", organization.Website);
         Assert.Equal("About the chapel.", organization.About);
-        Assert.Equal("2026-11-21", organization.StatementVersion);
-        Assert.Equal(Now, organization.AffirmedAtUtc);
-        Assert.Equal(graph.Owner.Id, organization.AffirmedByUserId);
         Assert.Equal(Now, organization.CreatedAtUtc);
         Assert.Equal(Now.AddHours(1), organization.UpdatedAtUtc);
 
@@ -59,7 +56,10 @@ public sealed class JobPersistenceTests(PostgresDatabaseFixture database)
         Assert.Equal(JobPayPeriod.Month, job.PayPeriod);
         Assert.Equal("$31,000.50 to $36,000", job.PayText);
         Assert.False(job.Housing);
-        Assert.True(job.StatementOfFaith);
+        Assert.Equal("14 Chapel Ln", job.AddressLine);
+        Assert.Equal("20147", job.Postcode);
+        Assert.Equal(39.051, job.Latitude);
+        Assert.Equal(-77.492, job.Longitude);
         Assert.Equal(new DateOnly(2026, 12, 24), job.ClosingDate);
         Assert.True(job.NoClosingDate);
         Assert.Equal("Play on Sundays.", job.Summary);
@@ -238,7 +238,6 @@ public sealed class JobPersistenceTests(PostgresDatabaseFixture database)
         {
             Id = Guid.NewGuid(), OwnerUserId = owner.Id, Name = "Round Trip Chapel", Kind = JobEmployerKind.School712,
             Tradition = "Anglican (ACNA)", Website = "https://www.example.org/chapel", About = "About the chapel.",
-            StatementVersion = "2026-11-21", AffirmedAtUtc = Now, AffirmedByUserId = owner.Id,
             CreatedAtUtc = Now, UpdatedAtUtc = Now.AddHours(1),
         };
         var place = new JobPlace
@@ -252,7 +251,8 @@ public sealed class JobPersistenceTests(PostgresDatabaseFixture database)
             Title = "Round Trip Organist", RoleType = JobRoleType.Worship, Employment = JobEmployment.Bivocational,
             HoursNote = "Sundays.", PlaceId = place.Id, IsRemote = false, PayMin = 31000.50m, PayMax = 36000m,
             PayPeriod = JobPayPeriod.Month, PayText = "$31,000.50 to $36,000", Housing = false,
-            StatementOfFaith = true, ClosingDate = new DateOnly(2026, 12, 24),
+            AddressLine = "14 Chapel Ln", Postcode = "20147", Latitude = 39.051, Longitude = -77.492,
+            ClosingDate = new DateOnly(2026, 12, 24),
             NoClosingDate = true, Summary = "Play on Sundays.",
             SourceUrl = "https://www.example.org/chapel/organist", Extra = """{"relocation":"Yes"}""",
             Status = JobStatus.Closed, PublishedAtUtc = Now, ExpiresAtUtc = Now.AddDays(60),

@@ -12,7 +12,7 @@ public record ImportJobRequest(string? Url, string? TurnstileToken);
 /// <param name="Missing">
 /// What the page did not say, for the employer to supply: <c>organization.name</c>,
 /// <c>organization.kind</c>, <c>roleType</c>, <c>employment</c>, <c>place</c>, <c>summary</c>,
-/// and the posting questions <c>pay</c>, <c>closes</c> and <c>sof</c>.
+/// and the posting questions <c>pay</c> and <c>closes</c>.
 /// </param>
 public record JobImportDto(
     string Title,

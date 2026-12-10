@@ -20,10 +20,8 @@ application's `note` to its sender. Later the same day: the error sentences are 
 deck's, the role page shows the employer's website, applying takes an optional `name`, an
 edit that gives an expired role a new closing date lists it again, and an import that read
 only a title answers `import_unreadable`.
-Changed 10 December 2026 (design §17.11, phase 19c): the site has one statement of faith,
-Steeple's (see "The statement of faith" below). The link to an employer's own statement,
-added on 9 December and never deployed, is gone from every request and answer. Applying to a role that asks takes `statementVersion`, the statement's sentences no
-longer say "statement of belief", and the applicant is emailed a confirmation.
+Changed 10 December 2026 (design §17.11, phase 19c): the applicant is emailed a confirmation.
+(The single statement that phase gave the site was removed in phase 19m, below.)
 Changed 10 December 2026 again (design §17.15, phase 19g, owner rulings after round 4): a
 role carries `hoursPerWeek`; an application can be changed (`PUT`) and withdrawn (`DELETE`)
 by its sender, and "once" now means one application at a time; the role's owner marks an
@@ -34,6 +32,12 @@ application opened and sets their own status on it (`PATCH`); `MyJobApplication`
 Changed 10 December 2026 once more (design §17.16, phase 19h): a change no longer clears
 `openedAtUtc`. An application is unopened while `openedAtUtc` is null or earlier than
 `updatedAtUtc` ("Opened" below); the fields are unchanged in name and order.
+Changed 10 December 2026, last (design §17.21, phase 19m; changeset 034): Steeple's own
+statement, which employers confirmed and applicants agreed to, is gone from the whole
+product. No request or answer carries a field, a version or a refusal for it, and its columns
+are dropped. A role's `place` may carry a street address (`addressLine`, `postcode`, its own
+`lat`/`lng`, with the town centre in `townLat`/`townLng`), posting takes it in `place`, and
+`GET /jobs/place-suggestions` finds the rows the posting form's Location box offers.
 
 ## Shapes shared by the reads
 
@@ -51,14 +55,25 @@ uuid or the address it was imported from.
 | `employment` | string | `jobEmployments` token |
 | `hoursNote` | string or null | The employer's own words about hours. Kept for imported and older roles |
 | `hoursPerWeek` | int or null | 1 to 80. Never set for a `fullTime` role. See "Hours a week" below |
-| `place` | `{town, state, lat, lng, areaKey}` or null | Null only when `isRemote`. A remote role may still have one (the head office). `lat`/`lng` are the town centre, so roles in one town share a point. `areaKey` is an area key, `va-dc-md`, or null (see Areas) |
+| `place` | `{town, state, lat, lng, areaKey, addressLine, postcode, townLat, townLng}` or null | Null only when `isRemote`. A remote role published before 10 December 2026 may still have one (its head office). See "A role's place" below |
 | `isRemote` | bool | |
 | `pay` | `{min, max, period, text}` or null | Present only when the employer stated a figure and its period; null means pay is not stated. `min` is a number, `max` a number or null, `period` a `jobPayPeriods` token, `text` the employer's own wording or null |
 | `housing` | bool or null | Null means the employer did not say |
-| `statementOfFaith` | bool or null | Whether applicants are asked to agree to one; null means the employer did not say |
 | `closingDate` | `yyyy-MM-dd` or null | A date in `America/New_York`; the role is listed to the end of that day |
 | `noClosingDate` | bool | True means "open until filled", which is different from a date nobody stated |
 | `publishedAtUtc` | instant | Written with a `+00:00` offset and fractional seconds; parse it, never compare it as text |
+
+**A role's place.** `town` and `state` are always there. `townLat`/`townLng` are the town
+centre, the same for every role in the town; the board's town marks, counts, areas and "near"
+are worked from them and from nothing else. `addressLine` (`25 W Market St`) and `postcode`
+are null for a role placed by its town alone, and then `lat`/`lng` equal the town centre.
+For a role with a street address `lat`/`lng` are the address's own point, where the open
+role's pin stands on the map. `areaKey` is an area key, `va-dc-md`, or null (see Areas), and
+is always the town's. A board row, a count line and the employer line under a title print
+`Town, ST`; the whole address (`25 W Market St, Leesburg, VA 20176`, `RoleText.Address`,
+`addressFact` in `vocab.js`) is the fact **Location**, first among the facts, on the role
+page, on the form's Review and in the API's printed role, whose structured data carries it
+as `streetAddress` and `postalCode` (`seo.md`).
 
 **Hours a week.** Wherever a role's employment is printed it carries the figure:
 `{Employment}, {n} hours a week` ("Part-time, 20 hours a week"), `1 hour a week` for one, and
@@ -130,11 +145,10 @@ display order, whether or not any role is in them.
       "employment": "fullTime",
       "hoursNote": null,
       "hoursPerWeek": null,
-      "place": { "town": "Arlington", "state": "VA", "lat": 38.88, "lng": -77.106, "areaKey": "dc-metro" },
+      "place": { "town": "Arlington", "state": "VA", "lat": 38.88, "lng": -77.106, "areaKey": "dc-metro", "addressLine": null, "postcode": null, "townLat": 38.88, "townLng": -77.106 },
       "isRemote": false,
       "pay": { "min": 52000.00, "max": 60000.00, "period": "year", "text": "$52,000 to $60,000, depending on experience" },
       "housing": null,
-      "statementOfFaith": true,
       "closingDate": "2026-12-14",
       "noClosingDate": false,
       "publishedAtUtc": "2026-11-21T01:20:55.207147+00:00"
@@ -151,7 +165,6 @@ display order, whether or not any role is in them.
       "isRemote": true,
       "pay": null,
       "housing": null,
-      "statementOfFaith": null,
       "closingDate": null,
       "noClosingDate": false,
       "publishedAtUtc": "2026-11-03T04:20:55.207147+00:00"
@@ -184,11 +197,10 @@ role is listed: a closed, expired, taken-down or unknown slug all answer the sam
   "employment": "fullTime",
   "hoursNote": null,
   "hoursPerWeek": null,
-  "place": { "town": "Rockville", "state": "MD", "lat": 39.084, "lng": -77.153, "areaKey": "dc-metro" },
+  "place": { "town": "Rockville", "state": "MD", "lat": 39.0841, "lng": -77.1528, "areaKey": "dc-metro", "addressLine": "111 Maryland Ave", "postcode": "20850", "townLat": 39.084, "townLng": -77.153 },
   "isRemote": false,
   "pay": { "min": 115000.00, "max": 140000.00, "period": "year", "text": "$115,000 to $140,000" },
   "housing": null,
-  "statementOfFaith": true,
   "closingDate": "2027-01-11",
   "noClosingDate": false,
   "publishedAtUtc": "2026-11-20T03:20:55.207147+00:00",
@@ -204,7 +216,8 @@ the only public route that reaches the metered geocoder; the limit and the cache
 what make that acceptable, so neither may be loosened without a look at the bill.
 
 For text the Where box could not match on the page. Geocodes one United States town and
-answers with the same shape as a role's `place`, so the page can treat it as a place:
+answers with a town (`JobTownDto`: the first five fields of a role's `place`), so the page
+can treat it as a place:
 
 ```json
 { "town": "Leesburg", "state": "VA", "lat": 39.1157, "lng": -77.5636, "areaKey": "dc-metro" }
@@ -271,11 +284,10 @@ them. Fields in this order: `id`, `slug`, `status`, `applicationCount`, then eve
   "employment": "partTime",
   "hoursNote": "25 hours a week, Sundays included.",
   "hoursPerWeek": 25,
-  "place": { "town": "Leesburg", "state": "VA", "lat": 39.116, "lng": -77.564, "areaKey": "dc-metro" },
+  "place": { "town": "Leesburg", "state": "VA", "lat": 39.1154, "lng": -77.5653, "areaKey": "dc-metro", "addressLine": "25 W Market St", "postcode": "20176", "townLat": 39.116, "townLng": -77.564 },
   "isRemote": false,
   "pay": { "min": 32000, "max": 38000, "period": "year", "text": null },
   "housing": null,
-  "statementOfFaith": true,
   "closingDate": "2026-12-19",
   "noClosingDate": false,
   "publishedAtUtc": "2026-11-21T05:07:39.286617+00:00",
@@ -302,16 +314,14 @@ names the employer `organization`; answers name it `employer`.
 | `hoursNote` | string or null | At most 300 |
 | `hoursPerWeek` | int or null | 1 to 80. Kept only when `employment` is not `fullTime`; with `fullTime` it is stored as nothing. A number with a fraction is the wrong type |
 | `isRemote` | bool | False when absent |
-| `place` | `{town, state}` or null | Required unless `isRemote`; a remote role may send one (the head office). `town` at most 120. `state` is a two-letter code for one of the fifty states or DC, in either case |
+| `place` | `{town, state, addressLine, postcode, lat, lng}` or null | Required unless `isRemote`. `town` at most 120. `state` is a two-letter code for one of the fifty states or DC, in either case. `addressLine` (at most 200), `postcode` (at most 10), `lat` and `lng` are the street address a row of `GET /jobs/place-suggestions` gave; all four null or absent places the role by its town alone, and without an `addressLine` the other three are not kept. The job site sends `null` for a remote role it creates, and leaves `place` out of an edit of a role that was already remote, so the place such a role has stays |
 | `pay` | `{min, max, period, text}` or null | Null, absent or every member empty means pay is not stated. Otherwise `min` (above zero) and `period` (a `jobPayPeriods` token) are required; `max` is optional and not below `min`; `text` is optional and at most 200. Figures are kept to two decimal places |
 | `housing` | bool or null | |
-| `statementOfFaith` | bool or null | |
 | `closingDate` | `yyyy-MM-dd` or null | Not a day that has ended in `America/New_York`, and not more than 366 days ahead |
 | `noClosingDate` | bool | True cannot accompany a `closingDate` |
 | `summary` | string | Required. At most 10,000. The one description, as in `JobDetail` |
 | `sourceUrl` | string or null | A web address, at most 500 |
 | `extra` | object of string to string, or null | At most 20 answers; a key at most 40 characters, an answer at most 2,000. An answer left blank is dropped |
-| `statementVersion` | string or null | `POST`, and a `PATCH` that moves the role to an employer that has not confirmed the current statement. See the statement, below |
 | `turnstileToken` | string or null | `POST` only. Checked when Turnstile is enabled |
 
 Every string is trimmed, and one left blank is stored as nothing. A web address typed
@@ -324,15 +334,13 @@ Each is ProblemDetails with a `code`. `detail` is a sentence a person can be sho
 
 | Status | `code` | When | Also carries |
 |---|---|---|---|
-| 400 | `invalid_statement` | A confirmation was due and `statementVersion` is not the current one | `statementVersion` |
 | 400 | `invalid_request` | The `PATCH` body is not a JSON object, or a field has the wrong type | |
 | 403 | `agreements_required` | `POST /jobs` before the caller accepted the current terms and privacy policy (`identity.md`) | `requiredAgreements` |
 | 403 | `turnstile_failed` | Turnstile is enabled and refused the token | |
 | 404 | `not_found` | No role with that id belongs to the caller. Another account's role answers the same way | |
 | 409 | `taken_down` | Reopening a role Steeple took down | |
 | 422 | `validation_failed` | One or more fields break a rule above | `errors` |
-| 422 | `place_not_found` | The town could not be found in that state | `errors`, on `place.town` |
-| 422 | `affirmation_required` | The employer has not confirmed the current statement and no `statementVersion` was sent | `statementVersion` |
+| 422 | `place_not_found` | The town could not be found in that state, or the street address has no point or one more than 60 km from the town's centre | `errors`, on `place` |
 | 422 | `too_many_roles` | The caller already has 20 listed roles | |
 | 429 | `rate_limited` | More than 10 writes in a minute | |
 
@@ -343,7 +351,7 @@ is a `404` with none. A client should treat both as its own fault, not the perso
 `errors` maps a field to a list holding one sentence, written to be shown beside that
 field. The keys are `title`, `organization.name`, `organization.kind`,
 `organization.tradition`, `organization.website`, `organization.about`, `roleType`,
-`employment`, `hoursNote`, `hoursPerWeek`, `place.town`, `place.state`, `pay`, `closingDate`,
+`employment`, `hoursNote`, `hoursPerWeek`, `place`, `place.town`, `place.state`, `pay`, `closingDate`,
 `summary`, `sourceUrl` and `extra`. Everything wrong with `pay` is reported on
 `pay`, one problem at a time.
 
@@ -354,8 +362,10 @@ post a new role."); `hoursPerWeek` "Enter a whole number from 1 to 80." (copy de
 Round 5); `organization.kind`
 "Choose a kind of organization from the list."; `organization.website` and `sourceUrl`
 "Enter a web address, for example https://example.org."; `roleType` "Choose a kind of role
-from the list."; `employment` "Choose an employment type."; `place.town` "Enter the town.";
-`place.state` "Choose the state."; `pay` "Enter the lowest pay as well, or leave both
+from the list."; `employment` "Choose an employment type."; `place.town` "Enter the location.";
+`place.state` "Choose a location from the list."; `place` (`place_not_found`) "Couldn’t find
+that location. Choose it from the list." (copy deck §0, Round 10; the job site shows all three
+beside its one Location box); `pay` "Enter the lowest pay as well, or leave both
 blank.", "Enter a pay amount above zero.", "That pay amount is too large.", "Choose whether
 the pay is for a year, a month or an hour.", "The highest pay can’t be less than the
 lowest." or "Keep the note about pay to 200 characters or fewer."; `closingDate` "Choose a
@@ -373,7 +383,7 @@ its limit "Keep this to {max} characters or fewer.".
   "code": "validation_failed",
   "errors": {
     "title": ["Give the role a title."],
-    "place.state": ["Choose the state."],
+    "place.town": ["Enter the location."],
     "pay": ["Enter the lowest pay as well, or leave both blank."]
   }
 }
@@ -381,21 +391,9 @@ its limit "Keep this to {max} characters or fewer.".
 
 ```json
 { "type": "…", "title": "Unprocessable Entity", "status": 422, "traceId": "…",
-  "detail": "Couldn’t find that town. Check the spelling and state.",
+  "detail": "Couldn’t find that location. Choose it from the list.",
   "code": "place_not_found",
-  "errors": { "place.town": ["Couldn’t find that town. Check the spelling and state."] } }
-```
-
-```json
-{ "type": "…", "title": "Unprocessable Entity", "status": 422, "traceId": "…",
-  "detail": "Confirm the statement of faith to continue.",
-  "code": "affirmation_required", "statementVersion": "2026-11-21" }
-```
-
-```json
-{ "type": "…", "title": "Bad Request", "status": 400, "traceId": "…",
-  "detail": "The statement of faith has changed. Reload the page and read it again.",
-  "code": "invalid_statement", "statementVersion": "2026-11-21" }
+  "errors": { "place": ["Couldn’t find that location. Choose it from the list."] } }
 ```
 
 ```json
@@ -439,7 +437,7 @@ its limit "Keep this to {max} characters or fewer.".
 ### `POST /api/v1/jobs` ✅
 
 Signed in, with the current agreements accepted. Publishes a role: it is listed as soon
-as the request answers. Body: the role, plus `statementVersion` and `turnstileToken`.
+as the request answers. Body: the role, plus `turnstileToken`.
 
 ```json
 {
@@ -453,14 +451,12 @@ as the request answers. Body: the role, plus `statementVersion` and `turnstileTo
   "hoursNote": "25 hours a week, Sundays included.",
   "hoursPerWeek": 25,
   "isRemote": false,
-  "place": { "town": "Leesburg", "state": "VA" },
+  "place": { "town": "Leesburg", "state": "VA", "addressLine": "25 W Market St", "postcode": "20176", "lat": 39.1154, "lng": -77.5653 },
   "pay": { "min": 32000, "max": 38000, "period": "year" },
-  "statementOfFaith": true,
   "closingDate": "2026-12-19",
   "noClosingDate": false,
   "summary": "Lead our ministry to children from birth to grade 5 and the volunteers who serve in it.\n- Plan Sunday morning programs\n- Recruit and train volunteers",
   "extra": { "relocation": "Not offered." },
-  "statementVersion": "2026-11-21",
   "turnstileToken": "…"
 }
 ```
@@ -476,20 +472,18 @@ as the request answers. Body: the role, plus `statementVersion` and `turnstileTo
   a name the caller has not used before makes a new employer. The employer's fields, the
   capitals of its name included, are written to it each time, so they change on every role
   that employer has.
-- **The statement.** A new employer, or one that confirmed an earlier wording, must send
-  `statementVersion` equal to the current version, `2026-11-21`
-  (`JobStatement.CurrentVersion`). Sending it is the employer confirming Steeple's statement
-  of faith (see "The statement of faith"), and the confirmation is stored with the role in
-  one transaction. Without it, `422 affirmation_required` ("Confirm the statement of faith
-  to continue."); with any other value, `400 invalid_statement` ("The statement of faith has
-  changed. Reload the page and read it again."). Both carry the current version. For an employer that has confirmed the current version the field is not
-  read, whatever it holds. `GET /me/jobs` says which employers have confirmed.
 - **The place.** A town the board already has in that state, matched on the name typed
   whatever its capitals, is used as it is. Otherwise the API geocodes `"{town}, {state}"`.
   No answer, an answer in another state, or one that does not name the town typed (the
   Where rule above) is `422 place_not_found`. A found town is
   stored under the provider's spelling with its centre and its area (see Areas), so the
-  role may answer with a town spelled differently from what was typed.
+  role may answer with a town spelled differently from what was sent.
+- **The street address.** With an `addressLine`, `lat` and `lng` must both be sent and lie
+  within 60 km of that town's centre (`JobPostingService.MaxAddressKmFromTown`); otherwise
+  `422 place_not_found`. The address is stored on the role (`jobs."AddressLine"`,
+  `"Postcode"`, `"Latitude"`, `"Longitude"`), never on the town, and is not
+  geocoded again: the point is the one the suggestion row carried. The check keeps a
+  hand-made request from pinning a role far from the town it is listed under.
 - **The limit.** A caller may have 20 roles listed at once. The 21st is
   `422 too_many_roles`. Closed, expired and taken-down roles do not count.
 - **The slug** is the title and the employer's name in lower-case words joined by hyphens,
@@ -497,9 +491,8 @@ as the request answers. Body: the role, plus `statementVersion` and `turnstileTo
   title does not change it.
 - `expiresAtUtc` follows the listed rule: the end of `closingDate`, or 60 days from now
   without one.
-- Checks run in this order: a replay, Turnstile, the fields, the place, the statement, the
-  limit. Two requests from one account are handled one at a time, so two publishes for a
-  new employer confirm once, and two with one key make one role.
+- Checks run in this order: a replay, Turnstile, the fields, the place, the limit. Two
+  requests from one account are handled one at a time, so two with one key make one role.
 - After the role is stored the API emails the operator (`Jobs:OperatorEmail`; nothing is
   sent when it is unset): the title, the employer, the town and state or "Remote", and
   `{Email:WebBaseUrl}/role/{slug}`. A failure to send is logged and does not change the
@@ -521,8 +514,7 @@ The owner. Body: a JSON object of the fields to change, named as in the table ab
 - `organization.name` may change its capitals, which changes it for every role of that
   employer, as the other employer fields do. Another name follows "Changing the employer's
   name" below.
-- `id`, `slug`, `turnstileToken` and any other unknown key are ignored, and so is
-  `statementVersion` except as that section says.
+- `id`, `slug`, `turnstileToken` and any other unknown key are ignored.
 - A `closingDate` left as it was is not judged again, so an expired role can be edited
   without touching its date. Only a changed one is judged as on publish.
 - A changed `closingDate` sets `expiresAtUtc` exactly as reopening with that date would:
@@ -542,13 +534,11 @@ differs from the role's employer by more than capitals:
 
 1. **The caller already posts under the new name** (compared without regard to capitals): the
    role moves to that employer, whose details are then written from the body as a publish
-   under that name would write them. If that employer has not confirmed the current statement,
-   the body must carry `statementVersion` and is answered exactly as `POST /jobs` is
-   (`422 affirmation_required`, `400 invalid_statement`); sent, it confirms for that employer.
+   under that name would write them.
    The employer the role left is deleted if no role is posted under it any more, so it leaves
    `GET /me/jobs`'s `organizations`.
 2. **Otherwise, the role is the only one posted under its employer**: that employer takes the
-   new name. It is the same employer, so its confirmation of the statement stays.
+   new name.
 3. **Otherwise** (other roles are posted under the old name): `422 validation_failed` on
    `organization.name`, "Your other roles are posted under {name}. To use another name, post a
    new role." Nothing is saved.
@@ -595,67 +585,45 @@ by name.
   "organizations": [
     {
       "name": "Goose Creek Community Church", "kind": "church", "tradition": "Non-denominational",
-      "website": "https://goosecreek.example.org", "about": "A church of about 400 in Loudoun County.",
-      "statementConfirmed": true
+      "website": "https://goosecreek.example.org", "about": "A church of about 400 in Loudoun County."
     }
   ]
 }
 ```
 
-`statementConfirmed` is true when that employer confirmed the current statement version.
-A form shows the statement step when the employer name typed is not in this list, compared
-without regard to capitals, or is there with `statementConfirmed` false. A caller with no
-roles gets `{"items": [], "organizations": []}`.
+A caller with no roles gets `{"items": [], "organizations": []}`.
 
-## The statement of faith
+### `GET /api/v1/jobs/place-suggestions?q=` ✅
 
-The site has one statement of faith, Steeple's (design §17.11; owner ruling, 10 December
-2026). It is used three ways, all against the same text and version:
+Signed in; `401` without a token. Rate policy `jobs-places`: 60 a minute per account, `429` +
+`Retry-After` beyond it. The rows the posting form's Location box offers for the text typed
+(design §17.21 C): street addresses and towns in the United States, at most 6, in the
+provider's order.
 
-- **An organization confirms it** before its first role is published: `statementVersion` on
-  `POST /jobs` (Posting, "The statement"), stored on the organization.
-- **A role asks applicants to agree with it** when `statementOfFaith` is true. There is no
-  other statement: a role cannot point to its employer's own.
-- **An applicant agrees with it** when applying to such a role: on the job site the press of
-  "Agree and send application", with the statement directly above it, sends `statementVersion` on the
-  application (Applying), stored on the application.
+```json
+[
+  { "label": "25 W Market St, Leesburg, VA 20176", "addressLine": "25 W Market St", "town": "Leesburg", "state": "VA", "postcode": "20176", "lat": 39.1154, "lng": -77.5653 },
+  { "label": "Leesburg, VA", "addressLine": null, "town": "Leesburg", "state": "VA", "postcode": null, "lat": 39.1157, "lng": -77.5636 }
+]
+```
 
-The wording is current version `2026-11-21`:
-
-> We worship one God in three persons: Father, Son and Holy Spirit. We confess Jesus Christ
-> as God and Savior, as the Scriptures teach.
-
-No JSON answer carries the text or the version: `statementOfFaith` says whether a role
-asks, and the job site holds the words. The server-rendered role page prints them
-(`seo.md`, Role pages), in the markup the app prints.
-
-**The two places it lives**, which must say the same thing: `JobStatement.Text` and
-`JobStatement.CurrentVersion` in `src/Steeple.Api/Services/Jobs/JobStatement.cs`, and
-`STATEMENT.text` and `STATEMENT.version` in `src/Steeple.Jobs.Web/src/data/questions.js`.
-`JobStatementTests` (API unit tests) reads that file and fails when the text or the version
-differs.
-
-**Changing the wording** takes, in one change:
-1. The new text in both places, and a new version in both: the date of the change,
-   `yyyy-MM-dd`. A wording change without a new version would let a confirmation of the old
-   words stand for the new ones, so the two always move together.
-2. The API and the job site deployed together. A page loaded before the deploy sends the old
-   version and is answered `400 invalid_statement` ("The statement of faith has changed.
-   Reload the page and read it again."), on posting and on applying alike.
-3. This file's version (above, and the examples that show `2026-11-21`), and the dev seed if
-   it should stay confirmed: `028-jobs-dev-seed.sql` stores `2026-11-21` on every seeded
-   organization, so after a change they read as unconfirmed until a new fixture changeset
-   updates them. Never edit an applied changeset.
-
-What happens then:
-- **Organizations.** Every organization's stored version is now an old one, so each reads as
-  not confirmed (`statementConfirmed` false in `GET /me/jobs`). Its next `POST /jobs` must
-  carry the new version, and the posting form shows the statement step again. Editing,
-  closing and reopening a role it already has do not ask.
-- **Roles.** Nothing changes on a posted role. One that asks keeps asking and stays listed;
-  from the deploy on, its applicants read and agree to the new words.
-- **Applications.** Each keeps the version its applicant agreed to; one sent after the
-  change stores the new version.
+- `q` is trimmed and its runs of whitespace collapsed. Fewer than 3 or more than 120
+  characters, a missing `q`, and a provider failure all answer `200` with `[]`: the form then
+  says nothing was found, and its typed-town fallback (`web-jobs.md`) lets a person continue.
+- Every row has a `town` and a two-letter `state` the posting rules accept; a result without
+  them is left out, and so is a second row with the same `label`. A town's row has no
+  `addressLine` and no `postcode`, and its `label` is `Town, ST`. An address's `label` is
+  `{addressLine}, {town}, {state} {postcode}`, the postcode left off when the provider gave none.
+- The row's fields other than `label` are what `place` takes on `POST /jobs` and
+  `PATCH /jobs/{id}`, unchanged.
+- Nothing is stored and nothing is cached: each call is one `IGeocodingGateway.AutocompleteAsync`
+  call restricted to the United States (`api-ports.md`). The page asks 250 ms after the last
+  keystroke, from three characters, which with the limit above bounds the bill.
+- With the Development stub geocoder the rows come from a fixed list of nine street addresses
+  and ten towns in Virginia, DC and Maryland (`StubGeocodingGateway.JobBoardPlaces`), matched
+  when the row's words contain the words typed, ignoring case and punctuation. The browser
+  suites rely on it: `25 w mar` finds `25 W Market St, Leesburg, VA 20176`, `lees` finds two
+  Leesburg addresses and `Leesburg, VA`.
 
 ## Import from a link
 
@@ -707,7 +675,7 @@ be laid over a blank form as it is.
   "closingDate": "2026-12-06",
   "summary": "The Director of Children’s Ministry (DCM) develops and leads a comprehensive ministry of discipleship…\n\nResponsibilities\n\n- Attend regular staff meetings and one-on-one meetings with the Pastor\n- …",
   "sourceUrl": "https://vaumc.org/job/director-of-childrens-ministry-galilee-umc-sterling/",
-  "missing": ["organization.kind", "pay", "sof"]
+  "missing": ["organization.kind", "pay"]
 }
 ```
 
@@ -720,13 +688,12 @@ in this order, and an id is present only when its field is empty:
 | `organization.kind` | Always | What kind of employer it is |
 | `roleType` | The title matched no role type | The role type |
 | `employment` | `employment` is null | Full time, part time and so on |
-| `place` | `place` is null and `isRemote` is false | The town and state |
+| `place` | `place` is null and `isRemote` is false | The location |
 | `summary` | `summary` is null | The description |
 | `pay` | `pay` is null | The pay question |
 | `closes` | `closingDate` is null | The closing-date question |
-| `sof` | Always | The statement-of-faith question |
 
-`pay`, `closes` and `sof` are the ids of the posting questions the web asks one at a time
+`pay` and `closes` are the ids of the posting questions the web asks one at a time
 (`web-jobs.md`). The other six are the keys `POST /jobs` uses in `errors`, with `place`
 standing for the town and state together. Fields the page never carries (`hoursNote`,
 `hoursPerWeek`, `housing`, `tradition`, `about`) are not listed.
@@ -850,7 +817,6 @@ hand: the browser writes it with the boundary when the body is a `FormData`.
 | `resume` | file | Required. One file, at most 5 MB (5 × 1024 × 1024 bytes). A PDF, a `.docx` or a `.doc`, judged by its bytes (see Résumés) |
 | `name` | text | Optional. The name the employer reads, in place of the account's. When the part is present it is trimmed and must be 1 to 100 characters with no line break; an empty part is a mistake, not "no name" |
 | `extra` | text | Optional. A JSON object of text answers, as text: `{"startDate":"January"}`. Same limits as a role's `extra`: at most 20 answers, a key at most 40 characters, an answer at most 2,000; a blank or `null` answer is dropped |
-| `statementVersion` | text | Read only when the role's `statementOfFaith` is true, and then required: the version of the statement of faith the applicant agreed to, which must be the current one (`2026-11-21`). Trimmed. For a role whose `statementOfFaith` is false or null it is ignored, whatever it holds |
 | `turnstileToken` | text | Checked when Turnstile is enabled |
 
 The applicant's name is copied onto the application at that moment and does not follow
@@ -870,7 +836,6 @@ Content-Type: multipart/form-data; boundary=…
 note=I have led children's ministry for six years.
 replyEmail=ruth@elsewhere.example
 extra={"startDate":"January"}
-statementVersion=2026-11-21
 turnstileToken=…
 resume=<the file, with its name>
 ```
@@ -880,15 +845,8 @@ resume=<the file, with its name>
 
 - Checks run in this order: Turnstile, the role, the caller's own role, an earlier
   application, the shape of `extra`, the fields together, so one answer names
-  everything wrong with the form, then the statement. A form with a field to fix and no
-  agreement is answered `422 validation_failed` naming the fields; the statement is
-  answered once they are right.
-- **The statement.** For a role that asks (`statementOfFaith` true), sending
-  `statementVersion` equal to the current version is the applicant agreeing with Steeple's
-  statement of faith (above). Without it (absent or blank), `422 affirmation_required`;
-  with any other value, `400 invalid_statement`. Both carry the current `statementVersion`,
-  the shape posting answers with. The version is stored on the application
-  (`job_applications."StatementVersion"`); for a role that does not ask it is null.
+  everything wrong with the form. A part the API does not know is ignored, so a page loaded
+  before 10 December 2026 that still sends its old statement version is taken as any other.
 - **The role** must be listed at that moment. A role that was closed, expired or taken
   down, and a slug that never existed, both answer `404 not_found`.
 - **Once** (changed 10 December 2026, design §17.15). One application per person per role
@@ -897,10 +855,8 @@ resume=<the file, with its name>
   (`PUT`) or withdraw it (`DELETE`), below; after a withdrawal they may apply again.
 - **Your own role** answers `422 own_role`.
 - **What is stored**: the note, the reply address, the answers, the name (sent, or copied
-  from the account), the statement version agreed to (or null), and the file under a key the
-  API chooses. The statement version is not returned to anyone: neither
-  `MyJobApplication` nor `ReceivedJobApplication` carries it, because every application to a
-  role that asks has agreed. The file is written first and removed
+  from the account), and the file under a key the
+  API chooses. The file is written first and removed
   again if the application cannot be saved.
 - **What the employer is sent.** One notification of type `jobApplicationReceived`
   (`applications.md`) and one email, written in the same transaction as the application.
@@ -941,7 +897,6 @@ Each is ProblemDetails with a `code`; `detail` is a sentence a person can be sho
 | Status | `code` | When | Also carries |
 |---|---|---|---|
 | 400 | `invalid_request` | `extra` is not a JSON object whose values are text | |
-| 400 | `invalid_statement` | The role asks applicants to agree, the fields are right, and `statementVersion` is not the current version | `statementVersion` |
 | 401 | none | No access token, or one that has expired | |
 | 403 | `agreements_required` | The caller has not accepted the current terms and privacy policy (`identity.md`) | `requiredAgreements` |
 | 403 | `turnstile_failed` | Turnstile is enabled and refused the token | |
@@ -950,7 +905,6 @@ Each is ProblemDetails with a `code`; `detail` is a sentence a person can be sho
 | 422 | `own_role` | The caller posted this role | |
 | 422 | `validation_failed` | One or more of `note`, `replyEmail`, `resume`, `name`, `extra` break a rule | `errors` |
 | 422 | `unsupported_file` | The file is not a PDF or a Word document, and nothing else is wrong | `errors`, on `resume` |
-| 422 | `affirmation_required` | The role asks applicants to agree, the fields are right, and no `statementVersion` was sent | `statementVersion` |
 | 429 | `rate_limited` | More than 5 attempts in a minute | |
 
 `errors` maps `note`, `replyEmail`, `resume`, `name` or `extra` to a list holding one sentence,
@@ -1004,18 +958,6 @@ document."; `name` "Enter your name."
   "detail": "Send extra as a JSON object whose values are text.", "code": "invalid_request" }
 ```
 
-```json
-{ "type": "…", "title": "Unprocessable Entity", "status": 422, "traceId": "…",
-  "detail": "To apply, you need to agree with this statement.",
-  "code": "affirmation_required", "statementVersion": "2026-11-21" }
-```
-
-```json
-{ "type": "…", "title": "Bad Request", "status": 400, "traceId": "…",
-  "detail": "The statement of faith has changed. Reload the page and read it again.",
-  "code": "invalid_statement", "statementVersion": "2026-11-21" }
-```
-
 `turnstile_failed`, `agreements_required` and `rate_limited` are as under Posting.
 
 ### `GET /api/v1/me/job-applications` ✅
@@ -1062,9 +1004,9 @@ is never told "not a fit" by a press the employer made for themselves.
         "title": "Director of Children's Ministry",
         "employer": { "name": "Goose Creek Community Church", "kind": "church", "tradition": "Non-denominational" },
         "roleType": "children", "employment": "partTime", "hoursNote": "Sundays included.", "hoursPerWeek": 25,
-        "place": { "town": "Leesburg", "state": "VA", "lat": 39.116, "lng": -77.564, "areaKey": "dc-metro" },
+        "place": { "town": "Leesburg", "state": "VA", "lat": 39.116, "lng": -77.564, "areaKey": "dc-metro", "addressLine": null, "postcode": null, "townLat": 39.116, "townLng": -77.564 },
         "isRemote": false, "pay": { "min": 32000, "max": 38000, "period": "year", "text": null },
-        "housing": null, "statementOfFaith": true, "closingDate": "2026-12-19", "noClosingDate": false,
+        "housing": null, "closingDate": "2026-12-19", "noClosingDate": false,
         "publishedAtUtc": "2026-11-21T05:07:39.286617+00:00"
       }
     }
@@ -1127,7 +1069,7 @@ The body is `multipart/form-data` with the parts and rules of applying, except:
 - `resume` is optional. Absent, the stored file is kept. Present, it is checked as on applying,
   stored under a new key, and the old file is deleted only after the change is saved; a change
   that fails to save leaves the old file and removes the new one.
-- `statementVersion` and `turnstileToken` are not read.
+- `turnstileToken` is not read.
 - `name` follows the applying rule: sent, it is the name; absent, the account's display name
   at that moment is copied again.
 - `note`, `replyEmail` and `extra` replace the stored ones whole (`extra` absent means no
@@ -1420,22 +1362,19 @@ what local work and the job-board browser suites read.
 - Three owner accounts with dev sign-in logins (Development API only; sign in with the
   email as the dev token): `naomi.ellery@example.org` owns the churches,
   `caleb.winters@example.org` the schools, seminaries and colleges, and
-  `miriam.okoye@example.org` the nonprofits, mission boards and denominations. Every seeded
-  organization has already confirmed the statement, with version `2026-11-21`.
+  `miriam.okoye@example.org` the nonprofits, mission boards and denominations.
 - Seed ids start `5eed0000-`; tests that count seed roles filter on those owners.
 - Every seeded organization has a website on the reserved `.example` domain and two or three
   sentences of About, in its own voice (`033-jobs-dev-seed-about.sql`, a fixture applied after
   028 and excluded from deployment like it; design §17.16). Needwood Classical School, for one,
   is `https://www.needwoodclassical.example`.
-- Roles that ask applicants to agree (`statementOfFaith` true) show Steeple's statement on the
-  role page like any other; no seed holds a link to an employer's own statement (031, which
-  added such links on 9 December, was deleted with the column). Applications sent to a seeded
-  role that asks are stored with `StatementVersion` `2026-11-21`.
+- Every seeded role is placed by its town alone: none has a street address. The seed's
+  statement columns are written by 028 and dropped by 034, which runs after it.
 
 ## Code map
 
 `Contracts/Jobs/` (wire records) · `Controllers/Jobs/JobsController.cs` (the reads),
-`JobPostingController.cs` (the four writes and import), `MyJobsController.cs` and
+`JobPostingController.cs` (the four writes, import and the place suggestions), `MyJobsController.cs` and
 `JobApplicationsController.cs` (applying, change, withdraw, the owner's mark and the résumé
 download) ·
 `Services/Jobs/` (`IJobReadService`, `IJobPostingService`, `IJobApplicationService`,
@@ -1443,8 +1382,8 @@ download) ·
 reading a page,
 `JobPostingRules` for the field rules, `ResumeFileRule` for what a résumé may be,
 `JobAccountCleanup` for account deletion, `JobApplicationRemoval` (the one way an application
-is deleted: account deletion, withdrawal, the retention sweep), `JobStatement` (the statement of faith's text and
-version), `JobSlug`, `JobListingRule`,
+is deleted: account deletion, withdrawal, the retention sweep), `IJobPlaceSuggestions`
+(`JobPlaceSuggestions`, the Location box's rows), `JobSlug`, `JobListingRule`,
 `JobAreas`, `JobPresentation`, `JobWhereCache`, ports `IJobRepository`,
 `IJobPostingRepository`, `IJobApplicationRepository`, `IPrivateDocumentStore`,
 `IJobPageFetcher` and `ITownGeocoder`) · `Proxies/Jobs/EfJobRepository.cs`,

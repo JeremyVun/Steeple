@@ -70,13 +70,6 @@ public sealed class JobApplicationService(
         }
 
         var resume = form!.Resume!;
-        var asksStatement = job.StatementOfFaith == true;
-        if (asksStatement
-            && JobStatement.Problem(submission.StatementVersion, "To apply, you need to agree with this statement.") is { } statementProblem)
-        {
-            return JobPostingResult<MyJobApplicationDto>.Fail(statementProblem);
-        }
-
         var owner = await applications.FindActiveUserAsync(ownerId, ct).ConfigureAwait(false);
         var id = Guid.NewGuid();
         var application = new JobApplication
@@ -92,7 +85,6 @@ public sealed class JobApplicationService(
             ResumeContentType = resume.ContentType,
             ResumeSizeBytes = form.ResumeBytes.Length,
             Extra = form.Extra,
-            StatementVersion = asksStatement ? JobStatement.CurrentVersion : null,
             CreatedAtUtc = now,
         };
 
@@ -145,7 +137,6 @@ public sealed class JobApplicationService(
             jobId = job.Id,
             organizationId = job.OrganizationId,
             resumeType = JobPresentation.Token(resume.Kind),
-            statementVersion = application.StatementVersion,
         }).ConfigureAwait(false);
 
         return JobPostingResult<MyJobApplicationDto>.Ok(ToMineDto(application, job, now));

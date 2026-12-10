@@ -197,19 +197,22 @@ reservation independently of the parent booking status.
 Wire and rules: `jobs.md`. Enum columns are integers (`Steeple.Persistence/Constants/Job*`).
 
 ```
-users 1─* job_organizations (who is hiring; one owner; statement confirmation stamps)
-  job_organizations 1─* jobs *─0..1 job_places (a town and state, once, with its centre and AreaKey)
+users 1─* job_organizations (who is hiring; one owner)
+  job_organizations 1─* jobs *─0..1 job_places (a town and state, once, with its centre and AreaKey; a role's own street address and point are on jobs)
     jobs 1─* job_applications *─1 users (applicant; the résumé's private store key and file facts)
 ```
 
 Enforced by the database:
 
-- **An organization is one owner's use of one name:** unique `(OwnerUserId, lower(Name))`, so
-  the statement is confirmed once however the name is cased.
+- **An organization is one owner's use of one name:** unique `(OwnerUserId, lower(Name))`, however
+  the name is cased.
 - **One row per town:** unique `job_places (lower(Town), State)`; every role in a town shares
   its point.
 - **A role has a place unless it is remote:** `CK_jobs_place_unless_remote`. A remote role may
   still name one.
+- **A street address comes with its point:** `CK_jobs_address_with_point`. `jobs."AddressLine"`,
+  `"Postcode"`, `"Latitude"` and `"Longitude"` are all null (the role is placed by its town
+  alone), or the line and both coordinates are set.
 - **Slugs never collide:** unique `jobs.Slug`.
 - **One application per person per role:** unique `job_applications (JobId, ApplicantUserId)`.
 - **No résumé is orphaned by a cascade:** both foreign keys of `job_applications` are
@@ -237,13 +240,8 @@ declare them.
 qualifications and benefits into `jobs.Summary` (now at most 10,000), then dropped those
 columns and `Attendance`. A role has one description.
 
-`030-jobs-application-statement.sql` (2026-12-10) added `job_applications."StatementVersion"`
-(`character varying(50)`, nullable, no default; the type of `job_organizations."StatementVersion"`):
-the version of Steeple's statement of faith the applicant agreed to, null when the role did not
-ask (`jobs.md`, Applying). Nullable with no default, so an image from before it runs against the
-table unchanged and a rollback is an image swap. (A different 030 and a 031, adding an employer's
-own statement link to `jobs`, were written on 9 December, never deployed, and deleted on
-10 December when design §17.11 removed the link.)
+`030-jobs-application-statement.sql` (2026-12-10) added `job_applications."StatementVersion"`,
+which 034 dropped again.
 
 `031-jobs-hours-and-application-state.sql` (2026-12-10, design §17.15; changeset id
 `steeple:031-jobs-hours-and-application-state`, not the deleted 031's) added
@@ -269,6 +267,18 @@ deleted with its application (`JobApplicationRemoval`). `JobAccountCleanup` call
 naming the account being deleted and every `notification_outbox` row whose `notificationId` is
 one of them, in the deletion's transaction. Nullable, so an image from before it writes these
 rows unchanged.
+
+`034-jobs-no-statement-role-address.sql` (2026-12-10, design §17.21) is two changesets.
+`034-jobs-no-statement` drops the five columns that recorded Steeple's statement (three on
+`job_organizations`, one on `jobs`, one on `job_applications`, named in the changeset): the
+product has no statement any more. **An image from before it reads those columns, so it is not
+an image swap:** 034 ships in the same deployment as the image that no longer names them, and a
+rollback of the image needs the changeset's rollback first (the columns come back empty).
+`034-jobs-role-address` adds `jobs."AddressLine"` (`character varying(200)`), `"Postcode"`
+(`character varying(10)`), `"Latitude"` and `"Longitude"` (`double precision`), all nullable,
+with `CK_jobs_address_with_point`; an older image runs against them unchanged. The fixture
+`028-jobs-dev-seed.sql` still writes the statement columns and runs before 034, so it is not
+edited.
 
 `028-jobs-dev-seed.sql` is a fixture like
 `002-seed.sql`: applied locally and by the integration fixture, excluded from the deployment

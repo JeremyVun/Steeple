@@ -60,11 +60,18 @@ public class AppleMapsGatewayTests
               "location": { "latitude": 37.7857, "longitude": -122.4011 },
               "structuredAddress": {
                 "locality": "San Francisco",
+                "administrativeArea": "California",
+                "administrativeAreaCode": "CA",
                 "postCode": "94103",
                 "thoroughfare": "3rd St",
                 "subThoroughfare": "151",
                 "fullThoroughfare": "151 3rd St"
               }
+            },
+            {
+              "displayLines": ["Leesburg", "VA, United States"],
+              "location": { "latitude": 39.1157, "longitude": -77.5636 },
+              "structuredAddress": { "locality": "Leesburg", "administrativeAreaCode": "VA" }
             },
             { "displayLines": ["No structured address"], "location": { "lat": 1.5, "lng": 2.5 } },
             { "displayLines": ["Incomplete coordinate"], "location": {} }
@@ -74,7 +81,7 @@ public class AppleMapsGatewayTests
 
         var suggestions = AppleMapsGeocodingGateway.ParseSuggestions(json);
 
-        Assert.Equal(2, suggestions.Count);
+        Assert.Equal(3, suggestions.Count);
         var first = suggestions[0];
         Assert.Equal("151 3rd St, San Francisco, CA 94103, United States", first.Label);
         Assert.Equal(37.7857, first.Latitude);
@@ -82,14 +89,19 @@ public class AppleMapsGatewayTests
         Assert.Equal("151 3rd St", first.AddressLine);
         Assert.Equal("San Francisco", first.Suburb);
         Assert.Equal("94103", first.Postcode);
+        Assert.Equal("CA", first.State);
 
-        var second = suggestions[1];
+        Assert.Equal(
+            new AddressSuggestion("Leesburg, VA, United States", 39.1157, -77.5636, null, "Leesburg", null, "VA"), suggestions[1]);
+
+        var second = suggestions[2];
         Assert.Equal("No structured address", second.Label);
         Assert.Equal(1.5, second.Latitude);
         Assert.Equal(2.5, second.Longitude);
         Assert.Null(second.AddressLine);
         Assert.Null(second.Suburb);
         Assert.Null(second.Postcode);
+        Assert.Null(second.State);
     }
 
     [Fact]

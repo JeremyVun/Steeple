@@ -65,7 +65,7 @@ public class RoleTextTests
         role = role with
         {
             Employer = role.Employer with { Name = employer },
-            Place = new JobPlaceDto(town, state, 38.88, -77.1, null),
+            Place = new JobPlaceDto(town, state, 38.88, -77.1, null, null, null, 38.88, -77.1),
         };
 
         Assert.Equal(expected, RoleText.Who(role));
@@ -81,7 +81,7 @@ public class RoleTextTests
         Assert.Equal("Four Mile Run Baptist Church. Remote.", RoleText.Who(RoleFixtures.Remote()));
         Assert.Equal(
             "Four Mile Run Baptist Church. Remote, head office in Louisville,\u00a0KY.",
-            RoleText.Who(RoleFixtures.Remote(new JobPlaceDto("Louisville", "KY", 38.25, -85.76, null))));
+            RoleText.Who(RoleFixtures.Remote(new JobPlaceDto("Louisville", "KY", 38.25, -85.76, null, null, null, 38.25, -85.76))));
     }
 
     [Theory]

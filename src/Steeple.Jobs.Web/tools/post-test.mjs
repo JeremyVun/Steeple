@@ -19,9 +19,9 @@ import { execFileSync } from 'node:child_process';
 
 import { pgContainer } from './driver.mjs';
 import {
-  API, api, applyOverApi, clientAddress, docxBytes, fixtures, mailbox, main, open as openPage, pdfBytes, person, publish, roleBody, signInEdges, sleep, unique,
+  API, api, applyOverApi, chooseLocation, clientAddress, docxBytes, fixtures, locationRows, mailbox, main, open as openPage, pdfBytes, person, publish, roleBody, rowsHold, signInEdges, sleep,
+  unique,
 } from './suite.mjs';
-import { STATEMENT } from '../src/data/questions.js';
 
 // The dev server reloads every open page whenever another session saves a file, which would empty a form mid-test.
 const VITE_CLIENT_STUB = 'export const createHotContext = () => ({ accept() {}, dispose() {}, prune() {}, invalidate() {}, on() {}, off() {}, send() {}, data: {} });'
@@ -49,7 +49,7 @@ const NO_TOWN = {
   status: 422, contentType: 'application/problem+json',
   body: JSON.stringify({
     type: 'about:blank', title: 'Unprocessable Entity', status: 422, detail: 'Some details are missing or need changing.', code: 'place_not_found',
-    errors: { 'place.town': ['Couldn’t find that town. Check the spelling and state.'] },
+    errors: { place: ['Couldn’t find that location. Choose it from the list.'] },
   }),
 };
 
@@ -70,7 +70,7 @@ function imported(employer, more = {}) {
     roleType: null, employment: 'partTime', isRemote: false, place: { town: 'Leesburg', state: 'VA' }, pay: null, closingDate: null,
     summary: 'Lead our ministry to <children> & their families.\n\nSundays included.\n\nResponsibilities\n\n- Plan the year\n- Train volunteers',
     sourceUrl: 'https://listing.example.org/job/director',
-    missing: ['organization.kind', 'roleType', 'pay', 'closes', 'sof'],
+    missing: ['organization.kind', 'roleType', 'pay', 'closes'],
     ...more,
   };
 }
@@ -80,13 +80,12 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 /* Sentences design §17.5 and §17.6 removed, each asserted absent where it used to be. */
 const GONE = {
   signedOut: ['Sign in to post a role', 'Posting is free. There is no trial period', 'The role is public as soon as you publish it',
-    'The first time, you confirm a two-sentence statement', 'Already posted? See the roles you posted', 'Applications for your roles come to the account'],
+    'you confirm a two-sentence statement', 'Already posted? See the roles you posted', 'Applications for your roles come to the account'],
   start: ['Is the role already posted somewhere?', 'Start with a blank role', 'Not posted anywhere yet?', 'Start again', 'Discard this role and start again?'],
-  organization: ['confirms this once, before its first role is published', 'Steeple does not review or certify', 'Seekers read this under the role.', 'Add a website and a few lines about'],
-  role: ['Hours, in a few words', 'For a remote role the town is your head office'],
-  pay: ['Leave it blank if the role is open until filled.', 'Applicants say they agree when they apply', 'Applicants are not asked about a statement of faith',
-    'Seekers also see'],
-  statementLink: ['Link to your statement', 'statement’s page', 'Read it'],
+  organization: ['confirms this once, before its first role is published', 'Steeple does not review or certify', 'Seekers read this under the role.', 'Add a website and a few lines about',
+    'Our organization agrees with this statement'],
+  role: ['Hours, in a few words', 'For a remote role the town is your head office', 'Head office town', 'Applicants must agree', 'Read the statement'],
+  pay: ['Leave it blank if the role is open until filled.', 'Applicants say they agree when they apply', 'Seekers also see'],
   description: ['Start a line with a dash', 'shows as their heading'],
   review: ['This is how seekers will read it', 'Add a few lines about', 'Start again'],
   published: ['Post another role', 'is public on Steeple now', 'This is how seekers see it in the list', 'The role’s address', 'has confirmed the statement',
@@ -163,20 +162,9 @@ const chevrons = (s, ids) => s.page.evaluate((list) => list.map((id) => {
   return [style.backgroundImage, style.backgroundPosition, style.backgroundSize].join(' | ');
 }), ids);
 
-/* The line under a role's quoted statement, wherever it is drawn (copy-deck.md §0, Round 4). */
-const WHO = (organization) => `Steeple’s statement of faith. Every organization on Steeple agrees with it, and ${organization} asks applicants to agree too.`;
-
-/* What a statement control shows: the words of its summary, and the statement and the line under it when it is open. */
-const statementControl = (s, sel) => s.page.evaluate((one) => {
-  const el = document.querySelector(one);
-  if (!el) return null;
-  const quote = el.querySelector('.js-quote');
-  const who = el.querySelector('.js-statement__who');
-  return {
-    said: el.querySelector('summary').innerText.trim(), quote: quote?.checkVisibility() ? quote.innerText : null,
-    who: who?.checkVisibility() ? who.innerText : null,
-  };
-}, sel);
+/* The Location box's open list, row by row; null while it is closed. */
+/* No screen says anything of a statement in Steeple's own words. */
+const saysStatement = async (s) => /statement|must agree/i.test(await s.text('#js'));
 
 /* The "Applications close" choice on Pay and dates, as drawn (design §17.14). */
 const closesShown = (s) => s.page.evaluate(() => {
@@ -222,18 +210,6 @@ const barSays = (s) => s.page.evaluate(() => {
   };
 });
 
-/* How a text link is drawn: the site's green, underlined 3 px below, in the text buttons' size and weight. */
-const linkLook = (s, sel) => s.page.evaluate((one) => {
-  const style = getComputedStyle(document.querySelector(one));
-  const token = document.createElement('i');
-  token.style.color = 'var(--sage-deep)';
-  document.body.append(token);
-  const green = getComputedStyle(token).color;
-  token.remove();
-  return { green: style.color === green, line: style.textDecorationLine, offset: style.textUnderlineOffset, size: style.fontSize, weight: style.fontWeight };
-}, sel);
-const LINK_LOOK = { green: true, line: 'underline', offset: '3px', size: '14px', weight: '550' };
-
 /* The rules drawn between each Review block and the one before it: the block's own top border, and any border along the foot of the block above. */
 const rulesBetween = (s) => s.page.evaluate(() => {
   const ruled = (el, side) => parseFloat(getComputedStyle(el)['border' + side + 'Width']) > 0 && getComputedStyle(el)['border' + side + 'Style'] !== 'none';
@@ -277,13 +253,13 @@ const FILL_SAYS = 'Already posted this role elsewhere? Paste its link and Steepl
 
 /* Which step asks for each fact (design §16.8): Review prints a fact under the heading whose Edit opens that step. */
 const FACT_OWNER = {
-  Workplace: 'role', Employment: 'role', 'Statement of faith': 'role', Pay: 'pay', Closes: 'pay', Housing: 'pay', Tradition: 'organization',
+  Workplace: 'role', Location: 'role', Employment: 'role', Pay: 'pay', Closes: 'pay', Housing: 'pay', Tradition: 'organization',
 };
 
 /* Review's facts block by block: the heading's step (from its Edit) and each fact's label and words. */
 const factsByBlock = (s) => s.page.evaluate(() => [...document.querySelectorAll('.js-review__block')].map((block) => ({
   step: block.querySelector('.js-review__bar .js-edit')?.getAttribute('data-step'),
-  facts: [...block.querySelectorAll('.js-fact')].map((el) => [el.querySelector('dt').textContent.trim(), el.querySelector('.js-fact__value').textContent.trim()]),
+  facts: [...block.querySelectorAll('.js-fact')].map((el) => [el.querySelector('dt').textContent.trim(), el.querySelector('.js-fact__value').textContent.trim().replace(/\u00a0/g, ' ')]),
 })));
 const REVIEW_EDITS = ['Edit the role', 'Edit the pay and dates', 'Edit the description', 'Edit the organization'];
 
@@ -348,7 +324,7 @@ async function journey(t, frame) {
       return button.bottom <= head.top;
     }), s.phone ? `${f}: above "Step 1 of 5"` : `${f}: above the step's heading`);
     t.eq(await s.value('#js-f-employer'), '', `${f}: a new account's organization starts blank`);
-    t.eq(await s.text('#js-affirm .js-quote'), STATEMENT.text, `${f}: a new organization is shown Steeple's statement on this step`);
+    t.ok(!await s.exists('#js-affirm, #js-confirm, .js-quote') && !await saysStatement(s), `${f}: and is shown no statement to agree with (design §17.21)`);
 
     // A link that cannot be read says so beside the box and leaves the answers.
     await s.type('#js-f-employer', employer);
@@ -377,8 +353,8 @@ async function journey(t, frame) {
     await s.type('#js-f-employer', '');
     await next(s);
     t.eq(await stepNow(s), 'organization', `${f}: Next refuses an empty step`);
-    t.eq([await s.text('#js-err-employer'), await s.text('#js-err-kind'), await s.text('#js-err-confirm')],
-      ['Enter the organization name.', 'Choose a kind of organization from the list.', 'Confirm the statement of faith to continue.'], `${f}: each field says what it needs, beside it`);
+    t.eq([await s.text('#js-err-employer'), await s.text('#js-err-kind')],
+      ['Enter the organization name.', 'Choose a kind of organization from the list.'], `${f}: each field says what it needs, beside it`);
     t.eq(await s.focused(), '#js-f-employer', `${f}: and the keyboard is in the first of them`);
     await s.type('#js-f-employer', employer);
     await s.press('#js-f-kind', { wait: 200 });
@@ -387,19 +363,14 @@ async function journey(t, frame) {
     await s.type('#js-f-tradition', 'southern');
     await s.key('Enter', 250);
     t.eq(await s.value('#js-f-tradition'), 'Southern Baptist', `${f}: tradition is chosen from its list by typing`);
-    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('#js-f-tradition, #js-f-website, #js-f-about, #js-affirm-label, #js-confirm')].map((el) => el.id)),
-      ['js-f-tradition', 'js-f-website', 'js-f-about', 'js-affirm-label', 'js-confirm'], `${f}: name, kind, tradition, the website and About, then Steeple's statement and the tick`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-step [id^="js-f-"]:not(ul)')].map((el) => el.id)),
+      ['js-f-employer', 'js-f-kind', 'js-f-tradition', 'js-f-website', 'js-f-about'], `${f}: name, kind, tradition, the website and About, and nothing after them`);
     t.eq([await s.text('label[for="js-f-website"]'), await s.text('label[for="js-f-about"]')], ['Website (optional)', 'About your organization (optional)'],
       `${f}: the website and About shown, marked optional as Tradition is (design §17.15)`);
-    t.eq([await s.text('#js-affirm-label'), await s.text('#js-confirm')], ['Steeple’s statement of faith', 'Our organization agrees with this statement'],
-      `${f}: the statement is labelled "Steeple’s statement of faith" and the tick is the organization's agreement`);
-    t.ok(!/statement of belief/i.test(await s.text('#js')), `${f}: and "statement of belief" is not written anywhere`);
     t.ok(!await s.exists('#js-org-more'), `${f}: with no link to reveal them`);
     await s.type('#js-f-website', 'not a web address');
     await s.type('#js-f-about', 'A parish the suite made.');
-    t.eq(await shown(s, GONE.organization), [], `${f}: the statement’s two removed sentences, the About note and the link that revealed the website and About are gone`);
-    await s.press('#js-confirm');
-    t.eq(await checked(s, '#js-confirm'), 'true', `${f}: one tick confirms the statement`);
+    t.eq(await shown(s, GONE.organization), [], `${f}: the statement’s sentences, the About note and the link that revealed the website and About are gone`);
     await next(s);
     // The website is checked on its own step, not at Publish; a bare address is an https one (audit U7).
     t.eq([await stepNow(s), await s.text('#js-err-website'), await s.focused()], ['organization', 'Enter a web address, for example https://example.org.', '#js-f-website'],
@@ -436,9 +407,8 @@ async function journey(t, frame) {
     await s.press('#js-kind-change', { wait: 250 });
     t.eq([await s.value('#js-f-roleType'), await s.focused(), await s.page.evaluate(() => document.getElementById('js-f-roleType').getAttribute('aria-expanded'))],
       ['Children', '#js-f-roleType', 'true'], `${f}: "Change" opens the searchable list in place`);
-    const marks = await chevrons(s, ['js-f-roleType', 'js-f-state']);
-    t.ok(!/^none/.test(marks[0]) && marks[0] === marks[1] && await s.page.evaluate(() => getComputedStyle(document.getElementById('js-f-state')).appearance) === 'none',
-      `${f}: the kind of role carries the same chevron as the state select, and the select draws no second one`, marks);
+    const marks = await chevrons(s, ['js-f-roleType', 'js-f-location']);
+    t.ok(!/^none/.test(marks[0]) && marks[0] === marks[1], `${f}: Location is a list box drawn as the kind of role is, with the same chevron`, marks);
     await s.type('#js-f-roleType', 'youth');
     await s.key('Enter', 250);
     await s.type('#js-f-title', 'Director of Children’s Ministry (Suite)');
@@ -447,38 +417,23 @@ async function journey(t, frame) {
     await s.key('Enter', 250);
     await s.press('#js-hours-partTime', { wait: 200 });
     t.ok(!await s.exists('#js-f-hoursNote'), `${f}: a part-time role is not asked for its hours in a few words`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-step [id^="js-f-"]:not(ul)')].map((el) => el.id).slice(-2)),
+      ['js-f-remote', 'js-f-location'], `${f}: "The role is remote" stands above Location, which ends the step (design §17.21)`);
+    t.eq([await s.text('label[for="js-f-location"]'), await s.page.evaluate(() => document.getElementById('js-f-location').placeholder), await s.text('#js-f-remote')],
+      ['Location', 'Street address or town', 'The role is remote'], `${f}: one box, "Location", asking for a street address or town`);
+    t.ok(!await s.exists('#js-f-city, #js-f-state, #js-f-sof, .js-step .js-statement') && !await saysStatement(s), `${f}: with no town box, no state list and no statement tick`);
+    const labels = () => s.page.evaluate(() => [...document.querySelectorAll('.js-step .js-label, .js-step .js-check')].map((el) => el.innerText.trim()));
+    const before = await labels();
     await s.press('#js-f-remote', { wait: 200 });
-    t.eq([await s.text('label[for="js-f-city"]'), await s.text('label[for="js-f-state"]')], ['Head office town (optional)', 'State (optional)'],
-      `${f}: "The role is remote" relabels the town and state`);
-    t.eq(await shown(s, GONE.role), [], `${f}: with no sentence under it`);
+    t.eq([await checked(s, '#js-f-remote'), await s.exists('#js-f-location'), await labels()], ['true', false, before.filter((one) => one !== 'Location')],
+      `${f}: ticked, Location leaves the form and nothing else is renamed`);
+    t.eq(await shown(s, GONE.role), [], `${f}: with no sentence under it and no head office asked for`);
     await s.press('#js-f-remote', { wait: 200 });
-    await s.type('#js-f-city', 'Leesburg');
-    await s.pick('#js-f-state', 'VA');
-
-    // The applicant tick ends The role, Steeple's statement under it to open in place (design §17.11).
-    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-step [id^="js-f-"]')].map((el) => el.id).slice(-2)),
-      ['js-f-remote', 'js-f-sof'], `${f}: the statement-of-faith tick comes after "The role is remote", with no link box`);
-    t.eq(await shown(s, GONE.statementLink), [], `${f}: nothing asks for the organization's own statement`);
-    t.eq(await checked(s, '#js-f-sof'), 'false', `${f}: the statement of faith is not ticked for a new role (owner ruling, 10 December)`);
-    t.ok(!await s.exists('.js-step .js-statement'), `${f}: and while it is not, the statement is not drawn`);
-    t.eq(await s.text('#js-f-sof'), 'Applicants must agree with Steeple’s statement of faith', `${f}: in the deck's words, naming Steeple's statement`);
-    await s.press('#js-f-sof', { wait: 200 });
-    t.eq(await statementControl(s, '#js-f-sof + details.js-statement'), { said: 'Read the statement', quote: null, who: null },
-      `${f}: ticked, directly under the tick, "Read the statement", closed`);
-    t.eq(await linkLook(s, '#js-f-sof + details.js-statement > summary'), LINK_LOOK, `${f}: drawn as the form's other text links, green and underlined`);
+    await chooseLocation(s, 'lees', '25 W Market St, Leesburg, VA 20176');
+    t.eq([await s.value('#js-f-location'), (await held(s)).draft.location], ['25 W Market St, Leesburg, VA 20176',
+      { label: '25 W Market St, Leesburg, VA 20176', addressLine: '25 W Market St', town: 'Leesburg', state: 'VA', postcode: '20176', lat: 39.1154, lng: -77.5653 }],
+    `${f}: a row pressed fills the box with its words and the role with its parts`);
     await s.save('post-role');
-    await s.press('#js-f-sof + .js-statement > summary', { wait: 200 });
-    t.eq(await statementControl(s, '#js-f-sof + details.js-statement'), { said: 'Hide the statement', quote: STATEMENT.text, who: WHO(employer) },
-      `${f}: which opens the statement in place, its words Steeple's, the line under it naming Steeple and the organization, and reads "Hide the statement"`);
-    await s.save('post-role-statement');
-    await s.press('#js-f-remote', { wait: 200 });
-    await s.press('#js-f-remote', { wait: 200 });
-    t.eq((await statementControl(s, '#js-f-sof + details.js-statement')).said, 'Hide the statement', `${f}: and stays open while the step is drawn again`);
-    await s.press('#js-f-sof', { wait: 200 });
-    t.ok(!await s.exists('.js-step .js-statement'), `${f}: unticked, the statement is not drawn`);
-    await s.press('#js-f-sof', { wait: 200 });
-    t.ok(await s.exists('#js-f-sof + details.js-statement'), `${f}: and ticked again it is`);
-    await s.press('#js-f-sof + .js-statement > summary', { wait: 200 });
     await next(s);
 
     // Browser Back walks back one step at a time, and a reload keeps the step.
@@ -499,7 +454,7 @@ async function journey(t, frame) {
     t.eq(await stepNow(s), 'pay', `${f}: Next goes on again`);
 
     // Pay and dates.
-    t.ok(!await s.exists('#js-f-sof'), `${f}: Pay and dates no longer asks about the statement of faith`);
+    t.ok(!await s.exists('#js-f-sof') && !await saysStatement(s), `${f}: Pay and dates asks nothing about a statement`);
     t.match(await s.text('.js-step'), /Applicants look at pay first\./, `${f}: pay says "Applicants look at pay first."`);
     t.ok(!/Seekers/.test(await s.text('.js-step')), `${f}: and "Seekers" is not a word the employer is shown`);
     t.eq(await shown(s, GONE.pay), [], `${f}: and every other sentence on the step is gone`);
@@ -575,20 +530,12 @@ async function journey(t, frame) {
     t.eq(await s.text('.js-role--preview .js-role__who'), `${employer}, Leesburg, VA`, `${f}: the role reads as a seeker will read it`);
     t.eq(await s.page.evaluate(() => document.querySelectorAll('.js-role--preview .js-points li').length), 2, `${f}: "- " lines read as a list`);
     t.eq(await factsByBlock(s), [
-      { step: 'role', facts: [['Employment', 'Part-time'], ['Statement of faith', 'Applicants must agree']] },
+      { step: 'role', facts: [['Location', '25 W Market St, Leesburg, VA 20176'], ['Employment', 'Part-time']] },
       { step: 'pay', facts: [['Pay', 'Not stated'], ['Closes', 'Open until filled']] },
       { step: 'description', facts: [] },
       { step: 'organization', facts: [['Tradition', 'Southern Baptist']] },
-    ], `${f}: each fact under the step that asks for it, in the role page's words: blank pay and date as not stated and open until filled, the statement of faith as the role page says it (design §17.17)`);
-    t.eq(await statementControl(s, '.js-role--preview .js-fact .js-statement'), { said: 'Read the statement', quote: null, who: null },
-      `${f}: with the role page's control that opens the statement`);
-    t.eq(await linkLook(s, '.js-role--preview .js-fact .js-statement > summary'), LINK_LOOK, `${f}: drawn on Review as the form's text links are`);
-    t.ok(!await s.exists('.js-role--preview .js-fact__link'), `${f}: and no link to another statement`);
-    await s.press('.js-role--preview .js-fact .js-statement > summary', { wait: 200 });
-    t.eq(await statementControl(s, '.js-role--preview .js-fact .js-statement'), { said: 'Hide the statement', quote: STATEMENT.text, who: WHO(employer) },
-      `${f}: which opens it with the role page's line under it, naming the organization`);
-    await s.save('post-review-statement');
-    await s.press('.js-role--preview .js-fact .js-statement > summary', { wait: 200 });
+    ], `${f}: each fact under the step that asks for it, in the role page's words: the whole address as "Location", blank pay and date as not stated and open until filled (design §17.17, §17.21)`);
+    t.ok(!await s.exists('.js-role--preview .js-statement, .js-role--preview .js-quote') && !await saysStatement(s), `${f}: and nothing about a statement`);
     t.eq(await shown(s, GONE.review), [], `${f}: Review has no lead sentence, no "Add a few lines about" and no "Start again"`);
     reviewHeads(t, f, await editPlaces(s));
     t.eq(await shown(s, REVIEW_EDITS), [], `${f}: and no "Edit the …" link is written out`);
@@ -646,9 +593,9 @@ async function journey(t, frame) {
     await s.save('post-publish-failed');
     s.rules.push(publishing(NO_TOWN));
     await s.press('#js-next', { wait: 400 });
-    await s.until(() => window.__probe().step === 'role', 'the town refused');
-    t.eq(await s.text('#js-err-city'), 'Couldn’t find that town. Check the spelling and state.', `${f}: the API's refusal opens the step that owns the field: a refused town opens The role with the message beside the town`);
-    t.eq(await s.focused(), '#js-f-city', `${f}: with the keyboard in it`);
+    await s.until(() => window.__probe().step === 'role', 'the location refused');
+    t.eq(await s.text('#js-err-location'), 'Couldn’t find that location. Choose it from the list.', `${f}: the API's refusal opens the step that owns the field: a refused place opens The role with the message beside Location`);
+    t.eq(await s.focused(), '#js-f-location', `${f}: with the keyboard in it`);
     await next(s);
     await next(s);
     await next(s);
@@ -656,13 +603,17 @@ async function journey(t, frame) {
     await s.until(() => window.__probe().step === 'published', 'the role to be published');
 
     const first = (await api('GET', '/me/jobs', { token: (await person(owner.email, owner.name)).token })).body.items[0];
-    t.eq([first.title, first.pay, first.closingDate, first.noClosingDate, first.statementOfFaith, first.employment, first.housing],
-      ['Director of Children’s Ministry (Suite)', null, null, true, true, 'partTime', null],
-      `${f}: published with pay not stated, open until filled, the statement of faith asked`);
+    t.eq([first.title, first.pay, first.closingDate, first.noClosingDate, first.employment, first.housing],
+      ['Director of Children’s Ministry (Suite)', null, null, true, 'partTime', null],
+      `${f}: published with pay not stated and open until filled`);
+    t.eq([first.place.town, first.place.state, first.place.addressLine, first.place.postcode, first.place.lat, first.place.lng],
+      ['Leesburg', 'VA', '25 W Market St', '20176', 39.1154, -77.5653], `${f}: at its street address, with the address's own point`);
     const sent = published[published.length - 1];
     t.eq([sent.body.closingDate, sent.body.noClosingDate], [null, true], `${f}: "Open until filled" sends no date, though one is kept in the draft`);
-    t.eq([sent.body.statementVersion, /^[0-9a-f-]{36}$/.test(sent.key), 'responsibilities' in sent.body, Object.keys(sent.body).filter((key) => /^statement/.test(key))],
-      [STATEMENT.version, true, false, ['statementOfFaith', 'statementVersion']], `${f}: publishing sends the statement version, an Idempotency-Key and no removed field`);
+    t.eq([/^[0-9a-f-]{36}$/.test(sent.key), 'responsibilities' in sent.body, Object.keys(sent.body).filter((key) => /^statement/i.test(key))],
+      [true, false, []], `${f}: publishing sends an Idempotency-Key, no removed field and nothing of a statement`);
+    t.eq(sent.body.place, { town: 'Leesburg', state: 'VA', addressLine: '25 W Market St', postcode: '20176', lat: 39.1154, lng: -77.5653 },
+      `${f}: and the place as its town, state, address line, postcode and point`);
     t.eq([sent.body.organization.website, first.employer.website], ['https://suite.example.org', 'https://suite.example.org'], `${f}: "suite.example.org" is sent and kept as https://suite.example.org`);
 
     // Published.
@@ -708,11 +659,11 @@ async function journey(t, frame) {
     await s.back();
     t.eq(await stepNow(s), 'published', `${f}: and Back returns to Published`);
 
-    // A second role, from the header's "Post a role": the organization is known, its town comes along, and the statement is not asked again.
+    // A second role, from the header's "Post a role": the organization is known and its location comes along.
     await s.press(postPill(s), { wait: 300 });
-    t.eq([await stepNow(s), await s.text('#js-role-for .js-lead'), await s.text('#js-role-change-org')], ['role', `For ${employer}`, 'Change'], `${f}: with one confirmed organization, a new role opens at The role and names it`);
+    t.eq([await stepNow(s), await s.text('#js-role-for .js-lead'), await s.text('#js-role-change-org')], ['role', `For ${employer}`, 'Change'], `${f}: with one organization, a new role opens at The role and names it`);
     t.eq([await s.text('#js-fill-open'), await s.exists('#js-prev')], [FILL_SAYS, false], `${f}: which is the first step, with the link button and no Back`);
-    t.eq([await s.value('#js-f-city'), await s.value('#js-f-state')], ['Leesburg', 'VA'], `${f}: the town of its newest role is filled in`);
+    t.eq(await s.value('#js-f-location'), '25 W Market St, Leesburg, VA 20176', `${f}: the location of its newest role is filled in`);
     await s.press('#js-role-change-org', { wait: 300 });
     t.eq(await stepNow(s), 'organization', `${f}: "Change" opens Organization`);
     t.eq(await s.page.evaluate(() => document.querySelector('.js-radio[aria-checked="true"]')?.innerText), employer, `${f}: the organization is chosen already`);
@@ -722,7 +673,6 @@ async function journey(t, frame) {
     t.eq([await s.text('#js-f-employer-static'), await s.value('#js-f-kind'), await s.value('#js-f-tradition'), await s.value('#js-f-website')],
       [employer, 'Church', 'Southern Baptist', 'https://suite.example.org'], `${f}: which opens them, filled in, the name fixed`);
     await s.key('Escape');
-    t.ok(!await s.exists('#js-affirm'), `${f}: a confirmed organization is not shown the statement`);
     await s.save('post-organization-known');
     await next(s);
     t.eq(await stepNow(s), 'role', `${f}: and Next comes back to The role`);
@@ -733,7 +683,6 @@ async function journey(t, frame) {
     await s.type('#js-f-roleType', 'oper');
     await s.key('Enter', 250);
     await s.press('#js-hours-fullTime', { wait: 200 });
-    t.eq(await checked(s, '#js-f-sof'), 'false', `${f}: the second role's statement of faith starts unticked too`);
     await next(s);
     await s.type('#js-pay-min', '52,000');
     await s.type('#js-pay-max', '60000');
@@ -759,9 +708,9 @@ async function journey(t, frame) {
     await s.press('#js-next', { wait: 400 });
     await s.until(() => window.__probe().step === 'published', 'the second role to be published');
     const second = published[published.length - 1].body;
-    t.eq([second.pay, second.housing, second.statementOfFaith, Object.keys(second).filter((key) => /^statement/.test(key)), second.employment],
-      [{ min: 52000, max: 60000, period: 'year', text: null }, true, false, ['statementOfFaith', 'statementVersion'], 'fullTime'],
-      `${f}: pay is sent whole, housing ticked, the statement of faith unticked`);
+    t.eq([second.pay, second.housing, second.employment, second.place.addressLine],
+      [{ min: 52000, max: 60000, period: 'year', text: null }, true, 'fullTime', '25 W Market St'],
+      `${f}: pay is sent whole, housing ticked, at the address that came along`);
 
     // Roles you posted: on desktop from the list beside Published, on a phone from the account menu. Editing opens at Review.
     const sextonId = (await api('GET', '/me/jobs', { token: (await person(owner.email, owner.name)).token })).body.items[0].id;
@@ -858,8 +807,7 @@ async function fromLink(t, frame) {
     await s.type('#js-f-employer', 'Suite Typed Before');
     await s.press('#js-f-kind', { wait: 200 });
     await s.press('#js-f-kind-opt-0', { wait: 250 });
-    await s.press('#js-confirm');
-    s.rules.push(importing(json(imported(employer, { title: 'Children’s Pastor', roleType: 'children', closingDate: daysOn(40), missing: ['organization.kind', 'pay', 'sof'] }))));
+    s.rules.push(importing(json(imported(employer, { title: 'Children’s Pastor', roleType: 'children', closingDate: daysOn(40), missing: ['organization.kind', 'pay'] }))));
     await toTop(s);
     await s.press('#js-fill-open', { wait: 200 });
     await s.type('#js-url', 'https://listing.example.org/job/director-2');
@@ -870,28 +818,25 @@ async function fromLink(t, frame) {
     t.eq(await s.focused(), '#js-fill-replace', `${f}: with the keyboard on "Replace"`);
     await s.save('post-link-replace');
     await s.press('#js-fill-keep', { wait: 200 });
-    t.eq([await s.value('#js-f-employer'), await s.value('#js-f-kind'), await checked(s, '#js-confirm'), reads - before], ['Suite Typed Before', 'Church', 'true', 0],
+    t.eq([await s.value('#js-f-employer'), await s.value('#js-f-kind'), reads - before], ['Suite Typed Before', 'Church', 0],
       `${f}: "Cancel" keeps every answer and reads nothing`);
     await s.press('#js-import', { wait: 200 });
     await s.press('#js-fill-replace', { wait: 400 });
     await s.until(() => document.getElementById('js-post-said')?.innerText === 'Filled in from listing.example.org.', 'the second page');
-    t.eq([reads - before, await s.value('#js-f-employer'), await s.value('#js-f-kind'), await checked(s, '#js-confirm'), await s.exists('#js-fill-open')],
-      [1, employer, '', 'false', false], `${f}: "Replace" reads the link and replaces the answers, and the link is no longer offered`);
+    t.eq([reads - before, await s.value('#js-f-employer'), await s.value('#js-f-kind'), await s.exists('#js-fill-open')],
+      [1, employer, '', false], `${f}: "Replace" reads the link and replaces the answers, and the link is no longer offered`);
     await s.press('#js-f-kind', { wait: 200 });
     await s.press('#js-f-kind-opt-0', { wait: 250 });
-    await s.press('#js-confirm');
     await next(s);
-    t.eq(await stepNow(s), 'role', `${f}: with nothing missing, Next on Organization stops at The role, since a page never says whether its statement of faith is asked`);
-    t.eq([await s.text('#js-f-sof'), await checked(s, '#js-f-sof')], ['Applicants must agree with Steeple’s statement of faith', 'false'],
-      `${f}: where the applicant tick is, off as for any new role, naming Steeple's statement`);
-    await s.back();
-    await next(s);
-    t.eq(await stepNow(s), 'review', `${f}: once The role has been shown, Next on Organization goes on to Review`);
+    t.eq(await stepNow(s), 'review', `${f}: with nothing missing, Next on Organization goes on to Review`);
+    t.eq(await s.text('.js-role--preview .js-role__who'), `${employer}, Leesburg, VA`, `${f}: the page's town and state are the role's location`);
     t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-role--preview .js-role__subhead')].map((h) => h.innerText)), ['Responsibilities'],
       `${f}: a short line above a list is its heading`);
     await s.press('#js-review-role', { wait: 300 });
     t.eq([await s.text('#js-kind-said'), await s.page.evaluate(() => document.querySelector('[aria-checked="true"][data-act="post-hours"]')?.id)],
       ['Listed under Children.', 'js-hours-partTime'], `${f}: an imported kind the title settles is one line, and the imported employment is chosen`);
+    t.eq([await s.value('#js-f-location'), (await held(s)).draft.location?.town, await s.exists('#js-f-sof')], ['Leesburg, VA', 'Leesburg', false],
+      `${f}: Location holds the page's "Town, ST" as its answer, and no tick asks about a statement`);
     await s.save('post-import-review');
     await next(s);
     await s.press('#js-review-pay', { wait: 300 });
@@ -1014,11 +959,10 @@ async function measure(t) {
     const go = async () => { nexts += 1; await next(s); };
     await s.type('#js-f-employer', 'Suite Measure Church');
     t.eq(await s.value('#js-f-kind'), 'Church', 'phone: the kind of organization is read from the name, with no press (audit U17)');
-    await s.press('#js-confirm');
     await go();
     const fits = () => s.page.evaluate(() => {
       const bar = document.getElementById('js-step-go').getBoundingClientRect();
-      const fields = [...document.querySelectorAll('.js-step .js-input, .js-step .js-check, .js-step .js-seg, .js-step .js-kindline, .js-step .js-statement')].map((el) => el.getBoundingClientRect().bottom);
+      const fields = [...document.querySelectorAll('.js-step .js-input, .js-step .js-check, .js-step .js-seg, .js-step .js-kindline')].map((el) => el.getBoundingClientRect().bottom);
       return { scrolled: window.scrollY, lowest: Math.round(Math.max(...fields)), bar: Math.round(bar.top), next: Math.round(bar.bottom), height: window.innerHeight };
     });
     await s.page.evaluate(() => window.scrollTo(0, 0));
@@ -1027,8 +971,7 @@ async function measure(t) {
     t.note(`The role: last field ends at ${m.lowest}px, Next bar from ${m.bar}px, screen ${m.height}px`);
     await s.type('#js-f-title', 'Organist');
     await s.press('#js-hours-partTime', { wait: 200 });
-    await s.type('#js-f-city', 'Leesburg');
-    await s.pick('#js-f-state', 'VA');
+    await chooseLocation(s, 'Leesburg, VA');
     await s.page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
     await s.settle(80);
     m = await fits();
@@ -1038,18 +981,6 @@ async function measure(t) {
     m = await fits();
     t.ok(m.lowest <= m.bar, 'phone: scrolled to its end, nothing on The role is behind the Next bar', m);
     t.note(`The role, scrolled to its end by ${m.scrolled}px: last field ends at ${m.lowest}px, Next bar from ${m.bar}px`);
-    // Ticked only to measure the opened statement: a first role need not ask it (owner ruling, 10 December), so the press is not counted.
-    await press('#js-f-sof', { wait: 200 });
-    await s.press('#js-f-sof + .js-statement > summary', { wait: 200 });
-    await s.page.evaluate(() => window.scrollTo(0, 0));
-    await s.settle(80);
-    m = await fits();
-    t.note(`The role, answered, statement open: ends at ${m.lowest}px, Next bar from ${m.bar}px`);
-    await s.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await s.settle(80);
-    m = await fits();
-    t.ok(m.lowest <= m.bar, 'phone: with the statement open and scrolled to its end, nothing on The role is behind the Next bar', m);
-    t.note(`The role, statement open, scrolled to its end by ${m.scrolled}px: ends at ${m.lowest}px, Next bar from ${m.bar}px`);
     await go();
     await s.page.evaluate(() => window.scrollTo(0, 0));
     m = await fits();
@@ -1065,8 +996,8 @@ async function measure(t) {
     t.ok(nexts <= 4, `phone: in ${nexts} Next presses from the first step, at most 4, then Publish`, nexts);
     await s.press('#js-next', { wait: 400 });
     await s.until(() => window.__probe().step === 'published', 'the role to be published');
-    t.ok(presses <= 8, `phone: a first role takes ${presses} presses from sign-in to Published, at most 8 (10 before the kind was read from the name)`, presses);
-    t.note(`A first role, from sign-in to Published: ${nexts} Next presses, ${presses} presses in all, not counting typing or the state chosen from its list`);
+    t.ok(presses <= 7, `phone: a first role takes ${presses} presses from sign-in to Published, at most 7: employment, the location's row, four Nexts and Publish`, presses);
+    t.note(`A first role, from sign-in to Published: ${nexts} Next presses, ${presses} presses in all, not counting typing`);
   } finally {
     await s.close();
   }
@@ -1083,9 +1014,12 @@ async function seed(s, draft, step = 'organization') {
   await s.settle(200);
 }
 
+/* A town as the Location box holds it. */
+const townHeld = (town, state) => ({ label: `${town}, ${state}`, addressLine: null, town, state, postcode: null, lat: null, lng: null });
+
 /* A role with every required answer, for a new organization. */
 const written = (employer, more = {}) => ({
-  pick: '', employer, kind: 'church', confirmed: true, title: 'Verger', roleType: 'other', employment: 'fullTime', city: 'Leesburg', state: 'VA',
+  pick: '', employer, kind: 'church', title: 'Verger', roleType: 'other', employment: 'fullTime', location: townHeld('Leesburg', 'VA'), locationText: 'Leesburg, VA',
   summary: 'A role written by the suite.', ...more,
 });
 
@@ -1151,10 +1085,7 @@ GROUPS.startWipes = async (t) => {
       await s.press(postPill(s), { wait: 300 });
       await s.signIn(`${unique('kept')}@example.org`, 'Suite Employer');
       await s.until(() => window.__probe().step === 'organization', 'the first step');
-      await seed(s, {
-        pick: '', employer, kind: 'church', confirmed: true, title: 'Typed title', roleType: 'other', employment: 'fullTime', city: 'Leesburg', state: 'VA',
-        summary: 'A long description typed with care.',
-      });
+      await seed(s, written(employer, { title: 'Typed title', summary: 'A long description typed with care.' }));
       await s.back();
       t.eq([(await s.probe()).screen, (await held(s))?.draft?.title], ['browse', 'Typed title'], `${f}: Back from the first step leaves posting and keeps the role`);
       await s.press(postPill(s), { wait: 300 });
@@ -2015,7 +1946,7 @@ GROUPS.editDrops = async (t) => {
   const owner = { email: `${unique('kept')}@example.org`, name: 'Suite Employer' };
   const employer = `Suite Kept ${unique('k')}`;
   const made = await publish(await person(owner.email, owner.name), roleBody(employer, 'Associate Pastor', {
-    roleType: 'associatePastor', hoursNote: 'Sundays and one evening a week.', housing: false, statementOfFaith: null,
+    roleType: 'associatePastor', hoursNote: 'Sundays and one evening a week.', housing: false,
     closingDate: null, noClosingDate: false, pay: { min: 52000, max: 60000, period: 'year', text: '$52,000 to $60,000, depending on experience' },
     extra: { relocation: 'Help with moving costs is available.' }, sourceUrl: 'https://listing.example.org/job/1',
     organization: { name: employer, kind: 'church', tradition: 'Baptist', website: 'https://example.org', about: 'About us.' },
@@ -2038,8 +1969,8 @@ GROUPS.editDrops = async (t) => {
   };
   try {
     await s.signIn(owner.email, owner.name);
-    t.eq([made.hoursNote, made.housing, made.statementOfFaith, made.noClosingDate, made.pay.text],
-      ['Sundays and one evening a week.', false, null, false, '$52,000 to $60,000, depending on experience'], 'desktop: the role holds answers the form does not show');
+    t.eq([made.hoursNote, made.housing, made.noClosingDate, made.pay.text],
+      ['Sundays and one evening a week.', false, false, '$52,000 to $60,000, depending on experience'], 'desktop: the role holds answers the form does not show');
 
     await edit('#js-review-role');
     await s.type('#js-f-title', 'Associate Pastor for Families');
@@ -2049,13 +1980,15 @@ GROUPS.editDrops = async (t) => {
 
     // A tick pressed and pressed back is no change, and no answer is invented for it.
     await edit('#js-review-role');
-    await s.press('#js-f-sof', { wait: 200 });
-    await s.press('#js-f-sof', { wait: 200 });
+    await s.press('#js-f-remote', { wait: 200 });
+    await s.press('#js-f-remote', { wait: 200 });
+    t.eq(await s.value('#js-f-location'), 'Leesburg, VA', 'desktop: "The role is remote" ticked and unticked brings Location back as it was');
     await s.press('#js-goto-pay', { wait: 300 });
     await s.press('#js-f-housing', { wait: 200 });
     await s.press('#js-f-housing', { wait: 200 });
     now = await saved();
-    t.eq([patches.length, now.statementOfFaith, now.housing, now.noClosingDate], [1, null, false, false], 'desktop: a tick pressed and pressed back sends nothing, so "not stated" stays not stated');
+    t.eq([patches.length, now.isRemote, now.place.town, now.housing, now.noClosingDate], [1, false, 'Leesburg', false, false],
+      'desktop: a tick pressed and pressed back sends nothing, so "not stated" stays not stated');
 
     // New pay figures drop the employer's sentence about the old ones.
     await edit('#js-review-pay');
@@ -2078,13 +2011,13 @@ GROUPS.editDrops = async (t) => {
     now = await saved();
     t.eq([patches[3], now.closingDate, now.noClosingDate], [{ closingDate: null, noClosingDate: true }, null, true], 'desktop: and one taken away is sent as "no closing date"');
 
-    // The statement of faith, ticked.
+    // The town, changed for a street address in it.
     await edit('#js-review-role');
-    await s.press('#js-f-sof', { wait: 200 });
+    await chooseLocation(s, '750 miller', '750 Miller Dr SE, Leesburg, VA 20175');
     now = await saved();
-    t.eq([patches[4], now.statementOfFaith, now.hoursNote, now.extra, now.sourceUrl],
-      [{ statementOfFaith: true }, true, made.hoursNote, made.extra, made.sourceUrl],
-      'desktop: a statement of faith ticked is sent alone, and the hours note, the extra sections and the source link are still there');
+    t.eq([patches[4], now.place.addressLine, now.hoursNote, now.extra, now.sourceUrl],
+      [{ place: { town: 'Leesburg', state: 'VA', addressLine: '750 Miller Dr SE', postcode: '20175', lat: 39.0903, lng: -77.5385 } }, '750 Miller Dr SE', made.hoursNote, made.extra, made.sourceUrl],
+      'desktop: a street address chosen is sent as the place alone, and the hours note, the extra sections and the source link are still there');
 
     // Part-time and back to full-time in two saves: the hours note is not the form's to clear.
     await edit('#js-review-role');
@@ -2209,21 +2142,22 @@ GROUPS.reviewEdit = async (t) => {
     await s.until('#js-review-role', 'Review');
     // Review has no "Posted": the role page dates a role, Review shows it as it will read (docs/contracts/web-jobs.md).
     const page = (await facts(`/role/${role.slug}`)).filter(([label]) => label !== 'Posted');
-    t.eq(page.filter(([label]) => ['Closes', 'Tradition', 'Statement of faith'].includes(label)), [['Statement of faith', 'Not stated']],
-      'desktop: the role page says "Not stated" for a statement nobody stated, and prints no Closes or Tradition for what was not given (design §17.16)');
+    t.eq(page.filter(([label]) => ['Pay', 'Closes', 'Tradition', 'Location'].includes(label)), [['Pay', 'Not stated']],
+      'desktop: the role page says "Not stated" for pay nobody stated, and prints no Closes, Tradition or Location for what was not given (design §17.16)');
+    t.ok(!page.some(([label]) => /statement/i.test(label)), 'desktop: and no fact about a statement (design §17.21)');
     const sorted = (rows) => rows.slice().sort(([a], [b]) => a.localeCompare(b));
     t.eq(sorted(await facts(null)), sorted(page), 'desktop: Review while editing prints the role page\'s facts in its words, but for its date');
     t.ok(!(await facts(null)).some(([label]) => label === 'Posted'), 'desktop: Review while editing shows no "Posted" row');
     await s.press('#js-review-role', { wait: 300 });
-    await s.press('#js-f-sof', { wait: 200 });
+    await chooseLocation(s, 'lees', '25 W Market St, Leesburg, VA 20176');
     await s.page.evaluate(() => document.activeElement?.blur());
     await s.press('#js-prev', { wait: 300 });
-    t.eq((await facts(null)).find(([label]) => label === 'Statement of faith'), ['Statement of faith', 'Applicants must agree'], 'desktop: a statement ticked in the edit shows as it will read');
+    t.eq((await facts(null))[0], ['Location', '25 W Market St, Leesburg,\u00a0VA\u00a020176'], 'desktop: a street address chosen in the edit is Review\'s first fact, "Location", whole, as the role page will print it');
     await s.press('#js-review-role', { wait: 300 });
-    await s.press('#js-f-sof', { wait: 200 });
+    await chooseLocation(s, 'Leesburg, VA');
     await s.page.evaluate(() => document.activeElement?.blur());
     await s.press('#js-prev', { wait: 300 });
-    t.eq(sorted(await facts(null)), sorted(page), 'desktop: and ticked back, it reads "Not stated" again');
+    t.eq(sorted(await facts(null)), sorted(page), 'desktop: and with the town chosen again, Review reads as the role page does, with no Location row');
   } finally { await s.close(); }
 };
 
@@ -2306,7 +2240,7 @@ GROUPS.typing = async (t) => {
     t.eq([await s.focused(), await expanded()], ['#js-f-website', ['false', 'false']], 'desktop: and Tab from Tradition\'s open list goes to the website, the next field (design §17.15)');
     await s.key('Tab', 200);
     await s.key('Tab', 200);
-    t.eq(await s.focused(), '#js-confirm', 'desktop: then About, then the statement\'s tick');
+    t.eq(await s.focused(), '#js-next', 'desktop: then About, then Next, with no tick between them');
   } finally { await s.close(); }
 };
 
@@ -2334,13 +2268,13 @@ GROUPS.keyboardUp = async (t) => {
     await keyboard(null);
     await s.settle(60);
     t.eq([await s.focused(), await bar()], ['#js-f-employer', true], 'phone: and it is back when the keyboard goes down, the box still focused, as Android\'s Back leaves it');
+    const kind = await s.value('#js-f-kind');
     await s.press('#js-next', { wait: 300 });
-    t.eq([await s.value('#js-f-kind'), await s.page.evaluate(() => !!document.getElementById('js-err-kind') && !document.getElementById('js-err-kind').hidden)], ['Church', false],
-      'phone: Next is pressed straight from there, the kind read from the name');
+    t.eq([kind, (await s.probe()).step], ['Church', 'role'], 'phone: Next is pressed straight from there, the kind read from the name, and goes on to The role');
   } finally { await s.close(); }
 };
 
-/* Audit U17: the kind of organization is read from its name, as the kind of role is from its title, and the state starts as the last role's or the board's. */
+/* Audit U17: the kind of organization is read from its name, as the kind of role is from its title. Location is never guessed (design §17.21). */
 GROUPS.guess = async (t) => {
   let s = await open('desktop', '/post', t);
   try {
@@ -2363,28 +2297,11 @@ GROUPS.guess = async (t) => {
     t.eq(await s.value('#js-f-kind'), 'Mission board', 'desktop: the guess is open to change');
     await s.type('#js-f-employer', 'Calvary Chapel of Ashburn Church');
     t.eq(await s.value('#js-f-kind'), 'Mission board', 'desktop: and a kind the person chose is not overwritten by a later name');
-    await s.press('#js-confirm');
     await next(s);
-    t.eq([await stepNow(s), await s.value('#js-f-state')], ['role', ''], 'desktop: on the board\'s three-state region, a first role\'s state is left to choose');
+    t.eq([await stepNow(s), await s.value('#js-f-location')], ['role', ''], 'desktop: a first role\'s Location starts empty');
   } finally { await s.close(); }
 
-  // The board on a place in one state.
-  s = await open('desktop', '/', t);
-  try {
-    // Read from the API: a module imported here is a second copy whenever the dev server has stamped the page's own with ?t= after an edit.
-    const found = (await api('GET', '/jobs')).body.areas.find((p) => p.states?.length === 1 && p.states[0] !== 'VA');
-    const area = found && { id: found.key, name: found.name, states: found.states };
-    await s.goto(`/?at=${area.id}`);
-    await s.press(postPill(s), { wait: 300 });
-    await s.signIn(`${unique('guess-area')}@example.org`, 'Suite Employer');
-    await s.until(() => window.__probe().step === 'organization', 'the first step');
-    await s.type('#js-f-employer', 'Suite Area Church');
-    await s.press('#js-confirm');
-    await next(s);
-    t.eq(await s.value('#js-f-state'), area.states[0], `desktop: on "${area.name}", a first role's state starts as ${area.states[0]}`);
-  } finally { await s.close(); }
-
-  // An account whose newest role is remote: the state of its last role with a place.
+  // An account whose newest role is remote: nothing of it is taken for a location.
   const owner = { email: `${unique('guess-last')}@example.org`, name: 'Suite Employer' };
   const who = await person(owner.email, owner.name);
   const employer = `Suite Last ${unique('l')}`;
@@ -2394,12 +2311,12 @@ GROUPS.guess = async (t) => {
   try {
     await s.signIn(owner.email, owner.name);
     await s.until(() => window.__probe().step === 'role', 'The role');
-    t.eq([await s.value('#js-f-city'), await s.value('#js-f-state')], ['', 'MD'], 'desktop: a new role starts in the state of the last role that had one');
-    await s.pick('#js-f-state', 'DC');
+    t.eq(await s.value('#js-f-location'), '', 'desktop: after a remote role, a new role\'s Location starts empty');
+    await chooseLocation(s, 'Rockville, MD');
     await s.press('#js-role-change-org', { wait: 300 });
     await s.press('#js-org-new', { wait: 300 });
     await s.press('#js-org-0', { wait: 300 });
-    t.eq((await held(s)).draft.state, 'DC', 'desktop: a state the person chose stays theirs when the organization is chosen again');
+    t.eq((await held(s)).draft.location?.label, 'Rockville, MD', 'desktop: a location the person chose stays theirs when the organization is chosen again');
   } finally { await s.close(); }
 };
 
@@ -2521,7 +2438,6 @@ GROUPS.orgStale = async (t) => {
     // Back to the role begun earlier, then finished and published.
     await s.goto('/post');
     await s.until(() => window.__probe().step === 'role' && document.getElementById('js-f-title')?.value === 'Youth pastor', 'the role begun earlier');
-    await s.type('#js-f-city', 'Leesburg');
     await s.press('#js-hours-fullTime', { wait: 200 });
     await next(s);
     await next(s);
@@ -2838,7 +2754,7 @@ GROUPS.reloadStep = async (t) => {
   }
 };
 
-/* A whole posting by the keyboard alone: Tab to each field, arrows across the pills, Space for the tick, Enter for Next and for the step list. */
+/* A whole posting by the keyboard alone: Tab to each field, arrows across the pills, Space for the tick, arrows and Enter in Location's rows, Enter for Next and for the step list. */
 GROUPS.keys = async (t) => {
   const s = await open('desktop', '/post', t);
   const tabs = [];
@@ -2863,9 +2779,6 @@ GROUPS.keys = async (t) => {
     await s.page.keyboard.type('Calvary Chapel of Ashburn');
     await s.settle(100);
     t.eq(await s.value('#js-f-kind'), 'Church', 'desktop: its kind is read from the name');
-    t.ok(await tabTo('#js-confirm'), 'desktop: Tab goes on through the lists to the statement\'s tick');
-    await s.key(' ', 150);
-    t.eq(await checked(s, '#js-confirm'), 'true', 'desktop: Space ticks it');
     await onward('organization');
     t.eq(await stepNow(s), 'role', 'desktop: Enter on Next goes on to The role');
     t.ok(await tabTo('#js-f-title'), 'desktop: Tab reaches the role\'s title');
@@ -2877,12 +2790,21 @@ GROUPS.keys = async (t) => {
     t.eq([await s.focused(), await checked(s, pills[1]), await checked(s, pills[0])], [pills[1], 'true', 'false'], 'desktop: Right arrow moves the choice and the focus to the next pill');
     await s.key('ArrowLeft', 150);
     t.eq([await s.focused(), await checked(s, pills[0])], [pills[0], 'true'], 'desktop: Left arrow moves it back');
-    t.ok(await tabTo('#js-f-city'), 'desktop: Tab goes from the hours, one stop, to the town');
-    await s.page.keyboard.type('Leesburg');
-    t.ok(await tabTo('#js-f-state'), 'desktop: and to the state');
-    await s.page.keyboard.type('Virginia');
-    await s.settle(150);
-    t.eq(await s.value('#js-f-state'), 'VA', 'desktop: chosen by typing its name');
+    t.ok(await tabTo('#js-f-remote'), 'desktop: Tab goes from the hours, one stop, to "The role is remote"');
+    t.eq(tabs.at(-1), 1, 'desktop: the pills being one stop');
+    await s.key(' ', 200);
+    t.eq([await checked(s, '#js-f-remote'), await s.exists('#js-f-location'), await s.focused()], ['true', false, '#js-f-remote'],
+      'desktop: Space ticks it, Location leaves the form and the tick keeps the keyboard');
+    await s.key(' ', 200);
+    t.eq([await checked(s, '#js-f-remote'), await s.exists('#js-f-location'), await s.focused()], ['false', true, '#js-f-remote'], 'desktop: Space again unticks it and Location is back');
+    t.ok(await tabTo('#js-f-location'), 'desktop: Tab goes on to Location');
+    await s.page.keyboard.type('leesburg, va');
+    await rowsHold(s, 'Leesburg, VA');
+    await s.key('ArrowDown', 100);
+    await s.key('ArrowDown', 100);
+    await s.key('Enter', 250);
+    t.eq([await s.value('#js-f-location'), await s.focused(), await locationRows(s)], ['Leesburg, VA', '#js-f-location', null],
+      'desktop: its rows are chosen with the arrows and Enter, the list closing and the keyboard staying in the box');
     await onward('role');
     await onward('pay');
     t.eq(await stepNow(s), 'description', 'desktop: pay left blank, Next goes on to the description');
@@ -3234,16 +3156,16 @@ GROUPS.gone = async (t) => {
 };
 
 
-/* The hours box as drawn: label, keypad, and whether it sits between the employment pills and the town. */
+/* The hours box as drawn: label, keypad, and whether it sits between the employment pills and "The role is remote". */
 const hoursBox = (s) => s.page.evaluate(() => {
   const box = document.getElementById('js-f-hours');
   if (!box) return null;
   const pills = document.getElementById('js-f-employment').getBoundingClientRect();
-  const town = document.querySelector('label[for="js-f-city"]').getBoundingClientRect();
+  const after = document.getElementById('js-f-remote').getBoundingClientRect();
   const r = box.getBoundingClientRect();
   return {
     label: document.querySelector('label[for="js-f-hours"]').innerText, inputmode: box.getAttribute('inputmode'), value: box.value,
-    between: r.top > pills.bottom && r.bottom < town.top,
+    between: r.top > pills.bottom && r.bottom < after.top,
   };
 });
 
@@ -3587,7 +3509,6 @@ GROUPS.draftSaved = async (t) => {
       await restored(s);
       await listen();
       t.eq(await status(), [{ id: where, text: 'Draft saved' }], `${f}: a reload shows it at once`);
-      await s.press('#js-confirm');
       await next(s);
       await s.until(() => window.__probe().step === 'role', 'The role');
       t.eq(await status(), [{ id: where, text: 'Draft saved' }], `${f}: and the next step keeps it`);
@@ -3633,7 +3554,6 @@ GROUPS.comboScroll = async (t) => {
       await s.settle(120);
       t.eq(await s.page.evaluate(() => document.getElementById('js-sheet').style.minHeight), '', `${f}: scrolled back to the top, the page is its own height again`);
       await choose('#js-f-kind', 'chur', 'Enter', 'Church');
-      await s.press('#js-confirm');
       await next(s);
       await s.until(() => window.__probe().step === 'role', 'The role');
       await s.type('#js-f-title', 'Verger');
@@ -3651,9 +3571,9 @@ GROUPS.fillCut = async (t) => {
     await s.signIn(`${unique('cut')}@example.org`, 'Suite Employer');
     await s.until(() => window.__probe().step === 'organization', 'the first step');
     await s.type('#js-f-employer', 'Suite Cut Fellowship');
-    // The first step now fits a 900-tall window whole, so a shorter one gives it something to scroll.
-    await s.page.setViewport({ ...s.page.viewport(), height: 700 });
-    await s.settle(120);
+    // A window short enough that the first step scrolls.
+    await s.page.setViewport({ width: 1440, height: 560, deviceScaleFactor: 1 });
+    await s.settle(200);
     const sweep = async (dy) => {
       const seen = [];
       for (let i = 0; i < 80; i += 1) {
@@ -3696,12 +3616,10 @@ GROUPS.fillCut = async (t) => {
 /* Each field §16.8 gives a step, as Review prints it for a role that states everything, and the box that asks for it on that step. */
 const FIELDS_ON_REVIEW = [
   ['title', 'role', { in: '.js-role__title', says: 'Verger' }, '#js-f-title'],
-  ['isRemote', 'role', { fact: 'Workplace', says: 'Remote' }, '#js-f-remote'],
-  ['place', 'role', { fact: 'Workplace', says: 'Head office in Leesburg, VA.' }, '#js-f-city'],
+  ['place', 'role', { fact: 'Location', says: '25 W Market St, Leesburg' }, '#js-f-location'],
   ['employment', 'role', { fact: 'Employment', says: 'Part-time, 20 hours a week' }, '#js-f-employment'],
   ['hoursPerWeek', 'role', { fact: 'Employment', says: '20 hours a week' }, '#js-f-hours'],
   ['hoursNote', 'role', { fact: 'Employment', says: '“Sundays and two weekday evenings”' }, '#js-f-employment'],
-  ['statementOfFaith', 'role', { fact: 'Statement of faith', says: 'Applicants must agree' }, '#js-f-sof'],
   ['pay', 'pay', { fact: 'Pay', says: '$40,000 to $45,000 a year' }, '#js-pay-min'],
   ['housing', 'pay', { fact: 'Housing', says: 'Provided' }, '#js-f-housing'],
   ['closingDate', 'pay', { fact: 'Closes' }, '#js-f-closes-choice'],
@@ -3724,7 +3642,9 @@ GROUPS.reviewSteps = async (t) => {
       await s.signIn(`${unique('steps')}@example.org`, 'Suite Employer');
       await s.until(() => window.__probe().step === 'organization', 'the first step');
       await seed(s, written(employer, {
-        employment: 'partTime', hours: '20', hoursNote: 'Sundays and two weekday evenings', remote: true, sof: true, payMin: '40000', payMax: '45000',
+        employment: 'partTime', hours: '20', hoursNote: 'Sundays and two weekday evenings', payMin: '40000', payMax: '45000',
+        location: { label: '25 W Market St, Leesburg, VA 20176', addressLine: '25 W Market St', town: 'Leesburg', state: 'VA', postcode: '20176', lat: 39.1154, lng: -77.5653 },
+        locationText: '25 W Market St, Leesburg, VA 20176',
         housing: true, closesOnDate: true, closes: daysOn(30), tradition: 'Anglican (ACNA)', website: 'https://steps.example.org',
         about: 'A parish of about 120 on a Sunday.', summary: 'The verger keeps the church ready for worship.',
       }), 'review');
@@ -3745,7 +3665,7 @@ GROUPS.reviewSteps = async (t) => {
       t.eq(facts.flatMap((block) => block.facts.filter(([label]) => FACT_OWNER[label] !== block.step).map(([label]) => [block.step, label])), [],
         `${f}: no fact sits under another step's heading`, facts);
       const page = await s.page.evaluate(() => [...document.querySelectorAll('.js-role--preview .js-fact dt')].map((dt) => dt.textContent.trim()));
-      t.eq(page, ['Workplace', 'Employment', 'Statement of faith', 'Pay', 'Closes', 'Housing', 'Tradition'],
+      t.eq(page, ['Location', 'Employment', 'Pay', 'Closes', 'Housing', 'Tradition'],
         `${f}: the role page's facts, each printed once, in the role page's order within each block`);
       const apart = await s.page.evaluate(() => {
         const gap = (above, below) => Math.round(document.querySelector(below).getBoundingClientRect().top - document.querySelector(above).getBoundingClientRect().bottom);
@@ -3762,6 +3682,13 @@ GROUPS.reviewSteps = async (t) => {
         await s.back();
         await s.until('#js-review-pay', 'Review again');
       }
+      // A remote role: "Workplace" stands where Location did, under the same heading, and the role names no town.
+      await s.press('#js-review-role', { wait: 300 });
+      await s.press('#js-f-remote', { wait: 200 });
+      if (s.phone) { for (let i = 0; i < 3; i += 1) await next(s); } else await s.press('#js-goto-review', { wait: 300 });
+      await s.until(() => window.__probe().step === 'review', 'Review');
+      t.eq([(await factsByBlock(s))[0].facts.map(([label, says]) => (label === 'Workplace' ? `${label}: ${says}` : label)), await s.text('.js-role--preview .js-role__who')],
+        [['Workplace: Remote', 'Employment'], `${employer}. Remote.`], `${f}: isRemote: ticked, Review prints "Workplace, Remote" under The role, with no Location and no head office`);
     } finally { await s.close(); }
   }
 };
@@ -3867,14 +3794,12 @@ GROUPS.fillOffer = async (t) => {
       t.ok(drawn.inside && drawn.clear >= 4, `${f}: inside the page, clear of ${s.phone ? '"Step 1 of 5"' : 'the heading'} under it`, drawn);
       await s.save('19i-fill-offer');
       await s.type('#js-f-employer', 'Suite Offer Chapel');
-      await s.press('#js-confirm');
       await next(s);
       await s.until(() => window.__probe().step === 'role', 'The role');
       const absent = [[await stepNow(s), await s.exists('#js-fill-open')]];
       await s.type('#js-f-title', 'Sexton');
       await s.press('#js-hours-fullTime', { wait: 200 });
-      await s.type('#js-f-city', 'Leesburg');
-      await s.pick('#js-f-state', 'VA');
+      await chooseLocation(s, 'Leesburg, VA');
       await next(s);
       await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
       absent.push([await stepNow(s), await s.exists('#js-fill-open')]);
@@ -3924,14 +3849,12 @@ GROUPS.stepBar = async (t) => {
       await s.until(() => window.__probe().step === 'organization', 'the first step');
       const seen = [await bar(s)];
       await s.type('#js-f-employer', 'Suite Bar Chapel');
-      await s.press('#js-confirm');
       await next(s);
       await s.until(() => window.__probe().step === 'role', 'The role');
       seen.push(await bar(s));
       await s.type('#js-f-title', 'Sexton');
       await s.press('#js-hours-fullTime', { wait: 200 });
-      await s.type('#js-f-city', 'Leesburg');
-      await s.pick('#js-f-state', 'VA');
+      await chooseLocation(s, 'Leesburg, VA');
       await next(s);
       await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
       seen.push(await bar(s));
@@ -3983,6 +3906,384 @@ GROUPS.stepBar = async (t) => {
         t.ok(seen.slice(1).every((one) => one.next.right < one.back.left) && seen.every((one) => one.next.left === first.next.left),
           `${f}: the primary button first, Back after it, and nothing kept for Back on the first step`, seen.map((one) => [one.next, one.back]));
       }
+    } finally { await s.close(); }
+  }
+};
+
+/* ── Phase 19m (design §17.21): what the owner found on the live form, pressed as a person presses ── */
+
+const PLACES = /\/api\/v1\/jobs\/place-suggestions\?q=/;
+const NOTHING = (text) => `Nothing found for “${text}”. Try the street address, or the town and state.`;
+const MARKET_ST = '25 W Market St, Leesburg, VA 20176';
+
+/* A list box's open list: its rows, and what the box tells a screen reader. Null while it is closed. */
+const listShown = (s, field) => s.page.evaluate((one) => {
+  const list = document.getElementById(`js-f-${one}-list`);
+  return list && !list.hidden ? [...list.querySelectorAll('[role="option"]')].map((row) => row.innerText.trim()) : null;
+}, field);
+
+/* §17.21 A for one list box with its own entries: choose, press the same box, the whole list is open with the choice in it; choose another. */
+async function pressedList(t, s, field, total, first, second) {
+  const f = s.frameName;
+  const box = `#js-f-${field}`;
+  const row = (label) => `${box}-list [data-label="${label}"]`;
+  await s.press(box, { wait: 200 });
+  t.eq((await listShown(s, field))?.length, total, `${f}: ${field}: a press on the box opens its list, every entry in it`);
+  await s.press(row(first), { wait: 250 });
+  t.eq([await s.value(box), await listShown(s, field), await s.focused()], [first, null, box],
+    `${f}: ${field}: a press on "${first}" chooses it, closes the list and leaves the keyboard in the box`);
+  const chosen = (await held(s)).draft[field];
+  await s.press(box, { wait: 200 });
+  let rows = await listShown(s, field);
+  t.eq([rows?.length, rows?.includes(first)], [total, true], `${f}: ${field}: a press on the box, which has the focus already, opens the list again, every entry in it and "${first}" among them`);
+  await s.press(box, { wait: 200 });
+  rows = await listShown(s, field);
+  t.eq(rows?.length, total, `${f}: ${field}: a press on the box while its list is open leaves it open`);
+  await s.press(row(second), { wait: 250 });
+  const now = (await held(s)).draft[field];
+  t.ok(await s.value(box) === second && !!now && now !== chosen, `${f}: ${field}: another entry pressed is the answer now`, { box: await s.value(box), chosen, now });
+  await s.key('Escape', 100);
+  await s.press(box, { wait: 200 });
+  t.eq((await listShown(s, field))?.length, total, `${f}: ${field}: and a press opens it once more after the keyboard closed it`);
+  await s.key('Escape', 100);
+}
+
+/* §17.21 A: every list on the posting form opens when pressed, whether or not it has the focus. */
+GROUPS.lists = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const s = await open(frame, '/post', t);
+    try {
+      await s.signIn(`${unique('lists')}@example.org`, 'Suite Employer');
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      await s.type('#js-f-employer', 'Suite Lists Trust');
+      await pressedList(t, s, 'kind', 8, 'Church', 'Mission board');
+      await s.save('19m-kind-chosen');
+      await pressedList(t, s, 'tradition', 34, 'Baptist', 'Brethren');
+      await next(s);
+      await s.until(() => window.__probe().step === 'role', 'The role');
+      await s.type('#js-f-title', 'Helper');
+      await pressedList(t, s, 'roleType', 15, 'Youth and students', 'Children');
+      await s.save('19m-role-kind-chosen');
+
+      // Location's entries are what the server finds for its words.
+      await s.press('#js-hours-fullTime', { wait: 200 });
+      await chooseLocation(s, 'lees', MARKET_ST);
+      t.eq([await s.value('#js-f-location'), await listShown(s, 'location'), await s.focused()], [MARKET_ST, null, '#js-f-location'],
+        `${f}: location: a row pressed is the answer, the list closed and the keyboard in the box`);
+      await s.press('#js-f-location', { wait: 200 });
+      await rowsHold(s, MARKET_ST);
+      t.ok((await listShown(s, 'location')).includes(MARKET_ST), `${f}: location: a press on the box, which has the focus already, opens its list with the answer in it`);
+      await s.press('#js-f-location', { wait: 200 });
+      t.ok((await listShown(s, 'location'))?.includes(MARKET_ST), `${f}: location: a press while the list is open leaves it open`);
+      await s.save('19m-location-open-again');
+      await chooseLocation(s, 'alex', 'Alexandria, VA');
+      t.eq([await s.value('#js-f-location'), (await held(s)).draft.location], ['Alexandria, VA', townHeld('Alexandria', 'VA')], `${f}: location: another row pressed is the answer now`);
+      await next(s);
+      await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
+
+      // The pay period is the form's one native list. A desktop browser's own list, once a pointer opens it, is outside the page and takes
+      // no keys from this harness, so there the box is reached by Tab and its entries by their first letter; a phone's is pressed open each time.
+      const change = async () => {
+        if (s.phone) {
+          await s.press('#js-pay-period', { wait: 200 });
+          await s.key('ArrowDown', 80);
+          await s.key('Enter', 200);
+        } else {
+          await s.page.keyboard.type('a');
+          await s.settle(200);
+        }
+        return s.value('#js-pay-period');
+      };
+      await s.press('#js-pay-period', { wait: 200 });
+      t.eq(await s.focused(), '#js-pay-period', `${f}: a press on the pay period gives it the keyboard`);
+      if (!s.phone) {
+        await s.key('Escape', 100);
+        await s.press('#js-pay-max', { wait: 100 });
+        await s.key('Tab', 150);
+      } else {
+        await s.key('Escape', 100);
+      }
+      const once = await change();
+      const twice = await change();
+      t.ok(once !== 'year' && twice !== once && (await held(s)).draft.payPeriod === twice && await s.focused() === '#js-pay-period',
+        `${f}: the pay period takes a new choice each time, and keeps the keyboard as the step is drawn again`, { once, twice, focused: await s.focused() });
+    } finally { await s.close(); }
+  }
+};
+
+/* §17.21 C and E: Location is one list box whose rows the server finds as the person types. */
+GROUPS.location = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const s = await open(frame, '/post', t);
+    const asked = [];
+    s.page.on('request', (req) => { if (PLACES.test(req.url())) asked.push(new URL(req.url()).searchParams.get('q')); });
+    const answer = () => held(s).then((one) => [one.draft.location, one.draft.locationText]);
+    const error = async () => (await s.exists('#js-err-location') ? s.text('#js-err-location') : null);
+    try {
+      await s.signIn(`${unique('where')}@example.org`, 'Suite Employer');
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      await seed(s, written(`Suite Where ${unique('w')}`, { location: null, locationText: '' }), 'role');
+
+      // Empty, then short.
+      await next(s);
+      t.eq([await stepNow(s), await error(), await s.focused()], ['role', 'Enter the location.', '#js-f-location'], `${f}: Next with the box empty says "Enter the location." beside it, the keyboard in it`);
+      await s.page.keyboard.type('le', { delay: 40 });
+      await s.settle(500);
+      t.eq([await listShown(s, 'location'), asked], [null, []], `${f}: two characters ask the server nothing and show no list`);
+
+      // Rows 250 ms after the last keystroke, chosen with the pointer.
+      await s.page.keyboard.type('es', { delay: 40 });
+      await rowsHold(s, 'Leesburg, VA');
+      t.eq([asked, await listShown(s, 'location')], [['lees'], [MARKET_ST, '750 Miller Dr SE, Leesburg, VA 20175', 'Leesburg, VA']],
+        `${f}: typing on asks once, for the words as they stand when the typing pauses, and lists the street addresses and the town found`);
+      t.eq(await error(), null, `${f}: and typing takes the sentence away`);
+      await s.save('19m-location-rows');
+      await s.press('#js-f-location-opt-2', { wait: 250 });
+      t.eq([await s.value('#js-f-location'), await answer(), await listShown(s, 'location')], ['Leesburg, VA', [townHeld('Leesburg', 'VA'), 'Leesburg, VA'], null],
+        `${f}: the town's row pressed fills the box with its words and the role with the town alone`);
+
+      // Typing after a choice clears the answer; Escape puts it back.
+      await s.key('End', 60);
+      await s.page.keyboard.type('x');
+      await s.settle(450);
+      t.eq(await answer(), [null, 'Leesburg, VAx'], `${f}: a letter typed after the choice clears the answer and keeps the words`);
+      await s.key('Escape', 200);
+      t.eq([await s.value('#js-f-location'), await answer()], ['Leesburg, VA', [townHeld('Leesburg', 'VA'), 'Leesburg, VA']], `${f}: Escape puts back the answer the box had`);
+      await s.key('End', 60);
+      await s.page.keyboard.type('x');
+      await s.until(() => !!document.querySelector('#js-f-location-list .js-combo__none'), 'the list to say nothing was found');
+      await next(s);
+      t.eq([await stepNow(s), await error(), await s.focused()], ['role', 'Choose a location from the list.', '#js-f-location'],
+        `${f}: Next with words in the box and no row chosen says "Choose a location from the list."`);
+      await s.save('19m-location-unchosen');
+
+      // The keyboard: arrows and Enter.
+      await s.type('#js-f-location', 'alex');
+      await rowsHold(s, 'Alexandria, VA');
+      t.eq(await s.page.evaluate(() => document.getElementById(document.getElementById('js-f-location').getAttribute('aria-activedescendant'))?.innerText), '301 King St, Alexandria, VA 22314',
+        `${f}: the first row found is highlighted`);
+      await s.key('ArrowDown', 80);
+      await s.key('Enter', 250);
+      t.eq([await s.value('#js-f-location'), (await answer())[0], await s.focused()], ['Alexandria, VA', townHeld('Alexandria', 'VA'), '#js-f-location'],
+        `${f}: Down and Enter choose a row from the keyboard`);
+      await s.type('#js-f-location', '301 king');
+      await rowsHold(s, '301 King St, Alexandria, VA 22314');
+      await s.key('Enter', 250);
+      t.eq((await answer())[0], { label: '301 King St, Alexandria, VA 22314', addressLine: '301 King St', town: 'Alexandria', state: 'VA', postcode: '22314', lat: 38.8049, lng: -77.043 },
+        `${f}: a street address chosen carries its line, town, state, postcode and point`);
+
+      // Nothing found.
+      await s.type('#js-f-location', 'zzqx');
+      await s.until(() => !!document.querySelector('#js-f-location-list .js-combo__none'), 'the list to say nothing was found');
+      t.eq([await s.text('#js-f-location-list'), await listShown(s, 'location')], [NOTHING('zzqx'), []], `${f}: with nothing found the list is the one line saying so`);
+      await s.save('19m-location-nothing');
+      await next(s);
+      t.eq([await stepNow(s), await error()], ['role', 'Choose a location from the list.'], `${f}: and words that are no town and state are not taken`);
+
+      // An answer to an older text never replaces a newer one's.
+      const late = { label: 'An older answer, arriving late', addressLine: null, town: 'Late', state: 'VA', postcode: null, lat: 38.9, lng: -77 };
+      s.rules.push({ match: (url) => PLACES.test(url) && /q=rich$/.test(url), once: true, delay: 1500, answer: json([late]) });
+      await s.type('#js-f-location', 'rich');
+      await s.settle(400);
+      await s.type('#js-f-location', 'rock');
+      await rowsHold(s, 'Rockville, MD');
+      await s.settle(1800);
+      t.eq([asked.slice(-2), await listShown(s, 'location')], [['rich', 'rock'], ['111 Maryland Ave, Rockville, MD 20850', 'Rockville, MD']],
+        `${f}: an answer for "rich" that arrives after "rock" was asked changes nothing`);
+
+      // The search not answering: a town, a comma and a state are taken on Next.
+      s.expect(/status of 503/);
+      s.rules.push({ match: (url) => PLACES.test(url), answer: FAILED(503) });
+      await s.type('#js-f-location', 'Vienna, Virginia');
+      await s.until(() => !!document.querySelector('#js-f-location-list .js-combo__none'), 'the list to say nothing was found');
+      t.eq(await s.text('#js-f-location-list'), NOTHING('Vienna, Virginia'), `${f}: a search that fails shows the same one line`);
+      await next(s);
+      await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
+      t.eq(await answer(), [townHeld('Vienna', 'VA'), 'Vienna, VA'], `${f}: with no rows, "Vienna, Virginia" is taken as that town and state on Next`);
+      await s.back();
+      await s.until(() => window.__probe().step === 'role', 'The role');
+      t.eq(await s.value('#js-f-location'), 'Vienna, VA', `${f}: and the box reads "Vienna, VA"`);
+      await s.type('#js-f-location', '12 Main St, Vienna, VA');
+      await s.until(() => !!document.querySelector('#js-f-location-list .js-combo__none'), 'the list to say nothing was found');
+      await next(s);
+      t.eq([await stepNow(s), await error()], ['role', 'Choose a location from the list.'], `${f}: a street address is never taken from typing alone`);
+      await s.type('#js-f-location', 'washington, dc');
+      await s.until(() => !!document.querySelector('#js-f-location-list .js-combo__none'), 'the list to say nothing was found');
+      await next(s);
+      await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
+      t.eq((await answer())[0], townHeld('washington', 'DC'), `${f}: the state's two letters do as well as its name`);
+      s.rules.pop();
+
+      // A role kept by the form that had Town and State reads as that town (§17.21 E).
+      await seed(s, { pick: '', employer: 'Suite Older Draft', kind: 'church', confirmed: true, title: 'Verger', roleType: 'other', employment: 'fullTime',
+        city: 'Leesburg', state: 'VA', stateGuessed: false, sof: true, summary: 'Kept before Location was one box.' }, 'role');
+      t.eq(await s.value('#js-f-location'), 'Leesburg, VA', `${f}: a draft kept with a town and a state opens with that town in Location`);
+      await next(s);
+      await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
+      const kept = (await held(s)).draft;
+      t.eq([kept.location, Object.keys(kept).filter((key) => ['city', 'state', 'stateGuessed', 'sof', 'confirmed'].includes(key))], [townHeld('Leesburg', 'VA'), []],
+        `${f}: which is its answer, the old fields gone from what is kept`);
+    } finally { await s.close(); }
+  }
+};
+
+/* §17.21 D: "The role is remote" stands above Location and takes it off the form; nothing is renamed and nothing above it moves. */
+GROUPS.remote = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const owner = { email: `${unique('remote')}@example.org`, name: 'Suite Employer' };
+    const employer = `Suite Remote ${unique('r')}`;
+    const s = await open(frame, '/post', t);
+    const posts = [];
+    const patches = [];
+    s.page.on('request', (req) => {
+      if (req.method() === 'POST' && JOBS.test(req.url())) posts.push(JSON.parse(req.postData()));
+      if (req.method() === 'PATCH' && ONE_JOB.test(req.url())) patches.push(JSON.parse(req.postData()));
+    });
+    const drawn = () => s.page.evaluate(() => {
+      const top = (el) => Math.round(el.getBoundingClientRect().top + window.scrollY + document.getElementById('js-sheet').scrollTop);
+      const tick = document.getElementById('js-f-remote');
+      const all = [...document.querySelectorAll('.js-step .js-label, .js-step .js-input, .js-step .js-seg, .js-step .js-check, .js-step .js-kindline')];
+      return {
+        tick: [Math.round(tick.getBoundingClientRect().left), top(tick), Math.round(tick.getBoundingClientRect().height)],
+        above: all.filter((el) => tick.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING).map((el) => [el.id || el.innerText.trim(), top(el)]),
+        labels: [...document.querySelectorAll('.js-step .js-label, .js-step .js-check')].map((el) => el.innerText.trim()),
+        ticked: tick.getAttribute('aria-checked'), location: document.getElementById('js-f-location')?.value ?? null,
+      };
+    });
+    try {
+      await s.signIn(owner.email, owner.name);
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      await seed(s, written(employer), 'role');
+      const before = await drawn();
+      t.eq([before.labels, before.ticked, before.location], [['Role title', 'Kind of role', 'Employment', 'The role is remote', 'Location'], 'false', 'Leesburg, VA'],
+        `${f}: The role asks for the title, the kind, the employment, whether it is remote, then Location`);
+
+      await s.press('#js-f-remote', { wait: 200 });
+      let now = await drawn();
+      t.eq([now.ticked, now.location, now.labels], ['true', null, before.labels.slice(0, -1)], `${f}: a press ticks it and Location leaves the form, no label renamed`);
+      t.eq([now.tick, now.above], [before.tick, before.above], `${f}: the tick is where it was pressed, and nothing above it moved`);
+      t.ok(!await s.exists('#js-f-location-list, #js-err-location') && !/head office/i.test(await s.text('.js-step')), `${f}: with no head office asked for`);
+      await s.save('19m-remote-ticked');
+      await s.press('#js-f-remote', { wait: 200 });
+      now = await drawn();
+      t.eq([now.ticked, now.location, now.labels, now.tick, now.above], ['false', 'Leesburg, VA', before.labels, before.tick, before.above],
+        `${f}: a second press unticks it and Location is back with what it held, everything where it was`);
+
+      // Words typed and not chosen come back too.
+      await s.type('#js-f-location', 'somewhere in town');
+      await s.press('#js-f-remote', { wait: 200 });
+      await s.press('#js-f-remote', { wait: 200 });
+      t.eq((await drawn()).location, 'somewhere in town', `${f}: words typed in Location and not yet chosen come back as well`);
+      await chooseLocation(s, 'Leesburg, VA');
+
+      // The keyboard.
+      await s.press('#js-f-remote', { wait: 200 });
+      t.eq(await s.focused(), '#js-f-remote', `${f}: the pressed tick keeps the keyboard`);
+      await s.key(' ', 200);
+      now = await drawn();
+      t.eq([now.ticked, now.location, now.tick, await s.focused()], ['false', 'Leesburg, VA', before.tick, '#js-f-remote'], `${f}: Space unticks it, in place`);
+      await s.key(' ', 200);
+      now = await drawn();
+      t.eq([now.ticked, now.location, now.tick], ['true', null, before.tick], `${f}: and Space ticks it again`);
+
+      // A remote role is published with no place.
+      await next(s);
+      await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
+      if (s.phone) { await next(s); await next(s); } else await s.press('#js-goto-review', { wait: 300 });
+      await s.until(() => window.__probe().step === 'review', 'Review');
+      t.eq([await s.text('.js-role--preview .js-role__who'), (await factsByBlock(s))[0].facts[0]], [`${employer}. Remote.`, ['Workplace', 'Remote']],
+        `${f}: Review reads "Remote", with no town`);
+      await s.press('#js-next', { wait: 400 });
+      await s.until(() => window.__probe().step === 'published', 'Published');
+      t.eq([posts.at(-1).isRemote, posts.at(-1).place], [true, null], `${f}: a remote role is sent with no place, though the draft still held a town`);
+
+      // An edit of a remote role that names a head office leaves that place alone.
+      const stored = await publish(await person(owner.email, owner.name), roleBody(employer, 'Remote editor', { isRemote: true, place: { town: 'Leesburg', state: 'VA' } }));
+      await s.goto(`/post?edit=${stored.id}`);
+      await s.until('#js-review-role', 'the edit');
+      await s.press('#js-review-role', { wait: 300 });
+      now = await drawn();
+      t.eq([now.ticked, now.location, now.labels], ['true', null, before.labels.slice(0, -1)], `${f}: editing a remote role, the tick is on and Location is not asked`);
+      await s.type('#js-f-title', 'Remote editor, evenings');
+      await next(s, 400);
+      await s.until('#js-posted-said', 'the edit to be saved');
+      const after = (await myRoles(owner)).find((one) => one.id === stored.id);
+      t.eq([patches.at(-1), after.isRemote, after.place?.town], [{ title: 'Remote editor, evenings' }, true, 'Leesburg'], `${f}: and saving sends the title alone, the stored place left as it was`);
+    } finally { await s.close(); }
+  }
+};
+
+/* §17.21 C, in public: a role with a street address reads "Town, ST" on the board and the whole address on Review and on its page;
+   on the map its pin stands at the address, and no other mark moves. */
+GROUPS.address = async (t) => {
+  const MILLER = { label: '750 Miller Dr SE, Leesburg, VA 20175', addressLine: '750 Miller Dr SE', town: 'Leesburg', state: 'VA', postcode: '20175', lat: 39.0903, lng: -77.5385 };
+  const WHOLE = '750 Miller Dr SE, Leesburg,\u00a0VA\u00a020175';
+  const locationFact = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-fact')]
+    .find((el) => el.querySelector('dt').textContent === 'Location')?.querySelector('.js-fact__value').textContent ?? null);
+  const row = (slug) => `#js-listwrap .js-row[data-role="${slug}"]`;
+  /* Where the open role's pin is drawn less where the map would draw `point`: the same for every pin that stands on its point. */
+  const pinOff = (s, point) => s.page.evaluate((at) => {
+    const probe = window.__probe();
+    const world = 256 * 2 ** probe.mapZoom;
+    const px = (lat, lng) => [(lng + 180) / 360 * world, (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * world];
+    const map = document.getElementById('js-map').getBoundingClientRect();
+    const pin = document.querySelector('#js-map .js-mk.is-pinned')?.getBoundingClientRect();
+    if (!pin) return null;
+    const want = px(at.lat, at.lng);
+    const centre = px(probe.mapCentre[0], probe.mapCentre[1]);
+    const shift = probe.pinShift ?? [0, 0];
+    return [pin.left - map.left - shift[0] - (want[0] - centre[0]), pin.top - map.top - shift[1] - (want[1] - centre[1])].map(Math.round);
+  }, point);
+  const others = (probe) => probe.markSpots.split(' ').filter((spot) => !/^town:[^@]*leesburg/i.test(spot)).join(' ');
+
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const owner = { email: `${unique('addr')}@example.org`, name: 'Suite Employer' };
+    const employer = `Suite Address Chapel ${unique('a')}`;
+    const s = await open(frame, '/post', t);
+    try {
+      await s.signIn(owner.email, owner.name);
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      await seed(s, written(employer, { title: 'Address role', location: MILLER, locationText: MILLER.label }), 'review');
+      t.eq(await locationFact(s), WHOLE, `${f}: Review shows the whole address as the fact "Location"`);
+      await s.save('19m-address-review');
+      await s.press('#js-next', { wait: 600, scroll: true });
+      await s.until('.js-published', 'Published');
+      const token = (await person(owner.email, owner.name)).token;
+      const mine = (await api('GET', '/me/jobs', { token })).body.items[0];
+      const held = (await api('GET', `/jobs/${mine.slug}`)).body.place;
+      t.eq([held.addressLine, held.postcode, held.lat, held.lng, held.town, held.state], ['750 Miller Dr SE', '20175', 39.0903, -77.5385, 'Leesburg', 'VA'],
+        `${f}: the role is published with the address and its own point`);
+      const plain = await publish({ token }, roleBody(`Suite Town Chapel ${unique('a')}`, 'Town role'));
+
+      await s.goto(`/role/${mine.slug}`);
+      await s.until('#js-sheet .js-facts', 'the role page');
+      t.eq([await locationFact(s), /Leesburg,\u00a0VA$/.test(await s.page.evaluate(() => document.querySelector('#js-sheet .js-role__who').textContent))], [WHOLE, true], `${f}: its page shows the whole address, under an employer line that still ends "Leesburg, VA"`);
+      await s.save('19m-address-role');
+
+      await s.goto('/');
+      await s.until(row(mine.slug), 'the board with the role');
+      const words = (await s.text(row(mine.slug))).replace(/\u00a0/g, ' ');
+      t.ok(/Leesburg, VA/.test(words) && !/Miller/.test(words), `${f}: the board's row says "Leesburg, VA" and no street`, words);
+      if (s.phone) continue;
+
+      await s.press(row(plain.slug), { wait: 700, scroll: true });
+      const town = await s.probe();
+      const townOff = await pinOff(s, { lat: plain.place.lat, lng: plain.place.lng });
+      await s.press(row(mine.slug), { wait: 700, scroll: true });
+      const address = await s.probe();
+      const addressOff = await pinOff(s, MILLER);
+      const apart = await pinOff(s, { lat: held.townLat, lng: held.townLng });
+      t.eq([town.openId, address.openId, [address.mapCentre, address.mapZoom]], [plain.slug, mine.slug, [town.mapCentre, town.mapZoom]], `${f}: each row pressed opens its role, and the second press does not move the map`);
+      t.ok(Math.abs(addressOff[0] - townOff[0]) <= 2 && Math.abs(addressOff[1] - townOff[1]) <= 2, `${f}: the pin of the role with an address stands at the address, as a town role's stands at its town`, { townOff, addressOff });
+      t.ok(Math.hypot(apart[0] - townOff[0], apart[1] - townOff[1]) >= 3, `${f}: which is not where the town's centre is drawn`, { townOff, apart });
+      t.eq(others(address), others(town), `${f}: no other mark moves between the two`);
+      await s.save('19m-address-pin');
+      await s.key('Escape', 500);
+      t.eq((await s.probe()).markSpots, others(town), `${f}: with the role closed the pin is gone and every other mark is where it was`);
     } finally { await s.close(); }
   }
 };

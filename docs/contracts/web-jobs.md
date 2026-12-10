@@ -45,7 +45,7 @@ Query string, on `/` and `/role/{slug}`:
 The steps of `/post` share the one address. The step showing rides in
 `history.state.post` (`organization`, `role`, `pay`, `description`, `review`,
 `published`), so Back walks the steps. There is no Start step: a new role opens at the
-first step it needs (`role` when the account has one confirmed organization, else
+first step it needs (`role` when the account has one organization, else
 `organization`), and Back from that step leaves posting with the draft kept. Before a step pushes a new entry, it stamps the
 entry it leaves with that entry's own step (`markEntry` in `ui/post.js`). That is how
 Back to an address opened directly finds its step. A reload returns to the step held in
@@ -79,7 +79,7 @@ src/data/board.js     the one place that knows the wire's field names (fromWire)
 src/data/listing.js   filters, the list model, Where-box suggestions
 src/data/vocab.js     label tables and formatting (pay, dates, plurals, the employment fact with its hours)
 src/data/institutions.js  the seminaries and colleges offered in the Where box (static)
-src/data/questions.js the apply questions and Steeple's statement text
+src/data/questions.js the apply questions
 src/data/account.js   what the signed-in person holds: roles applied for, roles posted, applications received (one changed in place by tookReceived); reads shared while in flight, read again quietly
 src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role and kind-of-organization guesses, each step's checks (the website on Organization's), New York's day for closing dates, length limits, the request body, what an edit changed, field errors, sessionStorage
 src/data/events.js    the analytics events
@@ -96,7 +96,7 @@ src/ui/applied.js     "Roles you applied for"
 src/data/returning.js the one flag saying this browser may be signed in, so a reload holds Apply
 src/ui/sent.js        what was sent, wherever it is shown: whether it has been opened, the note and file, Edit (the apply form in place) and Withdraw
 src/ui/post.js        posting and editing a role in steps (design §16, §17.5, §17.10, §17.11): Organization, The role, Pay and dates, Description, Review, published; "Already posted this role elsewhere? Paste its link and Steeple fills in the form." above a new role's first step
-src/ui/combo.js       the searchable list (role="combobox"; its listbox in the page flow on a phone, floating on desktop): kind of organization, tradition, kind of role
+src/ui/combo.js       the searchable list (role="combobox"; its listbox in the page flow on a phone, floating on desktop): kind of organization, tradition, kind of role, and Location, whose rows the server finds
 src/ui/posted.js      "Roles you posted": status, close, reopen, the applications list, one application at a time with its marks, marking opened, the résumé viewer; reads again on each visit and on a return to the tab
 src/ui/accountPanel.js  the account menu's behaviour, the sign-in panel opened from the header, Delete account and its dialog
 src/debug/probe.js    window.__probe() and ?debug=empty; dev and debug builds only
@@ -140,6 +140,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - A board with no role fits the map to `REGION.bounds` (`board.js`), so the whole region
   shows at every size.
 - `board.js` treats `isRemote` roles as not on the map, even with a head-office town.
+- `fromWire` (`board.js`) keeps a role's `lat`/`lng` on the **town centre** (`place.townLat`/`townLng`), so town marks, counts, areas and "near" never see an address. A role with a street address also carries `addressLine`, `postcode` and `at: {lat, lng}`, its own point, which only the open role's pin reads (`pinPoint` in `ui/map.js`). The pin replaces the role's town mark while the role is open, as before, and stands at the address; no other mark moves (post `address`).
 - No `mailto:`, `tel:` or `sms:` anywhere but one link: "Reply by email" under an
   application in "Roles you posted" (`a.js-app__reply`, a pill, built by `replyAddress` in
   `posted.js`) is `mailto:{address}?subject=Your application for {Role title} at
@@ -171,25 +172,6 @@ Shared with the venue site, imported through the alias `@steeple-data`
   "Show on the map" (`#js-near`, a `.js-textbtn`, `data-act="near"`) sits beside the share
   button under the facts, for a role with a place. Desktop has the map beside the role
   and draws neither.
-- **The statement of faith** (design §17.11) has one home, `STATEMENT` in
-  `data/questions.js` (text and version, the API's `JobStatement`'s twin; a unit test
-  compares them). `statementHTML(organization, open)` there is the control the role page,
-  Review and the role step draw: a native `<details class="js-statement">` whose summary
-  holds `.js-statement__show` "Read the statement" and `.js-statement__hide` "Hide the
-  statement" (one shown by `[open]`; the two look alike, underlined in the soft ink, the
-  pointer's darker ink only where the device can hover, so a tap leaves no stuck colour, design
-  §17.16), then `blockquote.js-quote` with the text and
-  `p.js-statement__who` (`statementWhoHTML`) in the small face: "Steeple’s statement of
-  faith. Every organization on Steeple agrees with it, and {organization} asks applicants
-  to agree too." (`statementWho`; without a name the clause after "it" is left out, design
-  §17.14). The apply form draws the quotation and the same line under the plain label
-  "Statement of faith", directly above the button whose press agrees (Applying). The server-rendered page
-  prints the same markup (`RoleDocumentRenderer.StatementWho`), so it opens without
-  script; a long name wraps, nothing truncates. Inside a fact
-  the `dd` is `display: contents` and the `details` a subgrid of the fact's row, so the
-  summary sits under the value and the opened quote spans the whole row; browsers without
-  `::details-content` keep it in the value column. `.js-quote` is also the look of the
-  statement on the posting form and the apply form.
 - **The panel's width** is `--rolew` in `app.css`: the window less the list column and
   290 px of map, between 400 and 660 px. The list column is `--col`,
   `clamp(360px, 30vw, 460px)` (design §17.13), and does not change with it. List, role and
@@ -213,12 +195,14 @@ Shared with the venue site, imported through the alias `@steeple-data`
   the role has a `postedDate`, so not on Review), mirrored by `RoleDocumentRenderer`; the
   role's foot says nothing.
 - **A fact that says nothing is not a row** (design §17.16, `seo.md`). `factsHTML` prints,
-  in order, Workplace (remote only), Pay, Employment, Closes, Posted, Tradition, Statement of
-  faith, Housing (provided only). "Closes" is a row only for a closing date or "Open until
-  filled", "Tradition" only for a tradition that is not blank; "Pay" stays and says "Not
-  stated" (`is-none`). The statement-of-faith fact is `statementFact(asks)` in `vocab.js`
-  (`RoleText.StatementOfFaith`'s twin): "Applicants must agree" with the statement's
-  control, "Not required of applicants", or "Not stated" (`is-none`). The role page,
+  in order, Workplace (remote only), Location (a street address only), Pay, Employment,
+  Closes, Posted, Tradition, Housing (provided only). "Closes" is a row only for a closing
+  date or "Open until filled", "Tradition" only for a tradition that is not blank; "Pay" stays
+  and says "Not stated" (`is-none`). The Location fact is `addressFact(job)` in `vocab.js`
+  (`RoleText.Address`'s twin): `25 W Market St, Leesburg, VA 20176`, the town, state and
+  postcode held together by no-break spaces; a role placed by its town alone has none, and
+  rows and employer lines always say `Town, ST`. No fact speaks of a statement (design
+  §17.21 B). The role page,
   Review (the same function) and the API's printed page print the same rows and words; the
   applying suite's `facts` group compares each row, its words and its quiet look with the
   printed page for roles with and without each fact. A role no longer listed draws no facts.
@@ -426,7 +410,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
     with "Use another email for this application" (`#js-c-email`, `#js-c-replyEmail`),
     `#js-c-problem`, then `#js-sent-save` "Send changes"
     (busy "Sending"; the button says where the changes go) and `#js-sent-cancel` "Cancel".
-    The statement is never asked again. "Send changes" sends
+    "Send changes" sends
     `PUT /me/job-applications/{id}` with `note`, `replyEmail`, `name` whenever the name box is
     shown (an absent `name` resets it to the account's) and `resume` only when a new file
     was chosen. Sent: the block shows the answer, and its lines are the answer's own state at
@@ -482,22 +466,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
   note, a changed reply address and a typed name are kept in `sessionStorage` under
   `steeple-jobs-apply-1:{slug}` as `{userId, name, note, replyEmail}` (the account id
   and nothing else about the person), written as they are typed and removed on send, on
-  sign-out and for any other account. **Agreeing and sending are one press** (design
-  §17.17). For a role whose `statementOfFaith` is true the form draws the `agree` question
-  of `APPLY_QUESTIONS` inside `.js-submit`, after the sentence about what the organization
-  sees and the bot check and directly above the button: `div.js-agree#js-q-statement`
-  (`role="group"`, `tabindex="-1"`, so it is no Tab stop) with the label "Statement of
-  faith", the quote and the line saying whose it is. There is no tick. The button is the
-  question's `send`, "Agree and send application" (busy "Sending"), and its press carries
-  `statementVersion` (`STATEMENT.version`, the version of the words on screen). A role that
-  does not ask draws none of it and keeps "Send application". `422 affirmation_required`
-  (the role came to ask after the form was drawn) marks the role as asking, so the form
-  draws the statement and the button's words, says the question's `missing` sentence ("To
-  apply, you need to agree with this statement.") in `#js-apply-problem` between the
-  statement and the button, and puts the keyboard on the statement; the next press agrees.
-  `400 invalid_statement` (a page older than the statement) shows the API's `detail` in
-  `#js-apply-problem` and keeps everything; the reload it asks for shows the current
-  statement, and the press then agrees to that. The file is never stored.
+  sign-out and for any other account. **The form's one button is "Send application"** in
+  every state ("Sending" while it goes; design §17.21 B): there is nothing to agree to, no
+  tick, and the request carries `note`, `replyEmail`, `resume`, `extra` and, where asked,
+  `name` and `turnstileToken`.
+  The file is never stored.
   A chosen file is checked at once (`refusal()`): over `MAX_BYTES` (5 MB), or whose first
   bytes are not a PDF, a .docx (zip) or a .doc (OLE) (`KINDS`), it is refused beside the
   résumé in copy-deck §0 "Audit pass" words, dropped, and the keyboard goes back to
@@ -605,8 +578,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   minute. The account menu reads it for its two lists. The role panel reads it for
   "You applied on" and "This is your role"; opening one's own role calls `recount()`,
   and its count line is drawn only once `counted()` (a read answered since), or with the
-  last count read when that read fails (C5);
-  `statementConfirmed(name)` decides whether the Organization step shows the statement.
+  last count read when that read fails (C5).
 - **The draft** (`data/draft.js`). `requestBody(draft)` is the one place that writes the
   publish body, and `changes(draft, was)` the edit body. A role being written is kept in
   `sessionStorage` under `steeple-jobs-draft-2` (a new role) or `steeple-jobs-edit-2:{jobId}`
@@ -752,15 +724,9 @@ Shared with the venue site, imported through the alias `@steeple-data`
   it into view. It opens the link box ("Link to where this role is posted") in place. It asks "Replace what you’ve entered with this link?" before reading when the
   draft's answers differ from `base` (`answersOf`, set when the draft was begun or last
   filled). A link that cannot be read says so under the box and changes nothing.
-- **Steeple's statement on the posting form** (design §17.11): on Organization it is the
-  group `#js-affirm` (label, `blockquote.js-quote`, the tick `#js-confirm`), named apart
-  from `.js-statement`, which is the control's class. On The role
-  `statementHTML(draft.employer, open)` sits directly after the tick `#js-f-sof` and only while it is on; whether it is open is
-  kept in `post.statementOpen` by a capture-phase `toggle` listener, since a select or a
-  tick redraws the step. The draft has no statement link: `statementOfFaithUrl` is neither
-  read from a role or an import nor sent. On the posting form and Review its summary is drawn
-  as the form's other text links (`.js-step .js-statement > summary`: `--sage-deep`,
-  underlined 3 px below); the shared `.js-statement` rules stay the role page's.
+- **The posting form shows no statement** (design §17.21 B): Organization has no group to
+  confirm and The role no tick about applicants agreeing; the draft holds neither `sof` nor
+  `confirmed`, and nothing about one is read from a role or an import or sent.
 - **Review's blocks** (`reviewBlock`, design §17.16): each opens with `.js-review__bar`, the
   step's own name as an `h2.js-review__name` (14/20, 600, ink-soft: a field label's size, not a title)
   and "Edit" (`.js-edit#js-review-{step}`) at its right on the same line, its
@@ -771,7 +737,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   from its block's top. One rule separates blocks: the block's top border, the last fact
   drawing none. **Each block holds what its step asks** (design §16.8, §17.17), so its Edit
   leads to all of it: The role, the title, the organization and place line, then the facts
-  Workplace (remote), Employment (with the hours) and Statement of faith; Pay and dates, Pay,
+  Workplace (remote), Location (the whole address) and Employment (with the hours); Pay and dates, Pay,
   Closes and Housing; Description; Organization, the name, the kind, Tradition, About and the
   website. The facts are the role page's own: `factsOfStep` renders `factsHTML` (`ui/role.js`)
   once and hands each block the rows whose label `FACT_STEP` gives its step, so the words,
@@ -791,9 +757,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   approach of the role's pinned head, so a line passing under the bar never shows cut.
 - **Published prints no address**: "Copy link" (`#js-copy-link`) copies
   `roleAddress(slug)`.
-- **An import stops at The role** (`firstOpenAfter`), where the statement-of-faith tick
-  is, until The role has been drawn for that import (`roleShown`, kept with the draft).
-  A link read from The role (the one-organization skip) would otherwise pass it.
+- **An import goes as far as its answers allow** (`firstOpenAfter`): it no longer stops at
+  The role, which it did only for the tick that step used to hold.
 - **A publish whose answer was lost** and whose role the person's roles do not show yet
   says only "Couldn’t reach Steeple…", never that the role wasn't published: the first
   attempt may still arrive. A role found from that attempt that differs from the draft is
@@ -816,8 +781,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   window (P4). A focused box alone does not hide it.
 - **Organization's fields are all drawn**: name, kind and tradition side by side
   (`.js-pair--org`, one column under 860 px), then "Website (optional)" and "About your
-  organization (optional)", with no press to reveal them. A blank draft's statement-of-faith
-  tick is off (`sof: false`).
+  organization (optional)", with no press to reveal them.
 - **Hours a week** (§17.15): "Hours a week (optional)" (`#js-f-hours`, `inputmode="numeric"`)
   sits under the employment pills only while the employment is chosen and not Full-time
   (`asksHours`). Whole numbers 1 to 80, else "Enter a whole number from 1 to 80.";
@@ -828,11 +792,55 @@ Shared with the venue site, imported through the alias `@steeple-data`
   kind, tradition, website and About as the draft took them; each field still equal to it is
   replaced by the account's current value when the step is drawn and before a publish, so a
   correction made in another role's edit is not undone. What the person changed stays.
-- **Guesses give way.** `draft.kindGuessed` and `draft.stateGuessed` mark a kind of
-  organization read from the name and a state taken from the account's last role or the
-  board's one-state place; a choice of the person's clears them and is never replaced.
-  The state's `<select>` does not redraw the step on change, which would end the
-  browser's search by typing after the first letter.
+- **Guesses give way.** `draft.kindGuessed` marks a kind of organization read from the name;
+  a choice of the person's clears it and is never replaced. Location is never guessed from the
+  board or from what is typed: `useOrganization` alone fills it, with the place of that
+  organization's newest role, when that role is not remote and the box is empty.
+- **Location is one list box** (design §17.21 C and E; `COMBOS.location` in `post.js`,
+  drawn by `combo.js` like the others, label "Location", placeholder "Street address or
+  town"). Its rows are not a fixed list: `search(text)` is `jobsApi.placeSuggestions`
+  (`GET /jobs/place-suggestions`, `jobs.md`), asked from 3 characters (`SEARCH_FROM`), 250 ms
+  after the last keystroke (`SEARCH_WAIT`), and at once when the box is pressed or focused
+  with 3 or more characters in it, so a box holding an answer opens with that answer among
+  its rows. Each request is numbered and an answer older than the newest asked is dropped.
+  A row is a street address or a town; it is shown by its `label`, and pressing it (or
+  Enter on it) sets `draft.location` to the row (`label, addressLine, town, state, postcode,
+  lat, lng`) and `draft.locationText` to its label. **The box holds an answer only when it
+  was chosen from the list or was already held** (an edit's stored place, a kept draft, an
+  import's town, the organization's last place): typing after a choice sets `location` to
+  null and keeps the words in `locationText`, typing the very words of a row is still not an
+  answer, and Escape puts back the answer the box had. With no answer, Next says "Choose a
+  location from the list." beside the box when it holds words and "Enter the location." when
+  it is empty (`problems()`; the API's `place`, `place.town` and `place.state` errors land on
+  the same box through `FIELD_OF`). With nothing found the list is one line that is not an
+  option, `li.js-combo__none`: "Nothing found for “{text}”. Try the street address, or the
+  town and state." A request that fails is shown the same way. That one line is drawn in the
+  page's flow (`position: static`, set inline by `combo.js`) and stays drawn when the box
+  loses focus, so it never lies over Next and Next does not move under a press; a list of
+  rows floats on desktop as every list does.
+- **Typed town and state, when the list has nothing** (`settleLocation`, on Next and on
+  "Save changes"): if the role is not remote, the box has no answer and the page holds no
+  rows for exactly the words in it (the answer was empty, the request failed, or none has
+  come back yet), words reading as a town, a comma and a state (two letters or the state's
+  name; `townTyped` in `draft.js`) are taken as that town and the box then reads `Town, ST`.
+  Words with a digit or a second comma are never taken, so a street address cannot be made
+  by typing. The API still has to find the town (`422 place_not_found`, said beside the box:
+  "Couldn’t find that location. Choose it from the list.").
+- **"The role is remote" stands above Location** (design §17.21 D). Ticked, Location is not
+  drawn; unticked, it is back with the words and the answer it held, which stay in the draft
+  meanwhile. Nothing is renamed and nothing above the tick moves. `placeOf(draft)` is null
+  for a remote draft, so a remote role the form creates sends `place: null`; there is no
+  head-office town. An edit sends only what changed (`changes`): an edit of a role that was
+  already remote never sends `place`, so the place such a role has stays; an edit that ticks
+  remote on a placed role sends `isRemote: true, place: null`; one that unticks it must then
+  choose a location. Review never calls a draft remote that is not ticked: with no location
+  yet its employer line is the organization alone and "Location" is listed among what is
+  still needed.
+- **The draft's place** (`draft.js`): `location` (the answer or null) and `locationText` (the
+  words in the box), both kept in `sessionStorage` with the rest. A draft kept before
+  10 December 2026 with `city` and `state` is read as that town (`current()`: `townAnswer`,
+  then the old keys, `stateGuessed`, `sof` and `confirmed` are deleted), in the draft and in
+  an edit's `was` alike. `withLocation(place)` makes both from a role's or an import's place.
 - **Leaving during a save.** A "Save changes" that answers after the person opened another
   role's edit records the save, lets go of that edit's kept changes and leaves the screen
   alone (C7). `account.js`'s applications read is dropped only on another account's
@@ -850,7 +858,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **The combobox** wires itself once on the sheet (`combo.install`). Focus opens the
   list, unless focus is coming back after a pick. A press opens it on the press's `click`,
   not on focus: anything that moves the page between the press's down and up makes the up
-  land elsewhere and Chrome drop what is typed next. Opening sets the caret in the box (or
+  land elsewhere and Chrome drop what is typed next. **A press on a box whose list is closed
+  opens it whether or not the box already has the focus** (design §17.21 A: after a choice
+  the box keeps the focus with its list closed, and a press then opened nothing), and a
+  press on a box whose list is open leaves it open; the `click` handler opens only when
+  `state.field` is not that box. Post `lists` presses every list box and the pay period's
+  native `<select>` with a real pointer at both sizes, and browse `lists` the Where box and
+  the tradition `<select>`. Opening sets the caret in the box (or
   selects a whole choice), since after a tap Chrome can leave its selection in the box typed
   in before and insert nothing. The list scrolls only itself (never `scrollIntoView`), and
   the listbox is `tabindex="-1"` so Tab goes to the next field. On a phone the sheet keeps
@@ -921,7 +935,7 @@ starts. The API prints both layouts and `app.css` hides what one of them does no
 (`.js-sheet[data-key='printed-role']`): the head (back link, title, employer line, Apply
 and the share button), the facts, the phone's row under them (a second share button,
 printed "Share" as a phone's app names it, and "Show on the map") and the pinned Apply. The phone's `.js-top` keeps its height while it is still empty. The browsing
-suite's `handoff` group measures the head, the facts, the statement's control and the
+suite's `handoff` group measures the head, the facts and the
 phone's row on the printed page and on the app's panel, at 1440×900 and 390×844, and fails on any difference. `RoleDocumentRendererTests` reads `index.html` and fails when the frame's elements,
 ids or classes differ from what the API prints.
 
@@ -992,6 +1006,9 @@ TURNSTILE_SITE_KEY=1x00000000000000000000AA docker build -f src/Steeple.Jobs.Web
   -t steeple-jobs-web:botcheck .
 ```
 
+A rebuild with a different site key needs `--no-cache`: a secret is not part of the build
+cache's key, so the cached bundle keeps the old one.
+
 ## Hazards
 
 - **Hrefs are real addresses.** With `<base href="/">`, `href="#x"` means `/#x`. Links
@@ -1027,7 +1044,7 @@ TURNSTILE_SITE_KEY=1x00000000000000000000AA docker build -f src/Steeple.Jobs.Web
   edits to the lines that concern the screen, never by rewriting the file.
 - **An edit must send only what changed.** `PATCH /jobs/{id}` overlays top-level fields,
   and the form cannot show everything a role holds: the hours note, the pay wording, the
-  extra sections, a statement of faith or closing date nobody stated. Sending
+  extra sections, a closing date nobody stated, the place of a remote role. Sending
   `requestBody()` on an edit rewrites all of those. A changed organization is sent whole
   with its name exactly as stored: the form shows that name as text, because a changed
   name is a different employer.

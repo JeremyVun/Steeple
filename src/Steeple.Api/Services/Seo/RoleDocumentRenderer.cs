@@ -240,6 +240,10 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
         {
             Fact(html, "Workplace", "Remote", role.Place is { } office ? $"Head office in {RoleText.TownState(office.Town, office.State)}." : null);
         }
+        else if (RoleText.Address(role) is { } address)
+        {
+            Fact(html, "Location", address, note: null);
+        }
 
         Fact(html, "Pay", role.Pay is null ? "Not stated" : RoleText.Pay(role.Pay), RoleText.PayQualifier(role.Pay), none: role.Pay is null);
         Fact(html, "Employment", RoleText.EmploymentFact(role.Employment, role.HoursPerWeek), Quoted(RoleText.HoursNote(role.HoursNote, role.HoursPerWeek)));
@@ -256,15 +260,6 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
         if (!string.IsNullOrWhiteSpace(employer.Tradition))
         {
             Fact(html, "Tradition", employer.Tradition, note: null);
-        }
-
-        if (role.StatementOfFaith == true)
-        {
-            StatementFact(html, employer.Name);
-        }
-        else
-        {
-            Fact(html, "Statement of faith", RoleText.StatementOfFaith(role.StatementOfFaith), note: null, none: role.StatementOfFaith is null);
         }
 
         if (role.Housing == true)
@@ -322,20 +317,6 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
 
         html.Append("</dd></div>");
     }
-
-    /// <summary>The fact and its statement control; the job site's <c>statementHTML</c> in <c>data/questions.js</c> draws the same.</summary>
-    private static void StatementFact(StringBuilder html, string? organization) =>
-        html.Append("<div class=\"js-fact\"><dt>Statement of faith</dt><dd><span class=\"js-fact__value\">").Append(RoleText.StatementOfFaith(true)).Append("</span>")
-            .Append(" <details class=\"js-statement\"><summary><span class=\"js-statement__show\">Read the statement</span>")
-            .Append("<span class=\"js-statement__hide\">Hide the statement</span></summary><blockquote class=\"js-quote\">")
-            .Append(Text(JobStatement.Text)).Append("</blockquote>")
-            .Append("<p class=\"js-statement__who\">").Append(Text(StatementWho(organization))).Append("</p></details></dd></div>");
-
-    /// <summary>The line under a role's quoted statement (<c>statementWho</c> on the job site).</summary>
-    private static string StatementWho(string? organization) =>
-        string.IsNullOrWhiteSpace(organization)
-            ? "Steeple’s statement of faith. Every organization on Steeple agrees with it."
-            : $"Steeple’s statement of faith. Every organization on Steeple agrees with it, and {organization.Trim()} asks applicants to agree too.";
 
     /// <summary>
     /// Each line of a summary is a paragraph, a run of list items is one list, and a short line
@@ -450,17 +431,21 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
         }
         else
         {
-            posting["jobLocation"] = new Dictionary<string, object?>
+            var address = new Dictionary<string, object?> { ["@type"] = "PostalAddress" };
+            if (role.Place.AddressLine is { } street)
             {
-                ["@type"] = "Place",
-                ["address"] = new Dictionary<string, object?>
-                {
-                    ["@type"] = "PostalAddress",
-                    ["addressLocality"] = role.Place.Town,
-                    ["addressRegion"] = role.Place.State,
-                    ["addressCountry"] = Country,
-                },
-            };
+                address["streetAddress"] = street;
+            }
+
+            address["addressLocality"] = role.Place.Town;
+            address["addressRegion"] = role.Place.State;
+            if (role.Place is { AddressLine: not null, Postcode: { } postcode })
+            {
+                address["postalCode"] = postcode;
+            }
+
+            address["addressCountry"] = Country;
+            posting["jobLocation"] = new Dictionary<string, object?> { ["@type"] = "Place", ["address"] = address };
         }
 
         if (role.Pay is { } pay && SalaryUnit(pay.Period) is { } unit)

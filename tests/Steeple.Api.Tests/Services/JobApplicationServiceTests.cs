@@ -231,9 +231,8 @@ public class JobApplicationServiceTests
         Assert.Equal("job_application_submitted", name);
         var props = JsonSerializer.SerializeToElement(payload, Web);
         Assert.Equal(
-            ["jobId", "organizationId", "resumeType", "statementVersion"], props.EnumerateObject().Select(property => property.Name));
+            ["jobId", "organizationId", "resumeType"], props.EnumerateObject().Select(property => property.Name));
         Assert.Equal((job.Id, "pdf"), (props.GetProperty("jobId").GetGuid(), props.GetProperty("resumeType").GetString()));
-        Assert.Equal(JsonValueKind.Null, props.GetProperty("statementVersion").ValueKind);
     }
 
     [Theory]
@@ -550,79 +549,6 @@ public class JobApplicationServiceTests
     }
 
     [Fact]
-    public async Task Apply_ToARoleThatAsksForAgreement_StoresTheVersionAgreedTo()
-    {
-        var scenario = new Scenario();
-        var job = scenario.SeedJob(statementOfFaith: true);
-
-        var result = await scenario.ApplyAsync(job.Slug, Form() with { StatementVersion = $" {JobStatement.CurrentVersion} " });
-
-        Assert.Null(result.Error);
-        Assert.Equal(JobStatement.CurrentVersion, Assert.Single(scenario.Applications.Rows).StatementVersion);
-        Assert.DoesNotContain("statementVersion", JsonSerializer.Serialize(result.Value, Web), StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task Apply_ToARoleThatAsksForAgreement_WithoutTheVersion_Is422AffirmationRequired(string? version)
-    {
-        var scenario = new Scenario();
-        var job = scenario.SeedJob(statementOfFaith: true);
-
-        var result = await scenario.ApplyAsync(job.Slug, Form() with { StatementVersion = version });
-
-        Assert.Equal(
-            (JobPostingErrorCodes.AffirmationRequired, "To apply, you need to agree with this statement."),
-            (result.Error!.Code, result.Error.Detail));
-        Assert.Equal(JobStatement.CurrentVersion, result.Error.Extensions!["statementVersion"]);
-        scenario.AssertNothingStored();
-    }
-
-    [Fact]
-    public async Task Apply_ToARoleThatAsksForAgreement_WithAnotherVersion_Is400InvalidStatement()
-    {
-        var scenario = new Scenario();
-        var job = scenario.SeedJob(statementOfFaith: true);
-
-        var result = await scenario.ApplyAsync(job.Slug, Form() with { StatementVersion = "2025-01-01" });
-
-        Assert.Equal(
-            (JobPostingErrorCodes.InvalidStatement, "The statement of faith has changed. Reload the page and read it again."),
-            (result.Error!.Code, result.Error.Detail));
-        Assert.Equal(JobStatement.CurrentVersion, result.Error.Extensions!["statementVersion"]);
-        scenario.AssertNothingStored();
-    }
-
-    [Fact]
-    public async Task Apply_ToARoleThatAsksForAgreement_NamesTheFieldsToFixBeforeTheStatement()
-    {
-        var scenario = new Scenario();
-        var job = scenario.SeedJob(statementOfFaith: true);
-
-        var result = await scenario.ApplyAsync(job.Slug, Form() with { Note = " ", StatementVersion = null });
-
-        Assert.Equal(["note"], Errors(result).Keys);
-    }
-
-    [Theory]
-    [InlineData(false, null)]
-    [InlineData(false, "2025-01-01")]
-    [InlineData(null, null)]
-    [InlineData(null, "anything")]
-    public async Task Apply_ToARoleThatDoesNotAsk_IgnoresTheVersion_AndStoresNone(bool? statementOfFaith, string? version)
-    {
-        var scenario = new Scenario();
-        var job = scenario.SeedJob(statementOfFaith: statementOfFaith);
-
-        var result = await scenario.ApplyAsync(job.Slug, Form() with { StatementVersion = version });
-
-        Assert.Null(result.Error);
-        Assert.Null(Assert.Single(scenario.Applications.Rows).StatementVersion);
-    }
-
-    [Fact]
     public async Task Mine_ListsWhatTheCallerSent_NewestFirst_AndSaysWhichRolesLeftTheBoard()
     {
         var scenario = new Scenario();
@@ -844,11 +770,11 @@ public class JobApplicationServiceTests
     }
 
     [Fact]
-    public async Task Change_IsCheckedAsApplying_WithoutTheStatementOrTurnstile_AndTheResumeOptional()
+    public async Task Change_IsCheckedAsApplying_WithoutTurnstile_AndTheResumeOptional()
     {
         var scenario = new Scenario();
-        var job = scenario.SeedJob(statementOfFaith: true);
-        var sent = (await scenario.ApplyAsync(job.Slug, Form() with { StatementVersion = JobStatement.CurrentVersion })).Value!;
+        var job = scenario.SeedJob();
+        var sent = (await scenario.ApplyAsync(job.Slug, Form())).Value!;
         scenario.Turnstile.Passes = false;
 
         var refused = await scenario.Service.ChangeAsync(Seeker, sent.Id, new JobApplicationSubmission(
@@ -1230,7 +1156,7 @@ public class JobApplicationServiceTests
             string slug, JobApplicationSubmission form, Guid? caller = null, string? remoteIp = null) =>
             Service.ApplyAsync(caller ?? Seeker, slug, form, remoteIp);
 
-        public Job SeedJob(string title = "Youth Minister", Guid? owner = null, bool? statementOfFaith = null)
+        public Job SeedJob(string title = "Youth Minister", Guid? owner = null)
         {
             var organization = new JobOrganization
             {
@@ -1242,7 +1168,6 @@ public class JobApplicationServiceTests
                 Id = id, OrganizationId = organization.Id, Organization = organization,
                 Slug = JobSlug.For(title, organization.Name, id), Title = title, RoleType = JobRoleType.Youth,
                 Employment = JobEmployment.FullTime, IsRemote = true, Summary = "A role.", Status = JobStatus.Open,
-                StatementOfFaith = statementOfFaith,
                 PublishedAtUtc = Now.AddDays(-3), ExpiresAtUtc = Now + JobListingRule.OpenFor,
                 CreatedAtUtc = Now.AddDays(-3), UpdatedAtUtc = Now.AddDays(-3),
             };

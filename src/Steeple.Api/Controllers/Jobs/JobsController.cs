@@ -18,7 +18,7 @@ public sealed class JobsController(IJobReadService jobs) : ControllerBase
     /// <summary>The United States town the Where box could not match on the page; 404 when there is none.</summary>
     [HttpGet("where")]
     [EnableRateLimiting(RateLimitPolicies.JobsWhere)]
-    public async Task<ActionResult<JobPlaceDto>> Where([FromQuery] string? q, CancellationToken ct)
+    public async Task<ActionResult<JobTownDto>> Where([FromQuery] string? q, CancellationToken ct)
     {
         var place = await jobs.FindWhereAsync(q, ct);
         return place is null ? NotFound() : Ok(place);

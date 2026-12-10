@@ -23,15 +23,23 @@ public sealed record JobDraft(
     JobPayPeriod? PayPeriod,
     string? PayText,
     bool? Housing,
-    bool? StatementOfFaith,
     DateOnly? ClosingDate,
     bool NoClosingDate,
     string Summary,
     string? SourceUrl,
     string Extra);
 
-/// <summary>A town as typed and a state as chosen, before the place lookup.</summary>
-public sealed record JobDraftPlace(string Town, string State);
+/// <summary>
+/// A town and state before the place lookup, with the street address chosen in it. The last four are
+/// null together for a town alone; a point is checked against the town once that is found.
+/// </summary>
+public sealed record JobDraftPlace(
+    string Town,
+    string State,
+    string? AddressLine = null,
+    string? Postcode = null,
+    double? Latitude = null,
+    double? Longitude = null);
 
 /// <summary>
 /// What a role must carry to be published or saved (docs/contracts/jobs.md). Every problem is
@@ -50,12 +58,18 @@ public static partial class JobPostingRules
 
     public const int MaxHoursPerWeek = 80;
 
+    public const int MaxAddressLineLength = 200;
+    public const int MaxPostcodeLength = 10;
+
     private static readonly HashSet<string> States = new(StringComparer.Ordinal)
     {
         "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
         "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC",
         "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
     };
+
+    /// <summary>Whether <paramref name="code"/> is the upper-case code of one of the fifty states or DC.</summary>
+    public static bool IsState(string? code) => code is not null && States.Contains(code);
 
     /// <summary>
     /// Reads a request into a draft, or reports what is wrong with it by field.
@@ -147,15 +161,21 @@ public static partial class JobPostingRules
         {
             if (town is null)
             {
-                Problem("place.town", "Enter the town.");
+                Problem("place.town", "Enter the location.");
             }
 
-            if (state is null || !States.Contains(state))
+            if (state is null || !IsState(state))
             {
-                Problem("place.state", "Choose the state.");
+                Problem("place.state", "Choose a location from the list.");
             }
 
-            place = new JobDraftPlace(town ?? "", state ?? "");
+            // A postcode and a point describe an address; without its line they are not kept.
+            var addressLine = Optional("place", request.Place?.AddressLine, MaxAddressLineLength);
+            var postcode = addressLine is null ? null : Optional("place", request.Place?.Postcode, MaxPostcodeLength);
+            place = new JobDraftPlace(
+                town ?? "", state ?? "", addressLine, postcode,
+                addressLine is null ? null : request.Place?.Lat,
+                addressLine is null ? null : request.Place?.Lng);
         }
 
         var pay = request.Pay;
@@ -220,7 +240,7 @@ public static partial class JobPostingRules
             payStated ? payMax : null,
             payStated ? payPeriod : null,
             payStated ? payText : null,
-            request.Housing, request.StatementOfFaith, request.ClosingDate, request.NoClosingDate, summary,
+            request.Housing, request.ClosingDate, request.NoClosingDate, summary,
             sourceUrl, extra), errors);
     }
 

@@ -13,7 +13,12 @@ public interface IGeocodingGateway
     /// <summary>
     /// Returns address suggestions for partial input (autocomplete).
     /// </summary>
-    Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(string text, CancellationToken ct = default);
+    /// <param name="unitedStatesOnly">
+    /// True for the job board, whose places are United States towns keyed by state: only results there,
+    /// towns as well as street addresses, whatever <c>Geocoding:LimitToCountries</c> says.
+    /// </param>
+    Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(
+        string text, bool unitedStatesOnly = false, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -26,10 +31,12 @@ public interface IGeocodingGateway
 /// <param name="AddressLine">Street address part (number + street).</param>
 /// <param name="Suburb">Suburb / town / locality part.</param>
 /// <param name="Postcode">Postal code part.</param>
+/// <param name="State">State or region code as the provider gives it (two letters in the United States).</param>
 public record AddressSuggestion(
     string Label,
     double Latitude,
     double Longitude,
     string? AddressLine = null,
     string? Suburb = null,
-    string? Postcode = null);
+    string? Postcode = null,
+    string? State = null);

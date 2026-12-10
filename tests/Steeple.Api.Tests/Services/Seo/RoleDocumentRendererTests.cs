@@ -63,7 +63,7 @@ public class RoleDocumentRendererTests
     [Fact]
     public void A_remote_role_says_remote_where_the_town_would_be()
     {
-        var html = RoleFixtures.Render(RoleFixtures.Remote(new JobPlaceDto("Louisville", "KY", 38.25, -85.76, null)));
+        var html = RoleFixtures.Render(RoleFixtures.Remote(new JobPlaceDto("Louisville", "KY", 38.25, -85.76, null, null, null, 38.25, -85.76)));
 
         Assert.Equal("Youth Minister at Four Mile Run Baptist Church, Remote | Steeple", RoleFixtures.Title(html));
         Assert.StartsWith(
@@ -130,7 +130,7 @@ public class RoleDocumentRendererTests
     public void A_remote_role_meets_the_requirement_with_telecommute_and_where_applicants_may_live()
     {
         // Google: jobLocation is not required for a fully remote job that states applicantLocationRequirements.
-        foreach (var office in new[] { null, new JobPlaceDto("Louisville", "KY", 38.25, -85.76, null) })
+        foreach (var office in new[] { null, new JobPlaceDto("Louisville", "KY", 38.25, -85.76, null, null, null, 38.25, -85.76) })
         {
             var posting = RoleFixtures.Posting(RoleFixtures.Render(RoleFixtures.Remote(office)));
 
@@ -396,7 +396,7 @@ public class RoleDocumentRendererTests
     [InlineData("KY", true, "Virginia, DC and Maryland")]
     public void The_phone_back_link_names_the_board_the_app_opens_the_role_on(string state, bool remote, string name)
     {
-        var place = new JobPlaceDto("Somewhere", state, 38, -78, null);
+        var place = new JobPlaceDto("Somewhere", state, 38, -78, null, null, null, 38, -78);
         var role = remote ? RoleFixtures.Remote(place) : RoleFixtures.Role() with { Place = place };
 
         var html = RoleFixtures.Render(role);
@@ -407,47 +407,60 @@ public class RoleDocumentRendererTests
     }
 
     [Fact]
-    public void A_role_that_asks_opens_the_statement_in_place_and_says_whose_it_is_and_who_asks()
+    public void No_role_page_prints_a_statement_or_a_control_to_open()
     {
         var html = RoleFixtures.Render(RoleFixtures.Role());
 
-        Assert.Contains(
-            "<div class=\"js-fact\"><dt>Statement of faith</dt><dd><span class=\"js-fact__value\">Applicants must agree</span> "
-            + "<details class=\"js-statement\"><summary><span class=\"js-statement__show\">Read the statement</span>"
-            + "<span class=\"js-statement__hide\">Hide the statement</span></summary>"
-            + "<blockquote class=\"js-quote\">We worship one God in three persons: Father, Son and Holy Spirit. "
-            + "We confess Jesus Christ as God and Savior, as the Scriptures teach.</blockquote>"
-            + "<p class=\"js-statement__who\">Steeple’s statement of faith. Every organization on Steeple agrees with it, "
-            + "and Four Mile Run Baptist Church asks applicants to agree too.</p></details></dd></div>",
-            html,
-            StringComparison.Ordinal);
-        Assert.Single(Regex.Matches(html, "<details"));
-        Assert.DoesNotContain("agrees with this statement", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<details", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("js-statement", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("js-quote", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Applicants must agree", html, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("St Paul & St John", "Steeple’s statement of faith. Every organization on Steeple agrees with it, and St Paul &amp; St John asks applicants to agree too.")]
-    [InlineData(" ", "Steeple’s statement of faith. Every organization on Steeple agrees with it.")]
-    public void The_line_under_the_statement_names_the_organization_as_text_and_drops_the_clause_without_one(string name, string line)
+    [Fact]
+    public void A_role_with_a_street_address_prints_it_whole_as_the_first_fact_and_in_its_structured_data()
     {
         var role = RoleFixtures.Role();
-        var html = RoleFixtures.Render(role with { Employer = role.Employer with { Name = name } });
+        var html = RoleFixtures.Render(role with
+        {
+            Place = new JobPlaceDto("Leesburg", "VA", 39.1154, -77.5653, "dc-metro", "25 W Market St", "20176", 39.116, -77.564),
+        });
 
-        Assert.Contains($"<p class=\"js-statement__who\">{line}</p></details>", html, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(false, "Not required of applicants", "")]
-    [InlineData(null, "Not stated", " is-none")]
-    public void A_role_that_asks_for_no_statement_says_so_in_the_facts_words(bool? statementOfFaith, string value, string none)
-    {
-        var html = RoleFixtures.Render(RoleFixtures.Role() with { StatementOfFaith = statementOfFaith });
-
+        Assert.Equal("Location", FactLabels(html)[0]);
         Assert.Contains(
-            $"<dt>Statement of faith</dt><dd><span class=\"js-fact__value{none}\">{value}</span></dd>",
+            "<div class=\"js-fact\"><dt>Location</dt><dd><span class=\"js-fact__value\">25 W Market St, Leesburg,&#xA0;VA&#xA0;20176</span></dd></div>",
             html,
             StringComparison.Ordinal);
-        Assert.DoesNotContain("<details", html, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"js-role__who\">Four Mile Run Baptist Church, Leesburg,&#xA0;VA</p>", html, StringComparison.Ordinal);
+        var address = RoleFixtures.Posting(html).GetProperty("jobLocation").GetProperty("address");
+        Assert.Equal(
+            ["@type", "streetAddress", "addressLocality", "addressRegion", "postalCode", "addressCountry"],
+            address.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(
+            ("25 W Market St", "Leesburg", "VA", "20176"),
+            (address.GetProperty("streetAddress").GetString(), address.GetProperty("addressLocality").GetString(),
+                address.GetProperty("addressRegion").GetString(), address.GetProperty("postalCode").GetString()));
+    }
+
+    [Fact]
+    public void A_role_placed_by_its_town_alone_has_no_location_fact_and_no_street_in_its_structured_data()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+
+        Assert.DoesNotContain("<dt>Location</dt>", html, StringComparison.Ordinal);
+        Assert.Equal(
+            ["@type", "addressLocality", "addressRegion", "addressCountry"],
+            RoleFixtures.Posting(html).GetProperty("jobLocation").GetProperty("address").EnumerateObject().Select(p => p.Name));
+    }
+
+    [Fact]
+    public void A_remote_role_with_an_address_keeps_it_off_the_page()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Remote(
+            new JobPlaceDto("Louisville", "KY", 38.2, -85.7, null, "1 Main St", "40202", 38.25, -85.76)));
+
+        Assert.DoesNotContain("<dt>Location</dt>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 Main St", RoleFixtures.VisibleText(html), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -464,8 +477,8 @@ public class RoleDocumentRendererTests
         });
         var untilFilled = RoleFixtures.Render(role with { ClosingDate = null, NoClosingDate = true });
 
-        Assert.Equal(["Pay", "Employment", "Closes", "Posted", "Tradition", "Statement of faith"], FactLabels(full));
-        Assert.Equal(["Pay", "Employment", "Posted", "Statement of faith"], FactLabels(bare));
+        Assert.Equal(["Pay", "Employment", "Closes", "Posted", "Tradition"], FactLabels(full));
+        Assert.Equal(["Pay", "Employment", "Posted"], FactLabels(bare));
         Assert.Contains("<dt>Pay</dt><dd><span class=\"js-fact__value is-none\">Not stated</span>", bare, StringComparison.Ordinal);
         Assert.Single(Regex.Matches(RoleFixtures.VisibleText(bare), "Not stated"));
         Assert.Contains("<dt>Closes</dt><dd><span class=\"js-fact__value\">Open until filled</span>", untilFilled, StringComparison.Ordinal);
@@ -553,7 +566,7 @@ public class RoleDocumentRendererTests
                  {
                      "Youth Minister", "Four Mile Run Baptist Church, Arlington,\u00a0VA", "$52,000 to $60,000 a year",
                      "Depending on experience", "Full-time", "“Sundays and Wednesday nights.”",
-                     "December 15, 2026", "Southern Baptist", "Applicants must agree", "Apply",
+                     "December 15, 2026", "Southern Baptist", "Apply",
                      "Lead our ministry to about forty students", "Teach on Wednesday nights",
                      "About Four Mile Run Baptist Church", "A congregation of about 300",
                      "Health plan and four weeks of leave.", "November 20, 2026",
@@ -628,7 +641,7 @@ public class RoleDocumentRendererTests
         Assert.Equal(wire.GetRawText(), handed.GetRawText());
         Assert.Equal(
             ["slug", "title", "employer", "roleType", "employment", "hoursNote", "hoursPerWeek", "place", "isRemote", "pay",
-                "housing", "statementOfFaith", "closingDate", "noClosingDate", "publishedAtUtc", "summary", "extra"],
+                "housing", "closingDate", "noClosingDate", "publishedAtUtc", "summary", "extra"],
             handed.EnumerateObject().Select(p => p.Name));
     }
 

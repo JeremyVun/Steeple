@@ -48,10 +48,8 @@ public sealed class RolePageIntegrationTests(PostgresDatabaseFixture database)
         Assert.Contains("<title>Youth Minister at Four Mile Run Baptist Church, Arlington, VA | Steeple</title>", html);
         Assert.Contains($"<link rel=\"canonical\" href=\"https://jobs.steeple.test/role/{WithPay}\"", html);
         Assert.Contains("<h1 class=\"js-role__title\">Youth Minister</h1>", html);
-        Assert.Contains(
-            $"<blockquote class=\"js-quote\">{JobStatement.Text}</blockquote><p class=\"js-statement__who\">Steeple’s statement of faith. "
-            + "Every organization on Steeple agrees with it, and Four Mile Run Baptist Church asks applicants to agree too.</p></details>",
-            html);
+        Assert.DoesNotContain("js-statement", html);
+        Assert.DoesNotContain("js-quote", html);
         using var posting = JsonDocument.Parse(Between(html, "<script type=\"application/ld+json\" data-steeple-role-meta>"));
         Assert.Equal("JobPosting", posting.RootElement.GetProperty("@type").GetString());
         Assert.Equal("Youth Minister", posting.RootElement.GetProperty("title").GetString());

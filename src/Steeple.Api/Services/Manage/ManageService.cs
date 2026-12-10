@@ -52,7 +52,7 @@ public sealed class ManageService : IManageService
             return [];
         }
 
-        var suggestions = await _geocoding.AutocompleteAsync(text, ct).ConfigureAwait(false);
+        var suggestions = await _geocoding.AutocompleteAsync(text, ct: ct).ConfigureAwait(false);
         return suggestions
             .Take(6)
             .Select(s => new AddressSuggestionDto(s.Label, s.Latitude, s.Longitude, s.AddressLine, s.Suburb, s.Postcode))

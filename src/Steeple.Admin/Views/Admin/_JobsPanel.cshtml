@@ -37,7 +37,6 @@
                         <th>Posted</th>
                         <th>Status</th>
                         <th>Applications</th>
-                        <th>Statement confirmed</th>
                         <th><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
@@ -59,7 +58,6 @@
                             }
                         </td>
                         <td>@job.Applications</td>
-                        <td>@(job.StatementConfirmedAt?.ToString("d MMM yyyy") ?? "Not confirmed")</td>
                         <td>
                             @if (job.Status == AdminJobStatus.TakenDown)
                             {
