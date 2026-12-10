@@ -2315,3 +2315,7 @@ Two faults the seeker-side fix agent saw and left, built after the employer fixe
   when none of its roles pass the filters now set; choosing it shows the empty board for
   that place with "Clear filters". It never says "No matching place" for a place that has
   roles.
+- **"Remote roles" is offered the same way.** The Where box offers "Remote roles" whenever
+  the board has a remote role, whatever the filters; with none passing it reads "No roles",
+  and choosing it shows the empty list with "Clear filters". (Left by the follow-up agent,
+  which had asked for this ruling; built in the last fix round.)
