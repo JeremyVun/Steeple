@@ -10,7 +10,7 @@ import {
   account, joinBoard, load as loadAccount, loadReceived, onChange as onAccountChange, ownRole, recount, roleById,
 } from './data/account.js';
 import {
-  NATION, REGION_ID, addJob, board, detailOf, detailState, inPhrase, inRegion, inWhere, load, loadDetail, parentOf, refresh,
+  NATION, REGION_ID, addJob, board, detailOf, detailState, dropGone, inPhrase, inRegion, inWhere, load, loadDetail, markGone, parentOf, refresh,
   townKey, whereById, whereNearPoint, whereNearTown, wherePlace, whereTown, whereTowns,
 } from './data/board.js';
 import * as events from './data/events.js';
@@ -53,6 +53,8 @@ let mapFrameKey = null;
 let fitPending = true;
 let fitEntry = false;
 let revealPin = false;
+/* How tall the Where box stood when it opened: a place on two lines keeps its room while the box is open, so nothing under it moves (S9). */
+let whereTall = 0;
 let liftMark = false;
 let listYBeforeMap = 0;
 
@@ -138,6 +140,9 @@ function renderMap() {
 const keptOpen = (id) => S.screen === 'applied' && (account.status !== 'ready' || !!applied.gone(id));
 
 function normalize() {
+  // A role that closed while the page was open stays for as long as it is on screen, then leaves the board (design §17.26, T8).
+  dropGone(S.screen === 'apply' ? S.applyId : S.open ? S.selectedId : null);
+  if (board.status === 'failed') S.filtersOpen = false;
   if (S.selectedId && !job(S.selectedId) && !keptOpen(S.selectedId)) {
     S.selectedId = null;
     // An address naming an application the account does not hold opens nothing, never another row.
@@ -350,6 +355,7 @@ function render(opts) {
   if (S.whereOpen && browsing) {
     const input = document.getElementById('js-where-input');
     if (input) {
+      if (whereTall) input.parentElement.style.minHeight = whereTall + 'px';
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     }
@@ -732,6 +738,7 @@ const page = {
   list: listEl,
   copy: copyText,
   depth: () => depth,
+  roleGone(slug) { markGone(slug); },
   reloadBoard() {
     void refresh().then(() => {
       joinBoard();
@@ -817,6 +824,13 @@ function lookUp(text) {
 }
 
 /* A place chosen is done with, so the box lets go of the focus; Tab goes on from where it was. */
+/* The remote roles' heading is brought to the top of the list, and the keyboard goes with it (design §17.26, T9). */
+function showRemote() {
+  const heading = document.getElementById('js-remote');
+  showAnchor(heading);
+  heading?.focus({ preventScroll: true });
+}
+
 function leaveWhere() {
   const el = document.activeElement;
   if (el && el.closest('.js-where')) el.blur();
@@ -831,8 +845,7 @@ function pickSuggestion(item) {
     S.whereOpen = false;
     if (isFocused()) setWhere(wherePlace(REGION_ID), true); else render();
     if (isPhone() && S.view !== 'list') setView('list');
-    showAnchor(document.getElementById('js-remote'));
-    leaveWhere();
+    showRemote();
     return;
   }
   events.whereChanged(item.where.kind, 'box');
@@ -844,9 +857,11 @@ const ACT = {
   home: () => {
     const there = boardShown();
     const back = !there && boardLeft && boardLeft.key === boardKey() ? boardLeft : null;
+    const from = address();
     closeTransient();
     S.screen = 'browse'; S.open = false; S.applyId = null; S.missingId = null;
-    commit('push', { sheetTop: true, listTop: !back && !there });
+    // A press that leaves the address as it was adds nothing for Back to undo (design §17.26, T5).
+    commit(address() === from ? 'replace' : 'push', { sheetTop: true, listTop: !back && !there });
     window.scrollTo(0, back && isPhone() ? back.winY : 0);
     if (back && !isPhone()) listEl.scrollTop = back.listY;
   },
@@ -869,7 +884,11 @@ const ACT = {
     events.whereChanged('near', 'role');
   },
   deselect: () => { S.selectedId = null; commit('replace'); },
-  'where-open': () => { S.whereOpen = true; S.whereQuery = ''; S.whereActive = 0; S.whereMiss = null; S.filtersOpen = false; render(); },
+  'where-open': () => {
+    whereTall = document.getElementById('js-where')?.offsetHeight ?? 0;
+    S.whereOpen = true; S.whereQuery = ''; S.whereActive = 0; S.whereMiss = null; S.filtersOpen = false;
+    render();
+  },
   'where-pick': (el) => {
     const item = suggestions(S.whereQuery, S.filters)[Number(el.getAttribute('data-i'))];
     if (item) pickSuggestion(item);
@@ -944,7 +963,7 @@ const ACT = {
   },
   'show-remote': () => {
     if (isPhone() && S.view !== 'list') setView('list');
-    showAnchor(document.getElementById('js-remote'));
+    showRemote();
   },
   reload: () => { boot(); },
   'role-retry': () => {

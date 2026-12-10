@@ -370,7 +370,7 @@ fault gets a group here, named for what it holds, and the group says the fault's
 | `filterBack` | S6 one history entry per closed panel, removed chip and "Clear filters" | desktop, phone |
 | `double` | S7 a double press on each opener leaves it open; a quick tap after a closing tap opens again | desktop, phone |
 | `chipKeys` | S8 the keyboard after a chip goes and after "Clear filters" | desktop |
-| `whereStill` | S9 nothing under the Where box moves as it opens and closes | desktop, phone |
+| `whereStill` | S9 nothing under the Where box moves as it opens and closes; T3 nor under a place on two lines, opened, typed in and closed | desktop, phone |
 | `sheetMark` | S10, S11 each mark's sheet leaves it clear; Close puts the place back and does not move the map | phone |
 | `filterOut` | §17.25 a filter the selected role does not pass takes its card, pin and `role=`; Back and Forward; an open role stays until Close | phone, desktop |
 | `whereAny` | §17.25 with "Senior pastor" on, "Alex" offers Alexandria ("No roles nearby": the dev seed has no senior pastor near it); choosing it keeps the filter, and "Clear filters" shows its roles | desktop, phone |
@@ -383,9 +383,20 @@ fault gets a group here, named for what it holds, and the group says the fault's
 | `headings` | S18 a short line alone is a heading, in the app and the API's page | desktop |
 | `waiting` | seen once: "Loading your applications" while the session is restored | desktop |
 | `emptySend` | seen once: an empty Send on a phone leaves the page where it was | phone |
+| `appliedFresh` | T1 an application the organization opened, and a role it closed, show on "Roles you applied for" at the next showing and on a return to the tab (each waits out the 3 s a read stays fresh) | desktop, phone |
+| `withdrawSeen` | T2 under a note longer than the screen, "Withdraw" shows its question and both buttons; "Keep application" shows Withdraw | desktop, phone |
+| `remoteNote` | T4 no "See them in the list" beside "Roles you applied for"; T9 the link and "Remote roles" in the Where box put the keyboard on the Remote heading | desktop, phone |
+| `wordmark` | T5 the wordmark pressed on the board adds no history entry; from a role, one Back returns | desktop, phone |
+| `editEscape` | T6 Escape in the form that changes a sent application leaves the form and the role, at `/applied` and on the role page | desktop |
+| `filtersLoading` | T7 Filters opened while the board is held back 3 s reads "Loading roles", then the count; with the board answering `500` it is not offered | desktop, phone |
+| `closedBehind` | T8 a role closed over the API behind the open page: pressed, it says no longer listed and leaves the board on Close; applied for, Send says so, keeps the note, and "Back to the role" offers no Apply | desktop, phone |
+| `fileName` | T10 a file name that wraps leaves "Remove" on the gutter, 44 px tall | phone |
+| `sendingHeld` | T11 with Send held back 2.5 s the note takes no typing and the file stays; what is sent is what was shown | desktop |
 
-The whole suite runs in about three minutes; split it with `--group` if a tool call is
-shorter.
+The whole suite runs in about five minutes; split it with `--group` if a tool call is
+shorter. `whereStill` needs the dev seed's institution "Reformed Theological Seminary,
+Washington DC" (`near:inst:reformed-theological-seminary-washington-dc`), the place it uses
+for a name on two lines.
 
 ## The roles-posted press suite
 

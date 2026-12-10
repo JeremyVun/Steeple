@@ -502,6 +502,14 @@ Kept on purpose:
 - In the Reopen prompt the button is "Reopen" under the question it answers; "Reopen the
   role" is the button that opens the prompt.
 
+**Round 15 (the second hands-on pass, seeker's side) (design §17.26).**
+
+No new sentence. One existing sentence in a new place:
+
+- "Loading roles", the list's line while the board loads, is also the label of the Filters
+  panel's button when the panel is opened before the roles have been read (T7). It takes no
+  press, and becomes "Show {n} roles" when they arrive.
+
 ## 1. Names
 
 One thing has one name everywhere on the site.

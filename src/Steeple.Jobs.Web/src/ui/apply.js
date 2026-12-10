@@ -259,6 +259,8 @@ function syncForm(el) {
   const send = el.querySelector('#js-send-application');
   send.textContent = sendLabel(a);
   send.setAttribute('aria-disabled', String(a.sending));
+  // What is typed while the application is on its way would not be in it (design §17.26, T11).
+  el.querySelectorAll('[data-apply]').forEach((field) => { field.readOnly = a.sending; });
   const problem = el.querySelector('#js-apply-problem');
   problem.textContent = a.problem;
   problem.hidden = !a.problem;
@@ -489,6 +491,7 @@ export function install(page) {
       return;
     }
     if (error?.status === 401) return;
+    if (error?.code === 'not_found') page.roleGone(a.roleId);
     a.problem = error?.code === 'not_found' ? 'This role is no longer listed, so it can’t take applications.'
         : error?.status === 429 ? 'Too many attempts. Try again in a minute.'
           : error?.code === 'turnstile_failed' ? 'Couldn’t confirm you’re a person. Wait a moment and try again.'
@@ -547,14 +550,16 @@ export function install(page) {
       return true;
     },
     actions: {
-      'file-choose': () => { document.getElementById('js-file-input').click(); },
+      'file-choose': () => { if (!S.apply.sending) document.getElementById('js-file-input').click(); },
       'file-remove': (el) => {
+        if (S.apply.sending) return;
         S.apply.file = null;
         delete S.apply.errors[el.getAttribute('data-q')];
         page.render();
         document.getElementById('js-file')?.focus({ preventScroll: true });
       },
       'apply-email': () => {
+        if (S.apply.sending) return;
         S.apply.emailOpen = true;
         shownOnce(S.apply.roleId, 'replyEmail');
         page.render();
