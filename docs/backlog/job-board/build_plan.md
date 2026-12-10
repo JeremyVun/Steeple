@@ -1331,6 +1331,40 @@ round 5: Overall 8 in seven reviews, 7 in one (`runs/council/round-5/findings.md
   "Draft saved"; the Enter jump and the sliced link.
 - **Then:** all gates on fresh databases, council round 6, commit, push.
 
+Done: [x] 10 December 2026, committed and pushed as 877f73d (with the venue site's own
+bot-check fix, found by checking it for the fault the job board had). On databases recreated
+from the changelog: `dotnet test Steeple.slnx` 1,437 unit and 274 integration; `post-test` 48
+groups (1,849); `browse-test` 24 groups with the image (3,151); `apply-test` 32 groups
+(1,366); `probe-test` (180) and `address` on the image (30); lint and build. Council round 6:
+Overall 8 in all eight, Trust 8 in four (`runs/council/round-6/findings.md`).
+
+## Phase 19i — What round 6 found (design §17.17)
+
+- **19i-S, seeker's side.** "Send changes" and the two-line status; one button that agrees
+  and sends; the résumé jump; "Roles you applied for" after sending; the town kept in the
+  organization line.
+- **19i-P, employer's side.** Review grouped by step; "Saved. Only you see this."; "Draft
+  saved" by the form's title; the import link's words, first step only; Back at the left on
+  a phone; Published without the repeated button on desktop.
+- **Then:** all gates on fresh databases, council round 7, commit, push. The rounds stop
+  there: what the reviewers ask for first is now the owner's rulings.
+
+Done: [x] 10 December 2026. On databases recreated from the changelog, API published from
+source: `dotnet test` 1,437 unit and 274 integration; `post-test` 52 groups, 1,976;
+`browse-test` 24 groups, 3,151 (with the image on 8084); `apply-test` 34 groups, 1,434;
+`probe-test` 180, and `address` 30; lint and build clean. Council round 7: every Overall 8
+(`runs/council/round-7/findings.md`).
+
+## Phase 19j — What round 7 found (design §17.18)
+
+One agent, seeker's side only (`ui/sent.js`, `ui/applied.js`, `ui/apply.js`, `ui/browse.js`,
+`styles/app.css`, `tools/apply-test.mjs`, `tools/browse-test.mjs`, the seek part of
+`tools/walk.mjs`): the edit form's sentence; "Your changes were sent." said once; three-line
+rows in "Roles you applied for"; the organization's line beside "Applied"; the apply form's
+button in view on arrival. No API change. Then all gates on fresh databases, a seeker-only
+council round 8 to see the fixes land, commit, push. No further rounds: the scores have not
+moved since round 3 and the first asks are the owner's rulings.
+
 Done: [ ]
 
 ## Phase 20 — Integrations proven, then ship

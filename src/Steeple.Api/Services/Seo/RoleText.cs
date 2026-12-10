@@ -123,7 +123,7 @@ public static partial class RoleText
     public static string TownState(string town, string state) => $"{town},\u00a0{state}";
 
     /// <summary>
-    /// <c>Employer, Town, ST</c>, without the town when the employer's name already carries it;
+    /// <c>Employer, Town, ST</c>, the town printed even when the employer's name carries it (design §17.17);
     /// a remote role says so, with its head office when it names one.
     /// </summary>
     public static string Who(JobDetailDto role)
@@ -136,13 +136,7 @@ public static partial class RoleText
                 : $"{employer}. Remote.";
         }
 
-        var place = role.Place;
-        if (!employer.Contains(place.Town, StringComparison.OrdinalIgnoreCase))
-        {
-            return $"{employer}, {TownState(place.Town, place.State)}";
-        }
-
-        return Regex.IsMatch(employer, $@"\b{Regex.Escape(place.State)}$") ? employer : $"{employer},\u00a0{place.State}";
+        return $"{employer}, {TownState(role.Place.Town, role.Place.State)}";
     }
 
     [GeneratedRegex(@"or higher|at least|minimum|from\b|\+", RegexOptions.IgnoreCase)]

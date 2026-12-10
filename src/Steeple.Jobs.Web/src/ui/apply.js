@@ -18,7 +18,6 @@ import { addressHTML, esc } from '../data/vocab.js';
 import { S, job } from '../state.js';
 import * as botCheck from './botCheck.js';
 import { whoLine } from './browse.js';
-import { ICON } from './icons.js';
 import { backRow } from './role.js';
 import * as sent from './sent.js';
 import * as signIn from './signIn.js';
@@ -69,10 +68,9 @@ function keep(a) {
   const name = a.answers.name ?? '';
   const note = a.answers.note ?? '';
   const reply = a.emailOpen && a.answers.replyEmail !== (user.email ?? '') ? a.answers.replyEmail ?? '' : '';
-  const statement = !!a.answers.statement;
   try {
-    if (!name.trim() && !note.trim() && !reply.trim() && !statement) window.sessionStorage.removeItem(KEPT + a.roleId);
-    else window.sessionStorage.setItem(KEPT + a.roleId, JSON.stringify({ userId: user.id, name, note, replyEmail: reply, statement }));
+    if (!name.trim() && !note.trim() && !reply.trim()) window.sessionStorage.removeItem(KEPT + a.roleId);
+    else window.sessionStorage.setItem(KEPT + a.roleId, JSON.stringify({ userId: user.id, name, note, replyEmail: reply }));
   } catch { /* storage refused: the form still works, it just isn't kept */ }
 }
 
@@ -87,7 +85,6 @@ function own(a, user) {
     if (kept.name && !a.answers.name) a.answers.name = kept.name;
     if (kept.note && !a.answers.note) a.answers.note = kept.note;
     if (kept.replyEmail) a.answers.replyEmail = kept.replyEmail;
-    if (kept.statement) a.answers.statement = true;
   }
   const email = user.email ?? '';
   if (!a.answers.replyEmail) a.answers.replyEmail = email;
@@ -117,7 +114,7 @@ export function forgetSent(slug) {
 export function seed(slug, answers) {
   const user = session.currentUser();
   if (!user) return;
-  const kept = { userId: user.id, name: answers.name ?? '', note: answers.note ?? '', replyEmail: answers.replyEmail ?? '', statement: false };
+  const kept = { userId: user.id, name: answers.name ?? '', note: answers.note ?? '', replyEmail: answers.replyEmail ?? '' };
   if (kept.replyEmail === (user.email ?? '')) kept.replyEmail = '';
   try { window.sessionStorage.setItem(KEPT + slug, JSON.stringify(kept)); } catch { /* storage refused */ }
   if (S.apply?.roleId === slug) S.apply = blank(slug);
@@ -180,16 +177,18 @@ function fieldHTML(q, j) {
       + '<p class="js-file" id="js-q-' + q.id + '-row"></p>'
       + '<input type="file" id="js-file-input" data-apply-file="' + q.id + '" accept="' + q.accept + '" hidden>' + errorSlot(q.id);
   }
-  if (q.kind === 'agree') {
-    return '<div class="js-agree" role="group" aria-labelledby="js-q-' + q.id + '-label">'
-      + '<p class="js-label" id="js-q-' + q.id + '-label">' + ask + '</p>'
-      + '<blockquote class="js-quote">' + esc(STATEMENT.text) + '</blockquote>' + statementWhoHTML(j.employer)
-      + '<button type="button" class="js-check" id="js-q-' + q.id + '" role="checkbox" aria-checked="' + !!S.apply.answers[q.id]
-      + '" data-act="apply-agree" data-q="' + q.id + '"' + tie + '><span class="js-check__box">' + ICON.tick + '</span><span>'
-      + esc(q.hint) + '</span></button>' + errorSlot(q.id) + '</div>';
-  }
   return '';
 }
+
+/* The statement a role asks applicants to agree with, directly above the button whose press agrees to it. */
+function agreeHTML(q) {
+  const j = job(S.apply.roleId);
+  return '<div class="js-agree" id="js-q-' + q.id + '" role="group" tabindex="-1" aria-labelledby="js-q-' + q.id + '-label">'
+    + '<p class="js-label" id="js-q-' + q.id + '-label">' + esc(q.ask) + '</p>'
+    + '<blockquote class="js-quote">' + esc(STATEMENT.text) + '</blockquote>' + statementWhoHTML(j.employer) + '</div>';
+}
+
+const sendLabel = (a, agree) => (a.sending ? 'Sending' : agree ? agree.send : 'Send application');
 
 /* What the employer receives, with the reply address in it; the button under
    it turns the address into its input, for this application only. */
@@ -230,7 +229,6 @@ function syncForm(el) {
         row.dataset.file = named;
       }
     }
-    if (q.kind === 'agree') el.querySelector('#js-q-' + q.id)?.setAttribute('aria-checked', String(!!a.answers[q.id]));
     const slot = el.querySelector('#js-err-' + q.id);
     if (slot) {
       slot.textContent = a.errors[q.id] || '';
@@ -239,7 +237,7 @@ function syncForm(el) {
     el.querySelector('#js-q-' + q.id)?.setAttribute('aria-invalid', String(!!a.errors[q.id]));
   });
   const send = el.querySelector('#js-send-application');
-  send.textContent = a.sending ? 'Sending' : 'Send application';
+  send.textContent = sendLabel(a, questions(j, session.currentUser()).find((q) => q.kind === 'agree'));
   send.setAttribute('aria-disabled', String(a.sending));
   const problem = el.querySelector('#js-apply-problem');
   problem.textContent = a.problem;
@@ -259,7 +257,7 @@ function sentHTML(j, first) {
     + ' if they want to talk.' + confirmed + '</p>'
     + '<div class="js-applied js-apply__sent' + (sent.editing(made) ? ' is-editing' : '') + '">' + sent.whatHTML(made) + '</div>'
     + '<div class="js-page__row js-page__row--go"><button type="button" class="pill js-pill" id="js-apply-done" data-act="apply-done">'
-    + 'Browse roles</button></div>';
+    + 'Browse roles</button><button type="button" class="js-textbtn" id="js-sent-applied" data-act="applied">Roles you applied for</button></div>';
 }
 
 /** @returns {{key:string|null, html:string, sync?:(el:HTMLElement)=>void}} */
@@ -283,6 +281,7 @@ export function applySheet() {
 
   const user = session.currentUser();
   const asking = questions(j, user);
+  const agree = asking.find((q) => q.kind === 'agree');
   asking.forEach((q) => { if (q.kind !== 'email' || a.emailOpen) shownOnce(j.id, q.id); });
   return {
     key: 'apply-form:' + j.id + ':' + user.id + ':' + asking.map((q) => q.id).join(),
@@ -290,9 +289,9 @@ export function applySheet() {
     html: open('form', head('Apply')
       + asking.map((q) => fieldHTML(q, j)).join('')
       + '<div class="js-submit"><div id="js-apply-email"></div>'
-      + '<div id="js-botcheck-slot"></div>'
+      + '<div id="js-botcheck-slot"></div>' + (agree ? agreeHTML(agree) : '')
       + '<p class="js-q__error" role="alert" id="js-apply-problem" hidden></p>'
-      + '<button type="button" class="pill pill--primary" id="js-send-application" data-act="apply-send">Send application</button></div>'),
+      + '<button type="button" class="pill pill--primary" id="js-send-application" data-act="apply-send">' + sendLabel(a, agree) + '</button></div>'),
   };
 }
 
@@ -310,10 +309,9 @@ function check(a, j, user) {
   const errors = {};
   questions(j, user).forEach((q) => {
     const answer = String(a.answers[q.id] ?? '').trim();
+    if (q.kind === 'agree') return;
     if (q.kind === 'file') {
       if (!a.file) errors[q.id] = q.missing;
-    } else if (q.kind === 'agree') {
-      if (!a.answers[q.id]) errors[q.id] = q.missing;
     } else if (!answer) {
       errors[q.id] = q.missing;
     } else if (q.kind === 'email' && !/^\S+@\S+\.\S+$/.test(answer)) {
@@ -410,14 +408,15 @@ export function install(page) {
       firstError(a);
       return;
     }
+    // The role came to ask after the form was drawn: the statement is shown, and the next press agrees to it.
     if (error?.code === 'affirmation_required') {
       const j = job(a.roleId);
       if (j && !j.statementOfFaith) Object.assign(j, { statementOfFaith: true, sofNotRequired: false });
-      a.answers.statement = false;
-      a.errors.statement = APPLY_QUESTIONS.find((q) => q.id === 'statement').missing;
-      keep(a);
+      a.problem = APPLY_QUESTIONS.find((q) => q.kind === 'agree').missing;
       page.render();
-      firstError(a);
+      const statement = document.getElementById('js-q-statement');
+      statement?.scrollIntoView({ block: 'center' });
+      statement?.focus({ preventScroll: true });
       return;
     }
     if (error?.status === 413 || (error?.status === 400 && !error.code)) {
@@ -515,13 +514,6 @@ export function install(page) {
           input.focus({ preventScroll: true });
           input.select();
         }
-      },
-      'apply-agree': (el) => {
-        const id = el.getAttribute('data-q');
-        S.apply.answers[id] = !S.apply.answers[id];
-        delete S.apply.errors[id];
-        keep(S.apply);
-        syncForm(page.sheet);
       },
       'apply-send': () => { void send(); },
     },

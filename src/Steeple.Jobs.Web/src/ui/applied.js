@@ -8,7 +8,7 @@ import { dateShort, esc, localDay } from '../data/vocab.js';
 import { S, job } from '../state.js';
 import { rowHTML, whoLine } from './browse.js';
 import { ICON } from './icons.js';
-import { statusLine, withdrawnCopy } from './sent.js';
+import { linesHTML, statusLines, withdrawnCopy } from './sent.js';
 
 const BACK = '<div class="js-backrow js-backrow--office"><button type="button" class="js-back" id="js-applied-back" data-act="home">'
   + ICON.back + '<span>Browse roles</span></button></div>';
@@ -19,7 +19,7 @@ const appliedOn = (application) => 'Applied ' + dateShort(localDay(application.a
 
 function rowFor(application) {
   const listed = application.listed ? job(application.job.slug) : null;
-  const state = statusLine(application);
+  const state = statusLines(application);
   if (listed) return rowHTML(listed, { right: appliedOn(application), under: state });
   const gone = fromWire(application.job);
   const current = S.open && S.selectedId === gone.id;
@@ -27,7 +27,7 @@ function rowFor(application) {
     + (current ? ' aria-current="true"' : '') + '><span class="js-row__title">' + esc(gone.title) + '</span>'
     + '<span class="js-row__pay is-none">' + esc(appliedOn(application)) + '</span>'
     + '<span class="js-row__meta">' + esc(whoLine(gone).replace(/\.$/, '')) + '. No longer listed.</span>'
-    + '<span class="js-row__under">' + esc(state) + '</span></button>';
+    + '<span class="js-row__under">' + linesHTML(state, 'js-row__line') + '</span></button>';
 }
 
 /** The application for a role that has left the board, or null; once withdrawn here, its copy, for the line that says so. */

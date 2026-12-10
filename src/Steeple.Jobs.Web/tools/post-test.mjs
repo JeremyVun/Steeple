@@ -111,7 +111,7 @@ async function next(s, wait = 300) {
 }
 
 const stepNow = async (s) => (await s.probe()).step;
-/* Back up to the top of the step, as a person scrolls to "Posted elsewhere?": on desktop it takes no press until the scroll has drawn it (design §17.16). */
+/* Back up to the top of the step, as a person scrolls to the link above the first step: on desktop it takes no press until the scroll has drawn it (design §17.16). */
 const toTop = async (s) => {
   await s.page.evaluate(() => { window.scrollTo(0, 0); document.getElementById('js-sheet').scrollTop = 0; });
   await s.settle(60);
@@ -271,6 +271,20 @@ const editPlaces = (s) => s.page.evaluate(() => [...document.querySelectorAll('.
 }));
 
 const REVIEW_HEADS = ['The role', 'Pay and dates', 'Description', 'Organization'];
+
+/* The link above a new role's first step (copy deck §0, Round 7). */
+const FILL_SAYS = 'Already posted this role elsewhere? Paste its link and Steeple fills in the form.';
+
+/* Which step asks for each fact (design §16.8): Review prints a fact under the heading whose Edit opens that step. */
+const FACT_OWNER = {
+  Workplace: 'role', Employment: 'role', 'Statement of faith': 'role', Pay: 'pay', Closes: 'pay', Housing: 'pay', Tradition: 'organization',
+};
+
+/* Review's facts block by block: the heading's step (from its Edit) and each fact's label and words. */
+const factsByBlock = (s) => s.page.evaluate(() => [...document.querySelectorAll('.js-review__block')].map((block) => ({
+  step: block.querySelector('.js-review__bar .js-edit')?.getAttribute('data-step'),
+  facts: [...block.querySelectorAll('.js-fact')].map((el) => [el.querySelector('dt').textContent.trim(), el.querySelector('.js-fact__value').textContent.trim()]),
+})));
 const REVIEW_EDITS = ['Edit the role', 'Edit the pay and dates', 'Edit the description', 'Edit the organization'];
 
 /* Design §17.16: each block under its step's name, quiet as a label, with "Edit" on the same line at its right, named for what it edits. */
@@ -324,7 +338,7 @@ async function journey(t, frame) {
     t.ok(!await s.exists('#js-blank') && !await s.exists('#js-prev'), `${f}: signed in, the first step is Organization, with no Start and no Back`);
     t.eq(await shown(s, GONE.start), [], `${f}: nothing of the Start step is left`);
     t.ok(!await pillShown(s), `${f}: and the header has no "Post a role" on a step`);
-    t.eq(await s.text('#js-fill-open'), 'Posted elsewhere? Fill in this form from a link', `${f}: "Posted elsewhere? Fill in this form from a link" begins the first step`);
+    t.eq(await s.text('#js-fill-open'), FILL_SAYS, `${f}: "${FILL_SAYS}" begins the first step`);
     t.ok(await s.page.evaluate(() => {
       const button = document.getElementById('js-fill-open').getBoundingClientRect();
       const count = document.getElementById('js-step-count');
@@ -558,9 +572,12 @@ async function journey(t, frame) {
     t.eq(await s.text('#js-next'), 'Publish', `${f}: Review's button is Publish`);
     t.eq(await s.text('.js-role--preview .js-role__who'), `${employer}, Leesburg, VA`, `${f}: the role reads as a seeker will read it`);
     t.eq(await s.page.evaluate(() => document.querySelectorAll('.js-role--preview .js-points li').length), 2, `${f}: "- " lines read as a list`);
-    const facts = await s.texts('.js-role--preview .js-fact__value');
-    t.eq(facts.slice(0, 4), ['Not stated', 'Part-time', 'Open until filled', 'Southern Baptist'], `${f}: blank pay and date read as not stated and open until filled`);
-    t.eq(facts[4], 'Applicants must agree', `${f}: and the statement of faith as the role page says it`);
+    t.eq(await factsByBlock(s), [
+      { step: 'role', facts: [['Employment', 'Part-time'], ['Statement of faith', 'Applicants must agree']] },
+      { step: 'pay', facts: [['Pay', 'Not stated'], ['Closes', 'Open until filled']] },
+      { step: 'description', facts: [] },
+      { step: 'organization', facts: [['Tradition', 'Southern Baptist']] },
+    ], `${f}: each fact under the step that asks for it, in the role page's words: blank pay and date as not stated and open until filled, the statement of faith as the role page says it (design §17.17)`);
     t.eq(await statementControl(s, '.js-role--preview .js-fact .js-statement'), { said: 'Read the statement', quote: null, who: null },
       `${f}: with the role page's control that opens the statement`);
     t.eq(await linkLook(s, '.js-role--preview .js-fact .js-statement > summary'), LINK_LOOK, `${f}: drawn on Review as the form's text links are`);
@@ -576,7 +593,7 @@ async function journey(t, frame) {
     t.eq(await rulesBetween(s), [1, 1, 1], `${f}: one rule between blocks, never two`);
     t.eq([await s.text('#js-review-org-name'), await s.text('#js-review-org-kind'), await s.page.evaluate(() => [...document.querySelectorAll('.js-review__block')].pop().querySelector('.js-edit').id)],
       [employer, 'Church', 'js-review-organization'], `${f}: Review ends with the organization, its name and kind, and its Edit`);
-    t.ok((await s.texts('.js-role--preview .js-fact dt')).includes('Tradition'), `${f}: and the facts keep Tradition where seekers see it`);
+    t.ok((await s.texts('.js-review__block--about .js-fact dt')).includes('Tradition'), `${f}: Tradition is with the organization, whose step asks it`);
     t.eq((await s.text('.js-role--preview')).split('Southern Baptist').length - 1, 1, `${f}: Tradition is printed once, in the facts`);
     const reviewWidth = await s.page.evaluate(() => Math.round(document.querySelector('.js-step').getBoundingClientRect().width));
     const mailLine = await s.page.evaluate(() => {
@@ -657,7 +674,8 @@ async function journey(t, frame) {
       const colours = await oneColourBelow(s, '#js-published-mail');
       t.eq(colours.foot, colours.content, `${f}: Published is one colour to the foot of the screen`, colours);
     }
-    t.eq([await s.text('#js-see-role'), await s.text('#js-published-posted')], ['See the role', 'Roles you posted'], `${f}: and two buttons, "See the role" and "Roles you posted"`);
+    t.eq([await s.text('#js-see-role'), s.phone ? await s.text('#js-published-posted') : await s.exists('#js-published-posted')], ['See the role', s.phone ? 'Roles you posted' : false],
+      s.phone ? `${f}: and two buttons, "See the role" and "Roles you posted"` : `${f}: and "See the role" alone, as the left column already lists the roles posted (design §17.17)`);
     t.eq(await shown(s, GONE.published), [], `${f}: everything else on that screen is gone, "Post another role" with it`);
     t.ok(await pillShown(s), `${f}: the header's "Post a role" is drawn on Published, as on every screen that is not the form`);
     t.eq(await s.page.evaluate(() => Math.round(document.querySelector('.js-published').getBoundingClientRect().width)), reviewWidth,
@@ -673,8 +691,8 @@ async function journey(t, frame) {
     t.eq(events.filter((e) => e.name === 'job_post_started').map((e) => e.how), ['blank'], `${f}: job_post_started is sent once, for a blank role`);
     t.ok(!events.some((e) => e.name === 'job_question_shown' && e.form === 'post') && !events.some((e) => e.name === 'job_question_left'), `${f}: and no posting question events`);
 
-    // "Roles you posted" opens the new role where its applications will be; Back returns to Published.
-    await s.press('#js-published-posted', { wait: 400 });
+    // "Roles you posted" (on desktop the new role's row beside Published) opens the new role where its applications will be; Back returns to Published.
+    await s.press(s.phone ? '#js-published-posted' : '#js-posted-role-0', { wait: 400 });
     await s.until('#js-posted-status', 'the new role under "Roles you posted"');
     const there = await s.probe();
     t.eq([there.screen, there.address.split('?')[0], await s.text('#js-sheet .js-h1'), await s.text('#js-posted-status')],
@@ -690,7 +708,7 @@ async function journey(t, frame) {
     // A second role, from the header's "Post a role": the organization is known, its town comes along, and the statement is not asked again.
     await s.press(postPill(s), { wait: 300 });
     t.eq([await stepNow(s), await s.text('#js-role-for .js-lead'), await s.text('#js-role-change-org')], ['role', `For ${employer}`, 'Change'], `${f}: with one confirmed organization, a new role opens at The role and names it`);
-    t.eq([await s.text('#js-fill-open'), await s.exists('#js-prev')], ['Posted elsewhere? Fill in this form from a link', false], `${f}: which is the first step, with the link button and no Back`);
+    t.eq([await s.text('#js-fill-open'), await s.exists('#js-prev')], [FILL_SAYS, false], `${f}: which is the first step, with the link button and no Back`);
     t.eq([await s.value('#js-f-city'), await s.value('#js-f-state')], ['Leesburg', 'VA'], `${f}: the town of its newest role is filled in`);
     await s.press('#js-role-change-org', { wait: 300 });
     t.eq(await stepNow(s), 'organization', `${f}: "Change" opens Organization`);
@@ -821,14 +839,23 @@ async function fromLink(t, frame) {
     await s.until(() => !!document.getElementById('js-post-said'), 'the page to be read');
     t.eq(asked?.url, 'https://listing.example.org/job/director', `${f}: a link without https:// is sent with it, with no question when nothing would be lost`);
     t.eq([await stepNow(s), await s.text('#js-post-said')], ['organization', 'Filled in from listing.example.org.'], `${f}: a read link fills the steps and says where from`);
-    t.eq([await s.exists('#js-url'), await s.text('#js-fill-open')], [false, 'Posted elsewhere? Fill in this form from a link'], `${f}: and the box closes`);
+    t.eq([await s.exists('#js-url'), await s.exists('#js-fill-open')], [false, false], `${f}: and the box closes, the link no longer offered once the form is filled from one (design §17.17)`);
     t.eq([await s.value('#js-f-employer'), await s.value('#js-f-website')], [employer, 'https://www.example.org/'], `${f}: with the organization read from the page`);
+    await s.save('post-import-organization');
+    await s.reload();
+    await restored(s);
+    t.eq([await stepNow(s), await s.exists('#js-fill-open')], ['organization', false], `${f}: nor after a reload`);
+
+    // A new role with an answer given: the link asks first.
+    // The tab writes its draft as it is left, so it is dropped after that.
+    await s.page.evaluate(() => window.addEventListener('pagehide', () => window.sessionStorage.removeItem('steeple-jobs-draft-2')));
+    await s.reload();
+    await restored(s);
+    await s.until('#js-fill-open', 'a blank first step again');
+    await s.type('#js-f-employer', 'Suite Typed Before');
     await s.press('#js-f-kind', { wait: 200 });
     await s.press('#js-f-kind-opt-0', { wait: 250 });
     await s.press('#js-confirm');
-    await s.save('post-import-organization');
-
-    // An answer given since: the next link asks first.
     s.rules.push(importing(json(imported(employer, { title: 'Children’s Pastor', roleType: 'children', closingDate: daysOn(40), missing: ['organization.kind', 'pay', 'sof'] }))));
     await toTop(s);
     await s.press('#js-fill-open', { wait: 200 });
@@ -840,11 +867,13 @@ async function fromLink(t, frame) {
     t.eq(await s.focused(), '#js-fill-replace', `${f}: with the keyboard on "Replace"`);
     await s.save('post-link-replace');
     await s.press('#js-fill-keep', { wait: 200 });
-    t.eq([await s.value('#js-f-kind'), await checked(s, '#js-confirm'), reads - before], ['Church', 'true', 0], `${f}: "Cancel" keeps every answer and reads nothing`);
+    t.eq([await s.value('#js-f-employer'), await s.value('#js-f-kind'), await checked(s, '#js-confirm'), reads - before], ['Suite Typed Before', 'Church', 'true', 0],
+      `${f}: "Cancel" keeps every answer and reads nothing`);
     await s.press('#js-import', { wait: 200 });
     await s.press('#js-fill-replace', { wait: 400 });
     await s.until(() => document.getElementById('js-post-said')?.innerText === 'Filled in from listing.example.org.', 'the second page');
-    t.eq([reads - before, await s.value('#js-f-kind'), await checked(s, '#js-confirm')], [1, '', 'false'], `${f}: "Replace" reads the link and replaces the answers`);
+    t.eq([reads - before, await s.value('#js-f-employer'), await s.value('#js-f-kind'), await checked(s, '#js-confirm'), await s.exists('#js-fill-open')],
+      [1, employer, '', 'false', false], `${f}: "Replace" reads the link and replaces the answers, and the link is no longer offered`);
     await s.press('#js-f-kind', { wait: 200 });
     await s.press('#js-f-kind-opt-0', { wait: 250 });
     await s.press('#js-confirm');
@@ -2179,7 +2208,8 @@ GROUPS.reviewEdit = async (t) => {
     const page = (await facts(`/role/${role.slug}`)).filter(([label]) => label !== 'Posted');
     t.eq(page.filter(([label]) => ['Closes', 'Tradition', 'Statement of faith'].includes(label)), [['Statement of faith', 'Not stated']],
       'desktop: the role page says "Not stated" for a statement nobody stated, and prints no Closes or Tradition for what was not given (design §17.16)');
-    t.eq(await facts(null), page, 'desktop: Review while editing reads as the role page does, but for its date');
+    const sorted = (rows) => rows.slice().sort(([a], [b]) => a.localeCompare(b));
+    t.eq(sorted(await facts(null)), sorted(page), 'desktop: Review while editing prints the role page\'s facts in its words, but for its date');
     t.ok(!(await facts(null)).some(([label]) => label === 'Posted'), 'desktop: Review while editing shows no "Posted" row');
     await s.press('#js-review-role', { wait: 300 });
     await s.press('#js-f-sof', { wait: 200 });
@@ -2190,7 +2220,7 @@ GROUPS.reviewEdit = async (t) => {
     await s.press('#js-f-sof', { wait: 200 });
     await s.page.evaluate(() => document.activeElement?.blur());
     await s.press('#js-prev', { wait: 300 });
-    t.eq(await facts(null), page, 'desktop: and ticked back, it reads "Not stated" again');
+    t.eq(sorted(await facts(null)), sorted(page), 'desktop: and ticked back, it reads "Not stated" again');
   } finally { await s.close(); }
 };
 
@@ -3378,7 +3408,7 @@ GROUPS.marksSaid = async (t) => {
         const size = (el) => parseFloat(getComputedStyle(el).fontSize);
         return {
           name: group.getAttribute('aria-label'), text: who?.innerText ?? null, shown: !!who?.checkVisibility(),
-          alone: who?.parentElement === row && row.children.length === 2,
+          alone: who?.parentElement === row && [...row.children].filter((el) => !el.classList.contains('js-sr')).length === 2,
           beside: !!w && ((Math.abs((w.top + w.bottom) / 2 - (g.top + g.bottom) / 2) <= 3 && w.left >= g.right && w.left - g.right <= 24)
             || (w.top >= g.bottom && w.top - g.bottom <= 12 && Math.abs(w.left - g.left) <= 2)),
           last: !row.nextElementSibling,
@@ -3505,7 +3535,29 @@ GROUPS.draftSaved = async (t) => {
       .map((el) => ({ id: el.id, text: el.textContent.trim() })));
     const place = () => s.page.evaluate(() => {
       const r = (sel) => { const el = document.querySelector(sel); if (!el?.checkVisibility()) return null; const b = el.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.left), Math.round(b.height)]; };
-      return { title: r('#js-step-title'), name: r('#js-f-employer'), count: r('#js-step-count'), steps: r('.js-steps'), saved: r('#js-saved-count') ?? r('#js-saved-steps') };
+      return {
+        title: r('#js-step-title'), name: r('#js-f-employer'), count: r('#js-step-count'), steps: r('.js-steps'), saved: r('#js-saved-count') ?? r('#js-saved-steps'),
+        form: r('#js-head .js-office__title'),
+        toRight: (() => {
+          const said = document.getElementById('js-saved-steps');
+          const head = document.getElementById('js-head');
+          if (!said?.checkVisibility()) return null;
+          return Math.round(head.getBoundingClientRect().right - parseFloat(getComputedStyle(head).paddingRight) - said.getBoundingClientRect().right);
+        })(),
+        baselines: (() => {
+          const line = (sel) => {
+            const el = document.querySelector(sel);
+            if (!el?.checkVisibility() || !el.textContent.trim()) return null;
+            // A line of text's box is the font's ascent and descent, so its baseline is the descent above its foot.
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const pen = document.createElement('canvas').getContext('2d');
+            pen.font = getComputedStyle(el).font;
+            return Math.round(range.getClientRects()[0].bottom - pen.measureText(el.textContent.trim()).fontBoundingBoxDescent);
+          };
+          return [line('#js-head .js-office__title'), line('#js-saved-steps')];
+        })(),
+      };
     });
     try {
       await s.signIn(owner.email, owner.name);
@@ -3517,16 +3569,17 @@ GROUPS.draftSaved = async (t) => {
       await s.type('#js-f-employer', 'Suite Saved Chapel');
       await s.settle(600);
       const where = s.phone ? 'js-saved-count' : 'js-saved-steps';
-      t.eq(await status(), [{ id: where, text: 'Draft saved' }], `${f}: "Draft saved" once a typed name has been kept, ${s.phone ? 'beside "Step 1 of 5"' : 'under the steps'}`);
+      t.eq(await status(), [{ id: where, text: 'Draft saved' }], `${f}: "Draft saved" once a typed name has been kept, ${s.phone ? 'beside "Step 1 of 5"' : 'beside "Post a role"'}`);
       t.eq(await s.page.evaluate(() => window.__said), [[where, 'Draft saved', 'Suite Saved Chapel']], `${f}: said once, politely, and only after the tab held the name`);
       const now = await place();
-      t.eq([now.title, now.name, now.count, now.steps], [was.title, was.name, was.count, was.steps], `${f}: nothing moved when it came`, { was, now });
-      t.ok(s.phone ? Math.abs(now.saved[0] - now.count[0]) <= 2 && now.saved[1] > now.count[1] : now.saved[0] >= now.steps[0] + now.steps[2] - 8,
-        `${f}: ${s.phone ? 'on the line of "Step 1 of 5", at its right' : 'directly under the list of steps'}`, now);
+      t.eq([now.title, now.name, now.count, now.steps, now.form], [was.title, was.name, was.count, was.steps, was.form], `${f}: nothing moved when it came`, { was, now });
+      t.ok(s.phone ? Math.abs(now.saved[0] - now.count[0]) <= 2 && now.saved[1] > now.count[1]
+        : now.saved[0] + now.saved[2] <= now.steps[0] && now.saved[1] > now.form[1] + 120 && Math.abs(now.baselines[0] - now.baselines[1]) <= 3 && Math.abs(now.toRight) <= 2,
+        `${f}: ${s.phone ? 'on the line of "Step 1 of 5", at its right' : 'with the form\'s title, "Post a role", on its line at the column\'s right, above the steps (design §17.17)'}`, now);
       await s.save('19h-draft-saved');
       await s.type('#js-f-about', 'A congregation of about 300.');
       await s.settle(600);
-      t.eq((await s.page.evaluate(() => window.__said)).length, 1, `${f}: more typing says nothing more`);
+      t.eq((await s.page.evaluate(() => window.__said)).length, 1, `${f}: more typing says nothing more`, await s.page.evaluate(() => window.__said));
       await s.reload();
       await restored(s);
       await listen();
@@ -3587,7 +3640,7 @@ GROUPS.comboScroll = async (t) => {
   }
 };
 
-/* Round 5 (Opus, desktop frames 8 and 9): "Posted elsewhere? …" is never cut by the top bar's edge as the step scrolls under it. */
+/* Round 5 (Opus, desktop frames 8 and 9): the link above the first step is never cut by the top bar's edge as the step scrolls under it. */
 GROUPS.fillCut = async (t) => {
   const f = 'desktop';
   const s = await open(f, '/post', t);
@@ -3630,6 +3683,302 @@ GROUPS.fillCut = async (t) => {
     t.eq([await s.focused(), await s.inView('#js-fill-open'), Number(await s.page.evaluate(() => getComputedStyle(document.querySelector('.js-fill')).opacity))],
       ['#js-fill-open', true, 1], `${f}: Shift+Tab from the name reaches it, drawn whole`);
   } finally { await s.close(); }
+};
+
+/* ── Phase 19i-P: round 6 on the employer's side (design §17.17) ── */
+
+/* Each field §16.8 gives a step, as Review prints it for a role that states everything, and the box that asks for it on that step. */
+const FIELDS_ON_REVIEW = [
+  ['title', 'role', { in: '.js-role__title', says: 'Verger' }, '#js-f-title'],
+  ['isRemote', 'role', { fact: 'Workplace', says: 'Remote' }, '#js-f-remote'],
+  ['place', 'role', { fact: 'Workplace', says: 'Head office in Leesburg, VA.' }, '#js-f-city'],
+  ['employment', 'role', { fact: 'Employment', says: 'Part-time, 20 hours a week' }, '#js-f-employment'],
+  ['hoursPerWeek', 'role', { fact: 'Employment', says: '20 hours a week' }, '#js-f-hours'],
+  ['hoursNote', 'role', { fact: 'Employment', says: '“Sundays and two weekday evenings”' }, '#js-f-employment'],
+  ['statementOfFaith', 'role', { fact: 'Statement of faith', says: 'Applicants must agree' }, '#js-f-sof'],
+  ['pay', 'pay', { fact: 'Pay', says: '$40,000 to $45,000 a year' }, '#js-pay-min'],
+  ['housing', 'pay', { fact: 'Housing', says: 'Provided' }, '#js-f-housing'],
+  ['closingDate', 'pay', { fact: 'Closes' }, '#js-f-closes-choice'],
+  ['summary', 'description', { in: '.js-role__body', says: 'The verger keeps the church ready for worship.' }, '#js-f-summary'],
+  ['organization.name', 'organization', { in: '#js-review-org-name' }, '#js-f-employer'],
+  ['organization.kind', 'organization', { in: '#js-review-org-kind', says: 'Church' }, '#js-f-kind'],
+  ['organization.tradition', 'organization', { fact: 'Tradition', says: 'Anglican (ACNA)' }, '#js-f-tradition'],
+  ['organization.website', 'organization', { in: '.js-role__site', says: 'steps.example.org' }, '#js-f-website'],
+  ['organization.about', 'organization', { in: '.js-review__block--about', says: 'A parish of about 120 on a Sunday.' }, '#js-f-about'],
+];
+
+/* Design §17.17: Review grouped by step. Field by field, it is printed under one heading, the heading of the step that asks for it
+   (§16.8), and that heading's Edit opens the step with the field's box on it. Every fact is one the role page prints, in its words. */
+GROUPS.reviewSteps = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const employer = `Suite Steps ${unique('st')}`;
+    const s = await open(frame, '/post', t);
+    try {
+      await s.signIn(`${unique('steps')}@example.org`, 'Suite Employer');
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      await seed(s, written(employer, {
+        employment: 'partTime', hours: '20', hoursNote: 'Sundays and two weekday evenings', remote: true, sof: true, payMin: '40000', payMax: '45000',
+        housing: true, closesOnDate: true, closes: daysOn(30), tradition: 'Anglican (ACNA)', website: 'https://steps.example.org',
+        about: 'A parish of about 120 on a Sunday.', summary: 'The verger keeps the church ready for worship.',
+      }), 'review');
+      const places = await s.page.evaluate((fields, name) => fields.map(([field, , where]) => {
+        const blocks = [...document.querySelectorAll('.js-review__block')];
+        let el = null;
+        if (where.fact) {
+          const row = [...document.querySelectorAll('.js-role--preview .js-fact')].find((one) => one.querySelector('dt').textContent.trim() === where.fact);
+          el = row && (!where.says || row.querySelector('dd').textContent.includes(where.says)) ? row : null;
+        } else {
+          el = [...document.querySelectorAll('.js-role--preview ' + where.in)].find((one) => one.textContent.includes(where.says ?? name)) ?? null;
+        }
+        const block = el?.closest('.js-review__block');
+        return [field, block ? block.querySelector('.js-review__bar .js-edit').getAttribute('data-step') : null, blocks.filter((one) => one.contains(el)).length];
+      }), FIELDS_ON_REVIEW, employer);
+      t.eq(places, FIELDS_ON_REVIEW.map(([field, step]) => [field, step, 1]), `${f}: every field of design §16.8 is printed under the heading of the step that asks for it, and under no other`);
+      const facts = await factsByBlock(s);
+      t.eq(facts.flatMap((block) => block.facts.filter(([label]) => FACT_OWNER[label] !== block.step).map(([label]) => [block.step, label])), [],
+        `${f}: no fact sits under another step's heading`, facts);
+      const page = await s.page.evaluate(() => [...document.querySelectorAll('.js-role--preview .js-fact dt')].map((dt) => dt.textContent.trim()));
+      t.eq(page, ['Workplace', 'Employment', 'Statement of faith', 'Pay', 'Closes', 'Housing', 'Tradition'],
+        `${f}: the role page's facts, each printed once, in the role page's order within each block`);
+      const apart = await s.page.evaluate(() => {
+        const gap = (above, below) => Math.round(document.querySelector(below).getBoundingClientRect().top - document.querySelector(above).getBoundingClientRect().bottom);
+        return { role: gap('.js-review__block--head .js-role__who', '.js-review__block--head .js-facts'), organization: gap('#js-review-org-kind', '.js-review__block--about .js-facts') };
+      });
+      t.ok(apart.role >= 8 && apart.organization >= 2, `${f}: a block's facts stand apart from the lines above them`, apart);
+      await s.save('19i-review-steps');
+      await s.page.evaluate(() => { window.scrollTo(0, 1e6); document.getElementById('js-sheet').scrollTop = 1e6; });
+      await s.settle(80);
+      await s.save('19i-review-steps-foot');
+      for (const [field, step, , box] of FIELDS_ON_REVIEW) {
+        await s.press(`#js-review-${step}`, { wait: 300 });
+        t.eq([await stepNow(s), await s.exists(box)], [step, true], `${f}: ${field}: the Edit of the heading it is printed under opens ${step}, where ${box} asks for it`);
+        await s.back();
+        await s.until('#js-review-pay', 'Review again');
+      }
+    } finally { await s.close(); }
+  }
+};
+
+/* Design §17.17: a mark's label says "Saved." once the API has taken the mark (200) and never for a refused one; it is said to a screen
+   reader once per save; the label's room does not change. */
+GROUPS.markSaved = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const f = frame;
+    const owner = { email: `${unique('saved')}@example.org`, name: 'Suite Employer' };
+    const role = await publish(await person(owner.email, owner.name), roleBody(`Suite Saved ${unique('m')}`, 'Organist'));
+    const sent = await applyOverApi(await person(`${unique('saved-a')}@example.org`, 'Jo Marked'), role.slug, pdfBytes(), 'cv.pdf');
+    const s = await open(frame, `/posted/${role.id}`, t);
+    const answered = [];
+    s.page.on('response', (res) => {
+      if (res.request().method() === 'PATCH' && MARK_OF(role.id).test(res.url()) && /status/.test(res.request().postData() ?? '')) answered.push(res.status());
+    });
+    const label = () => s.page.evaluate(() => {
+      const who = document.getElementById(document.querySelector('.js-marks').getAttribute('aria-describedby'));
+      const r = (el) => { const b = el.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+      return { says: who.innerText.replace(/\s+/g, ' ').trim(), row: r(who.parentElement), group: r(document.querySelector('.js-marks')), who: r(who) };
+    });
+    const heard = () => s.page.evaluate(() => window.__said.map((one) => one.words));
+    try {
+      await s.signIn(owner.email, owner.name);
+      await s.until('.js-arow', 'the applications');
+      await s.press(`#js-arow-${sent.id}`, { wait: 400 });
+      await s.until('.js-marks', 'the marks');
+      await s.page.evaluate(() => {
+        window.__said = [];
+        new MutationObserver(() => {
+          const live = document.getElementById('js-mark-said');
+          const words = live?.textContent.trim();
+          if (words && live.getAttribute('role') === 'status' && window.__said.at(-1)?.node !== live) window.__said.push({ node: live, words });
+        }).observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+      const before = await label();
+      t.eq(before.says, 'Only you see this', `${f}: before any press the label reads "Only you see this"`);
+      s.rules.push({ match: (url, req) => req.method() === 'PATCH' && MARK_OF(role.id).test(url) && /status/.test(req.postData() ?? ''), once: true, delay: 1200 });
+      await s.press('#js-mark-contacted', { wait: 400 });
+      t.eq([await checkedMark(s), (await label()).says, answered.length, (await heard()).length], ['Contacted', 'Only you see this', 0, 0],
+        `${f}: while the save is out the pill is filled and the label claims nothing`);
+      await s.until(() => document.getElementById('js-marks-who')?.innerText.replace(/\s+/g, ' ').trim() === 'Saved. Only you see this.', 'the save to answer', 6000);
+      const saved = await label();
+      t.eq([saved.says, answered], ['Saved. Only you see this.', [200]], `${f}: once the API answers 200, the label reads "Saved. Only you see this."`);
+      t.eq([saved.row, saved.group, saved.who], [before.row, before.group, before.who], `${f}: and nothing moves: the row, the pills and the label keep their boxes`, { before, saved });
+      await s.settle(700);
+      t.eq(await heard(), ['Saved.'], `${f}: a screen reader hears "Saved." once, politely, after the answer`);
+      await s.save('19i-mark-saved');
+      s.expect(/status of 500/);
+      s.rules.push({ match: (url, req) => req.method() === 'PATCH' && MARK_OF(role.id).test(url) && /status/.test(req.postData() ?? ''), once: true, answer: FAILED(500) });
+      await s.press('#js-mark-notAFit', { wait: 200 });
+      await s.until('#js-mark-problem', 'the refusal');
+      const refused = await label();
+      t.eq([await checkedMark(s), await s.text('#js-mark-problem'), refused.says], ['Contacted', 'Couldn’t save your change. Try again.', 'Only you see this'],
+        `${f}: a refused save puts the pill back and says so, and the label claims no save`);
+      t.eq([refused.group, refused.who], [before.group, before.who], `${f}: the pills and the label still where they were`);
+      await s.settle(400);
+      t.eq((await heard()).length, 1, `${f}: and nothing more is said to a screen reader`);
+      await s.save('19i-mark-refused');
+      await s.press('#js-mark-new', { wait: 200 });
+      await s.until(() => document.getElementById('js-marks-who')?.innerText.replace(/\s+/g, ' ').trim() === 'Saved. Only you see this.', 'the next save', 6000);
+      await s.settle(500);
+      t.eq([await checkedMark(s), answered.at(-1), await heard()], ['New', 200, ['Saved.', 'Saved.']],
+        `${f}: the next save is saved and said again, once`);
+      const stored = (await api('GET', `/me/jobs/${role.id}/applications`, { token: (await person(owner.email, owner.name)).token })).body.items[0].status;
+      t.eq(stored, 'new', `${f}: and the API holds the last mark`);
+    } finally { await s.close(); }
+  }
+};
+
+/* Design §17.17: the link that fills the form from another posting, offered on a new role's first step alone, wrapping well on a phone. */
+GROUPS.fillOffer = async (t) => {
+  for (const frame of ['phone', 'desktop']) {
+    const f = frame;
+    const owner = { email: `${unique('offer')}@example.org`, name: 'Suite Employer' };
+    const s = await open(frame, '/post', t);
+    try {
+      await s.signIn(owner.email, owner.name);
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      const drawn = await s.page.evaluate(() => {
+        const button = document.getElementById('js-fill-open');
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const lines = [...range.getClientRects()].reduce((all, one) => {
+          const at = all.find((line) => Math.abs(line.top - one.top) < 4);
+          if (at) { at.left = Math.min(at.left, one.left); at.right = Math.max(at.right, one.right); } else all.push({ top: one.top, left: one.left, right: one.right });
+          return all;
+        }, []);
+        const count = document.getElementById('js-step-count');
+        const under = (count.checkVisibility() ? count : document.getElementById('js-step-title')).getBoundingClientRect();
+        const size = parseFloat(getComputedStyle(button).fontSize);
+        const widths = lines.map((line) => line.right - line.left);
+        return {
+          lines: lines.length, inside: lines.every((line) => line.left >= 12 && line.right <= window.innerWidth - 12),
+          even: Math.min(...widths) / Math.max(...widths), leading: lines.length > 1 ? (lines[1].top - lines[0].top) / size : null,
+          clear: Math.round(under.top - button.getBoundingClientRect().bottom),
+        };
+      });
+      t.eq(await s.text('#js-fill-open'), FILL_SAYS, `${f}: the first step offers "${FILL_SAYS}"`);
+      t.ok(s.phone ? drawn.lines === 2 && drawn.even > 0.6 && drawn.leading >= 1.35 : drawn.lines === 1, s.phone
+        ? `${f}: at 390 wide it wraps to two lines of even length, with room between them` : `${f}: on one line`, drawn);
+      t.ok(drawn.inside && drawn.clear >= 4, `${f}: inside the page, clear of ${s.phone ? '"Step 1 of 5"' : 'the heading'} under it`, drawn);
+      await s.save('19i-fill-offer');
+      await s.type('#js-f-employer', 'Suite Offer Chapel');
+      await s.press('#js-confirm');
+      await next(s);
+      await s.until(() => window.__probe().step === 'role', 'The role');
+      const absent = [[await stepNow(s), await s.exists('#js-fill-open')]];
+      await s.type('#js-f-title', 'Sexton');
+      await s.press('#js-hours-fullTime', { wait: 200 });
+      await s.type('#js-f-city', 'Leesburg');
+      await s.pick('#js-f-state', 'VA');
+      await next(s);
+      await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
+      absent.push([await stepNow(s), await s.exists('#js-fill-open')]);
+      await next(s);
+      await s.until(() => window.__probe().step === 'description', 'Description');
+      absent.push([await stepNow(s), await s.exists('#js-fill-open')]);
+      await s.type('#js-f-summary', 'The sexton keeps the building and the grounds.');
+      await next(s);
+      await s.until(() => window.__probe().step === 'review', 'Review');
+      absent.push([await stepNow(s), await s.exists('#js-fill-open')]);
+      t.eq(absent, [['role', false], ['pay', false], ['description', false], ['review', false]], `${f}: steps 2 to 5 do not offer it`);
+      await s.press('#js-review-organization', { wait: 300 });
+      t.eq([await stepNow(s), await s.text('#js-fill-open')], ['organization', FILL_SAYS], `${f}: the first step offers it again when it is gone back to`);
+      const role = await publish(await person(owner.email, owner.name), roleBody(`Suite Offer ${unique('o')}`, 'Verger'));
+      await s.goto(`/post?edit=${role.id}`);
+      await s.until('#js-review-role', 'the edit');
+      const edit = [[await stepNow(s), await s.exists('#js-fill-open')]];
+      for (const step of ['organization', 'role', 'pay', 'description']) {
+        await s.press(`#js-review-${step}`, { wait: 300 });
+        edit.push([await stepNow(s), await s.exists('#js-fill-open')]);
+        await s.back();
+        await s.until('#js-review-role', 'Review again');
+      }
+      t.eq(edit, [['review', false], ['organization', false], ['role', false], ['pay', false], ['description', false]], `${f}: an edit of a posted role offers it on no step`);
+    } finally { await s.close(); }
+  }
+};
+
+/* Design §17.17: on a phone Back is at the left of the bar and the way on at the right, the larger target, never moving between steps;
+   on desktop the primary button stays first. */
+GROUPS.stepBar = async (t) => {
+  const bar = (s) => s.page.evaluate(() => {
+    const r = (el) => { if (!el?.checkVisibility()) return null; const b = el.getBoundingClientRect(); return { left: Math.round(b.left * 2) / 2, right: Math.round(b.right * 2) / 2, top: Math.round(b.top), width: Math.round(b.width * 2) / 2, height: Math.round(b.height) }; };
+    const go = document.getElementById('js-step-go');
+    return {
+      step: window.__probe().step, next: r(document.getElementById('js-next')), say: document.getElementById('js-next')?.innerText, back: r(document.getElementById('js-prev')),
+      backSays: document.getElementById('js-prev')?.innerText ?? null, bar: r(go), pad: go ? parseFloat(getComputedStyle(go).paddingLeft) : null,
+      held: [...document.querySelectorAll('.js-step__back--held')].map((el) => [el.getAttribute('aria-hidden'), el.tagName, el.tabIndex]),
+    };
+  });
+  for (const frame of ['phone', 'desktop']) {
+    const f = frame;
+    const owner = { email: `${unique('bar')}@example.org`, name: 'Suite Employer' };
+    const s = await open(frame, '/post', t);
+    try {
+      await s.signIn(owner.email, owner.name);
+      await s.until(() => window.__probe().step === 'organization', 'the first step');
+      const seen = [await bar(s)];
+      await s.type('#js-f-employer', 'Suite Bar Chapel');
+      await s.press('#js-confirm');
+      await next(s);
+      await s.until(() => window.__probe().step === 'role', 'The role');
+      seen.push(await bar(s));
+      await s.type('#js-f-title', 'Sexton');
+      await s.press('#js-hours-fullTime', { wait: 200 });
+      await s.type('#js-f-city', 'Leesburg');
+      await s.pick('#js-f-state', 'VA');
+      await next(s);
+      await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
+      seen.push(await bar(s));
+      await next(s);
+      await s.until(() => window.__probe().step === 'description', 'Description');
+      seen.push(await bar(s));
+      await s.type('#js-f-summary', 'The sexton keeps the building and the grounds.');
+      await next(s);
+      await s.until(() => window.__probe().step === 'review', 'Review');
+      await s.page.evaluate(() => { window.scrollTo(0, 1e6); document.getElementById('js-sheet').scrollTop = 1e6; });
+      await s.settle(80);
+      seen.push(await bar(s));
+      const [first, second] = seen;
+      t.eq(seen.map((one) => [one.say, one.backSays]), [['Next', null], ['Next', 'Back'], ['Next', 'Back'], ['Next', 'Back'], ['Publish', 'Back']], `${f}: each step's way on, and Back from step 2`);
+      t.eq(first.held, [['true', 'SPAN', -1]], `${f}: the first step's room for Back is no control: hidden from a screen reader, never a Tab stop`);
+      if (s.phone) {
+        t.eq(seen.map((one) => [one.next.left, one.next.width]), seen.map(() => [first.next.left, first.next.width]),
+          `${f}: Next (and Publish) keeps its left edge and width on every step, step 1 with no Back included`, seen.map((one) => one.next));
+        t.ok(seen.slice(1).every((one) => one.back.right <= one.next.left && Math.abs(one.back.left - one.bar.left - one.pad) <= 1 && Math.abs(one.bar.right - one.pad - one.next.right) <= 1),
+          `${f}: Back at the left of the bar, the way on at its right`, second);
+        t.ok(seen.slice(1).every((one) => one.next.width >= 2 * one.back.width && one.next.height >= one.back.height - 1 && one.back.height >= 44),
+          `${f}: the way on the larger target, Back still a full one`, second);
+        await s.save('19i-bar-review');
+        await s.press('#js-prev', { wait: 300 });
+        t.eq(await stepNow(s), 'description', `${f}: a tap on Back goes back a step`);
+        await s.press('#js-f-summary', { wait: 100 });
+        const keyboard = (height) => s.page.evaluate((h) => {
+          if (h) Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => h });
+          else delete window.visualViewport.height;
+          window.visualViewport.dispatchEvent(new Event('resize'));
+        }, height);
+        await keyboard(420);
+        await s.settle(80);
+        t.eq((await bar(s)).next, null, `${f}: with the keyboard up the bar steps aside`);
+        await keyboard(null);
+        await s.settle(80);
+        const down = await bar(s);
+        t.eq([down.next.left, down.next.width, down.back.left], [second.next.left, second.next.width, second.back.left], `${f}: and comes back as it was when the keyboard goes down`);
+        await s.save('19i-bar-description');
+        const role = await publish(await person(owner.email, owner.name), roleBody(`Suite Bar ${unique('b')}`, 'Verger'));
+        await s.goto(`/post?edit=${role.id}`);
+        await s.until('#js-review-role', 'the edit');
+        const review = await bar(s);
+        await s.press('#js-review-role', { wait: 300 });
+        const step = await bar(s);
+        t.eq([review.say, step.say, step.backSays, review.next.left, review.next.width], ['Save changes', 'Save changes', 'Back to review', step.next.left, step.next.width],
+          `${f}: editing, "Save changes" keeps its place between Review and a step with "Back to review"`, { review: review.next, step: step.next });
+      } else {
+        t.ok(seen.slice(1).every((one) => one.next.right < one.back.left) && seen.every((one) => one.next.left === first.next.left),
+          `${f}: the primary button first, Back after it, and nothing kept for Back on the first step`, seen.map((one) => [one.next, one.back]));
+      }
+    } finally { await s.close(); }
+  }
 };
 
 main('post-test', GROUPS);

@@ -358,7 +358,6 @@ async function fillApplication(s, files) {
   await s.until('#js-q-note', 'the application form');
   await s.type('#js-q-note', NOTE);
   await s.choose('#js-file', files.pdf);
-  if (await s.exists('#js-q-statement')) await s.press('#js-q-statement', { wait: 200 });
 }
 
 const kept = (s) => s.page.evaluate(() => ({

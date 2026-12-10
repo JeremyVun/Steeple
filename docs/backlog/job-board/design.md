@@ -626,6 +626,8 @@ browsing, applying and "Roles you posted" screens are unchanged.
 - **Buttons.** "Next" is the primary button and "Back" is a text button beside it. On a
   phone both are pinned to the foot of the screen, keeping §9 behaviour 7: the way on is
   always reachable. Review's primary button is "Publish", or "Save changes" when editing.
+  *Superseded on a phone by §17.17 (phase 19i-P): Back at the left of the bar, the way on at its
+  right, in the same place on every step.*
 - **Browser Back.**
   - Each step is a history entry on `/post`, with `history.pushState`, the state
     `{ step }` and no new address. nginx needs no new route.
@@ -1064,7 +1066,10 @@ Found: three inputs and four blocks of explanation; the send button is below the
   its label is "Statement of faith required by {Organization}", wrapping whole however
   long the name; the line about every organization is not repeated here.* *Superseded by
   §17.14: the label is "Statement of faith", and the role page's line, naming the
-  organization and wrapping whole, sits between the quotation and the tick.*
+  organization and wrapping whole, sits between the quotation and the tick.* *Superseded
+  by §17.17 (phase 19i-S): there is no tick; the statement sits after the sentence about what
+  the organization sees, directly above the button, "Agree and send application", whose press
+  agrees.*
   - Note: one short label and one short placeholder that says how much to write.
   - Résumé: "Choose a file" with "PDF or Word" beside it. Once chosen, the file's name in
     the form's own text size, and "Remove". *§17.12 [U8, P6]: a file over 5 MB, or not a
@@ -1101,7 +1106,7 @@ Found: three inputs and four blocks of explanation; the send button is below the
   address it is left out. "Back to all roles", and the wordmark, return the list to the
   place it was left in while the place and filters are unchanged.* *§17.13: the button is
   "Browse roles", as is the back link above "Roles you applied for"; they go where they
-  went. Phase 19e-S: the form waits for the account's reads after a sign-in and, when it
+  went. §17.17: after it, last, the quiet link "Roles you applied for". Phase 19e-S: the form waits for the account's reads after a sign-in and, when it
   arrives, is a new screen, so the keyboard goes to the note (on a slow connection it was
   left nowhere).*
 - "Roles you applied for": the rows. The paragraph under them and "Browse roles" go; the
@@ -1136,10 +1141,12 @@ again" on every step; a line under the statement tick that the apply form contra
   it opens is labelled "Link to this role’s page". Since §17.11 the button is "Posted
   elsewhere? Fill in from its link"; the box keeps its label. Since §17.13 the button is
   "Posted elsewhere? Fill in this form from a link" and the box "Link to where this role
-  is posted".
+  is posted". *Superseded by §17.17 (phase 19i-P): "Already posted this role elsewhere? Paste
+  its link and Steeple fills in the form.", offered on a new role's first step only, and not
+  once the form has been filled from a link.*
 - "Start again" is removed from every step and from Review. Using "Fill in from a link"
   again replaces what was filled in, after the existing question when answers would be
-  lost.
+  lost. *Superseded by §17.17: once a link has filled the form it is not offered again.*
 - Organization: name, kind, tradition (optional), then Steeple's two sentences under a
   label that says whose they are and that every organization confirms them, then the tick.
   The words "statement of faith" are never used for these two sentences: on this site
@@ -1212,7 +1219,9 @@ again" on every step; a line under the statement tick that the apply form contra
   name and kind, Tradition being printed once, in the facts; and the control that opens the
   statement, on Review and on The role, is drawn as the form's other text links (green,
   underlined). Since §17.14 the opened statement ends, on Review and on The role, with the
-  role page's line naming the organization.
+  role page's line naming the organization. *Superseded by §17.17 (phase 19i-P): each fact
+  sits under the step that asks for it (§16.8): Workplace, Employment and Statement of faith
+  under The role, Pay, Closes and Housing under Pay and dates, Tradition under Organization.*
 - Published: the heading "Published", the role's row as the board shows it, its address
   with "Copy link", one sentence ("Applications will be emailed to {address}."; since
   §17.10 Review's sentence above), and two buttons: "See the role" and "Post another role" (since §17.13 "See the role" and "Roles you posted", below). Removed: "This is how seekers see it in
@@ -1227,7 +1236,8 @@ again" on every step; a line under the statement tick that the apply form contra
   organization, so nothing is closed or posted again.* Since §17.13 the two
   buttons are "See the role" and "Roles you posted", which opens the new role under "Roles
   you posted" (on a phone its own page, on desktop the list with it current; Back returns to
-  Published), and the header's "Post a role" is drawn on Published.
+  Published), and the header's "Post a role" is drawn on Published. *Superseded on desktop by
+  §17.17 (phase 19i-P): "Roles you posted" is not drawn there; the left column's row opens it.*
 
 ### 17.6 Roles you posted
 
@@ -1493,7 +1503,9 @@ links. It was never deployed, so migrations 030 and 031 are deleted, not reverse
   open}</span></summary><blockquote class="js-quote">{text}</blockquote></details></dd>`;
   the style sheet shows one span or the other.
 - The apply form, for a role that asks: the statement in full, then one required tick by
-  which the applicant agrees. It is kept with the note if they leave and return. Sending
+  which the applicant agrees. It is kept with the note if they leave and return. *Superseded
+  by §17.17 (phase 19i-S): no tick; "Agree and send application" agrees and sends in one
+  press, and nothing about agreeing is kept.* Sending
   carries `statementVersion`. The API refuses an application to such a role without it
   (`422 affirmation_required`) or with another version (`400 invalid_statement`), the
   codes posting already uses, and stores the version on the application
@@ -1793,7 +1805,10 @@ ruled in 10 December 2026) and "Updated {day}, not opened yet" (*superseded by �
 19h-S: a change keeps the opening*); the actions are
 "Edit" and "Withdraw". As built, "Application sent" also offers Edit and Withdraw under what
 was sent, without the line (it would only repeat the heading), and the rows of "Roles you
-applied for" carry the line but no actions: a row opens the role, where both are.*
+applied for" carry the line but no actions: a row opens the role, where both are.* *Superseded
+in its words by §17.17 (phase 19i-S): after a change the lines are "Changes sent {day}, not
+opened yet", under the opening when there was one, one fact to a line; the edit's button is
+"Send changes" and its line "Your changes were sent."*
 
 **What the employer sees.** On an application: three pills, New, Contacted, Not a fit, one
 chosen, saved on press with no Save button; the press cannot fail silently (a refused save
@@ -1837,7 +1852,9 @@ is *unopened* when `openedAtUtc` is null or earlier than `updatedAtUtc`; the emp
 sense (so it only ever moves forward). No new field. The applicant's line, in order of
 state: "Not opened yet"; "Opened by {Organization} on {day}"; changed and never opened,
 "Updated {day}, not opened yet"; changed after an opening, the opening kept and the update
-said to be unread, "Opened by {Organization} on {day}. Updated {day}, not opened since.";
+said to be unread, "Opened by {Organization} on {day}. Updated {day}, not opened since."
+(*superseded by §17.17: "Changes sent {day}, not opened yet" on its own line, and so for a
+change never opened*);
 changed and opened again, "Opened by {Organization} on {day}" with the later day. Rows in
 "Roles you applied for" carry the short forms. The employer's rows use the same rule for
 weight.
@@ -1916,3 +1933,35 @@ button first.
 
 **"Application sent" offers "Roles you applied for"**, the one place it is wanted. On desktop,
 Published does not repeat "Roles you posted", which the left column already shows.
+
+### 17.18 What round 7 changes (phase 19j)
+
+Round 7 (`runs/council/round-7/findings.md`): every Overall 8 for a fifth round, and none of
+round 6's faults named again. By the brief's rule the rounds stop. Five faults the reviewers
+found are fixed here, all on the seeker's side; what is not taken, and why, is in the
+findings. Final words are in copy deck §0, "Round 8".
+
+**The edit form says what the organization will get.** While an applicant edits a sent
+application, the sentence above "Send changes" is no longer the one from first applying. It
+says that what they send replaces what the organization has, and that Steeple does not email
+the organization about it. The facts are unchanged (§17.15): the note, reply address and
+résumé replace the stored ones, there is no email and no notification, and the employer's
+list shows the application as unopened again. "Use another email for this application" stays
+under it.
+
+**"Your changes were sent." is said once.** Where the screen shows the application's status
+(the role page), the line "Changes sent {day}, not opened yet" is the answer to the press: it
+takes the focus and is what a screen reader hears, and no second sentence is printed under
+Edit and Withdraw. Where no status is shown ("Application sent"), the sentence stays, above
+the note, not under the buttons.
+
+**A row in "Roles you applied for" is three lines.** The title, with the whole row's width;
+the organization and place; one status line holding the latest fact only. The date leaves
+the row's right-hand side. The role page keeps every fact, one to a line.
+
+**"Applied" on a board row does not narrow the organization's line.** The line runs to the
+mark, not to the width of the pay above it.
+
+**The apply form's button is in view on arrival.** At 1440 × 900, on a role that asks
+applicants to agree, "Agree and send application" is wholly inside the window when the form
+first shows. The note box starts shorter and grows with what is typed.

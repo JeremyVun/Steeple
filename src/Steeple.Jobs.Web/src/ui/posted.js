@@ -263,6 +263,19 @@ function rowOf(a) {
     + (tags ? '<span class="js-arow__tags">' + tags + '</span>' : '') + '</button></li>';
 }
 
+/* Saved in this visit, and nothing pressed since that is still out or was refused. */
+const savedNow = (m) => !!m && m.saved != null && m.want == null && !m.failed;
+
+/* "Saved. Only you see this." once a press has been saved (design §17.17). Both wordings hold the label's room, so nothing moves when it changes. */
+function marksWhoHTML(m) {
+  const saved = savedNow(m);
+  const say = (on, words) => '<span class="js-markrow__say' + (on ? '' : ' is-held') + '">' + words + '</span>';
+  return '<p class="js-markrow__who" id="js-marks-who">'
+    + say(saved, '<span class="js-markrow__part">Saved.</span> <span class="js-markrow__part">Only you see this.</span>')
+    + say(!saved, '<span class="js-markrow__part">Only you see this</span>') + '</p>'
+    + '<span class="js-sr" role="status" id="js-mark-said"></span>';
+}
+
 function marksHTML(a) {
   const now = markOf(a);
   const m = marks.get(a.id);
@@ -270,7 +283,7 @@ function marksHTML(a) {
     + '" aria-describedby="js-marks-who">'
     + MARKS.map(([value, label]) => '<button type="button" class="js-marks__opt" role="radio" aria-checked="' + (now === value)
       + '" tabindex="' + (now === value ? 0 : -1) + '" id="js-mark-' + value + '" data-act="posted-mark" data-id="' + a.id + '" data-value="' + value + '">'
-      + label + '</button>').join('') + '</div><p class="js-markrow__who" id="js-marks-who">Only you see this</p></div>'
+      + label + '</button>').join('') + '</div>' + marksWhoHTML(m) + '</div>'
     + (m?.failed ? '<p class="js-q__error" role="alert" id="js-mark-problem">Couldn’t save your change. Try again.</p>' : '');
 }
 
@@ -567,12 +580,23 @@ export function install(page) {
       if (answer) tookReceived(jobId, answer);
       if (m.want !== m.saved) { void saveMark(jobId, id); return; }
       m.want = null;
+      page.render();
+      sayMarkSaved(id);
+      return;
     } catch (error) {
       m.busy = false;
       m.want = null;
       m.failed = !readGone(error, jobId);
     }
     page.render();
+  }
+
+  /* Said once for each save, after the pane is drawn: a status line is heard only when its words change while it is on the page. */
+  function sayMarkSaved(id) {
+    window.setTimeout(() => {
+      const said = document.getElementById('js-mark-said');
+      if (said && said.closest('.js-markrow')?.querySelector('[data-id="' + id + '"]') && savedNow(marks.get(id))) said.textContent = 'Saved.';
+    }, 150);
   }
 
   function pressMark(id, value) {

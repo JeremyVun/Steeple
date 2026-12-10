@@ -41,7 +41,6 @@ const OTHER_EMAIL = 'Use another email for this application';
 const MUST_AGREE = 'To apply, you need to agree with this statement.';
 const STATEMENT_CHANGED = 'The statement of faith has changed. Reload the page and read it again.';
 /* Where the role page says when the person applied: in the phone's head box, or the desktop's pinned head. */
-const ticked = (s) => s.page.evaluate(() => document.getElementById('js-q-statement')?.getAttribute('aria-checked') ?? null);
 const appliedSay = (s) => (s.phone ? '.js-applied__say' : '.js-role__day');
 const CLOSES_ON = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(`${iso}T12:00:00Z`));
 const POSTED_TODAY = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
@@ -119,36 +118,50 @@ function watchPosts(s) {
 function watchParts(s) {
   return s.page.evaluate(() => {
     window.__parts = [];
+    if (FormData.prototype.append.tracked) return;
     const append = FormData.prototype.append;
     FormData.prototype.append = function track(name, value, ...rest) {
       window.__parts.push([name, typeof value === 'string' ? value : value?.name ?? '']);
       return append.call(this, name, value, ...rest);
     };
+    FormData.prototype.append.tracked = true;
   });
 }
 const partsSent = (s) => s.page.evaluate(() => window.__parts ?? []);
 
-/* The statement block of the apply form, as drawn. */
+/* The statement block of the apply form, as drawn, and what lies between it and the button whose press agrees to it
+   (nothing, or the sentence a refused press says there). */
 const statementShown = (s) => s.page.evaluate(() => {
   const group = document.querySelector('#js-sheet .js-agree');
   if (!group) return null;
   const quote = group.querySelector('blockquote.js-quote');
-  const tick = document.getElementById('js-q-statement');
-  const resume = document.getElementById('js-q-resume-row').getBoundingClientRect();
+  const send = document.getElementById('js-send-application');
+  const box = (el) => el.getBoundingClientRect();
   const look = getComputedStyle(quote);
   const who = group.querySelector('.js-statement__who');
   const whoLook = who && getComputedStyle(who);
+  const between = [];
+  let said = 0;
+  for (let el = group.nextElementSibling; el && el !== send; el = el.nextElementSibling) {
+    if (el.id === 'js-apply-problem') said = box(el).height;
+    else if (box(el).height > 0) between.push(el.id || el.className);
+  }
   return {
-    quote: quote.textContent, tick: tick.innerText.trim(), checked: tick.getAttribute('aria-checked'),
+    quote: quote.textContent,
+    ticks: document.querySelectorAll('#js-sheet [role="checkbox"], #js-sheet input[type="checkbox"], [data-act="apply-agree"]').length,
     who: who && {
       text: who.textContent, small: parseFloat(whoLook.fontSize) < parseFloat(look.fontSize) && !/Iowan|Palatino|Georgia/.test(whoLook.fontFamily),
-      between: who.getBoundingClientRect().top >= quote.getBoundingClientRect().bottom && who.getBoundingClientRect().bottom <= tick.getBoundingClientRect().top,
+      underQuote: box(who).top >= box(quote).bottom,
     },
-    afterResume: group.getBoundingClientRect().top >= resume.bottom,
-    beforeSentence: group.getBoundingClientRect().bottom <= document.querySelector('.js-sees').getBoundingClientRect().top,
+    afterResume: box(group).top >= box(document.getElementById('js-q-resume-row')).bottom,
+    afterSentence: box(group).top >= box(document.querySelector('.js-sees')).bottom,
+    aboveSend: between.length === 0 && box(send).top - box(group).bottom >= 0 && box(send).top - box(group).bottom <= 28 + said,
+    send: send.textContent,
     serif: /Iowan|Palatino|Georgia|serif/.test(look.fontFamily) && !/-apple-system/.test(look.fontFamily), rule: look.borderLeftWidth,
   };
 });
+
+const AGREE_AND_SEND = 'Agree and send application';
 
 /* Design §17.13: a heading the page focuses for a screen reader draws no ring. */
 const landing = (s) => s.page.evaluate(() => {
@@ -258,13 +271,14 @@ async function journey(t, frame, wantsFaith) {
       t.eq(await s.texts('#js-sheet .js-label'), ['Your note', 'Résumé', 'Statement of faith'],
         `${f}: the form asks for a note and a résumé, then shows the statement of faith under the plain label "Statement of faith"`);
       t.eq(await statementShown(s), {
-        quote: STATEMENT.text, tick: 'I agree with this statement', checked: 'false', who: { text: WHO(role.employer.name), small: true, between: true },
-        afterResume: true, beforeSentence: true, serif: true, rule: '3px',
-      }, `${f}: the statement in full as a quotation, the role page's line under it in the small face, then one tick, unticked, between the résumé and the sentence above Send`);
+        quote: STATEMENT.text, ticks: 0, who: { text: WHO(role.employer.name), small: true, underQuote: true },
+        afterResume: true, afterSentence: true, aboveSend: true, send: AGREE_AND_SEND, serif: true, rule: '3px',
+      }, `${f}: no tick; the statement in full as a quotation, the role page's line under it in the small face, after the sentence and directly above "${AGREE_AND_SEND}"`);
     } else {
       t.eq(await s.texts('#js-sheet .js-label'), ['Your note', 'Résumé'], `${f}: the form asks for a note and a résumé`);
       t.ok(!await s.exists('#js-sheet .js-agree') && !await s.exists('#js-q-statement') && !/statement/i.test(await s.text('#js-sheet')),
         `${f}: a role that does not ask draws no statement and no tick`);
+      t.eq(await s.text('#js-send-application'), 'Send application', `${f}: and its button is "Send application"`);
     }
     t.eq(await s.page.evaluate(() => document.getElementById('js-q-note').placeholder), 'A few lines on why this role and what you would bring.', `${f}: the note's placeholder says how much to write`);
     t.eq([await s.text('#js-file'), await s.text('#js-file-kinds')], ['Choose a file', 'PDF or Word'], `${f}: "Choose a file" with "PDF or Word" beside it`);
@@ -278,8 +292,8 @@ async function journey(t, frame, wantsFaith) {
     await s.save('apply-form');
 
     await s.press('#js-send-application', { wait: 300 });
-    t.eq([await s.text('#js-err-note'), await s.text('#js-err-resume'), wantsFaith ? await s.text('#js-err-statement') : null],
-      ['Write a note.', 'Add your résumé.', wantsFaith ? MUST_AGREE : null], `${f}: Send with nothing filled in says what is missing beside each field`);
+    t.eq([await s.text('#js-err-note'), await s.text('#js-err-resume'), await s.exists('#js-err-statement'), await hidden(s, '#js-apply-problem')],
+      ['Write a note.', 'Add your résumé.', false, true], `${f}: Send with nothing filled in says what is missing beside each field, and nothing about the statement`);
     t.eq(await s.focused(), '#js-q-note', `${f}: and puts the keyboard in the first`);
     t.eq([posts.length, (await s.probe()).step], [0, 'form'], `${f}: and sends nothing`);
     await s.save('apply-missing');
@@ -294,10 +308,6 @@ async function journey(t, frame, wantsFaith) {
     t.eq(await s.text('.js-sees'), `${role.employer.name} sees your name, email address, note and résumé. Nothing else.`, `${f}: the sentence then names no address`);
     await s.type('#js-q-replyEmail', reply);
     t.eq(await s.value('#js-q-replyEmail'), reply, `${f}: the reply address can be changed`);
-    if (wantsFaith) {
-      await s.press('#js-q-statement', { wait: 200 });
-      t.eq([await ticked(s), await hidden(s, '#js-err-statement')], ['true', true], `${f}: the tick ticks, and takes its sentence away`);
-    }
 
     // A second tab on the same form, for the application the API must refuse later.
     const other = await open(frame, `/role/${role.slug}/apply`, t);
@@ -305,7 +315,6 @@ async function journey(t, frame, wantsFaith) {
     await other.until('#js-q-note', 'the form in a second tab');
     await other.type('#js-q-note', 'A second copy of the same application.');
     await other.choose('#js-file', files.pdf);
-    if (wantsFaith) await other.press('#js-q-statement', { wait: 200 });
 
     // Design §17.12: a file the API would refuse is refused as it is chosen, and is not kept.
     for (const [file, said, kind] of [[files.picture, UNREADABLE, 'a picture named .pdf'], [files.large, TOO_LARGE, 'a file over 5 MB']]) {
@@ -332,21 +341,13 @@ async function journey(t, frame, wantsFaith) {
     }), true, `${f}: in the form's own text size and face`);
     t.ok(await hidden(s, '#js-err-resume'), `${f}: a file accepted takes the refusal away`);
     await watchParts(s);
-    if (wantsFaith) {
-      await s.press('#js-q-statement', { wait: 200 });
-      const before = posts.length;
-      await s.press('#js-send-application', { wait: 300 });
-      t.eq(await s.text('#js-err-statement'), MUST_AGREE, `${f}: Send with everything but the tick says "${MUST_AGREE}" under the tick`);
-      t.eq(await s.page.evaluate(() => document.getElementById('js-err-statement').previousElementSibling?.id), 'js-q-statement', `${f}: the sentence is under the tick`);
-      t.eq(await s.focused(), '#js-q-statement', `${f}: and puts the keyboard on the tick`);
-      t.eq([posts.length - before, (await s.probe()).step], [0, 'form'], `${f}: and sends nothing`);
-      await s.save('apply-unticked');
-      await s.press('#js-q-statement', { wait: 200 });
-    }
+    const before = posts.length;
     s.rules.push({ once: true, match: posting, delay: 1500 });
     await s.press('#js-send-application', { wait: 200 });
-    t.eq(await s.text('#js-send-application'), 'Sending', `${f}: while it goes, Send reads "Sending"`);
+    t.eq(await s.text('#js-send-application'), 'Sending', `${f}: while it goes, the button reads "Sending"`);
+    await s.press('#js-send-application', { wait: 100 });
     await s.until(isSent, 'the application to be sent');
+    t.eq(posts.length - before, 1, `${f}: two presses of "${wantsFaith ? AGREE_AND_SEND : 'Send application'}" send one request`);
     t.eq(await s.text('#js-sheet .js-h1'), 'Application sent', `${f}: the confirmation is shown`);
     t.eq(await s.focused(), '#js-sent-title', `${f}: and takes the focus, so it is announced`);
     t.eq(await landing(s), { heading: true, ring: false }, `${f}: with no ring drawn around it`);
@@ -357,7 +358,8 @@ async function journey(t, frame, wantsFaith) {
     t.eq(await s.texts('#js-sheet .js-lead'), [sentWords], `${f}: "Application sent" names the reply address given and the account's address the confirmation went to`);
     t.eq((await lay(s, '#js-sheet .js-lead', reply))?.lines, 1, `${f}: the address is on one line`);
     t.eq(await sentShown(s), { note: NOTE, file: 'Suite Resume.pdf', inputs: 0, box: true }, `${f}: then what was sent, the note and the file's name, as plain text in the role page's box`);
-    t.eq(await s.texts('#js-sheet button'), ['Edit', 'Withdraw', 'Browse roles'], `${f}: Edit and Withdraw under what was sent (design §17.15), and one button, "Browse roles"`);
+    t.eq(await s.texts('#js-sheet button'), ['Edit', 'Withdraw', 'Browse roles', 'Roles you applied for'],
+      `${f}: Edit and Withdraw under what was sent (design §17.15), one button, "Browse roles", and the quiet link "Roles you applied for" last`);
     t.eq(await kept(s), {}, `${f}: nothing of the application is left in the tab's storage`);
     await s.save('apply-sent');
 
@@ -493,7 +495,7 @@ GROUPS.kept = async (t) => {
 
       const held = await kept(s);
       t.eq(Object.keys(held), [role.slug], `${frame}: the note is kept in the tab under the role`);
-      t.eq(held[role.slug], { userId: await meId(first.email, first.name), name: '', note: NOTE, replyEmail: '', statement: false }, `${frame}: stamped with the account's id and holding nothing else about the person`);
+      t.eq(held[role.slug], { userId: await meId(first.email, first.name), name: '', note: NOTE, replyEmail: '' }, `${frame}: stamped with the account's id and holding nothing else about the person`);
 
       await s.press('#js-change-email', { wait: 200 });
       await s.type('#js-q-replyEmail', 'elsewhere@example.org');
@@ -552,8 +554,23 @@ const problemAnswer = (status, code, detail) => ({
   status, contentType: 'application/problem+json', body: JSON.stringify({ status, code, detail, statementVersion: STATEMENT.version }),
 });
 
-/* Design §17.11: a role that asks is applied for with the tick, which is kept
-   with the note, and the API's two refusals are shown where they belong. */
+/* With the button scrolled to the foot of the screen, as a person brings it into view to press it: the whole statement above it,
+   uncovered, from its label to the line saying whose it is. */
+const agreeOnScreen = (s) => s.page.evaluate(async () => {
+  const send = document.getElementById('js-send-application');
+  send.scrollIntoView({ block: 'end' });
+  await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
+  const group = document.querySelector('#js-sheet .js-agree');
+  const seen = (el) => {
+    const r = el.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + 6, r.top + Math.min(8, r.height / 2));
+    return r.top >= 0 && r.bottom <= window.innerHeight && !!at && el.contains(at);
+  };
+  return { label: seen(group.querySelector('.js-label')), quote: seen(group.querySelector('.js-quote')), who: seen(group.querySelector('.js-statement__who')), send: seen(send) };
+});
+
+/* Design §17.17: on a role that asks, the statement sits directly above "Agree and send application", whose one press sends
+   statementVersion; nothing about agreeing is kept with the note; the API's two refusals are met where they belong. */
 GROUPS.statement = async (t) => {
   const owner = await person(`${unique('sof-owner')}@example.org`, 'Statement Owner');
   const employer = unique('The Episcopal Parish of Saint Bartholomew the Apostle and All Saints');
@@ -571,9 +588,10 @@ GROUPS.statement = async (t) => {
     for (const frame of ['desktop', 'phone']) {
       const seeker = { email: `${unique('sof')}@example.org`, name: 'Statement Seeker' };
       const s = await open(frame, `/role/${role.slug}`, t);
+      const posts = watchPosts(s);
       await s.press(applyButton(s), { wait: 300 });
       await s.signIn(seeker.email, seeker.name);
-      await s.until('#js-q-statement', 'the form with its tick');
+      await s.until('#js-q-statement', 'the form with the statement');
       t.eq(await s.page.evaluate(() => {
         const line = document.querySelector('#js-sheet .js-agree .js-statement__who');
         const lines = Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight));
@@ -582,49 +600,110 @@ GROUPS.statement = async (t) => {
           whole: line.scrollWidth <= line.clientWidth && getComputedStyle(line).textOverflow !== 'ellipsis', wraps: lines > 1,
         };
       }), { label: 'Statement of faith', text: WHO(employer), whole: true, wraps: true }, `${frame}: a long organization's name wraps in the line under the statement, whole`);
+      t.eq((await statementShown(s))?.aboveSend, true, `${frame}: directly above "${AGREE_AND_SEND}"`);
+      t.eq(await agreeOnScreen(s), { label: true, quote: true, who: true, send: true }, `${frame}: with the button brought to the foot of the screen, the whole statement is on screen above it`);
+      if (s.phone) {
+        await s.page.setViewport({ width: 390, height: 450, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+        await s.page.focus('#js-q-note');
+        await s.settle(200);
+        t.eq(await agreeOnScreen(s), { label: true, quote: true, who: true, send: true }, `${frame}: and at 390×450, a phone with its keyboard up`);
+        await s.page.evaluate(() => document.activeElement?.blur());
+        await s.page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+        await s.settle(200);
+      }
       await s.type('#js-q-note', NOTE);
       await s.choose('#js-file', files.pdf);
-      await s.press('#js-q-statement', { wait: 200 });
-      t.eq((await kept(s))[role.slug], { userId: await meId(seeker.email, seeker.name), name: '', note: NOTE, replyEmail: '', statement: true },
-        `${frame}: the tick is kept with the note, under the role and the account`);
+      t.eq((await kept(s))[role.slug], { userId: await meId(seeker.email, seeker.name), name: '', note: NOTE, replyEmail: '' },
+        `${frame}: the note is kept under the role and the account, with nothing about agreeing`);
       await s.press('#js-back', { wait: 400 });
       await s.until(applyButton(s), 'the role');
       await s.press(applyButton(s), { wait: 400 });
       await s.until('#js-q-statement', 'the form again');
-      t.eq([await ticked(s), await s.value('#js-q-note')], ['true', NOTE], `${frame}: "Back to the role" then Apply keeps the tick`);
-      await s.reload();
-      await s.until('#js-q-statement', 'the form after a reload');
-      t.eq([await ticked(s), await s.value('#js-q-note')], ['true', NOTE], `${frame}: so does a reload`);
+      t.eq([await s.value('#js-q-note'), await s.text('#js-send-application')], [NOTE, AGREE_AND_SEND], `${frame}: "Back to the role" then Apply keeps the note, and the statement and its button`);
 
-      await s.choose('#js-file', files.pdf);
-      s.expect(/status of 422/);
-      s.rules.push({ once: true, match: posting, answer: problemAnswer(422, 'affirmation_required', MUST_AGREE) });
-      await s.press('#js-send-application', { wait: 300 });
-      await s.until(() => !document.getElementById('js-err-statement')?.hidden, 'the refusal under the tick');
-      t.eq([await s.text('#js-err-statement'), await ticked(s), await s.focused()], [MUST_AGREE, 'false', '#js-q-statement'],
-        `${frame}: the API's 422 affirmation_required says "${MUST_AGREE}" under the tick, unticks it and focuses it`);
-      t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('.js-file__name')], ['form', NOTE, 'Suite Resume.pdf'], `${frame}: and keeps the form`);
-      await s.save('statement-refused');
-
-      await s.press('#js-q-statement', { wait: 200 });
+      // A page older than the statement: the API refuses the version it holds, and a reload agrees to the statement it then shows.
+      await watchParts(s);
       s.expect(/status of 400/);
       s.rules.push({ once: true, match: posting, answer: problemAnswer(400, 'invalid_statement', STATEMENT_CHANGED) });
       await s.press('#js-send-application', { wait: 300 });
       await s.until(() => !document.getElementById('js-apply-problem')?.hidden, 'the whole-form refusal');
       t.eq(await s.text('#js-apply-problem'), STATEMENT_CHANGED, `${frame}: the API's 400 invalid_statement shows its own sentence where the form's other failures show`);
-      t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('.js-file__name'), await ticked(s), await hidden(s, '#js-err-statement')],
-        ['form', NOTE, 'Suite Resume.pdf', 'true', true], `${frame}: and keeps everything typed, the tick too`);
+      t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('.js-file__name'), await s.text('#js-send-application'), posts.length],
+        ['form', NOTE, 'Suite Resume.pdf', AGREE_AND_SEND, 1], `${frame}: after one request, and everything typed is kept`);
+      t.eq((await partsSent(s)).filter(([part]) => part === 'statementVersion').map(([, value]) => value), [STATEMENT.version],
+        `${frame}: that press of "${AGREE_AND_SEND}" carried the statement shown, ${STATEMENT.version}`);
       await s.save('statement-changed');
+      await s.reload();
+      await s.until('#js-q-statement', 'the form after a reload');
+      t.eq([await s.value('#js-q-note'), await hidden(s, '#js-apply-problem'), await s.text('#js-sheet .js-agree .js-quote')], [NOTE, true, STATEMENT.text],
+        `${frame}: a reload shows the current statement, the note kept and nothing said`);
+      await s.choose('#js-file', files.pdf);
+      await watchParts(s);
+      await s.press('#js-send-application', { wait: 300 });
+      await s.until(isSent, 'the application to be sent');
+      t.eq([posts.length, (await partsSent(s)).filter(([part]) => part === 'statementVersion').map(([, value]) => value)], [2, [STATEMENT.version]],
+        `${frame}: one press of "${AGREE_AND_SEND}" sends one request, carrying statementVersion ${STATEMENT.version}`);
+      const stored = (await api('GET', '/me/job-applications', { token: (await person(seeker.email, seeker.name)).token })).body.items;
+      t.eq(stored.map((one) => one.job.slug), [role.slug], `${frame}: and the API holds the application`);
 
+      // A role that comes to ask after the form was drawn: the API's 422 shows the statement, and the next press agrees to it.
+      const late = await publish(owner, roleBody(unique('Late Asking Church'), 'Late statement role'));
+      await s.goto(`/role/${late.slug}/apply`);
+      await s.until('#js-q-note', 'the form for a role that does not ask');
+      t.eq([await s.exists('#js-q-statement'), await s.text('#js-send-application')], [false, 'Send application'], `${frame}: a role that does not ask has no statement and "Send application"`);
+      await s.type('#js-q-note', NOTE);
+      await s.choose('#js-file', files.pdf);
+      await api('PATCH', `/jobs/${late.id}`, { token: owner.token, body: { statementOfFaith: true } });
+      await watchParts(s);
+      s.expect(/status of 422/);
+      const before = posts.length;
+      await s.press('#js-send-application', { wait: 300 });
+      await s.until(() => !document.getElementById('js-apply-problem')?.hidden, 'the refusal for want of agreeing');
+      t.eq([(await partsSent(s)).some(([part]) => part === 'statementVersion'), posts.length - before], [false, 1], `${frame}: that press sent one request with no statementVersion`);
+      t.eq([await s.text('#js-apply-problem'), await s.text('#js-send-application'), await s.focused(), (await statementShown(s))?.aboveSend],
+        [MUST_AGREE, AGREE_AND_SEND, '#js-q-statement', true],
+        `${frame}: the API's 422 affirmation_required draws the statement above "${AGREE_AND_SEND}", says "${MUST_AGREE}" and puts the keyboard on the statement`);
+      t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('.js-file__name')], ['form', NOTE, 'Suite Resume.pdf'], `${frame}: and keeps the form`);
+      await s.save('statement-asked-late');
+      await watchParts(s);
+      await s.press('#js-send-application', { wait: 300 });
+      await s.until(isSent, 'the late application to be sent');
+      t.eq([posts.length - before, (await partsSent(s)).filter(([part]) => part === 'statementVersion').map(([, value]) => value)], [2, [STATEMENT.version]],
+        `${frame}: "${AGREE_AND_SEND}" then sends it with statementVersion, in one request`);
+
+      await s.goto(`/role/${role.slug}`);
       await s.signOut();
-      t.eq(await kept(s), {}, `${frame}: signing out drops the tick with the note`);
-      await s.signIn(seeker.email, seeker.name);
-      await s.until('#js-q-statement', 'the form after signing in again');
-      t.eq([await ticked(s), await s.value('#js-q-note')], ['false', ''], `${frame}: and nothing of it comes back`);
+      t.eq(await kept(s), {}, `${frame}: signing out leaves nothing of the application in the tab`);
       await s.close();
     }
   } finally {
     files.remove();
+  }
+};
+
+/* Design §17.17: an organization whose name holds its town keeps the town in its line, "Calvary Chapel of Ashburn, Ashburn, VA",
+   on the board's row, the role page, the API's printed page and the apply form alike. */
+GROUPS.townKept = async (t) => {
+  const owner = await person(`${unique('town-owner')}@example.org`, 'Town Owner');
+  const name = `Calvary Chapel of Ashburn ${unique('x').slice(-6)}`;
+  const role = await publish(owner, roleBody(name, 'Town kept role', { place: { town: 'Ashburn', state: 'VA' } }));
+  const line = `${name}, Ashburn,\u00a0VA`;
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, '/?at=near:town:ashburn-va', t);
+    await s.until(`#js-listwrap .js-row[data-role="${role.slug}"]`, 'the row');
+    t.eq((await s.page.evaluate((slug) => document.querySelector(`#js-listwrap .js-row[data-role="${slug}"] .js-row__meta`)?.textContent, role.slug)), line,
+      `${frame}: the board's row says "{Organization}, Ashburn, VA" though the name ends with the town`);
+    await s.goto(`/role/${role.slug}`);
+    await s.until(() => document.getElementById('js-sheet')?.getAttribute('data-key') !== 'printed-role' && !!document.querySelector('#js-sheet .js-role__who'), 'the app\'s role');
+    const printed = await s.page.evaluate(async (slug) => new DOMParser().parseFromString(await (await fetch(`/role/${slug}`)).text(), 'text/html')
+      .querySelector('.js-role__who')?.textContent, role.slug);
+    t.eq([await s.page.evaluate(() => document.querySelector('#js-sheet .js-role__who')?.textContent), printed], [line, line],
+      `${frame}: so do the role page and the API's printed page`);
+    await s.goto(`/role/${role.slug}/apply`);
+    await s.signIn(`${unique('town')}@example.org`, 'Town Seeker');
+    await s.until('#js-q-note', 'the form');
+    t.eq(await s.page.evaluate(() => document.querySelector('#js-sheet .js-apply__for span')?.textContent), line, `${frame}: and the apply form`);
+    await s.close();
   }
 };
 
@@ -821,8 +900,87 @@ GROUPS.keys = async (t) => {
     await s.until(isSent, '"Application sent" after a reload');
     t.eq(await s.texts('#js-sheet .js-lead'), [once], 'and a reload of the apply address says the same');
   } finally {
-    files.remove();
     await s.close();
+  }
+
+  // Design §17.17: on a role that asks there is no tick to pass on the way; the statement takes no stop and the one button agrees and sends.
+  const asks = await publish(owner, roleBody(unique('Keys Asking Church'), 'Keys asking role', { statementOfFaith: true }));
+  try {
+    for (const frame of ['desktop', 'phone']) {
+      const k = await open(frame, `/role/${asks.slug}/apply`, t);
+      const posts = watchPosts(k);
+      await k.signIn(`${unique('keys-asks')}@example.org`, 'Keys Asking Seeker');
+      await k.until('#js-q-statement', 'the form with the statement');
+      await k.page.focus('#js-q-note');
+      await k.page.keyboard.type('Typed with the keyboard.');
+      await k.page.keyboard.press('Tab');
+      t.eq(await k.focused(), '#js-file', `${frame}: Tab from the note reaches "Choose a file"`);
+      const [chooser] = await Promise.all([k.page.waitForFileChooser({ timeout: 5000 }), k.page.keyboard.press('Enter')]);
+      await chooser.accept([files.pdf]);
+      await k.settle(300);
+      const order = [await k.focused()];
+      for (let i = 0; i < 2; i += 1) { await k.page.keyboard.press('Tab'); order.push(await k.focused()); }
+      t.eq([...order, await k.text('#js-send-application')], ['#js-file-remove', '#js-change-email', '#js-send-application', AGREE_AND_SEND],
+        `${frame}: then "Remove", "${OTHER_EMAIL}" and "${AGREE_AND_SEND}", with no tick or statement stop between`);
+      await watchParts(k);
+      await k.page.keyboard.press('Enter');
+      await k.until(isSent, 'sent by keyboard');
+      t.eq([posts.length, (await partsSent(k)).filter(([part]) => part === 'statementVersion').map(([, value]) => value), await k.focused()],
+        [1, [STATEMENT.version], '#js-sent-title'], `${frame}: Enter on it sends one request carrying statementVersion, and "Application sent" takes the focus`);
+      await k.close();
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* Design §17.17: choosing a résumé by the real file chooser moves neither the page nor the panel, on the form and on Edit. */
+GROUPS.chooseStill = async (t) => {
+  const owner = await person(`${unique('still-owner')}@example.org`, 'Still Owner');
+  const role = await publish(owner, roleBody(unique('Still Church'), 'Still role', { statementOfFaith: true, summary: LONG }));
+  const files = fixtures();
+  const scrolls = (s) => s.page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll('#js-sheet, #js-listwrap, .js-role')]
+    .map((el) => Math.round(el.scrollTop)).concat(Math.round(document.getElementById('js-back')?.getBoundingClientRect().top ?? -1)));
+  /* As a person presses a control already on screen: where it is, with no scroll first; the file chosen in the browser's own chooser. */
+  const chooseInPlace = async (s, selector, file) => {
+    t.eq(await s.inView(selector), true, `${s.frameName}: ${selector} is on screen to be pressed`);
+    const before = await scrolls(s);
+    const [chooser] = await Promise.all([s.page.waitForFileChooser({ timeout: 8000 }), s.press(selector, { wait: 0, scroll: false })]);
+    await chooser.accept([file]);
+    await s.settle(400);
+    return [before, await scrolls(s)];
+  };
+  try {
+    for (const frame of ['desktop', 'phone']) {
+      const s = await open(frame, `/role/${role.slug}/apply`, t);
+      await s.signIn(`${unique('still')}@example.org`, 'Still Seeker');
+      await s.until('#js-q-note', 'the form');
+      await s.type('#js-q-note', NOTE);
+      await s.page.evaluate(() => {
+        document.activeElement?.blur();
+        const file = document.getElementById('js-file').getBoundingClientRect();
+        const by = Math.max(0, file.top - window.innerHeight * 0.75);
+        const sheet = document.getElementById('js-sheet');
+        if (sheet.scrollHeight > sheet.clientHeight && /auto|scroll/.test(getComputedStyle(sheet).overflowY)) sheet.scrollTop += by; else window.scrollBy(0, by);
+      });
+      await s.settle(200);
+      const [before, after] = await chooseInPlace(s, '#js-file', files.pdf);
+      t.eq([after, await s.text('.js-file__name')], [before, 'Suite Resume.pdf'], `${frame}: choosing a résumé leaves every scroll where it was, and names the file`);
+      await s.save('choose-still');
+
+      await s.press('#js-send-application', { wait: 300 });
+      await s.until(isSent, 'the application to be sent');
+      await s.goto(`/role/${role.slug}`);
+      await s.until('#js-sent-edit', 'Edit');
+      await s.press('#js-sent-edit', { wait: 300 });
+      await s.page.evaluate(() => document.activeElement?.blur());
+      await s.settle(200);
+      const [was, now] = await chooseInPlace(s, '#js-c-file', files.word);
+      t.eq([now, await s.text('#js-sheet .is-editing .js-file__name')], [was, 'Suite Resume.docx'], `${frame}: so does choosing another file on Edit`);
+      await s.close();
+    }
+  } finally {
+    files.remove();
   }
 };
 
@@ -899,7 +1057,6 @@ GROUPS.board = async (t) => {
       await s.until('#js-q-note', 'the form');
       await s.type('#js-q-note', 'A note.');
       await s.choose('#js-file', files.pdf);
-      if (await s.exists('#js-q-statement')) await s.press('#js-q-statement', { wait: 200 });
       await s.press('#js-send-application', { wait: 300 });
       await s.until(isSent, 'the application to be sent');
       await s.press('#js-apply-done', { wait: 600 });
@@ -1515,11 +1672,11 @@ async function agreeFallback(t) {
 
 /* ── Phase 19g-S (design §17.15): hours, the line under "You applied on", Edit and Withdraw ── */
 
-const SAVED = 'Your changes are saved.';
+const SAVED = 'Your changes were sent.';
 const WITHDRAWN = 'Your application was withdrawn.';
 const NO_LONGER = 'Your application is no longer on Steeple.';
 const RATE = 'Too many attempts. Try again in a minute.';
-const NOT_SAVED = 'Couldn’t save your changes. Try again.';
+const NOT_SAVED = 'Couldn’t send your changes. Try again.';
 const NOT_WITHDRAWN = 'Couldn’t withdraw your application. Try again in a moment.';
 const ASK_WITHDRAW = (org) => `Withdraw your application? ${org} will no longer have your note or résumé.`;
 const CHANGE_KEPT = 'steeple-jobs-change-1:';
@@ -1530,7 +1687,16 @@ const problemJson = (status, body) => ({ status, contentType: 'application/probl
 const dayIn = (instant, timeZone) => new Intl.DateTimeFormat('en-US', { timeZone, month: 'long', day: 'numeric' }).format(new Date(instant));
 /* The line under "You applied on": in the phone's box, or under the day in the desktop's pinned head. */
 const pins = (s) => s.page.evaluate(() => document.querySelectorAll('#js-map .js-mk.is-pinned').length);
-const stateLine = (s) => s.text(s.phone ? '#js-sheet .js-role__sent .js-applied__state' : '#js-sheet .js-role__on .js-applied__state');
+/* Each fact of the state as its own line: the texts of its lines when every one starts below the one before, or what was drawn instead. */
+const linesIn = (s, selector) => s.page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().height > 0).map((el) => {
+  const parts = [...el.children];
+  const texts = parts.map((one) => one.textContent);
+  const apart = parts.every((one, i) => i === 0 || one.getBoundingClientRect().top >= parts[i - 1].getBoundingClientRect().bottom - 1);
+  const plain = getComputedStyle(el).listStyleType === 'none' || getComputedStyle(el).display !== 'list-item';
+  return parts.length && apart && plain && texts.join('') === el.textContent ? texts : { drawn: el.innerText, apart };
+}), selector);
+const stateLine = async (s) => (await linesIn(s, s.phone ? '#js-sheet .js-role__sent .js-applied__state' : '#js-sheet .js-role__on .js-applied__state'))[0] ?? null;
+const rowLines = (s) => linesIn(s, '#js-listwrap .js-row__under');
 const sentNote = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-applied__note')].find((el) => el.getBoundingClientRect().height > 0)?.innerText ?? null);
 const sentFile = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-applied__file')].find((el) => el.getBoundingClientRect().height > 0)?.innerText ?? null);
 const keptChanges = (s) => s.page.evaluate((prefix) => Object.fromEntries(Object.keys(window.sessionStorage).filter((key) => key.startsWith(prefix))
@@ -1579,7 +1745,7 @@ async function watchStates(s) {
   await s.page.evaluateOnNewDocument(() => {
     window.__states = [];
     const read = () => {
-      const now = [...document.querySelectorAll('.js-applied__state, .js-row__under')].map((el) => el.textContent).join(' | ');
+      const now = [...document.querySelectorAll('.js-applied__state, .js-row__under')].map((el) => [...el.children].map((line) => line.textContent).join(' / ')).join(' | ');
       if (now && window.__states.at(-1) !== now) window.__states.push(now);
     };
     new MutationObserver(read).observe(document, { subtree: true, childList: true, characterData: true });
@@ -1631,10 +1797,11 @@ GROUPS.hours = async (t) => {
   }
 };
 
-/* Design §17.15 and §17.16: the line under "You applied on" in every state, and its short form in "Roles you applied for":
-   "Not opened yet"; "Opened by {Organization} on {day}" ("Opened {day}"); after a change the opening kept, "Opened by … on {day}.
-   Updated {day}, not opened since." straight after Save and after a reload; opened again, the later day; changed and never
-   opened, "Updated {day}, not opened yet". Never another state first. Days are the API's instants in the machine's own zone. */
+/* Design §17.15 to §17.17: the lines under "You applied on" in every state, one fact to a line, and their short forms in "Roles
+   you applied for": "Not opened yet"; "Opened by {Organization} on {day}" ("Opened {day}"); after a change the opening kept, then
+   "Changes sent {day}, not opened yet" on a line of its own, straight after "Send changes" and after a reload; opened again, the
+   later day; changed and never opened, "Changes sent {day}, not opened yet". Never another state first. Days are the API's
+   instants in the machine's own zone. */
 GROUPS.status = async (t) => {
   const owner = await person(`${unique('status-owner')}@example.org`, 'Status Owner');
   const church = unique('Status Church');
@@ -1642,9 +1809,10 @@ GROUPS.status = async (t) => {
   const unread = await publish(owner, roleBody(church, 'Status role never opened'));
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const on = (instant) => dayIn(instant, here);
-  const openedBy = (day) => `Opened by ${church} on ${day}`;
-  const since = (opened, updated) => `Opened by ${church} on ${on(opened)}. Updated ${on(updated)}, not opened since.`;
-  const sinceShort = (opened, updated) => `Opened ${on(opened)}. Updated ${on(updated)}, not opened since.`;
+  const openedBy = (day) => [`Opened by ${church} on ${day}`];
+  const since = (opened, updated) => [`Opened by ${church} on ${on(opened)}`, `Changes sent ${on(updated)}, not opened yet`];
+  const sinceShort = (opened, updated) => [`Opened ${on(opened)}`, `Changes sent ${on(updated)}, not opened yet`];
+  const seen = (lines) => lines.join(' / ');
   for (const frame of ['desktop', 'phone']) {
     const seeker = { email: `${unique('status')}@example.org`, name: 'Status Seeker' };
     const who = await person(seeker.email, seeker.name);
@@ -1654,7 +1822,7 @@ GROUPS.status = async (t) => {
     await s.goto(`/role/${role.slug}`);
     await s.signIn(seeker.email, seeker.name);
     await s.until('#js-sheet .js-applied__state', 'the line under "You applied on"');
-    t.eq(await stateLine(s), 'Not opened yet', `${frame}: an application nobody has opened says "Not opened yet"`);
+    t.eq(await stateLine(s), ['Not opened yet'], `${frame}: an application nobody has opened says "Not opened yet"`);
     t.eq(await s.text(appliedSay(s)), `You applied on ${on(made.appliedAtUtc)}`, `${frame}: under "You applied on {day}"`);
     t.ok(await s.page.evaluate(() => {
       const line = [...document.querySelectorAll('#js-sheet .js-applied__state')].find((el) => el.getBoundingClientRect().height > 0);
@@ -1664,7 +1832,7 @@ GROUPS.status = async (t) => {
     await s.save('status-not-opened');
     await s.accountMenu('applied');
     await s.until('#js-listwrap .js-row__under', 'the list');
-    t.eq(await s.texts('#js-listwrap .js-row__under'), ['Not opened yet'], `${frame}: "Roles you applied for" says the same under the row`);
+    t.eq(await rowLines(s), [['Not opened yet']], `${frame}: "Roles you applied for" says the same under the row`);
 
     const first = await markOpened(owner, role, made.id);
     const late = { match: (url) => /\/api\/v1\/me\/(jobs|job-applications)(\?|$)/.test(url), delay: 2000 };
@@ -1672,13 +1840,13 @@ GROUPS.status = async (t) => {
     await s.reload();
     await s.until('#js-listwrap .js-row__under', 'the list after a reload', 15000);
     s.rules.splice(s.rules.indexOf(late), 1);
-    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${on(first.openedAtUtc)}`], `${frame}: once the employer opens it, a reload of the list says "Opened {day}"`);
-    t.eq(await statesSeen(s), frame === 'desktop' ? [`Opened ${on(first.openedAtUtc)}`, openedBy(on(first.openedAtUtc))] : [`Opened ${on(first.openedAtUtc)}`],
+    t.eq(await rowLines(s), [[`Opened ${on(first.openedAtUtc)}`]], `${frame}: once the employer opens it, a reload of the list says "Opened {day}"`);
+    t.eq(await statesSeen(s), frame === 'desktop' ? [`Opened ${on(first.openedAtUtc)}`, seen(openedBy(on(first.openedAtUtc)))] : [`Opened ${on(first.openedAtUtc)}`],
       `${frame}: with the reads held back 2 s, no other line was drawn first${frame === 'desktop' ? ' (the row and the role open beside it)' : ''}`);
     await s.goto(`/role/${role.slug}`);
     await s.until('#js-sheet .js-applied__state', 'the role');
     t.eq(await stateLine(s), openedBy(on(first.openedAtUtc)), `${frame}: the role page says who opened it, "Opened by {Organization} on {day}"`);
-    t.eq(await statesSeen(s), [openedBy(on(first.openedAtUtc))], `${frame}: and drew no other line first`);
+    t.eq(await statesSeen(s), [seen(openedBy(on(first.openedAtUtc)))], `${frame}: and drew no other line first`);
     await s.save('status-opened');
 
     await s.signOut();
@@ -1690,27 +1858,27 @@ GROUPS.status = async (t) => {
     await s.press('#js-sent-edit', { wait: 200 });
     await s.type('#js-c-note', 'Changed after it was opened.');
     await s.press('#js-sent-save', { wait: 80 });
-    await s.until('#js-sent-said', '"Your changes are saved."');
+    await s.until('#js-sent-said', `"${SAVED}"`);
     const changed = (await applicationsOf(seeker))[0];
     t.eq([changed.openedAtUtc, !!changed.updatedAtUtc], [first.openedAtUtc, true], `${frame}: the API keeps the opening through the change`);
     t.eq(await stateLine(s), since(first.openedAtUtc, changed.updatedAtUtc),
-      `${frame}: straight after Save, with no reload, the opening is kept: "Opened by {Organization} on {day}. Updated {day}, not opened since."`);
+      `${frame}: straight after "Send changes", with no reload, two lines: "Opened by {Organization} on {day}", then "Changes sent {day}, not opened yet"`);
     await s.save('status-changed-after-opening');
     await s.reload();
     await s.until('#js-sheet .js-applied__state', 'the line after a reload');
     t.eq(await stateLine(s), since(first.openedAtUtc, changed.updatedAtUtc), `${frame}: and a reload says the same`);
-    t.eq(await statesSeen(s), [since(first.openedAtUtc, changed.updatedAtUtc)], `${frame}: and drew no other line first`);
+    t.eq(await statesSeen(s), [seen(since(first.openedAtUtc, changed.updatedAtUtc))], `${frame}: and drew no other line first`);
     await s.accountMenu('applied');
     await s.until('#js-listwrap .js-row__under', 'the list');
-    t.eq(await s.texts('#js-listwrap .js-row__under'), [sinceShort(first.openedAtUtc, changed.updatedAtUtc)],
-      `${frame}: its row says "Opened {day}. Updated {day}, not opened since."`);
+    t.eq(await rowLines(s), [sinceShort(first.openedAtUtc, changed.updatedAtUtc)],
+      `${frame}: its row says "Opened {day}", then "Changes sent {day}, not opened yet" on a line of its own`);
     await s.save('status-changed-row');
 
     const again = await markOpened(owner, role, made.id);
     t.ok(Date.parse(again.openedAtUtc) >= Date.parse(changed.updatedAtUtc), `${frame}: the employer's open moves the opening to the change or later`, again.openedAtUtc);
     await s.reload();
     await s.until('#js-listwrap .js-row__under', 'the list after the employer opens it again');
-    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${on(again.openedAtUtc)}`], `${frame}: opened again, the row says "Opened {day}" with the later day`);
+    t.eq(await rowLines(s), [[`Opened ${on(again.openedAtUtc)}`]], `${frame}: opened again, the row says "Opened {day}" with the later day`);
     await s.goto(`/role/${role.slug}`);
     await s.until('#js-sheet .js-applied__state', 'the line after the employer opens it again');
     t.eq(await stateLine(s), openedBy(on(again.openedAtUtc)), `${frame}: and the role page "Opened by {Organization} on {day}"`);
@@ -1719,7 +1887,7 @@ GROUPS.status = async (t) => {
     const edited = await changeOverApi(who, never.id, 'Changed before anyone opened it.');
     await s.goto(`/role/${unread.slug}`);
     await s.until('#js-sheet .js-applied__state', 'the line on a role changed and never opened');
-    t.eq(await stateLine(s), `Updated ${on(edited.updatedAtUtc)}, not opened yet`, `${frame}: changed and never opened, "Updated {day}, not opened yet"`);
+    t.eq(await stateLine(s), [`Changes sent ${on(edited.updatedAtUtc)}, not opened yet`], `${frame}: changed and never opened, "Changes sent {day}, not opened yet"`);
     await s.close();
   }
 
@@ -1741,7 +1909,7 @@ GROUPS.status = async (t) => {
   const changed = await changeOverApi(who, made.id, 'Changed in another zone.');
   await s.reload();
   await s.until('#js-sheet .js-applied__state', 'the line after a change');
-  t.eq(await stateLine(s), `Opened by ${church} on ${local}. Updated ${dayIn(changed.updatedAtUtc, zone)}, not opened since.`,
+  t.eq(await stateLine(s), [`Opened by ${church} on ${local}`, `Changes sent ${dayIn(changed.updatedAtUtc, zone)}, not opened yet`],
     `in ${zone}, both days of a change after an opening are the reader's own`);
   await s.close();
 };
@@ -1760,7 +1928,6 @@ GROUPS.edit = async (t) => {
       await s.until('#js-q-note', 'the form');
       await s.type('#js-q-note', NOTE);
       await s.choose('#js-file', files.pdf);
-      await s.press('#js-q-statement');
       await s.press('#js-send-application', { wait: 600 });
       await s.until(isSent, '"Application sent"');
       await s.goto(`/role/${role.slug}`);
@@ -1789,8 +1956,8 @@ GROUPS.edit = async (t) => {
       }));
       t.eq(form, {
         inPlace: true, layer: '', note: NOTE, resume: ['Résumé', 'Suite Resume.pdf', 'Choose another file'], name: false, tick: false,
-        go: ['Save changes', 'Cancel'], focus: 'js-c-note',
-      }, `${frame}: Edit opens the form in place, filled with the note as sent, the stored résumé named with "Choose another file", no statement tick, and the keyboard in the note`);
+        go: ['Send changes', 'Cancel'], focus: 'js-c-note',
+      }, `${frame}: Edit opens the form in place, filled with the note as sent, the stored résumé named with "Choose another file", never the statement again, "Send changes", and the keyboard in the note`);
       t.eq((await s.probe()).address, address, `${frame}: on the same address, not a new page`);
       t.match(await s.text('#js-sheet .is-editing .js-sees'), new RegExp(`^${escaped(orgName)} sees your name, ${escaped(seeker.email)}, your note and résumé\\. Nothing else\\.$`), `${frame}: with the reply address as sent`);
       await s.save('edit-open');
@@ -1806,14 +1973,14 @@ GROUPS.edit = async (t) => {
       await s.type('#js-c-note', 'A changed note.');
       s.rules.push({ match: changing, once: true, delay: 1500 });
       await s.press('#js-sent-save', { wait: 80 });
-      t.eq(await s.text('#js-sent-save'), 'Saving', `${frame}: Save says "Saving" while it is out`);
+      t.eq(await s.text('#js-sent-save'), 'Sending', `${frame}: "Send changes" says "Sending" while it is out`);
       await s.press('#js-sent-save', { wait: 80 });
-      await s.until('#js-sent-said', '"Your changes are saved."');
+      await s.until('#js-sent-said', `"${SAVED}"`);
       t.eq(puts.length, 1, `${frame}: two presses send one change`);
       t.eq((await partsSent(s)).filter(([part]) => part !== 'extra'), [['note', 'A changed note.'], ['replyEmail', seeker.email]], `${frame}: the change carries the note and the address, and no résumé or name part`);
       t.eq([await sentNote(s), await sentFile(s), await stateLine(s), await s.text('#js-sent-said'), await s.focused()],
-        ['A changed note.', 'Suite Resume.pdf', `Updated ${today()}, not opened yet`, SAVED, '#js-sent-said'],
-        `${frame}: the block shows the new words and the same file, "Updated {day}, not opened yet" and "${SAVED}", which takes the keyboard`);
+        ['A changed note.', 'Suite Resume.pdf', [`Changes sent ${today()}, not opened yet`], SAVED, '#js-sent-said'],
+        `${frame}: the block shows the new words and the same file, "Changes sent {day}, not opened yet" and "${SAVED}", which takes the keyboard`);
       t.eq(await clearOfHead(s, '#js-sheet .js-applied:has(#js-sent-said)'), true, `${frame}: the saved block is in view whole, not left under the pinned head by the form's scroll`);
       let held = (await applicationsOf(seeker))[0];
       t.eq([held.note, held.resume.fileName, !!held.updatedAtUtc], ['A changed note.', 'Suite Resume.pdf', true], `${frame}: the API holds the new note and the stored file`);
@@ -1933,7 +2100,7 @@ GROUPS.editFails = async (t) => {
     ]) {
       answer(status, body);
       await s.press('#js-sent-save', { wait: 400 });
-      t.eq([await s.text('#js-c-problem'), await s.value('#js-c-note'), await s.text('#js-sent-save')], [said, 'Still here.', 'Save changes'], `${label}: "${said}", the form as it was`);
+      t.eq([await s.text('#js-c-problem'), await s.value('#js-c-note'), await s.text('#js-sent-save')], [said, 'Still here.', 'Send changes'], `${label}: "${said}", the form as it was`);
     }
     s.rules.push({ match: changing, once: true, abort: true });
     await s.press('#js-sent-save', { wait: 200 });
@@ -2101,7 +2268,7 @@ GROUPS.appliedEdit = async (t) => {
     const s = await open(frame, '/applied', t);
     await s.signIn(seeker.email, seeker.name);
     await s.until('#js-listwrap .js-row__under', 'the list');
-    t.eq(await s.texts('#js-listwrap .js-row__under'), ['Not opened yet', `Opened ${on(opened.openedAtUtc)}`], `${frame}: each row says whether it has been opened, under the rest`);
+    t.eq(await rowLines(s), [['Not opened yet'], [`Opened ${on(opened.openedAtUtc)}`]], `${frame}: each row says whether it has been opened, under the rest`);
     t.match(await s.text('#js-listwrap .js-row--gone'), /No longer listed\. Not opened yet$/, `${frame}: the role no longer listed too`);
     t.ok(await s.page.evaluate(() => [...document.querySelectorAll('#js-listwrap .js-row')].every((row) => !row.querySelector('button'))), `${frame}: the rows carry no buttons of their own`);
     await s.save('applied-list');
@@ -2113,10 +2280,10 @@ GROUPS.appliedEdit = async (t) => {
     await s.press('#js-sent-save', { wait: 300 });
     await s.until('#js-sent-said', 'saved');
     const updated = (await applicationsOf(seeker)).find((one) => one.id === onListed.id).updatedAtUtc;
-    t.eq([await sentNote(s), await stateLine(s)], ['Changed from the list.', `Opened by ${listedOrg} on ${on(opened.openedAtUtc)}. Updated ${on(updated)}, not opened since.`],
+    t.eq([await sentNote(s), await stateLine(s)], ['Changed from the list.', [`Opened by ${listedOrg} on ${on(opened.openedAtUtc)}`, `Changes sent ${on(updated)}, not opened yet`]],
       `${frame}: Edit works on a role opened from the list, and the line keeps the opening`);
     if (!s.phone) {
-      t.eq(await s.text(`#js-listwrap .js-row[data-role="${listed.slug}"] .js-row__under`), `Opened ${on(opened.openedAtUtc)}. Updated ${on(updated)}, not opened since.`,
+      t.eq((await linesIn(s, `#js-listwrap .js-row[data-role="${listed.slug}"] .js-row__under`))[0], [`Opened ${on(opened.openedAtUtc)}`, `Changes sent ${on(updated)}, not opened yet`],
         `${frame}: and its row beside says so at once`);
     }
 
@@ -2174,7 +2341,7 @@ GROUPS.sentKeys = async (t) => {
     await s.page.keyboard.type(' Typed by keyboard.');
     const order = [];
     for (let i = 0; i < 4; i += 1) order.push(await tab());
-    t.eq(order, ['#js-c-file', '#js-c-email', '#js-sent-save', '#js-sent-cancel'], 'Tab: "Choose another file", the address, "Save changes", "Cancel"');
+    t.eq(order, ['#js-c-file', '#js-c-email', '#js-sent-save', '#js-sent-cancel'], 'Tab: "Choose another file", the address, "Send changes", "Cancel"');
     await s.key('Enter', 200);
     t.eq([await s.focused(), await sentNote(s)], ['#js-sent-edit', 'Sent by a suite.'], 'Enter on Cancel returns the keyboard to Edit');
     await s.key('Enter', 200);
@@ -2186,10 +2353,10 @@ GROUPS.sentKeys = async (t) => {
     t.eq(await s.focused(), '#js-c-file-remove', 'a file chosen by keyboard leaves the keyboard on "Remove"');
     await tab();
     await tab();
-    t.eq(await s.focused(), '#js-sent-save', 'then Tab reaches "Save changes"');
+    t.eq(await s.focused(), '#js-sent-save', 'then Tab reaches "Send changes"');
     await s.key('Enter', 300);
     await s.until('#js-sent-said', 'saved by keyboard');
-    t.eq([await s.focused(), await sentNote(s), await sentFile(s)], ['#js-sent-said', 'Sent by a suite. Typed by keyboard.', 'Suite Resume.docx'], 'Enter on Save saves, and the keyboard is on "Your changes are saved."');
+    t.eq([await s.focused(), await sentNote(s), await sentFile(s)], ['#js-sent-said', 'Sent by a suite. Typed by keyboard.', 'Suite Resume.docx'], `Enter on "Send changes" sends them, and the keyboard is on "${SAVED}"`);
     t.eq(await s.page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none', 'which draws no ring');
     t.eq(await tab(true), '#js-sent-withdraw', 'Shift+Tab from it is Withdraw');
     await s.key('Enter', 200);
@@ -2231,6 +2398,34 @@ GROUPS.sentScreen = async (t) => {
       await s.reload();
       await s.until(isSent, '"Application sent" after a reload');
       t.eq(await sentNote(s), 'Second words.', `${frame}: and a reload shows the new words`);
+
+      // Design §17.17: the screen ends with a quiet "Roles you applied for", which goes where the account menu's entry goes.
+      t.eq(await s.page.evaluate(() => {
+        const buttons = [...document.querySelectorAll('#js-sheet button')].filter((el) => el.getBoundingClientRect().height > 0);
+        const link = document.getElementById('js-sent-applied');
+        const look = link && getComputedStyle(link);
+        const done = document.getElementById('js-apply-done').getBoundingClientRect();
+        const box = document.querySelector('#js-sheet .js-apply__sent').getBoundingClientRect();
+        return {
+          last: buttons.at(-1) === link, words: link?.innerText, quiet: !!look && look.backgroundColor === 'rgba(0, 0, 0, 0)' && look.borderTopWidth === '0px',
+          after: !!link && link.getBoundingClientRect().top >= box.bottom && link.getBoundingClientRect().left >= done.left,
+        };
+      }), { last: true, words: 'Roles you applied for', quiet: true, after: true }, `${frame}: "Application sent" ends with the quiet link "Roles you applied for", after what was sent and "Browse roles"`);
+      await s.save('sent-link');
+      await s.press('#js-sent-applied', { wait: 500 });
+      await s.until('#js-listwrap .js-row', 'the list of roles applied for');
+      const byLink = await s.probe();
+      t.eq([byLink.screen, byLink.step, await s.texts('#js-listwrap .js-row .js-row__title')], ['applied', 'list', ['Sent screen']], `${frame}: the link opens "Roles you applied for" with the role`);
+      await s.goto(`/role/${role.slug}/apply`);
+      await s.until(isSent, '"Application sent" again');
+      await s.accountMenu('applied');
+      await s.until('#js-listwrap .js-row', 'the list from the menu');
+      const byMenu = await s.probe();
+      const where = (p) => [p.screen, p.step, p.address, p.openId];
+      t.eq(where(byLink), where(byMenu), `${frame}: the same place the account menu's entry leads`);
+      await s.goto(`/role/${role.slug}/apply`);
+      await s.until(isSent, '"Application sent" once more');
+
       await s.press('#js-sent-withdraw', { wait: 200 });
       await s.press('#js-sent-withdraw-yes', { wait: 400 });
       await s.until('#js-sent-notice', 'the role');
@@ -2298,7 +2493,7 @@ GROUPS.openedBy = async (t) => {
     }
     await s.signIn(seeker.email, seeker.name);
     await s.until('#js-sheet .js-applied__state', 'the line');
-    t.eq(await stateLine(s), `Opened by ${church} on ${dayIn(opened.openedAtUtc, here)}`, `${frame}: the role page names who opened it`);
+    t.eq(await stateLine(s), [`Opened by ${church} on ${dayIn(opened.openedAtUtc, here)}`], `${frame}: the role page names who opened it`);
     let head = await headOf(s);
     t.ok(head.lines >= 2 && head.inside && head.page, `${frame}: the long line wraps within its place, nothing wider than the screen`, head);
     if (wide) {
@@ -2312,11 +2507,11 @@ GROUPS.openedBy = async (t) => {
 
     const changed = await changeOverApi(who, made.id, 'Changed after the long-named church opened it.');
     await s.reload();
-    await s.until(() => /not opened since\.$/.test(document.querySelector('#js-sheet .js-applied__state')?.textContent ?? ''), 'the line after a change', 15000);
-    t.eq(await stateLine(s), `Opened by ${church} on ${dayIn(opened.openedAtUtc, here)}. Updated ${dayIn(changed.updatedAtUtc, here)}, not opened since.`,
-      `${frame}: a change after the opening keeps it`);
+    await s.until(() => /^Changes sent /.test(document.querySelector('#js-sheet .js-applied__state > :last-child')?.textContent ?? ''), 'the lines after a change', 15000);
+    t.eq(await stateLine(s), [`Opened by ${church} on ${dayIn(opened.openedAtUtc, here)}`, `Changes sent ${dayIn(changed.updatedAtUtc, here)}, not opened yet`],
+      `${frame}: a change after the opening keeps it, and says the changes are unread on a line of its own`);
     head = await headOf(s);
-    t.ok(head.lines >= 2 && head.inside && head.page, `${frame}: and that longer line wraps within its place too`, head);
+    t.ok(head.lines >= 3 && head.inside && head.page, `${frame}: and the two facts wrap within their place too`, head);
     if (wide) {
       copyLinkPlaced(t, `${frame}, changed after the opening`, head);
       t.eq(head.share, before.share, `${frame}: still where it was`);
@@ -2339,8 +2534,8 @@ GROUPS.openedBy = async (t) => {
 
     await s.accountMenu('applied');
     await s.until('#js-listwrap .js-row__under', 'the list');
-    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${dayIn(opened.openedAtUtc, here)}. Updated ${dayIn(changed.updatedAtUtc, here)}, not opened since.`],
-      `${frame}: the row in "Roles you applied for" carries the short form`);
+    t.eq(await rowLines(s), [[`Opened ${dayIn(opened.openedAtUtc, here)}`, `Changes sent ${dayIn(changed.updatedAtUtc, here)}, not opened yet`]],
+      `${frame}: the row in "Roles you applied for" carries the short forms, one to a line`);
     const row = await s.page.evaluate(() => {
       const under = document.querySelector('#js-listwrap .js-row__under');
       const r = under.getBoundingClientRect();

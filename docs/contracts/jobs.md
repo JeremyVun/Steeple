@@ -616,7 +616,8 @@ The site has one statement of faith, Steeple's (design §17.11; owner ruling, 10
   `POST /jobs` (Posting, "The statement"), stored on the organization.
 - **A role asks applicants to agree with it** when `statementOfFaith` is true. There is no
   other statement: a role cannot point to its employer's own.
-- **An applicant agrees with it** when applying to such a role: `statementVersion` on the
+- **An applicant agrees with it** when applying to such a role: on the job site the press of
+  "Agree and send application", with the statement directly above it, sends `statementVersion` on the
   application (Applying), stored on the application.
 
 The wording is current version `2026-11-21`:
@@ -1205,10 +1206,11 @@ No notification and no email: the applicant sees only `openedAtUtc` on `MyJobApp
 An application is **unopened** when `openedAtUtc` is null or earlier than `updatedAtUtc`
 (an `updatedAtUtc` that is null counts as never changed). Both clients derive it from the two
 wire fields by exactly that rule; there is no third field. The applicant's line follows from
-the pair (copy deck §0, Round 6): null and never changed is "Not opened yet"; opened and not
-changed since is opened on `openedAtUtc`; changed and never opened is "Updated {day}, not
-opened yet"; changed after an opening keeps that opening and says the update is not opened
-since; opened again after the change shows the later `openedAtUtc`. The employer's list sets
+the pair (copy deck §0, Round 7), one fact to a line: null and never changed is "Not opened
+yet"; opened and not changed since is opened on `openedAtUtc`; changed and never opened is
+"Changes sent {day}, not opened yet"; changed after an opening keeps that opening on its line
+and adds "Changes sent {day}, not opened yet" on a second; opened again after the change shows
+the later `openedAtUtc`. The employer's list sets
 apart the unopened ones by the same rule. A change sets only `updatedAtUtc`; an open sets
 `openedAtUtc` only while unopened, to now (or to `updatedAtUtc`, should this server's clock
 read earlier than the one that saved the change).

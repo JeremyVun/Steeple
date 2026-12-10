@@ -95,7 +95,7 @@ src/ui/apply.js       the apply form, the note kept in the tab, and "Application
 src/ui/applied.js     "Roles you applied for"
 src/data/returning.js the one flag saying this browser may be signed in, so a reload holds Apply
 src/ui/sent.js        what was sent, wherever it is shown: whether it has been opened, the note and file, Edit (the apply form in place) and Withdraw
-src/ui/post.js        posting and editing a role in steps (design §16, §17.5, §17.10, §17.11): Organization, The role, Pay and dates, Description, Review, published; "Posted elsewhere? Fill in this form from a link" above the first step's heading
+src/ui/post.js        posting and editing a role in steps (design §16, §17.5, §17.10, §17.11): Organization, The role, Pay and dates, Description, Review, published; "Already posted this role elsewhere? Paste its link and Steeple fills in the form." above a new role's first step
 src/ui/combo.js       the searchable list (role="combobox"; its listbox in the page flow on a phone, floating on desktop): kind of organization, tradition, kind of role
 src/ui/posted.js      "Roles you posted": status, close, reopen, the applications list, one application at a time with its marks, marking opened, the résumé viewer; reads again on each visit and on a return to the tab
 src/ui/accountPanel.js  the account menu's behaviour, the sign-in panel opened from the header, Delete account and its dialog
@@ -182,8 +182,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `p.js-statement__who` (`statementWhoHTML`) in the small face: "Steeple’s statement of
   faith. Every organization on Steeple agrees with it, and {organization} asks applicants
   to agree too." (`statementWho`; without a name the clause after "it" is left out, design
-  §17.14). The apply form draws the quotation and the same line, between the quotation
-  and the tick, under the plain label "Statement of faith". The server-rendered page
+  §17.14). The apply form draws the quotation and the same line under the plain label
+  "Statement of faith", directly above the button whose press agrees (Applying). The server-rendered page
   prints the same markup (`RoleDocumentRenderer.StatementWho`), so it opens without
   script; a long name wraps, nothing truncates. Inside a fact
   the `dd` is `display: contents` and the `details` a subgrid of the fact's row, so the
@@ -221,7 +221,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   carries hours) and `hoursNoteBeyond(role)` is the hours note, or null when it only repeats
   the figure; `RoleText.EmploymentFact` and `RoleText.HoursNote` are their twins, so the
   panel and the printed page say the same thing (the applying suite's `hours` group compares
-  the fact's markup with the API's page). Review draws the same `factsHTML`. A row's short
+  the fact's markup with the API's page). Review draws the same `factsHTML`, its rows split by step (Review's blocks, below). A row's short
   line ("Part-time at …") stays without the figure.
 - **Text that must not break where it reads wrongly.** `townState(town, state)` in
   `vocab.js` joins "Town, ST" with a no-break space (`RoleText.TownState` on the server);
@@ -229,6 +229,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
   an email address in `.js-addr`, which keeps it whole on its line and breaks it anywhere
   only when no line can hold it, never at a hyphen; the apply sentence, "Application
   sent", the account menu and the applicant's address under "Roles you posted" use it.
+- **The organization and place line never drops the town** (design §17.17): `whoLine` and
+  `placeTail` in `ui/browse.js` print "{Organization}, {Town}, {ST}" even when the name
+  carries the town ("Calvary Chapel of Ashburn, Ashburn, VA"), as `RoleText.Who` does on the
+  printed page; the board's rows, the role page, Review and the apply form all draw it from
+  there (the applying suite's `townKept` group).
 - **The pin belongs to an open role** (design §17.16). On a wide screen `renderMap()` hands
   `map.js` the selected role only while it is open (or the place is "near" it), so Close,
   Escape, Back and "Browse roles" after "Application sent" leave the town's own mark; the
@@ -362,17 +367,20 @@ Shared with the venue site, imported through the alias `@steeple-data`
   script runs only under the Content-Security-Policy's hash of it (Serving). The applying
   suite's `hold` group samples every frame from the document's start, on the dev server and
   on the image.
-- **What was sent, opened, changed and withdrawn** (`ui/sent.js`, design §17.15 and §17.16,
-  copy deck §0 Rounds 5 and 6). An application is unopened while `openedAtUtc` is null or
+- **What was sent, opened, changed and withdrawn** (`ui/sent.js`, design §17.15 to §17.17,
+  copy deck §0 Rounds 5 to 7). An application is unopened while `openedAtUtc` is null or
   earlier than `updatedAtUtc` (`jobs.md`, "Opened"); a change keeps the opening.
-  `statusLine(application, by)` is, by state: never opened and never changed, "Not opened
-  yet"; opened and not changed since, "Opened by {Organization} on {day}"; changed and never
-  opened, "Updated {day}, not opened yet"; changed after an opening, "Opened by
-  {Organization} on {openedDay}. Updated {updatedDay}, not opened since."; changed and opened
-  again, "Opened by {Organization} on {day}" with the later day. `stateHTML` passes the
-  application's `job.employer.name` as `by` on the role page and a role no longer listed;
-  the rows pass none and read "Opened {day}" and "Opened {openedDay}. Updated {updatedDay},
-  not opened since.". The line takes the head's whole text column on desktop and wraps there
+  `statusLines(application, by)` is one fact to a line, by state: never opened and never
+  changed, "Not opened yet"; opened and not changed since, "Opened by {Organization} on
+  {day}"; changed and never opened, "Changes sent {day}, not opened yet"; changed after an
+  opening, "Opened by {Organization} on {openedDay}" then "Changes sent {updatedDay}, not
+  opened yet"; changed and opened again, "Opened by {Organization} on {day}" with the later
+  day. `stateHTML` passes the application's `job.employer.name` as `by` on the role page and
+  a role no longer listed; the rows pass none and read "Opened {day}" (and, after a change,
+  "Changes sent …" under it). Each line is its own block (`.js-applied__line` in
+  `p.js-applied__state`, `.js-row__line` in the row's `.js-row__under`, `linesHTML`) with
+  3 px between lines, so a fact that wraps does not read as two and two facts never read as
+  a paragraph. The lines take the head's whole text column on desktop and wrap there
   (`text-wrap: pretty`), and inside the box on a phone; days are `dateShort(localDay(…))`,
   the reader's own, as "You applied on" is. It is drawn only from an application the account has read, so it never
   shows a guess while the reads are out. It sits under "You applied on" on the role page
@@ -388,15 +396,18 @@ Shared with the venue site, imported through the alias `@steeple-data`
     stored file's name and `#js-c-file` "Choose another file" (a new file is checked by
     `refusal()` as on applying, named with `#js-c-file-remove` "Remove", which puts the
     stored one back), the reply sentence with "Use another email for this application"
-    (`#js-c-email`, `#js-c-replyEmail`), `#js-c-problem`, then `#js-sent-save` "Save changes"
-    (busy "Saving") and `#js-sent-cancel` "Cancel". No statement tick. Save sends
+    (`#js-c-email`, `#js-c-replyEmail`), `#js-c-problem`, then `#js-sent-save` "Send changes"
+    (busy "Sending"; the button says where the changes go) and `#js-sent-cancel` "Cancel".
+    The statement is never asked again. "Send changes" sends
     `PUT /me/job-applications/{id}` with `note`, `replyEmail`, `name` whenever the name box is
     shown (an absent `name` resets it to the account's) and `resume` only when a new file
-    was chosen. Saved: the block shows the answer, and its line is the answer's own state at
-    once (after an opening, "Opened by … on {day}. Updated {day}, not opened since."), and `#js-sent-said` "Your changes are saved." takes the keyboard. Cancel sends
+    was chosen. Sent: the block shows the answer, and its lines are the answer's own state at
+    once (after an opening, "Opened by … on {day}" then "Changes sent {day}, not opened yet"),
+    and `#js-sent-said` "Your changes were sent." takes the keyboard. Cancel sends
     nothing, forgets the edit and puts the keyboard on Edit. A refused field is said at it
     (`#js-c-err-{field}`); a 413 or a code-less 400 is "too large" at the résumé; 429, a
-    timeout, no connection and anything else are the deck's sentences in `#js-c-problem`.
+    timeout, no connection and anything else are the deck's sentences in `#js-c-problem`
+    ("Couldn’t send your changes. Try again." for anything else).
     An answer lost on the way back re-reads the account first: the application holding the
     words sent counts as saved. `404` (it has gone) drops it from the account, writes the
     typed words into the apply form's kept note for the role (`apply.seed`) and returns the
@@ -417,11 +428,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
     screen's place first. A role no longer listed stays open beside the list from its
     withdrawn copy (`withdrawnCopy`, read by `applied.gone`), saying so. Failures are said in
     the question, in the deck's words.
-  - One request at a time: Save and "Withdraw application" are `aria-disabled` while out and
+  - One request at a time: "Send changes" and "Withdraw application" are `aria-disabled` while out and
     a second press sends nothing. Apply, change and withdraw share the API's five a minute
     per account; a 429 says "Too many attempts. Try again in a minute."
   - **Lines said after a press belong to their screen.** `tidy()`, called by every render,
-    drops "Your changes are saved." and the notice once the screen or the open role changes.
+    drops "Your changes were sent." and the notice once the screen or the open role changes.
     Each step's block is brought into view below the desktop's pinned head (`reveal`), since
     a form that closes leaves the panel's scroll where its Save button was.
 - **"Roles you applied for"** begins with "Browse roles" (`#js-applied-back`,
@@ -434,17 +445,25 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **Applying** (`ui/apply.js`, design §17.4). `S.apply` lives across "Back to the role"
   and history, so the note and the chosen file survive leaving the form; it belongs to
   one account (`userId`) and is emptied when another person signs in or on sign-out. The
-  note, a changed reply address, a typed name and the statement's tick are kept in `sessionStorage` under
-  `steeple-jobs-apply-1:{slug}` as `{userId, name, note, replyEmail, statement}` (the account id
+  note, a changed reply address and a typed name are kept in `sessionStorage` under
+  `steeple-jobs-apply-1:{slug}` as `{userId, name, note, replyEmail}` (the account id
   and nothing else about the person), written as they are typed and removed on send, on
-  sign-out and for any other account. For a role whose `statementOfFaith` is true the
-  form draws the `agree` question of `APPLY_QUESTIONS` after the résumé: "Steeple’s
-  statement of faith", the quote, and the tick `#js-q-statement` (`role="checkbox"`);
-  Send without it says its `missing` sentence under it and focuses it, and with it the
-  form carries `statementVersion` (`STATEMENT.version`). A role that does not ask draws
-  and sends none of it. `422 affirmation_required` unticks it and says the same sentence
-  under it; `400 invalid_statement` shows the API's `detail` in `#js-apply-problem`, where
-  the form's other whole-form failures show, and keeps everything. The file is never stored.
+  sign-out and for any other account. **Agreeing and sending are one press** (design
+  §17.17). For a role whose `statementOfFaith` is true the form draws the `agree` question
+  of `APPLY_QUESTIONS` inside `.js-submit`, after the sentence about what the organization
+  sees and the bot check and directly above the button: `div.js-agree#js-q-statement`
+  (`role="group"`, `tabindex="-1"`, so it is no Tab stop) with the label "Statement of
+  faith", the quote and the line saying whose it is. There is no tick. The button is the
+  question's `send`, "Agree and send application" (busy "Sending"), and its press carries
+  `statementVersion` (`STATEMENT.version`, the version of the words on screen). A role that
+  does not ask draws none of it and keeps "Send application". `422 affirmation_required`
+  (the role came to ask after the form was drawn) marks the role as asking, so the form
+  draws the statement and the button's words, says the question's `missing` sentence ("To
+  apply, you need to agree with this statement.") in `#js-apply-problem` between the
+  statement and the button, and puts the keyboard on the statement; the next press agrees.
+  `400 invalid_statement` (a page older than the statement) shows the API's `detail` in
+  `#js-apply-problem` and keeps everything; the reload it asks for shows the current
+  statement, and the press then agrees to that. The file is never stored.
   A chosen file is checked at once (`refusal()`): over `MAX_BYTES` (5 MB), or whose first
   bytes are not a PDF, a .docx (zip) or a .doc (OLE) (`KINDS`), it is refused beside the
   résumé in copy-deck §0 "Audit pass" words, dropped, and the keyboard goes back to
@@ -458,10 +477,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
   "Application sent" says where replies go and, when the account has an email address,
   that Steeple sent a confirmation there, or "to the same address" when the reply address
   is the account's (`sameAddress`: trimmed, any case); then the note and the file's name in the
-  `.js-applied` box (`.js-apply__sent`). The apply address of a role already applied for
+  `.js-applied` box (`.js-apply__sent`), with Edit and Withdraw; then "Browse roles" and,
+  last, the quiet text button "Roles you applied for" (`#js-sent-applied`,
+  `data-act="applied"`, the account menu's own action, design §17.17). The apply address of a role already applied for
   shows this screen from `GET /me/job-applications` (so a reload keeps it); one of the
   person's own roles shows the role. While the account is being read the screen waits
-  rather than draw the form.
+  rather than draw the form. Choosing a résumé moves nothing: neither the page nor the panel
+  scrolls, and the file row keeps its height (the applying suite's `chooseStill`).
   "Browse roles" (`#js-apply-done`) goes back through history by `boardBack` (kept in
   `history.state` when Apply was pressed) so the board is as it was left.
 - **`ui/office.js` chooses.** `officeLeft()` is the left column, `officeSheet()` the right
@@ -474,9 +496,9 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **Published, on desktop,** has "Roles you posted"'s list in the left column
   (`rolesLeft` in `ui/posted.js`) with the new role current; a row press pushes
   `/posted/{jobId}`, so Back returns to Published. A phone shows no list there. Published
-  ends with "See the role" (`#js-see-role`) and "Roles you posted" (`#js-published-posted`,
-  `post-published-posted`), which pushes `/posted/{jobId}` for the new role the same way
-  (design §17.13).
+  ends with "See the role" (`#js-see-role`); on a phone only, "Roles you posted"
+  (`#js-published-posted`, `post-published-posted`) follows it and pushes `/posted/{jobId}` for
+  the new role the same way (design §17.13, §17.17: on desktop the left column is that list).
 - **A pane is `{ html, key, sync }`.** `fill()` in `app.js` leaves a region alone while its
   `key` is unchanged and calls `sync(el)` to patch it. Every pane that holds the sign-in
   panel, the bot check or the résumé frame has a key, because those are frames that
@@ -655,7 +677,14 @@ Shared with the venue site, imported through the alias `@steeple-data`
   again." in `#js-mark-problem`. The pills sit after "Reply by email", in `.js-markrow`
   with `#js-marks-who`, "Only you see this", which the group names as its
   `aria-describedby`: beside the pills on desktop and wherever they leave room, under them
-  otherwise, and nothing else in that row. The chosen pill is filled as a chosen employment
+  otherwise, and nothing else drawn in that row. Once a mark has been saved in this visit
+  (`savedNow`: the API answered 200, nothing pressed since is out, and the last press was not
+  refused) it reads "Saved. Only you see this." (design §17.17). Both wordings sit in one grid
+  cell, the one not said `visibility: hidden` (`.is-held`), so the label's room is the longer
+  one's from the first paint and nothing moves; on a 390 px phone "Saved." and "Only you see
+  this." are two lines inside the pills' height. The pane is rebuilt on each render, so the
+  words are said by `#js-mark-said`, an empty `.js-sr` `role="status"` in the row, into which
+  `sayMarkSaved` writes "Saved." 150 ms after the save's render: once per save. The chosen pill is filled as a chosen employment
   pill is (`--sage-deep`, white); the others ink-soft. The pills are 13 px, under the note's
   16 and the résumé button's 14; on a phone each is a 44 px target whose fill is drawn
   inside a 2 px transparent border (`background-clip: padding-box`), so the group stands
@@ -678,8 +707,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
   button and the problem line. A Review change that is missing there will not show.
   The other steps are keyed `post-step:{step}:{drawn}`: `redraw()` bumps `drawn` to
   rebuild the step, so an account read or a header render leaves the form standing.
-- **"Posted elsewhere? Fill in this form from a link"** (`#js-fill-open`) sits above the
-  first step's heading. On desktop the step scrolls inside `#js-sheet` under the top bar:
+- **"Already posted this role elsewhere? Paste its link and Steeple fills in the form."**
+  (`#js-fill-open`, design §17.17) sits above a new role's first step's heading, and is
+  offered nowhere else: not on later steps, not on an edit, and not once a link has filled
+  the form (`mode === 'import'`, kept with the draft). It wraps balanced, two lines at 390
+  px, on the form's text-link look with a leading of 1.45. On desktop the step scrolls inside `#js-sheet` under the top bar:
   a `scroll` listener (post.js `install`) sets `#js-sheet.is-past-fill` while the closed
   link's top is above the sheet's, and the link is then `opacity: 0` and takes no press, so
   it is drawn whole or not at all; focus (`:focus-within`) draws it, and Shift+Tab scrolls
@@ -703,9 +735,17 @@ Shared with the venue site, imported through the alias `@steeple-data`
   (`.js h3` is reset with `h1` and `h2`). Edit goes to its step with the keyboard on the
   step's title. The head keeps an undrawn top border so every bar sits the same distance
   from its block's top. One rule separates blocks: the block's top border, the last fact
-  drawing none. The organization block is the name and kind; Tradition is a fact, printed once.
-- **"Draft saved"** (§17.16, `savedHTML`): `#js-saved-count` beside "Step n of 5" in
-  `.js-step__top` (phone) and `#js-saved-steps` under the step list (desktop); one is
+  drawing none. **Each block holds what its step asks** (design §16.8, §17.17), so its Edit
+  leads to all of it: The role, the title, the organization and place line, then the facts
+  Workplace (remote), Employment (with the hours) and Statement of faith; Pay and dates, Pay,
+  Closes and Housing; Description; Organization, the name, the kind, Tradition, About and the
+  website. The facts are the role page's own: `factsOfStep` renders `factsHTML` (`ui/role.js`)
+  once and hands each block the rows whose label `FACT_STEP` gives its step, so the words,
+  the order and the rows that say nothing are the role page's. A new fact on the role page
+  needs a line in `FACT_STEP` (unknown labels go under The role).
+- **"Draft saved"** (§17.16, §17.17, `savedHTML`): `#js-saved-count` beside "Step n of 5" in
+  `.js-step__top` (phone) and `#js-saved-steps` on the line of the left column's "Post a
+  role", at the column's right, baseline to baseline (`.js-office__titled`, desktop); one is
   `display: none` at each size, both have their space before they have words. A new role's
   draft shows it once `keep()` has written a `touched` draft (answers differ from `base`,
   or an import) and `draftStore.save` returned true; a reload of such a draft shows it at
@@ -730,6 +770,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
   under "Roles you posted", never to Published.
 - **What stops a publish or a save** is said in `#js-post-problem`, inside the pinned bar
   `#js-step-go` above its button, and takes the focus (U1).
+- **The step bar** (`goRow`, design §17.17). On desktop the primary button comes first and
+  Back after it. On a phone Back is at the bar's left and the way on (Next, Publish, Save
+  changes) fills the rest at its right (`order`; the markup keeps the desktop's order, so Tab
+  goes Next then Back). A step with no Back (a new role's first step, an edit's Review)
+  draws `.js-step__back--held` in its place: a span with Back's words, `aria-hidden`,
+  `visibility: hidden` on a phone and `display: none` on desktop, so the way on has the
+  same left edge and width on every step.
 - **The pinned bar on a phone** hides while `html[data-keyboard]` is set: `post.js` sets it
   on the visual viewport's `resize` when that viewport is more than 120 px shorter than the
   window (P4). A focused box alone does not hide it.

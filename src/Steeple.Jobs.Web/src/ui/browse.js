@@ -16,12 +16,9 @@ import { ICON } from './icons.js';
 
 const SPARSE = 8;
 
-/* "Employer, Town, ST", without saying the town twice when the employer's
-   own name already carries it. */
+/* "Employer, Town, ST", the town printed even when the employer's name carries it (RoleText.Who). */
 export function placeTail(j) {
-  const name = j.employer.toLowerCase();
-  if (name.indexOf(j.city.toLowerCase()) === -1) return ', ' + townState(j.city, j.state);
-  return new RegExp('\\b' + j.state + '$').test(j.employer) ? '' : ',\u00a0' + j.state;
+  return ', ' + townState(j.city, j.state);
 }
 
 export function whoLine(j) {
@@ -190,7 +187,7 @@ export function rowHTML(j, opts) {
     + '<span class="js-row__title">' + esc(j.title) + '</span>' + right
     + (meta ? '<span class="js-row__meta">' + esc(meta) + '</span>' : '')
     + (applied ? '<span class="js-row__tag">Applied</span>' : '')
-    + (opts.under ? '<span class="js-row__under">' + esc(opts.under) + '</span>' : '')
+    + (opts.under ? '<span class="js-row__under">' + opts.under.map((line) => '<span class="js-row__line">' + esc(line) + '</span>').join('') + '</span>' : '')
     + '</button>';
 }
 

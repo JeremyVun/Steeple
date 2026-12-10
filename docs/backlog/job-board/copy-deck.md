@@ -299,7 +299,8 @@ round 4, ruled on 10 December. These overrule earlier rounds where they differ.*
 10 December. These overrule earlier rounds where they differ.**
 
 - Editing a sent application: the button is "Send changes" (busy "Sending"); the line after
-  it is "Your changes were sent." ("Save changes" and "Your changes are saved." stay for an
+  it is "Your changes were sent."; a failure is "Couldn’t send your changes. Try again."
+  ("Save changes" and "Your changes are saved." stay for an
   employer editing a role.)
 - The status under "You applied on {day}", one fact to a line. Opened then edited: "Opened
   by {Organization} on {openedDay}" then "Changes sent {updatedDay}, not opened yet". Edited
@@ -314,6 +315,23 @@ round 4, ruled on 10 December. These overrule earlier rounds where they differ.*
   its link and Steeple fills in the form." Neon's "…Steeple will fill in the steps" names
   the steps, which the phone does not show as a list.
 - "Application sent" ends with the link "Roles you applied for".
+
+**Round 8 (design §17.18). Drafted with Gemini 4 Neon from the round 7 findings, ruled on
+10 December. These overrule earlier rounds where they differ.**
+
+- The sentence above "Send changes" while editing a sent application: "Your changes replace
+  what you sent, so {Organization} sees only the latest version, with {email}. Steeple does
+  not email them about changes." With no reply address to print: "Your changes replace what
+  you sent, so {Organization} sees only the latest version. Steeple does not email them about
+  changes." (Neon named the organization twice; the second is "them" so that a long name is
+  not printed twice.) First applying keeps "{Organization} sees your name, {email}, your note
+  and résumé. Nothing else."
+- "Your changes were sent." is printed only where no status line is shown ("Application
+  sent"), above the note. On the role page the status line "Changes sent {day}, not opened
+  yet" is the answer.
+- A row in "Roles you applied for" has one status line, the latest fact: "Applied {day}, not
+  opened yet"; "Opened {day}"; "Changes sent {day}, not opened yet". The row no longer prints
+  "Applied {day}" at its right.
 
 ## 1. Names
 

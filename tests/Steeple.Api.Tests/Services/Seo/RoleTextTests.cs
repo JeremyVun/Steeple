@@ -57,9 +57,9 @@ public class RoleTextTests
 
     [Theory]
     [InlineData("Four Mile Run Baptist Church", "Arlington", "VA", "Four Mile Run Baptist Church, Arlington,\u00a0VA")]
-    [InlineData("First Baptist Church of Arlington", "Arlington", "VA", "First Baptist Church of Arlington,\u00a0VA")]
-    [InlineData("Grace Church Arlington VA", "Arlington", "VA", "Grace Church Arlington VA")]
-    public void The_town_is_not_said_twice(string employer, string town, string state, string expected)
+    [InlineData("Calvary Chapel of Ashburn", "Ashburn", "VA", "Calvary Chapel of Ashburn, Ashburn,\u00a0VA")]
+    [InlineData("Grace Church Arlington VA", "Arlington", "VA", "Grace Church Arlington VA, Arlington,\u00a0VA")]
+    public void The_town_is_printed_even_when_the_name_carries_it(string employer, string town, string state, string expected)
     {
         var role = RoleFixtures.Role();
         role = role with

@@ -6,11 +6,12 @@ import { esc } from './vocab.js';
 
 /* What an entry can carry:
 
-      kind      what is drawn: text, longText, email, file, or agree (the statement and a tick)
+      kind      what is drawn: text, longText, email, file, or agree (the statement, above the button whose press agrees to it)
       ask       the label; {employer} is filled in
-      hint      placeholder, the words beside a file button, or the tick's label
+      hint      placeholder, or the words beside a file button
+      send      the button's words when the question is asked
       from      'accountEmail': filled in from the signed-in account, and changed on request
-      missing   what Send says beside the field when it is empty
+      missing   what Send says beside the field when it is empty; for agree, what the API's refusal for want of agreeing says
       invalid   what Send says beside an email address that is not one
       when      { role: <field>, is: <value> }: asked only for such roles.
                 { account: 'nameless' }: asked only when the account has no real name
@@ -24,7 +25,7 @@ export const APPLY_QUESTIONS = [
   },
   { id: 'resume', kind: 'file', ask: 'Résumé', hint: 'PDF or Word', accept: '.pdf,.doc,.docx', missing: 'Add your résumé.' },
   {
-    id: 'statement', kind: 'agree', ask: 'Statement of faith', hint: 'I agree with this statement',
+    id: 'statement', kind: 'agree', ask: 'Statement of faith', send: 'Agree and send application',
     when: { role: 'statementOfFaith', is: true }, missing: 'To apply, you need to agree with this statement.',
   },
   {

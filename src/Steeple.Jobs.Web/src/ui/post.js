@@ -548,13 +548,32 @@ function neededLabel(d, key) {
   return NEEDS[key] ?? (draftStore.overLimit(key, d[key]) ? TOO_LONG[key] : null) ?? draftStore.allProblems(d, ask(d))[key];
 }
 
-/* The organization Review ends with: its name and kind, then what seekers read about it. Its tradition is one of the facts. */
-function organizationBlockHTML(d) {
+/* Which step asks for each of the role page's facts (design §16.8), so each sits under the Edit that changes it. */
+const FACT_STEP = {
+  Workplace: 'role', Employment: 'role', 'Statement of faith': 'role', Pay: 'pay', Closes: 'pay', Housing: 'pay', Tradition: 'organization',
+};
+
+/* The role page's own facts, rows and words (`factsHTML`), split by the step that asks for them; a step with none gets nothing. */
+function factsOfStep(j) {
+  const read = document.createElement('template');
+  read.innerHTML = factsHTML(j);
+  const list = read.content.querySelector('dl');
+  const rows = [...list.children];
+  return (step) => {
+    const part = list.cloneNode(false);
+    rows.filter((row) => (FACT_STEP[row.querySelector('dt')?.textContent.trim()] ?? 'role') === step).forEach((row) => part.append(row));
+    return part.children.length ? part.outerHTML : '';
+  };
+}
+
+/* The organization Review ends with: its name and kind, its tradition, then what seekers read about it. */
+function organizationBlockHTML(d, facts) {
   const name = d.employer.trim();
   const about = d.about.trim();
   const site = webAddress(draftStore.webLink(d.website));
   return '<h3 class="js-h2" id="js-review-org-name">' + esc(name) + '</h3>'
     + '<p class="js-review__kind" id="js-review-org-kind">' + esc(labelOf(KIND_LABELS, d.kind)) + '</p>'
+    + facts
     + (about ? '<p>' + esc(about) + '</p>' : '')
     + (site ? '<p class="js-role__site"><a href="' + esc(site.href) + '" target="_blank" rel="noopener nofollow">'
       + esc(site.hostname.replace(/^www\./i, '')) + '</a></p>' : '');
@@ -574,13 +593,14 @@ function reviewHTML() {
   const j = jobFromDraft(d);
   const needed = stillNeeded(d);
   const go = goLabel(p);
+  const facts = factsOfStep(j);
   return '<article class="js-role js-role--preview">'
     + reviewBlock('<header class="js-role__head"><h3 class="js-role__title">' + esc(j.title || 'Untitled role') + '</h3>'
-      + '<p class="js-role__who">' + esc(whoLine(j)) + '</p></header>', 'role', 'Edit the role', 'js-review__block--head')
-    + reviewBlock(factsHTML(j), 'pay', 'Edit the pay and dates')
+      + '<p class="js-role__who">' + esc(whoLine(j)) + '</p></header>' + facts('role'), 'role', 'Edit the role', 'js-review__block--head')
+    + reviewBlock(facts('pay'), 'pay', 'Edit the pay and dates')
     + reviewBlock('<div class="js-role__body">' + (j.summary ? bodyHTML(Object.assign({}, j, { aboutEmployer: null, website: null }))
       : '<p class="js-note">No description yet.</p>') + '</div>', 'description', 'Edit the description')
-    + reviewBlock('<div class="js-role__body">' + organizationBlockHTML(d) + '</div>', 'organization', 'Edit the organization', 'js-review__block--about')
+    + reviewBlock('<div class="js-role__body">' + organizationBlockHTML(d, facts('organization')) + '</div>', 'organization', 'Edit the organization', 'js-review__block--about')
     + '</article>'
     + (needed.length
       ? '<div class="js-needs" id="js-needs" role="status"><p class="js-needs__say">Still needed</p><ul class="js-needs__list">'
@@ -615,9 +635,11 @@ function syncReview(el) {
 function goRow(label, disabled, act) {
   const p = S.post;
   // When editing, Review is where every change starts and ends, and each step can save. The first step's Back is the browser's.
-  const back = p.mode === 'edit'
-    ? (p.step === 'review' ? '' : '<button type="button" class="js-textbtn js-step__back" id="js-prev" data-act="post-prev">Back to review</button>')
-    : isFirst(p) ? '' : '<button type="button" class="js-textbtn js-step__back" id="js-prev" data-act="post-prev">Back</button>';
+  const backLabel = p.mode === 'edit' ? 'Back to review' : 'Back';
+  // A step with no Back keeps its room on a phone, so the button beside it stays where it is on every step.
+  const back = (p.mode === 'edit' ? p.step === 'review' : isFirst(p))
+    ? '<span class="js-textbtn js-step__back js-step__back--held" aria-hidden="true">' + backLabel + '</span>'
+    : '<button type="button" class="js-textbtn js-step__back" id="js-prev" data-act="post-prev">' + backLabel + '</button>';
   // What stopped a publish or a save is said in the bar it was pressed in, which a phone keeps on screen.
   const problem = p.step === 'review' || p.mode === 'edit'
     ? '<p class="js-q__error js-step__problem" id="js-post-problem" tabindex="-1"' + (p.problem ? '' : ' hidden') + '>' + esc(p.problem) + '</p>' : '';
@@ -625,7 +647,7 @@ function goRow(label, disabled, act) {
     + (disabled ? ' disabled' : '') + '>' + esc(label) + '</button>' + back + '</div>';
 }
 
-/* "Draft saved" (design §17.16), beside "Step n of 5" on a phone and under the steps on desktop, once a written role has been kept.
+/* "Draft saved" (design §17.16, §17.17), beside "Step n of 5" on a phone and beside "Post a role" on desktop, once a written role has been kept.
    Its first showing is said to a screen reader; drawn again it is a plain line, so it is not said again. An edit has none: its
    changes are kept the same way, but beside "Save changes" the words would read as saved. */
 function savedHTML(where) {
@@ -639,13 +661,13 @@ function quietHTML() {
   return '<div class="js-step__quiet"><button type="button" class="js-textbtn" id="js-edit-discard" data-act="post-edit-discard">Discard changes</button></div>';
 }
 
-/* Above the first step's heading, as it belongs to the posting: a text button that opens the link box in place. */
+/* Above a new role's first step, as it belongs to the posting: a text button that opens the link box in place. A form already filled from a link offers it no more. */
 function linkHTML() {
   const p = S.post;
-  if (!isFirst(p)) return '';
+  if (!isFirst(p) || p.mode === 'import') return '';
   if (!p.linkOpen) {
     return '<div class="js-fill"><button type="button" class="js-textbtn js-fill__open" id="js-fill-open" data-act="post-link-open" aria-expanded="false">'
-      + 'Posted elsewhere? Fill in this form from a link</button></div>';
+      + 'Already posted this role elsewhere? Paste its link and Steeple fills in the form.</button></div>';
   }
   const ask = p.linkAsk
     ? '<div class="js-fill__ask" id="js-fill-ask" role="group" aria-labelledby="js-fill-ask-say"><p class="js-fill__say" id="js-fill-ask-say">Replace what you’ve entered with this link?</p>'
@@ -704,7 +726,9 @@ export function postLeft() {
     const made = roleById(p.made.id);
     return made && !isPhone() ? rolesLeft(made) : { head: '<h1 class="js-office__title">' + esc(p.made.employer?.name ?? '') + '</h1>', list: '' };
   }
-  if (p.draft && isFormStep(p.step) && (signIn.ready() || restoring())) return { head: '<p class="js-office__title">Post a role</p>', list: stepListHTML(p) + savedHTML('steps') };
+  if (p.draft && isFormStep(p.step) && (signIn.ready() || restoring())) {
+    return { head: '<div class="js-office__titled"><p class="js-office__title">Post a role</p>' + savedHTML('steps') + '</div>', list: stepListHTML(p) };
+  }
   return { head: '<h1 class="js-office__title">Post a role for free</h1>', list: isPhone() ? '' : stepListHTML(null) };
 }
 
@@ -718,7 +742,8 @@ function publishedHTML() {
     + applicationsGoHTML('js-published-mail')
     + '<div class="js-page__row js-page__row--pair">'
     + '<button type="button" class="pill pill--primary" id="js-see-role" data-act="row" data-role="' + esc(j.id) + '">See the role</button>'
-    + '<button type="button" class="pill js-pill" id="js-published-posted" data-act="post-published-posted">Roles you posted</button>'
+    // On desktop the left column already lists the roles posted, this one current.
+    + (isPhone() ? '<button type="button" class="pill js-pill" id="js-published-posted" data-act="post-published-posted">Roles you posted</button>' : '')
     + '</div></div>';
 }
 
@@ -796,7 +821,7 @@ export function install(page) {
   // A tab closed or reloaded mid-word still keeps the word.
   window.addEventListener('pagehide', keep);
 
-  // On desktop the step scrolls under the bar. The one-line "Posted elsewhere?" at its top is drawn whole or not at all, never cut by the bar's edge.
+  // On desktop the step scrolls under the bar. The link at its top is drawn whole or not at all, never cut by the bar's edge.
   page.sheet.addEventListener('scroll', () => {
     const link = page.sheet.querySelector('.js-fill:not(.is-open)');
     page.sheet.classList.toggle('is-past-fill', !!link && link.getBoundingClientRect().top < page.sheet.getBoundingClientRect().top);

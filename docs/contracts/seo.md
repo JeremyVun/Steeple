@@ -369,6 +369,9 @@ date, because the page prints the employer's own text too. `robots.txt` and the 
 - "Posted {date}" is a fact after "Closes" (the published day in the role's listing zone),
   as in the app; the page's foot says nothing. A town and its state are joined by a
   no-break space (`RoleText.TownState`) wherever they are printed together.
+- The employer line is `RoleText.Who`: "{Organization}, {Town}, {ST}", the town printed even
+  when the organization's name carries it ("Calvary Chapel of Ashburn, Ashburn, VA", design
+  §17.17), as the app's `whoLine` does.
 - The page prints the app's panel for both layouts, so nothing above the fold moves when
   the app takes over (`web-jobs.md`, Serving): `.js-role__top` holds the back link (on a
   phone the name of the board the app shows cold, "Virginia, DC and Maryland" for a remote

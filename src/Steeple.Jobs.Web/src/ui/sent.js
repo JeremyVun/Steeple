@@ -18,7 +18,7 @@ import * as apply from './apply.js';
 
 const KEPT = 'steeple-jobs-change-1:';
 const ASK = Object.fromEntries(APPLY_QUESTIONS.map((q) => [q.id, q]));
-const SAVED = 'Your changes are saved.';
+const SENT = 'Your changes were sent.';
 const WITHDRAWN = 'Your application was withdrawn.';
 const GONE = 'Your application is no longer on Steeple.';
 
@@ -32,16 +32,19 @@ const day = (instant) => dateShort(localDay(instant));
 /* jobs.md, "Opened": a change after the last opening is unread, and the opening is kept. */
 const changedSince = ({ openedAtUtc: opened, updatedAtUtc: updated }) => !!updated && (!opened || Date.parse(opened) < Date.parse(updated));
 
-/** The application's line, naming who opened it when `by` is given (the role page) and short without (a row). */
-export function statusLine(application, by) {
+/** The application's state, one fact to a line, naming who opened it when `by` is given (the role page) and short without (a row). */
+export function statusLines(application, by) {
   const { openedAtUtc: opened, updatedAtUtc: updated } = application;
-  if (!opened) return updated ? 'Updated ' + day(updated) + ', not opened yet' : 'Not opened yet';
+  const unread = updated ? ['Changes sent ' + day(updated) + ', not opened yet'] : ['Not opened yet'];
+  if (!opened) return unread;
   const openedOn = (by ? 'Opened by ' + by + ' on ' : 'Opened ') + day(opened);
-  return changedSince(application) ? openedOn + '. Updated ' + day(updated) + ', not opened since.' : openedOn;
+  return changedSince(application) ? [openedOn, ...unread] : [openedOn];
 }
 
+export const linesHTML = (lines, cls) => lines.map((line) => '<span class="' + cls + '">' + esc(line) + '</span>').join('');
+
 export function stateHTML(application) {
-  return '<p class="js-applied__state">' + esc(statusLine(application, application.job?.employer?.name)) + '</p>';
+  return '<p class="js-applied__state">' + linesHTML(statusLines(application, application.job?.employer?.name), 'js-applied__line') + '</p>';
 }
 
 function readKept(key) {
@@ -150,7 +153,7 @@ function formHTML(application, e) {
     + '<div class="js-submit">' + emailHTML(employer, e)
     + '<p class="js-q__error" role="alert" id="js-c-problem"' + (e.problem ? '' : ' hidden') + '>' + esc(e.problem) + '</p>'
     + '<div class="js-act__row js-change__go"><button type="button" class="pill pill--primary" id="js-sent-save" data-act="sent-save" data-id="'
-    + esc(application.id) + '" aria-disabled="' + e.busy + '">' + (e.busy ? 'Saving' : 'Save changes') + '</button>'
+    + esc(application.id) + '" aria-disabled="' + e.busy + '">' + (e.busy ? 'Sending' : 'Send changes') + '</button>'
     + '<button type="button" class="js-textbtn" id="js-sent-cancel" data-act="sent-cancel" data-id="' + esc(application.id)
     + '" aria-disabled="' + e.busy + '">Cancel</button></div></div>';
 }
@@ -189,7 +192,7 @@ export function withdrawnCopy(slug) {
   return notice?.slug === slug && notice.application ? notice.application : null;
 }
 
-/* The lines that answer a press ("Your changes are saved.", "Your application was withdrawn.") belong to the screen they were said on. */
+/* The lines that answer a press ("Your changes were sent.", "Your application was withdrawn.") belong to the screen they were said on. */
 const placeNow = () => S.screen + ' ' + (S.screen === 'apply' ? S.applyId : S.open ? S.selectedId : '');
 let saidAt = null;
 
@@ -275,7 +278,7 @@ export function install(page) {
 
   function saved(e, made) {
     forget(e.id);
-    open.set(e.id, { ...blank(made, session.currentUser()), said: SAVED });
+    open.set(e.id, { ...blank(made, session.currentUser()), said: SENT });
     say();
     changedApplication(made);
     page.render();
@@ -352,7 +355,7 @@ export function install(page) {
       focusFirstError(e);
       return;
     }
-    e.problem = trouble(error, 'Couldn’t save your changes. Try again.');
+    e.problem = trouble(error, 'Couldn’t send your changes. Try again.');
     page.render();
   }
 

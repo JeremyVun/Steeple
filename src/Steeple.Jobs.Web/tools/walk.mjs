@@ -93,7 +93,12 @@ function walker(s, story) {
     }, selector);
     await s.press(selector, { wait, scroll: !seen });
   };
-  return { step, blur, top, down, tap };
+  const choose = async (selector, file) => {
+    const [chooser] = await Promise.all([s.page.waitForFileChooser({ timeout: 8000 }), tap(selector, 0)]);
+    await chooser.accept([file]);
+    await s.settle(200);
+  };
+  return { step, blur, top, down, tap, choose };
 }
 
 async function seek(t, frame) {
@@ -146,13 +151,10 @@ async function seek(t, frame) {
       await s.type('#js-q-note', 'I have led a youth ministry of sixty students for six years, and trained its volunteer leaders.\nI would be glad to talk.');
       await w.blur();
     });
-    await w.step('apply-resume', 'Chose a résumé file, Hannah Whitfield.pdf.', async () => { await s.choose('#js-file', resume); await w.blur(); });
+    await w.step('apply-resume', 'Chose a résumé file, Hannah Whitfield.pdf.', async () => { await w.choose('#js-file', resume); await w.blur(); });
     if (await w.down(3000)) await w.step('apply-foot', 'Scrolled to the end.');
-    if (await s.exists('[data-act="apply-agree"]')) {
-      await w.step('apply-agreed', 'Pressed the tick box under the statement of faith.', () => s.press('[data-act="apply-agree"]', { wait: 200 }));
-    }
-    await w.step('sent', 'Pressed the send button.', async () => {
-      await s.press('#js-send-application', { wait: 300 });
+    await w.step('sent', `Pressed ${await s.text('#js-send-application')}.`, async () => {
+      await w.tap('#js-send-application', 300);
       await s.until(() => window.__probe().step === 'sent', 'the application to be sent');
     });
     if (await s.exists('#js-apply-done')) await w.step('board-after', 'Pressed the button under the confirmation.', () => s.press('#js-apply-done', { wait: 600 }));
@@ -174,9 +176,9 @@ async function seek(t, frame) {
       await s.page.keyboard.type(' I can start in January.', { delay: 0 });
       await w.blur();
     });
-    await w.step('edit-saved', 'Pressed Save changes.', async () => {
-      await s.press('#js-sent-save', { wait: 300 });
-      await s.until('#js-sent-said', 'the change to be saved');
+    await w.step('edit-sent', 'Pressed Send changes.', async () => {
+      await w.tap('#js-sent-save', 300);
+      await s.until('#js-sent-said', 'the changes to be sent');
     });
     if (await w.down(3000)) await w.step('applied-foot', 'Scrolled to the end.');
     await w.step('board-signed-in', 'Pressed Steeple at the top left.', async () => { await s.press('.js-wordmark', { wait: 600 }); });

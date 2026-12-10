@@ -1907,8 +1907,17 @@ button.js-band:hover .js-disc {
   line-height: 1.5;
 }
 
-.js-agree .js-check {
-  margin-top: 16px;
+/* The statement a role asks applicants to agree with, between what is sent and the press that agrees to it. */
+.js-agree {
+  margin-top: 12px;
+}
+
+.js-agree:focus {
+  outline: none;
+}
+
+.js-agree .js-statement__who {
+  margin-bottom: 0;
 }
 
 .js .js-apply__sent {
@@ -1951,6 +1960,10 @@ button.js-band:hover .js-disc {
 }
 
 .js-page__row--go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
   margin-top: 24px;
 }
 
@@ -3171,10 +3184,14 @@ a.js-viewer__save {
   display: none;
 }
 
-.js .js-saved--steps {
-  min-height: 1.4em;
-  padding: 2px var(--gutter) 0 calc(var(--gutter) + 38px);
+/* On desktop "Draft saved" is on the line of the form's title, at the column's right. */
+.js-office__titled {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
+
 
 .js .js-step__count {
   display: none;
@@ -3203,6 +3220,10 @@ a.js-viewer__save {
 
 .js-step__go .pill {
   min-width: 9rem;
+}
+
+.js-step__back--held {
+  display: none;
 }
 
 .js .js-step__problem {
@@ -3525,6 +3546,19 @@ button.js-steps__row:hover .js-steps__name {
   margin-top: 8px;
 }
 
+/* The facts a block holds follow its own lines (the role's title and place, the organization's name and kind) a little apart. */
+.js .js-review__block .js-role__head + .js-facts {
+  margin-top: 12px;
+}
+
+.js .js-review__kind:has(+ .js-facts) {
+  margin-bottom: 4px;
+}
+
+.js .js-review__kind + .js-facts + p {
+  margin-top: 4px;
+}
+
 .js-needs {
   margin-top: 24px;
   padding: 12px 16px 10px;
@@ -3560,8 +3594,16 @@ button.js-steps__row:hover .js-steps__name {
     background: var(--paper);
   }
 
+  /* Back at the left, the way on at the right and the larger target; a step with no Back keeps its room (design §17.17). */
   .js-step__go .pill {
     flex: 1;
+    order: 1;
+  }
+
+  .js-step__back--held {
+    display: inline-flex;
+    align-items: center;
+    visibility: hidden;
   }
 
   .js-root[data-keyboard] .js[data-screen='post'] .js-step__go {
@@ -3618,7 +3660,7 @@ button.js-steps__row:hover .js-steps__name {
 
 /* "Fill in from a link" at the top of the first step, and the link box it opens in place. */
 .js-fill {
-  margin: 2px 0 0 -12px;
+  margin: 2px 0 6px -12px;
 }
 
 .js-sheet.is-past-fill .js-fill:not(.is-open, :focus-within) {
@@ -3630,6 +3672,8 @@ button.js-steps__row:hover .js-steps__name {
   color: var(--sage-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
+  line-height: 1.45;
+  text-wrap: balance;
 }
 
 /* On the posting form and Review the control that opens the statement is drawn as the form's other text links. */
@@ -4074,6 +4118,17 @@ button.js-steps__row:hover .js-steps__name {
   color: var(--ink-soft);
 }
 
+/* One fact to a line; the small gap keeps a fact that wraps from reading as two. */
+.js-applied__line,
+.js-row__line {
+  display: block;
+}
+
+.js-applied__line + .js-applied__line,
+.js-row__line + .js-row__line {
+  margin-top: 3px;
+}
+
 .js-sent__acts {
   display: flex;
   flex-wrap: wrap;
@@ -4323,9 +4378,26 @@ button.js-steps__row:hover .js-steps__name {
   margin-top: 18px;
 }
 
+/* Both wordings share one cell, the one not said held unseen, so the label's room is the longer one's from the start. */
 .js .js-markrow__who {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 6.75rem;
   font-size: 13px;
+  line-height: 1.4;
   color: var(--ink-soft);
+}
+
+.js-markrow__say {
+  grid-area: 1 / 1;
+}
+
+.js-markrow__say.is-held {
+  visibility: hidden;
+}
+
+.js-markrow__part {
+  display: inline-block;
 }
 
 .js-marks {
