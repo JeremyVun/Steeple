@@ -37,7 +37,7 @@ export function officePane(hasSheet) {
 /** @returns {{head:string, list:string, key?:string, sync?:(el:HTMLElement)=>void}} */
 export function officeLeft() {
   if (S.screen === 'post') return postLeft();
-  return S.screen === 'posted' ? postedLeft(signIn.ready()) : appliedLeft(signIn.ready());
+  return S.screen === 'posted' ? postedLeft(signIn.ready()) : appliedLeft(signIn.ready(), ['unknown', 'checking'].includes(signIn.state()));
 }
 
 /**

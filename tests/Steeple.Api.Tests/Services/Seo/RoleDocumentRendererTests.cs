@@ -318,6 +318,23 @@ public class RoleDocumentRendererTests
     }
 
     [Theory]
+    [InlineData("Lead us.\nDuties\n- one\n\nBenefits\nHealth cover.", "<p>Lead us.</p><h3>Duties</h3><ul><li>one</li></ul><h3>Benefits</h3><p>Health cover.</p>")]
+    [InlineData("Lead us.\nDuties\n- one\nBenefits:\nHealth cover.", "<p>Lead us.</p><h3>Duties</h3><ul><li>one</li></ul><h3>Benefits</h3><p>Health cover.</p>")]
+    [InlineData("Lead us.\nDuties\n- one\n\nHealth cover.\nShort line\nMore.", "<p>Lead us.</p><h3>Duties</h3><ul><li>one</li></ul><p>Health cover.</p><p>Short line</p><p>More.</p>")]
+    [InlineData("Lead us.\nDuties\n- one\n\nForty-one characters make this line too long\nMore.", "<p>Lead us.</p><h3>Duties</h3><ul><li>one</li></ul><p>Forty-one characters make this line too long</p><p>More.</p>")]
+    [InlineData("Lead us.\nDuties\n- one\n\nCome and see!\nMore.", "<p>Lead us.</p><h3>Duties</h3><ul><li>one</li></ul><p>Come and see!</p><p>More.</p>")]
+    [InlineData("Lead us.\nDuties\n- one\n\nGod bless", "<p>Lead us.</p><h3>Duties</h3><ul><li>one</li></ul><p>God bless</p>")]
+    [InlineData("Benefits\n\nHealth cover.\n\nPerks\nA parsonage.", "<p>Benefits</p><p>Health cover.</p><p>Perks</p><p>A parsonage.</p>")]
+    public void In_a_text_with_a_list_heading_a_short_line_alone_above_a_paragraph_is_a_heading_too(string summary, string expected)
+    {
+        var role = RoleFixtures.Role() with { Summary = summary, HoursNote = null };
+
+        var description = RoleFixtures.Posting(RoleFixtures.Render(role)).GetProperty("description").GetString();
+
+        Assert.Equal(expected, description);
+    }
+
+    [Theory]
     [InlineData("- one")]
     [InlineData("– one")]
     [InlineData("— one")]

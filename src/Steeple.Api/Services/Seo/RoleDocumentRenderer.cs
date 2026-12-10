@@ -340,14 +340,18 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
     /// <summary>
     /// Each line of a summary is a paragraph, a run of list items is one list, and a short line
     /// just above a list is its heading. An item is a line that starts with a bullet (-, –, —, •,
-    /// ·, *) or one to three digits and . or ), then a space; the marker is dropped. The job site's
-    /// summaryHTML reads it the same way. <paramref name="panel"/> adds the role panel's classes.
+    /// ·, *) or one to three digits and . or ), then a space; the marker is dropped. In a text that
+    /// has such a heading, a line of 40 characters or fewer standing alone above a paragraph is a
+    /// heading too (<see cref="StandsAlone"/>). The job site's summaryHTML reads it the same way.
+    /// <paramref name="panel"/> adds the role panel's classes.
     /// </summary>
     private static void AppendSummary(StringBuilder html, string? summary, bool panel)
     {
         var items = new List<string>();
         var start = html.Length;
         var rows = (summary ?? "").Split('\n').Select(raw => raw.Trim()).ToArray();
+        string? NextOf(int at) => rows.Skip(at + 1).FirstOrDefault(one => one.Length > 0);
+        var headed = rows.Select((row, at) => row.Length > 0 && !ListItem().IsMatch(row) && HeadsList(row, NextOf(at))).Any(yes => yes);
         for (var at = 0; at < rows.Length; at++)
         {
             var row = rows[at];
@@ -364,8 +368,8 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
                 continue;
             }
 
-            var next = rows.Skip(at + 1).FirstOrDefault(one => one.Length > 0);
-            if (row.Length <= 60 && !".!?,;".Contains(row[^1]) && next is not null && ListItem().IsMatch(next))
+            var next = NextOf(at);
+            if (HeadsList(row, next) || (headed && StandsAlone(row, at > 0 ? rows[at - 1] : null, next)))
             {
                 html.Append(panel ? "<h3 class=\"js-role__subhead\">" : "<h3>").Append(Text(row.TrimEnd(':'))).Append("</h3>");
             }
@@ -380,6 +384,14 @@ public sealed partial class RoleDocumentRenderer : IRoleDocumentRenderer
 
     [GeneratedRegex(@"^(?:[-–—•·*]|[0-9]{1,3}[.)])\s+(.+)$")]
     private static partial Regex ListItem();
+
+    private static bool HeadsList(string row, string? next) =>
+        row.Length <= 60 && !".!?,;".Contains(row[^1]) && next is not null && ListItem().IsMatch(next);
+
+    /// <summary>A short line on its own after a blank line or a list, with a paragraph after it ("Benefits" above its text).</summary>
+    private static bool StandsAlone(string row, string? before, string? next) =>
+        row.Length <= 40 && !".!?,;".Contains(row[^1]) && before is not null && (before.Length == 0 || ListItem().IsMatch(before))
+        && next is not null && !ListItem().IsMatch(next);
 
     private static void AppendList(StringBuilder html, IReadOnlyList<string> items, bool panel)
     {

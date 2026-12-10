@@ -31,7 +31,7 @@ export function mapOverHTML(m) {
   let card = '';
   if (isPhone()) {
     /* A pressed mark's roles, in a sheet at the map's foot; the map stays where it is. */
-    const close = '<button type="button" class="js-iconbtn" id="js-mapcard-close" data-act="where-out" aria-label="Close">' + ICON.x + '</button>';
+    const close = '<button type="button" class="js-iconbtn" id="js-mapcard-close" data-act="sheet-close" aria-label="Close">' + ICON.x + '</button>';
     if (S.mapSheet && (isTowns() || (S.where.kind === 'place' && !isHome()))) {
       const here = m.here;
       card = here.length === 1

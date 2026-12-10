@@ -388,7 +388,7 @@ async function journey(t, frame, wantsFaith) {
     if (t.ok(!!mail, `${f}: Steeple emails the account's address "Application sent: {role} at {organization}"`)) {
       const links = mail.textBody.match(/https?:\/\/\S+/g) ?? [];
       const leadsTo = (link) => { const url = new URL(link); return url.searchParams.get('goto') ?? url.pathname; };
-      t.eq(links.map(leadsTo), [`/role/${role.slug}`], `${f}: with one link, which leads to the role`);
+      t.eq(links.map(leadsTo), [`/applied?role=${role.slug}`], `${f}: with one link, which leads to the application (design §17.23 S4)`);
     }
 
     const events = await s.events();
@@ -471,9 +471,9 @@ async function journey(t, frame, wantsFaith) {
 
     other.expect(/status of 409/);
     await other.press('#js-send-application', { wait: 300 });
-    await other.until(isSent, 'the second application to be refused');
-    t.eq([await other.text('#js-sheet .js-h1'), await sentShown(other)], ['Application sent', { note: NOTE, file: 'Suite Resume.pdf', inputs: 0, box: true }],
-      `${f}: a second application the API answers "already applied" shows "Application sent" with what the first one sent`);
+    await other.until(isSent, 'the second application to replace the first');
+    t.eq([await other.text('#js-sheet .js-h1'), await sentShown(other)], ['Application sent', { note: 'A second copy of the same application.', file: 'Suite Resume.pdf', inputs: 0, box: true }],
+      `${f}: a second application the API answers "already applied" replaces the first with what is on its screen and shows it (design §17.23 S13)`);
     t.eq((await api('GET', '/me/job-applications', { token: (await person(email, name)).token })).body.items.length, 1, `${f}: the API holds one application, not two`);
     await other.close();
   } finally {

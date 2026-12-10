@@ -24,6 +24,7 @@ import * as signIn from './signIn.js';
 
 export const TOO_LARGE = 'That file is over 5 MB. Choose a smaller one.';
 const NOT_A_DOCUMENT = 'That file isn’t a PDF or Word document.';
+const EMPTY = 'That file is empty.';
 const MAX_BYTES = 5 * 1024 * 1024;
 /* The first bytes of a PDF, of a .docx (a zip) and of a .doc (a compound file), as the API reads them. */
 const KINDS = [[0x25, 0x50, 0x44, 0x46, 0x2d], [0x50, 0x4b, 0x03, 0x04], [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]];
@@ -117,6 +118,20 @@ session.onSessionChange((held, reason) => {
     if (S.apply) Object.assign(S.apply, blank(S.apply.roleId));
   }
 });
+
+/** Whether this tab holds an application begun and not sent (a note, a name, another reply address or a file), which signing out would drop. */
+export function unsaved() {
+  const user = session.currentUser();
+  if (!user) return false;
+  const a = S.apply;
+  if (a && !a.sent && a.userId === user.id && (a.file || ['name', 'note'].some((id) => String(a.answers[id] ?? '').trim())
+    || (a.emailOpen && String(a.answers.replyEmail ?? '').trim() !== (user.email ?? '')))) return true;
+  try {
+    return Object.keys(window.sessionStorage).some((key) => key.startsWith(KEPT) && readKept(key)?.userId === user.id);
+  } catch {
+    return false;
+  }
+}
 
 /** After the application for a role has gone, its address offers the form again. */
 export function forgetSent(slug) {
@@ -314,7 +329,9 @@ function firstError(a) {
   if (!first) return;
   const el = document.getElementById(first.kind === 'file' ? (a.file ? 'js-file-remove' : 'js-file') : 'js-q-' + first.id);
   if (!el) return;
-  el.scrollIntoView({ block: 'center' });
+  // A field already on screen is not scrolled to: on a phone the nudge left the header's top edge cut.
+  const box = el.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > window.innerHeight) el.scrollIntoView({ block: 'center' });
   el.focus({ preventScroll: true });
 }
 
@@ -337,6 +354,7 @@ function check(a, j, user) {
 
 /* A résumé the API would refuse, judged as it is chosen: its size, then its first bytes. */
 export async function refusal(file) {
+  if (!file.size) return EMPTY;
   if (file.size > MAX_BYTES) return TOO_LARGE;
   let head;
   try {
@@ -362,6 +380,44 @@ export function install(page) {
     page.commit('replace', { sheetTop: true });
     window.scrollTo(0, 0);
     document.getElementById('js-sent-title')?.focus({ preventScroll: true });
+  }
+
+  /* The screen's own parts, as sent on applying and on replacing. */
+  function parts(a, j, user) {
+    const form = new FormData();
+    questions(j, user).forEach((q) => {
+      if (q.kind === 'file' || q.kind === 'agree') return;
+      if (PARTS.includes(q.id)) form.append(q.id, String(a.answers[q.id] ?? '').trim());
+    });
+    form.append('resume', a.file, a.file.name);
+    return form;
+  }
+
+  const onScreen = (held, a) => held.note === String(a.answers.note ?? '').trim()
+    && held.replyEmail === String(a.answers.replyEmail ?? '').trim() && held.resume?.fileName === a.file?.name;
+
+  /* This role was applied for already, from another tab: Send replaces that application with what is on this
+     screen, as "Send changes" would. One the screen itself sent (its answer lost) is shown as it is. */
+  async function replace(a) {
+    await loadAccount();
+    if (S.screen !== 'apply' || S.apply !== a) return;
+    const held = account.status === 'ready' ? appliedTo(a.roleId) : null;
+    const user = session.currentUser();
+    if (!held || !user || !a.file) {
+      a.sending = false;
+      a.problem = 'Couldn’t send your application. Try again in a moment.';
+      page.render();
+      return;
+    }
+    if (onScreen(held, a)) { sent(held); return; }
+    a.sending = true;
+    page.render();
+    try {
+      sent(await jobsApi.changeApplication(held.id, parts(a, job(a.roleId), user)));
+    } catch (error) {
+      a.sending = false;
+      refused(error);
+    }
   }
 
   async function send() {
@@ -403,7 +459,10 @@ export function install(page) {
       if (lost(error)) {
         await loadAccount();
         const found = account.status === 'ready' ? appliedTo(a.roleId) : null;
-        if (found && S.apply === a) { sent(found); return; }
+        if (found && S.apply === a) {
+          if (onScreen(found, a)) sent(found); else void replace(a);
+          return;
+        }
       }
       a.sending = false;
       refused(error);
@@ -439,11 +498,13 @@ export function install(page) {
       firstError(a);
       return;
     }
-    if (error?.code === 'already_applied' || error?.code === 'own_role') {
+    if (error?.code === 'already_applied') {
+      void replace(a);
+      return;
+    }
+    if (error?.code === 'own_role') {
       void loadAccount().then(() => {
-        if (S.screen !== 'apply' || S.apply !== a) return;
-        const made = error.code === 'already_applied' ? appliedTo(a.roleId) : null;
-        if (made) sent(made); else page.toRole(a.roleId);
+        if (S.screen === 'apply' && S.apply === a) page.toRole(a.roleId);
       });
       return;
     }

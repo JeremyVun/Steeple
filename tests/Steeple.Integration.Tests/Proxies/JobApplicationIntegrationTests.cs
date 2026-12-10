@@ -120,7 +120,7 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
     }
 
     [Fact]
-    public async Task Application_EmailsTheApplicantsAccountAddress_InItsTransaction_WithALinkToTheRoleAndNothingPrivate()
+    public async Task Application_EmailsTheApplicantsAccountAddress_InItsTransaction_WithALinkToTheApplicationAndNothingPrivate()
     {
         var owner = await NewAccountAsync();
         var seeker = await NewAccountAsync("Ruth Seeker");
@@ -140,7 +140,7 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         var body = mail.GetProperty("textBody").GetString()!;
         Assert.StartsWith($"You applied for Organist at {organization} on ", body);
         Assert.Contains($"{organization} has your note and résumé. If they want to talk, they will email ruth@elsewhere.example.", body);
-        Assert.EndsWith($"\n\nSee what you sent on Steeple: https://jobs.steeple.example/?goto=%2Frole%2F{job.Slug}", body);
+        Assert.EndsWith($"\n\nSee what you sent on Steeple: https://jobs.steeple.example/?goto=%2Fapplied%3Frole%3D{job.Slug}", body);
         Assert.DoesNotContain("I would like to apply.", row.PayloadJson);
         Assert.DoesNotContain("cv.pdf", row.PayloadJson);
     }

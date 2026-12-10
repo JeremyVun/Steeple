@@ -9,7 +9,9 @@ import * as jobsApi from '../data/jobsApi.js';
 import { S } from '../state.js';
 import { accountButtonId, signInLinkId, standing } from './header.js';
 import { ICON } from './icons.js';
+import * as apply from './apply.js';
 import * as post from './post.js';
+import * as sent from './sent.js';
 import * as signIn from './signIn.js';
 
 const focus = (id) => { document.getElementById(id)?.focus({ preventScroll: true }); };
@@ -122,7 +124,7 @@ export function install(page) {
         focus(standing() === 'in' ? accountButtonId() : signInLinkId());
       },
       'sign-out': () => {
-        const losing = post.unsaved();
+        const losing = post.unsaved() || (apply.unsaved() ? 'apply' : sent.unsaved() ? 'change' : null);
         if (!losing) { void signOut(); return; }
         S.accountAsk = losing;
         page.render();

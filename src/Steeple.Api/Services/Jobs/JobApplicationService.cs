@@ -124,7 +124,7 @@ public sealed class JobApplicationService(
                     {
                         await emails.EnqueueAsync(
                             applicant.Email, NotificationType.JobApplicationSent, SentEmail(application, job),
-                            $"/role/{job.Slug}", id, ct).ConfigureAwait(false);
+                            $"/applied?role={job.Slug}", id, ct).ConfigureAwait(false);
                     }
                 },
                 ct).ConfigureAwait(false);
