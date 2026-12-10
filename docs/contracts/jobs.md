@@ -619,6 +619,11 @@ provider's order.
 - Nothing is stored and nothing is cached: each call is one `IGeocodingGateway.AutocompleteAsync`
   call restricted to the United States (`api-ports.md`). The page asks 250 ms after the last
   keystroke, from three characters, which with the limit above bounds the bill.
+- With `Geocoding:Mode` `apple` the call is `searchAutocomplete` with `resultTypeFilter=address`,
+  which Apple's reference (`SearchACResultType`, read 2026-12-10) defines as "a street address,
+  suburb, city, state, or country": towns come back as well as addresses, and a state or a
+  country has no town and is left out. Not yet seen against the live provider from this
+  endpoint; the first signed-in post on production is that check.
 - With the Development stub geocoder the rows come from a fixed list of nine street addresses
   and ten towns in Virginia, DC and Maryland (`StubGeocodingGateway.JobBoardPlaces`), matched
   when the row's words contain the words typed, ignoring case and punctuation. The browser
