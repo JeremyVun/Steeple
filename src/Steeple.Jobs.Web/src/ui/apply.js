@@ -220,7 +220,7 @@ function emailHTML(j) {
       + '<button type="button" class="js-textbtn js-sees__change" id="js-change-email" data-act="apply-email">Use another email for this application</button>';
   }
   return '<p class="js-sees">' + esc(j.employer) + ' sees your name, email address, note and résumé. Nothing else.</p>'
-    + '<label class="js-label js-label--tight" for="js-q-replyEmail">' + esc(q.ask) + '</label>'
+    + '<label class="js-label" for="js-q-replyEmail">' + esc(q.ask) + '</label>'
     + '<input class="js-input" type="email" id="js-q-replyEmail" data-apply="replyEmail" autocomplete="email" inputmode="email"'
     + ' aria-describedby="js-err-replyEmail" value="' + esc(a.answers.replyEmail || '') + '">' + errorSlot('replyEmail');
 }

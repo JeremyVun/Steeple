@@ -1825,6 +1825,8 @@ GROUPS.twoTabs = async (t) => {
     // Opening an edit reads the role again: tab one's list was read before tab two saved, its edit is not that old.
     await b.page.close();
     await a.page.bringToFront();
+    // A tab shown again reads its roles and its list (design §17.24 E14); that read is not the edit's.
+    await a.settle(800);
     const sentByOne = [];
     a.page.on('request', (req) => { if (req.method() === 'PATCH') sentByOne.push(JSON.parse(req.postData())); });
     const reads = countReads(a);
@@ -3873,6 +3875,7 @@ GROUPS.stepBar = async (t) => {
     return {
       step: window.__probe().step, next: r(document.getElementById('js-next')), say: document.getElementById('js-next')?.innerText, back: r(document.getElementById('js-prev')),
       backSays: document.getElementById('js-prev')?.innerText ?? null, bar: r(go), pad: go ? parseFloat(getComputedStyle(go).paddingLeft) : null,
+      backWords: document.getElementById('js-prev') ? parseFloat(getComputedStyle(document.getElementById('js-prev')).paddingLeft) : null,
       held: [...document.querySelectorAll('.js-step__back--held')].map((el) => [el.getAttribute('aria-hidden'), el.tagName, el.tabIndex]),
     };
   });
@@ -3909,8 +3912,8 @@ GROUPS.stepBar = async (t) => {
       if (s.phone) {
         t.eq(seen.map((one) => [one.next.left, one.next.width]), seen.map(() => [first.next.left, first.next.width]),
           `${f}: Next (and Publish) keeps its left edge and width on every step, step 1 with no Back included`, seen.map((one) => one.next));
-        t.ok(seen.slice(1).every((one) => one.back.right <= one.next.left && Math.abs(one.back.left - one.bar.left - one.pad) <= 1 && Math.abs(one.bar.right - one.pad - one.next.right) <= 1),
-          `${f}: Back at the left of the bar, the way on at its right`, second);
+        t.ok(seen.slice(1).every((one) => one.back.right <= one.next.left && Math.abs(one.back.left + one.backWords - one.bar.left - one.pad) <= 1 && Math.abs(one.bar.right - one.pad - one.next.right) <= 1),
+          `${f}: Back at the left of the bar, its words on the gutter as a back link's are (design §17.20), the way on at its right`, second);
         t.ok(seen.slice(1).every((one) => one.next.width >= 2 * one.back.width && one.next.height >= one.back.height - 1 && one.back.height >= 44),
           `${f}: the way on the larger target, Back still a full one`, second);
         await s.save('19i-bar-review');

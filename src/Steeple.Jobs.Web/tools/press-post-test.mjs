@@ -506,6 +506,18 @@ const groups = {
       await h.press('#js-prev', { wait: 400 });
       await h.onStep('role');
       t.eq(await h.text('#js-next'), 'Back to review', `${frame}: Back from there keeps the way to Review`);
+      await h.next();
+      await h.onStep('review');
+      h.s.rules.push({
+        match: (url, req) => /\/api\/v1\/jobs$/.test(new URL(url).pathname) && req.method() === 'POST', once: true,
+        answer: { status: 422, contentType: 'application/problem+json', body: JSON.stringify({ status: 422, code: 'validation_failed', errors: { title: ['Enter the role’s title.'] } }) },
+      });
+      h.s.expect(/status of 422/);
+      await h.next();
+      await h.onStep('role');
+      t.eq(await h.text('#js-next'), 'Back to review', `${frame}: a step a refused Publish opened leads back to Review too`);
+      await h.next();
+      t.eq(await h.step(), 'review', `${frame}: in one press`);
       await h.close();
     }
   },

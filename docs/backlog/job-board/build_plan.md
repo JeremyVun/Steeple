@@ -1403,6 +1403,23 @@ Two agents, one after the other, both Opus (visual work).
   apply 1,402 (all but `hold`), probe 179, post 1,977, all green.
 - **19l-B.** The same review of the employer's side (posting steps, Review, Published, roles
   posted, an application, the account menu, dialogs). `post-test`, `botcheck-test` green.
+  **19l-B done [x]** (11 December): every screen captured at 1440 and 390 (143 final frames,
+  spot checks at 1024 and 360) and measured, not eyeballed; one frame for every screen (text
+  on the gutter across and down, back links overhanging by their padding: `web-jobs.md`, One
+  frame for every screen); the form rhythm with no tight label, controls 48, ticks 24 apart;
+  Review, Published, the posted role, the application and the withdraw question onto the
+  scales; scroll padding and scroll margin now checked by `tokens-check` (three commented
+  exceptions). On a fresh database, one suite at a time: press 340, press-post 380,
+  press-posted 232, post 2,113 with 1 red (`twoTabs`, red the same on the untouched base
+  commit: the reads added in 0935467 exceed its budget of three), apply 1,443 (with `hold`),
+  browse 3,241 (with `image`), probe 210 (with `address`). `post` `stepBar` updated to the
+  frame: Back's words, not its box, on the bar's gutter. `botcheck-test` not run: only the
+  dev sign-in form's labels changed, which production does not build. Captures and before
+  and after measures in `src/Steeple.Jobs.Web/runs/19l-b/`.
+  **After it, on merged `main`** (11 December): `twoTabs` now waits for the read a shown tab
+  makes (E14) before counting; `botcheck-test` run in full bar `blocked`: `pages,stories` 167,
+  `failing,spent,field` 382, green once a step that a refused Publish opened led back to
+  Review in one press (design §17.24 E8).
 - **19l-B runs after phase 19m is merged**, since 19m changes the posting form.
 - **Then:** all gates on fresh databases, the orchestrator's own review of every frame of
   both walks, phase 19n's second pass, the captures to the owner, and a deploy on his word.

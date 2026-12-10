@@ -112,7 +112,7 @@ export function rowsHTML(spec, typed, active) {
  */
 export function comboHTML(spec, shown, error) {
   const id = 'js-f-' + spec.field;
-  return '<label class="js-label js-label--tight" for="' + id + '">' + esc(spec.label) + '</label>'
+  return '<label class="js-label" for="' + id + '">' + esc(spec.label) + '</label>'
     + '<div class="js-combo">'
     + '<input class="js-input js-combo__input' + (spec.search ? ' js-combo__input--search' : '') + '" id="' + id + '" data-combo="' + spec.field + '" type="text" role="combobox" '
     + 'aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-list" autocomplete="off" spellcheck="false" '

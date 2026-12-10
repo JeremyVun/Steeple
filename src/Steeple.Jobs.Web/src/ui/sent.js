@@ -172,7 +172,7 @@ function emailHTML(application, e) {
       + '<button type="button" class="js-textbtn js-sees__change" id="js-c-email" data-act="sent-email"' + of(e) + '>Use another email for this application</button>';
   }
   return '<p class="js-sees">' + replacesSentence(application) + '</p>'
-    + '<label class="js-label js-label--tight" for="js-c-replyEmail">' + esc(ASK.replyEmail.ask) + '</label>'
+    + '<label class="js-label" for="js-c-replyEmail">' + esc(ASK.replyEmail.ask) + '</label>'
     + '<input class="js-input" type="email" id="js-c-replyEmail" data-change="replyEmail"' + of(e) + ' autocomplete="email" inputmode="email"'
     + invalid('replyEmail', e) + ' value="' + esc(e.answers.replyEmail) + '">' + errorSlot('replyEmail', e);
 }

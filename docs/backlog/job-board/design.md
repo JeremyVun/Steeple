@@ -2061,6 +2061,11 @@ tightened off them to get the old counts back. `browse-test` holds 8, 7 and 5.
 edge (the pane's gutter) and the same place for its back or close link. The role page and
 the apply form differ by 24 across and 4 down today.
 
+**Settled after 19l-B (11 December).** Review has one title, its own; the role's title in the
+preview under it stands at the organization's size (22), so two headings never compete. A
+tick box's border is the field edge, the same as every other control. Under 860 wide, an
+application's date stands under the applicant's name instead of beside it.
+
 ### 17.21 What the owner found on the live posting form (phase 19m)
 
 His words are in `docs/JOB_BOARD_DESIGN.md`, "On the live posting form — 10 December 2026".
@@ -2262,7 +2267,8 @@ first).
   and brings the offer back. Still one import at a time (§17.17).
 - **E7** "Your account is deleted" closes only by its own button; a press outside does nothing.
 - **E8** A step opened from Review's "Edit" returns with one press: its main button is
-  **Back to review**, for a new role as for a published one.
+  **Back to review**, for a new role as for a published one. A step that a refused Publish
+  opened is the same: fix the field, one press, Review.
 - **E9** Whatever takes the keyboard's focus is scrolled clear of the pinned bar.
 - **E10** On a phone a finger on an open list scrolls the page once the list is at its end.
 - **E11** After a choice by Enter, typing replaces the choice (its text is selected, as after

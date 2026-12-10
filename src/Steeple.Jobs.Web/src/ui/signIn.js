@@ -107,9 +107,9 @@ function devForm() {
   if (!DEV) return '';
   return '<form class="js-devsign" id="js-devsign" novalidate>'
     + '<p class="js-devsign__title">Development sign-in</p>'
-    + '<label class="js-label js-label--tight" for="js-devsign-email">Email address</label>'
+    + '<label class="js-label" for="js-devsign-email">Email address</label>'
     + '<input class="js-input" id="js-devsign-email" type="email" autocomplete="off" placeholder="you@example.org">'
-    + '<label class="js-label js-label--tight" for="js-devsign-name">Name</label>'
+    + '<label class="js-label" for="js-devsign-name">Name</label>'
     + '<input class="js-input" id="js-devsign-name" type="text" autocomplete="off">'
     + '<button type="submit" class="pill js-pill" id="js-devsign-go">Sign in</button></form>';
 }

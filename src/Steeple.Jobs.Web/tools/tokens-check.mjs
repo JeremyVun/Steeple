@@ -1,4 +1,4 @@
-// Fails on a font size, line height, padding, margin or gap that is not on the design
+// Fails on a font size, line height, padding, margin, gap or scroll padding or margin that is not on the design
 // system's scales (src/styles/tokens.css). A raw value passes only with a comment on the
 // line above it giving the reason; those are counted and printed.
 
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHEETS = ['tokens.css', 'base.css', 'app.css', 'devsign.css'].map((f) => join(root, 'src/styles', f));
 
-const SPACING_PROP = /^(?:(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?|gap|row-gap|column-gap)$/;
+const SPACING_PROP = /^(?:(?:scroll-)?(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?|gap|row-gap|column-gap)$/;
 const SIZE_VARS = new Set(['--touch-target', '--control-height']);
 
 function declarations(file) {

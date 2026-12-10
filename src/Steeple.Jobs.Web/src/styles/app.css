@@ -201,9 +201,10 @@
   display: block;
 }
 
+/* Text stands on the gutter, across and down; a back or close link's box reaches past it by its own padding (design §17.20). */
 .js-pane {
   max-width: 62rem;
-  padding: var(--space-2) var(--space-12) var(--space-12);
+  padding: var(--space-3) var(--gutter) var(--space-12);
 }
 
 /* An open role is a panel beside the list. The map stays where it was, in view
@@ -225,10 +226,6 @@
     overflow-x: hidden;
   }
 
-  .js[data-kind='role'] .js-pane {
-    padding: 0 var(--gutter) var(--space-12);
-  }
-
   .js[data-kind='role'] .js-pane:has(> .js-role > .js-role__top) {
     padding-top: 0;
   }
@@ -239,7 +236,7 @@
     top: 0;
     z-index: 2;
     margin: 0 calc(-1 * var(--gutter));
-    padding: var(--space-1) var(--gutter) var(--space-4);
+    padding: var(--space-3) var(--gutter) var(--space-4);
     border-bottom: 1px solid transparent;
     background: var(--sheet);
   }
@@ -272,7 +269,7 @@
      The API's printed page has the same markup, so it is placed by this rule too. */
   .js[data-kind='role'] .js-role__top .js-share {
     position: absolute;
-    top: var(--space-1);
+    top: var(--space-3);
     right: calc(var(--gutter) - var(--space-3));
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
@@ -912,6 +909,7 @@
 
 /* A row the keyboard or a script scrolls to stops below its place's pinned heading, not under it. */
 .js-listwrap .js-row {
+  /* the heading's own height, which is not a spacing */
   scroll-margin-top: var(--band);
 }
 
@@ -1410,7 +1408,7 @@ button.js-band:hover .js-disc {
 
 .js[data-screen='posted'] .js-backrow--office {
   display: block;
-  padding-top: var(--space-2);
+  padding-top: var(--space-3);
 }
 
 .js-backrow--office .js-back {
@@ -1418,7 +1416,7 @@ button.js-band:hover .js-disc {
 }
 
 .js[data-screen='applied'] .js-backrow--office {
-  padding-top: var(--space-2);
+  padding-top: var(--space-3);
 }
 
 .js-back {
@@ -1705,7 +1703,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-page--top {
-  padding-top: var(--space-5);
+  padding-top: var(--space-3);
 }
 
 .js .js-h1 {
@@ -1734,6 +1732,11 @@ button.js-band:hover .js-disc {
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-6);
+}
+
+/* A pill beside the primary stands as tall as it. */
+.js .js-page__row--pair .pill {
+  min-height: var(--control-height);
 }
 
 .js-page > .pill {
@@ -1823,10 +1826,6 @@ button.js-band:hover .js-disc {
   color: var(--ink);
 }
 
-.js .js-label--tight {
-  margin-top: var(--space-3);
-}
-
 .js-input {
   display: block;
   width: 100%;
@@ -1838,6 +1837,13 @@ button.js-band:hover .js-disc {
   color: var(--ink);
   font-size: var(--text-body);
   line-height: var(--lead-body);
+}
+
+input.js-input,
+select.js-input {
+  height: var(--control-height);
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .js-input::placeholder {
@@ -1922,14 +1928,17 @@ button.js-band:hover .js-disc {
 
 /* the left column when it is not the list of roles */
 
+/* The column's title stands 24 under the bar, on the line of the pane's title beside it (design §17.20). */
 .js-head--office {
+  padding-top: var(--space-6);
   padding-bottom: var(--space-3);
 }
 
+.js-head--office:has(> .js-backrow--office) {
+  padding-top: 0;
+}
+
 .js .js-office__title {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-height);
   font-family: var(--serif);
   font-size: var(--text-headline);
   line-height: var(--lead-headline);
@@ -2108,8 +2117,8 @@ button.js-band:hover .js-disc {
   gap: var(--space-3);
   width: 100%;
   min-height: var(--control-height);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line-strong);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius-input);
   background: var(--card);
   color: var(--ink);
@@ -2154,12 +2163,18 @@ button.js-band:hover .js-disc {
 
 .js-role--preview {
   max-width: 37.5rem;
-  padding-top: var(--space-1);
+}
+
+/* Review has one title, its own; the role's stands at the organization's size under it. */
+.js .js-role--preview .js-role__title {
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
+  letter-spacing: -0.006em;
 }
 
 
 .js-preview {
-  margin-top: var(--space-4);
+  margin-top: var(--space-6);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-input);
   background: var(--paper);
@@ -2173,7 +2188,11 @@ button.js-band:hover .js-disc {
 /* applications */
 
 .js-inbox {
-  padding-top: var(--space-5);
+  padding-top: var(--space-3);
+}
+
+.js-inbox:has(> .js-appbar:first-child) {
+  padding-top: 0;
 }
 
 .js .js-apps {
@@ -2182,8 +2201,17 @@ button.js-band:hover .js-disc {
   list-style: none;
 }
 
+/* Under a screen's title its one line of what it is sits 8 below, as under the role's title; what follows a role's buttons, list or sentence, starts 24 below them. */
+.js .js-inbox > .js-h1 + .js-lead {
+  margin-top: var(--space-2);
+}
+
+.js .js-inbox__acts + .js-lead {
+  margin-top: var(--space-6);
+}
+
 .js-app {
-  padding: var(--space-2) 0 var(--space-6);
+  padding: 0 0 var(--space-6);
 }
 
 .js-app__head {
@@ -2207,6 +2235,13 @@ button.js-band:hover .js-disc {
   color: var(--ink-soft);
 }
 
+@media (max-width: 860px) {
+  .js-app__head {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+}
+
 .js .js-app__email {
   font-size: var(--text-body-sm);
   line-height: var(--lead-body-sm);
@@ -2215,7 +2250,7 @@ button.js-band:hover .js-disc {
 
 .js .js-app__note {
   max-width: 38rem;
-  margin: var(--space-2) 0 var(--space-3);
+  margin: var(--space-4) 0 var(--space-6);
   font-size: var(--text-body);
   line-height: var(--lead-body);
   text-wrap: pretty;
@@ -2319,11 +2354,7 @@ button.js-band:hover .js-disc {
 
   .js-pane {
     max-width: none;
-    padding: 0 var(--gutter);
-  }
-
-  .js[data-pane='both'] .js-pane {
-    padding-top: var(--space-2);
+    padding: var(--space-1) var(--gutter) 0;
   }
 
   .js-head {
@@ -2539,9 +2570,9 @@ button.js-band:hover .js-disc {
     margin-top: var(--space-6);
   }
 
-  /* A chip reached by Tab scrolls clear of the pinned head and foot. */
+  /* A chip reached by Tab scrolls clear of the pinned head (its close button and padding) and foot (its button and padding), each with a step to spare, and their fades. */
   .js-filters {
-    scroll-padding: calc(56px + var(--fade-under-head)) 0 calc(72px + var(--fade-over-foot));
+    scroll-padding: calc(var(--touch-target) + 3 * var(--space-1) + var(--fade-under-head)) 0 calc(var(--control-height) + 3 * var(--space-2) + var(--fade-over-foot));
   }
 
   .js-filters__foot {
@@ -2655,7 +2686,7 @@ button.js-band:hover .js-disc {
   }
 
   .js-page--top {
-    padding-top: var(--space-4);
+    padding-top: var(--space-3);
   }
 
   .js-sso {
@@ -2668,19 +2699,19 @@ button.js-band:hover .js-disc {
 
   .js-head--office {
     position: static;
-    padding-top: var(--space-2);
+    padding-top: var(--space-4);
     padding-bottom: 0;
     border-bottom: 0;
   }
 
-  /* Its back link where a role's and Apply's are, right under the header. */
-  .js[data-screen='applied'] .js-head--office,
-  .js[data-screen='applied'] .js-backrow--office {
-    padding-top: 0;
+  /* Its back link where every screen's is: the words on the gutter, 16 under the header. */
+  .js-head--office:has(> .js-backrow--office) {
+    padding-top: var(--space-1);
   }
 
-  .js .js-office__title {
-    min-height: var(--touch-target);
+  .js[data-screen='applied'] .js-backrow--office,
+  .js[data-screen='posted'] .js-backrow--office {
+    padding-top: 0;
   }
 
   .js-prose {
@@ -2878,7 +2909,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-check--plain {
-  margin-top: var(--space-4);
+  margin-top: var(--space-6);
 }
 
 .js .js-static {
@@ -3095,9 +3126,6 @@ a.js-viewer__save {
   outline: none;
 }
 
-.js .js-step__lead {
-  margin-bottom: var(--space-1);
-}
 
 .js-step__go {
   display: flex;
@@ -3210,8 +3238,8 @@ button.js-steps__row:hover .js-steps__name {
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  min-height: 52px;
-  padding: var(--space-3) var(--space-4);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-input);
   background: var(--card);
@@ -3244,9 +3272,12 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-radios + .js-step__group {
-  margin-top: var(--space-4);
-  padding-top: var(--space-1);
+  margin-top: var(--space-6);
   border-top: 1px solid var(--line);
+}
+
+.js-radios + .js-step__group > .js-orgcard {
+  padding-top: var(--space-3);
 }
 
 .js-seg {
@@ -3433,8 +3464,9 @@ button.js-steps__row:hover .js-steps__name {
   margin-right: calc(-1 * var(--space-3));
 }
 
+/* Its name 24 under the screen's title, as a form's first label is, past an unseen rule so "Edit" sits in it as in every block. */
 .js-review__block--head {
-  margin-top: 0;
+  margin-top: var(--space-2);
   border-top-color: transparent;
 }
 
@@ -3449,6 +3481,12 @@ button.js-steps__row:hover .js-steps__name {
 .js-review__block .js-facts,
 .js-role--preview .js-review__block .js-role__body {
   margin-top: var(--space-1);
+}
+
+/* A block's last line ends it, so every rule stands 24 under the words above it. */
+.js .js-review__block .js-role__body > :last-child,
+.js .js-review__block .js-role__body > :last-child > li:last-child {
+  margin-bottom: 0;
 }
 
 .js-role--preview .js-role__body {
@@ -3470,7 +3508,7 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-needs {
   margin-top: var(--space-6);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-4) var(--space-1);
   border-radius: var(--radius-input);
   background: var(--terracotta-tint);
 }
@@ -3479,7 +3517,7 @@ button.js-steps__row:hover .js-steps__name {
   font-weight: 600;
 }
 
-.js-needs__list {
+.js .js-needs__list {
   list-style: none;
   margin: var(--space-1) 0 0 calc(-1 * var(--space-3));
 }
@@ -3519,6 +3557,21 @@ button.js-steps__row:hover .js-steps__name {
     display: inline-flex;
     align-items: center;
     visibility: hidden;
+  }
+
+  /* Its words on the gutter, as a back link's are. */
+  .js-step__go .js-step__back {
+    margin-left: calc(-1 * var(--space-3));
+  }
+
+  /* Withdraw and Keep do not fit one line in the card, so each takes its own, the words of Keep on the card's edge. */
+  .js-sent__ask .js-act__row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .js-sent__ask .js-act__row .js-textbtn {
+    margin-left: calc(-1 * var(--space-3));
   }
 
   .js-root[data-keyboard] .js[data-screen='post'] .js-step__go {
@@ -3566,9 +3619,9 @@ button.js-steps__row:hover .js-steps__name {
   margin-top: 0;
 }
 
-/* "Fill in from a link" at the top of the first step, and the link box it opens in place. */
+/* "Fill in from a link" at the top of the first step, its words on the screen's top edge, and the link box it opens in place. */
 .js-fill {
-  margin: 0 0 var(--space-2) calc(-1 * var(--space-3));
+  margin: calc(-1 * var(--space-3)) 0 var(--space-3) calc(-1 * var(--space-3));
 }
 
 .js-sheet.is-past-fill .js-fill:not(.is-open, :focus-within) {
@@ -3577,6 +3630,8 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-fill__open {
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
   color: var(--sage-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -3585,9 +3640,14 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 .js-fill.is-open {
-  margin: var(--space-2) 0 var(--space-1);
-  padding-bottom: var(--space-5);
+  margin: 0 0 var(--space-6);
+  padding-bottom: var(--space-6);
   border-bottom: 1px solid var(--line);
+}
+
+.js .js-fill.is-open > .js-label:first-child,
+.js .js-step__ask > .js-fill__say:first-child {
+  margin-top: 0;
 }
 
 .js-fill__row {
@@ -3595,11 +3655,11 @@ button.js-steps__row:hover .js-steps__name {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 .js .js-fill__say {
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
   font-size: var(--text-body-sm);
   line-height: var(--lead-body-sm);
   font-weight: 550;
@@ -3618,6 +3678,14 @@ button.js-steps__row:hover .js-steps__name {
   align-items: center;
 }
 
+/* A text button inside a line of words keeps its 44 to press but adds nothing to the line's height. */
+.js-step__said .js-step__undo,
+.js-kindline .js-textbtn,
+.js-step__for .js-textbtn {
+  margin-top: calc(-1 * var(--space-3));
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
 .js-step__undo {
   color: var(--sage-deep);
   text-decoration: underline;
@@ -3630,7 +3698,7 @@ button.js-steps__row:hover .js-steps__name {
   flex-wrap: wrap;
   align-items: center;
   gap: 0;
-  margin-top: var(--space-1);
+  margin-top: var(--space-3);
   font-size: var(--text-body-sm);
   line-height: var(--lead-body-sm);
   color: var(--ink-soft);
@@ -3647,7 +3715,6 @@ button.js-steps__row:hover .js-steps__name {
   display: flex;
   align-items: last baseline;
   gap: 0;
-  margin: calc(-1 * var(--space-1)) 0;
 }
 
 .js-app__address {
@@ -3658,6 +3725,7 @@ button.js-steps__row:hover .js-steps__name {
 
 .js .js-app__copy {
   flex: none;
+  margin-block: calc(-1 * var(--space-3));
 }
 
 .js .js-app__name[tabindex='-1']:focus {
@@ -3675,8 +3743,12 @@ button.js-steps__row:hover .js-steps__name {
   margin-bottom: 0;
 }
 
+.js-published .js-link + .js-lead {
+  margin-top: var(--space-6);
+}
+
 .js-step[data-step='review'] .js-post__mail {
-  margin-top: var(--space-5);
+  margin-top: var(--space-6);
 }
 
 .js-step__for {
@@ -3684,7 +3756,7 @@ button.js-steps__row:hover .js-steps__name {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--space-1);
-  margin-bottom: var(--space-1);
+  margin-top: var(--space-3);
 }
 
 .js-step__for .js-lead {
@@ -3729,7 +3801,7 @@ button.js-steps__row:hover .js-steps__name {
     position: sticky;
     bottom: 0;
     z-index: 2;
-    margin-top: var(--space-5);
+    margin-top: var(--space-8);
     padding: var(--space-4) 0;
     border-top: 1px solid var(--line-strong);
     background: var(--sheet);
@@ -3762,8 +3834,9 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 @media (max-width: 860px) {
+  /* Clear of the pinned bar: its button, its padding and a field's gap. */
   .js-step__quiet .js-textbtn {
-    scroll-margin-bottom: 96px;
+    scroll-margin-bottom: calc(var(--control-height) + 2 * var(--space-3) + var(--space-6));
   }
 
   .js-step__go {
@@ -4231,7 +4304,7 @@ button.js-steps__row:hover .js-steps__name {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin: 0 calc(-1 * var(--space-3)) var(--space-2);
+  margin: 0 calc(-1 * var(--space-3));
 }
 
 .js-appbar .js-back {
@@ -4373,9 +4446,11 @@ button.js-steps__row:hover .js-steps__name {
 }
 
 @media (max-width: 860px) {
-  /* A full tap target, its fill drawn inside it, so the marks stand no taller than the résumé's button. */
+  /* A full tap target, its fill drawn inside it, and the group's edge drawn inside too, so the marks stand as tall as the résumé's button. */
   .js-marks {
     padding: 0;
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
 
   .js-marks__opt {
@@ -4384,7 +4459,4 @@ button.js-steps__row:hover .js-steps__name {
     background-clip: padding-box;
   }
 
-  .js-appbar {
-    margin-top: var(--space-1);
-  }
 }

@@ -192,15 +192,33 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `column`).
 - **Sizes come from the scales** (DESIGN_SYSTEM §3 and §4, design §17.20), never fluid:
   `tools/tokens-check.mjs`, run by `npm run lint`, fails any font size, line height,
-  padding, margin or gap not on a token unless a comment sits on the line above (two do).
+  padding, margin, gap, scroll padding or scroll margin not on a token unless a comment sits
+  on the line above (three do). Spacing that is a sum, such as the phone's scroll padding
+  in Filters and a step's scroll margin above the pinned bar, is a `calc()` of tokens.
   The header bar is 60 tall (`--bar`: a 44 control with 8 above and below) under a 1 px rule,
   and the right column's content starts under the rule; its right gutter is `--gutter` (24,
-  16 on a phone). A row is 12 above and below with the gutter at its sides and 4 between its
+  16 on a phone).
+- **One frame for every screen** (design §17.20, phase 19l-B). Text stands on the gutter,
+  across and down: 24 from the pane's left and from the rule on desktop, 16 on a phone. A
+  back or close link, the link above a posting step, and the bar's Back reach past that line
+  by their own 12 px padding, so their words are on it. Desktop: a pane's back link box at
+  y 73 (its words at 85), a title that comes first at 85, a title under a back link at 117;
+  the left column's title at 84 (its back link box at 72, 1 px higher for the rule beside
+  it). Phone: a back link box at y 64, the title under it at 108, a title that comes first at
+  76. A text button inside a line of words (Undo, the two Changes on the role step, Copy on an
+  application) takes `margin-block: -12px`, so the line is 20 tall while the button keeps
+  its 44 to press. Under a screen's title the line saying what it is about sits 8 below (the
+  role's employer line, an application's address, a posted role's status); a group under a
+  rule starts 24 below the rule and the rule 24 below the words above it (Review's blocks, the
+  organization choice). A row is 12 above and below with the gutter at its sides and 4 between its
   lines; its title is serif 18/24 and its pay sans 14/20. The Where box is 48 tall with its
   place in serif 18/24; a long place, and the count line, wrap balanced (`text-wrap:
   balance`) and the box grows. A role's title is 28/34 on desktop and 22/28 on a phone. The
   serif is used only at 28, 22 and 18. Form fields: label, 8, a 48-tall control (12 by 16
-  inside), 24 between fields, 32 between groups. Every font size is paired with its own line
+  inside), 24 between fields, 32 between groups and to the step's buttons; ticks, pills and
+  the organization radios count as fields, an error is 8 under its control, a note above a
+  control 4 under its label and 8 over the control. There is no tight label. On a phone the
+  marks on an application stand 44 tall, as the résumé's button does. Every font size is paired with its own line
   height, since an absolute line height inherits as a length.
 - **A mark the map's edge cuts** (`place()` in `map.js`) gets `tabindex="-1"`: it can be
   pressed, but its focus ring would be cut, so Tab passes it.
@@ -863,8 +881,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   follows what is seen (Back then Next on a phone); the step is keyed by size, so a change of
   size draws the bar again. **One press, one step** (E1): Next, Back and Publish do nothing
   within 400 ms of a step being drawn (`tooSoon`, `post.shownAt`), so a double tap moves one
-  step. A new role's step opened from Review's "Edit" names its main button **Back to review**
-  and returns there with one press (E8, `fromReview`; Back in history when Review is the
+  step. A new role's step opened from Review's "Edit", or by a Publish the API refused for a
+  field, names its main button **Back to review** and returns there with one press (E8, `fromReview`; Back in history when Review is the
   entry before). Whatever takes the keyboard's focus on a step is scrolled clear of the pinned
   bar (E9: a `focusin` on the sheet scrolls the window on a phone, the sheet on desktop, by
   the overlap). A step with no Back (a new role's first step, an edit's Review)

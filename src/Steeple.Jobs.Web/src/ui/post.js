@@ -353,7 +353,7 @@ function inputHTML(key, label, opts) {
   const value = S.post.draft[key] || '';
   const id = 'js-f-' + key;
   const extra = (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : '') + (o.attrs || '') + invalid(key);
-  return '<label class="js-label js-label--tight" for="' + id + '">' + esc(label) + '</label>'
+  return '<label class="js-label" for="' + id + '">' + esc(label) + '</label>'
     + (o.rows
       ? '<textarea class="js-input' + (o.cls ? ' ' + o.cls : '') + '" id="' + id + '" data-field="' + key + '" rows="' + o.rows + '"' + extra + '>'
         + esc(value) + '</textarea>'
@@ -388,7 +388,7 @@ const comboField = (field) => combo.comboHTML(COMBOS[field], comboShown(field), 
 function orgFieldsHTML(named) {
   const d = S.post.draft;
   const name = named
-    ? '<p class="js-label js-label--tight">Organization name</p><p class="js-static" id="js-f-employer-static">' + esc(d.employer) + '</p>'
+    ? '<p class="js-label">Organization name</p><p class="js-static" id="js-f-employer-static">' + esc(d.employer) + '</p>'
     : inputHTML('employer', 'Organization name', { attrs: ' autocomplete="organization"' });
   return name + '<div class="js-pair js-pair--org"><div>' + comboField('kind') + '</div><div>' + comboField('tradition') + '</div></div>'
     + inputHTML('website', 'Website (optional)', { type: 'url', placeholder: 'https://', attrs: ' inputmode="url" autocomplete="url"' })
@@ -446,7 +446,7 @@ function roleStepHTML() {
     ? '<div class="js-step__for" id="js-role-for"><p class="js-lead">For ' + esc(d.employer.trim()) + '</p>'
       + '<button type="button" class="js-textbtn" id="js-role-change-org" data-act="post-goto" data-step="organization">Change</button></div>'
     : '';
-  const employment = '<p class="js-label js-label--tight" id="js-hours-label">Employment</p><div class="js-seg" role="radiogroup" aria-labelledby="js-hours-label" id="js-f-employment"'
+  const employment = '<p class="js-label" id="js-hours-label">Employment</p><div class="js-seg" role="radiogroup" aria-labelledby="js-hours-label" id="js-f-employment"'
     + (p.errors.employment ? ' aria-describedby="js-err-employment"' : '') + '>'
     + HOURS_LABELS.map(([value, label], i) => '<button type="button" class="js-seg__opt" role="radio" aria-checked="' + (d.employment === value)
       + '" tabindex="' + (roving(d.employment === value, i, HOURS_LABELS.some(([one]) => one === d.employment)) ? 0 : -1)
@@ -486,7 +486,7 @@ function payStepHTML() {
 const CLOSES = [[false, 'Open until filled'], [true, 'On a date']];
 
 function closesHTML(d) {
-  return '<p class="js-label js-label--tight" id="js-closes-label">Applications close</p>'
+  return '<p class="js-label" id="js-closes-label">Applications close</p>'
     + '<div class="js-seg" role="radiogroup" aria-labelledby="js-closes-label" id="js-f-closes-choice">'
     + CLOSES.map(([dated, label]) => '<button type="button" class="js-seg__opt" role="radio" aria-checked="' + (d.closesOnDate === dated)
       + '" tabindex="' + (d.closesOnDate === dated ? 0 : -1) + '" id="js-closes-' + (dated ? 'date' : 'open') + '" data-act="post-closes" data-dated="'
@@ -685,7 +685,7 @@ function linkHTML() {
     : '<div class="js-fill__row"><button type="button" class="pill js-pill" id="js-import" data-act="post-import"' + (p.importing ? ' disabled' : '') + '>'
       + (p.importing ? 'Reading' : 'Fill in') + '</button>'
       + '<button type="button" class="js-textbtn" id="js-fill-cancel" data-act="post-link-cancel">Cancel</button></div>';
-  return '<div class="js-fill is-open" id="js-fill"><label class="js-label js-label--tight" for="js-url">Link to where this role is posted</label>'
+  return '<div class="js-fill is-open" id="js-fill"><label class="js-label" for="js-url">Link to where this role is posted</label>'
     + '<input class="js-input" id="js-url" data-typed="url" type="url" inputmode="url" autocomplete="off" placeholder="https://" value="' + esc(p.url) + '"'
     + (p.error ? ' aria-invalid="true" aria-describedby="js-url-error"' : '') + (p.importing ? ' readonly' : '') + '>'
     + '<p class="js-q__error" role="alert" id="js-url-error"' + (p.error ? '' : ' hidden') + '>' + esc(p.error) + '</p>'
@@ -1200,6 +1200,7 @@ export function install(page) {
     p.problem = (other || []).join(' ');
     const first = draftStore.FIELD_ORDER.find((key) => fields[key]);
     const owner = first ? draftStore.stepOf(first) : 'review';
+    if (p.step === 'review' && owner !== 'review' && p.mode !== 'edit') p.fromReview = true;
     if (p.step !== owner) toStep(owner, 'push'); else redraw();
     if (first) focus(first === 'pay' ? 'js-pay-min' : first === 'employment' ? 'js-hours-fullTime' : 'js-f-' + first);
     else if (p.problem) sayProblem();

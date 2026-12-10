@@ -673,7 +673,8 @@ GROUPS.field = async (t) => {
         return [box?.getAttribute('aria-invalid'), !!document.getElementById(box?.getAttribute('aria-describedby') ?? '')?.innerText.trim()];
       }), ['true', true], `${f}: the town's refusal is said beside Location`);
       await chooseLocation(s, 'Leesburg', 'Leesburg, VA');
-      for (let i = 0; i < 4 && await s.text('#js-step-title') !== 'Review'; i += 1) await next(s);
+      t.eq(await s.text('#js-next'), 'Back to review', `${f}: the step a refusal opened leads back to Review`);
+      await next(s);
       await stepIs(s, 'Review');
       await s.press('#js-next', { wait: 600 });
       await answered(s, PUBLISH, 2);
