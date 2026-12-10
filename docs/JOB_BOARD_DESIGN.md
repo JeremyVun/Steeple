@@ -492,3 +492,56 @@ The employer's own statement of faith was explained, not reopened: the ruling of
 (one statement, Steeple's) stands. Email alerts stay frozen (4 October).
 
 What these change is `docs/backlog/job-board/design.md` §17.15.
+
+### After the deploy — 10 December 2026
+
+Jeremy looked at the live site (the header's "Post a role for free" button and the empty
+board's left column) and wrote, verbatim:
+
+> come on, paddings are off. font sizes are off / too big. are you using a standard library
+> with standard design tokens?
+
+The answer was no. The job site's stylesheet bound the design system's colours, fonts and
+radii but neither its type scale nor its spacing scale: 20 hard-coded font sizes and 34 raw
+spacing values, many off both scales, and a 44px button in a 48px header. The council rounds
+never named it. What changes is `docs/backlog/job-board/design.md` §17.20. No third-party
+CSS library is added: the fix is to use `docs/DESIGN_SYSTEM.md`.
+
+### On the live posting form — 10 December 2026
+
+Jeremy filled in the first two steps of the posting form on the live site and wrote,
+verbatim, beside screenshots of each:
+
+> once i make a selection on the drop down, i cant click to open the drop down again. really?
+> the most basic of functionality is not working?
+>
+> why only town? no auto filled, structured address?
+>
+> this is not necessary. we are a platform, we shouldn't be having our own statement of faith.
+
+(The first beside "Kind of organization" and "Tradition" with a choice made in each; the
+second beside the separate "Town" box and "State" list; the third beside the ticked
+"Applicants must agree with Steeple's statement of faith".)
+
+Then, beside the ticked "The role is remote", where the boxes above it had become "Head
+office town (optional)" and "State (optional)":
+
+> why do the field names change if i click the role is remote? I've only done 2 screens and
+> found so many bugs. dont be lazy, i need you to do a better job and provide me a functional
+> website that doesn't have bugs. Use fable 5.2 sub agent if you need.
+
+What these rule:
+
+- **Steeple has no statement of faith.** This overturns the ruling of 10 December ("one
+  statement, Steeple's"). The statement, every tick that agrees to it and every mention of
+  it leave the product.
+- **A role's location is one box that fills itself in** from address suggestions, in place of
+  a typed town and a chosen state.
+- **A label never changes under the person.** Ticking "The role is remote" no longer renames
+  anything.
+- **A list that has an answer opens again when pressed.**
+- **The site is tested by hand, every control in every state,** not only along the scripted
+  paths the suites walk. Two screens of ordinary use found four faults the suites and nine
+  council rounds had passed.
+
+What these change is `docs/backlog/job-board/design.md` §17.21 and §17.22.

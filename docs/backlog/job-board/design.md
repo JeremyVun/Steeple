@@ -1999,3 +1999,167 @@ plain sense of "sent".
 
 **Phone sign-in.** The rule under the terms line and the controls under it are as wide as the
 page's other rules.
+
+### 17.20 Type and spacing on the design system's scales (phase 19l)
+
+The owner's words after the deploy are in `docs/JOB_BOARD_DESIGN.md`, "After the deploy":
+paddings off, font sizes off and too big. The cause is that `src/Steeple.Jobs.Web/src/styles`
+binds `docs/DESIGN_SYSTEM.md` §2 and §5 (colour, radius) but not §3 (type) or §4 (spacing).
+This phase binds both, moves every declaration onto them, and makes a raw value fail lint.
+
+**Tokens.** `tokens.css` gains the type scale of DESIGN_SYSTEM §3 (a size and a line height
+for each of display 28/34, headline 22/28, title-lg 18/24, title 16/22, body 16/24, body-sm
+14/20, button 16/20, caption and label 12/16) and the spacing scale of §4 (4, 8, 12, 16, 20,
+24, 32, 40, 48), named after the design system's own token names. One addition, recorded in
+the design system's §3 and decision log: serif at title-lg (18/24), for the job board's row
+titles and place box.
+
+**No raw values.** Every `font-size` and `line-height` in the site's stylesheets is a type
+token. Every `padding`, `margin` and `gap` is a spacing token, `0` or `auto`. Fluid sizes
+(`min()`, `clamp()` on a font size) go: text that does not fit wraps or is cut with an
+ellipsis. Widths, heights, positions and borders are not spacing and stay as they are, but a
+control's height comes from `--touch-target` (44) or the standard 48. A value that truly
+cannot be on a scale carries a comment giving the reason on its own line, and the check
+counts and prints those.
+
+**The check.** `tools/tokens-check.mjs`, run by `npm run lint`, fails on a font size or line
+height that is not a token and on a padding, margin or gap that is not a spacing token.
+
+**Where each size goes.** Serif only at 28, 22 and 18.
+- 28/34 serif: the role's title on the role page and on Review, at desktop width. On a phone
+  it is 22/28.
+- 22/28 serif: a screen's one title (Apply, Sign in to apply, Application sent, Post a role
+  and each step's title, Review, Published, Roles you applied for, the organization's name
+  over its roles, an applicant's name, a dialog's title) and "About {Organization}".
+- 18/24 serif: the place box's value and placeholder, a row's title, a value in the facts
+  table, the first paragraph of a description, the statement of faith.
+- 16/24 sans: descriptions, notes, every form control's text (never under 16, so a phone does
+  not zoom), the empty board's sentence. Buttons are 16/20 at weight 600.
+- 14/20 sans: the organization line under a title, pay on a row, status lines, field labels
+  (weight 600), small print.
+- 12/16: map attribution and nothing a visitor has to read.
+
+**Layout that follows from it.**
+- The header bar is 60 tall, so a 44 button has 8 above and below; its right gutter is the
+  column gutter.
+- The column gutter is 24 on desktop and 16 on a phone.
+- The place box is 48 tall.
+- The empty board says its sentence in 16/24 sans, soft ink, with the button 16 under it.
+- A form: label, 8, control (48 tall, 12 by 16 inside); 24 between fields; 32 between groups.
+- A row: 12 above and below, the gutter at its sides, 4 between its lines.
+
+**Kept.** Colours, the two font stacks, radii, the map, every word, every behaviour, and
+"a press never moves the map". Nothing is restyled beyond what the scales require; where two
+on-scale values are possible the smaller is taken.
+
+### 17.21 What the owner found on the live posting form (phase 19m)
+
+His words are in `docs/JOB_BOARD_DESIGN.md`, "On the live posting form — 10 December 2026".
+This section overrules every earlier one where they differ: §5 (a typed town and a chosen
+state), §16 and §17.5 (the posting steps' statement, ticks and "Head office town"), §17.4
+and §17.17 (the apply form's statement and "Agree and send application"), and
+`docs/contracts/jobs.md` "The statement of faith".
+
+**A. A list opens when pressed.** In `ui/combo.js`, a press on a box whose list is closed
+opens the list, whether or not the box already has the focus. The fault: after a choice the
+box keeps the focus with its list closed, and the list was opened only by a press that
+*gave* the box the focus, so no later press opened it until the focus had been elsewhere.
+A press on a box whose list is open leaves it open. Every list on the site obeys the same
+rule: the four on the posting form, and the Where box on the board (a press on the Where
+box with an answer in it opens its suggestions). The test presses with a real pointer:
+choose, press the same box, the list is open and shows every entry with the chosen one
+among them; choose another; the box holds the new answer.
+
+**B. Steeple has no statement of faith.** Removed everywhere:
+
+- Posting, Organization step: the statement and "Our organization agrees with this
+  statement". Nothing takes their place. `statementVersion` leaves the post and edit bodies;
+  `affirmation_required` and `invalid_statement` leave the API.
+- Posting, The role step: "Applicants must agree with Steeple's statement of faith" and
+  "Read the statement". `statementOfFaith` leaves the role on the wire, in and out.
+- The role page, the Review step and the server-rendered role document: the "Statement of
+  faith" fact. Any board filter or count that read it.
+- Applying: the statement and its agreement. The button is **Send application** in every
+  state where it read "Agree and send application". The application's stored agreement
+  (version and time) leaves the wire and the employer's reading of an application.
+- Code: `JobStatement`, `RoleText.StatementOfFaith`, `STATEMENT` and `statementHTML` in
+  `data/questions.js`, `statementConfirmed` in `data/account.js`, and whatever else exists
+  only for it.
+- Schema: one new changeset drops the columns that held it (on roles, organizations and
+  applications). Applied changesets and the dev seed are not edited; the seed's values go
+  with the columns. The live board holds no roles and no applications, so nothing is lost.
+- Words an employer writes in their own description are theirs and are untouched. The
+  import from a link keeps reading a page's text as it is; it no longer sets anything from
+  the phrase "statement of faith".
+
+**C. Location is one box.** On The role step, "Town" and "State" become one box.
+
+- Label **Location**. Placeholder **Street address or town**. It is a list box of the same
+  kind and look as the others on the form (`ui/combo.js`'s markup and classes), whose rows
+  come from the server as the person types: at 3 characters and more, 250 ms after the last
+  keystroke, an answer to an older text never replacing a newer one's.
+- A row is one found place: a street address ("21 Church St, Leesburg, VA 20175") or a town
+  ("Leesburg, VA"). Choosing a row fills the box with the row's words and the draft with its
+  parts.
+- The box holds an answer only when it was chosen from the list, or already held one (an
+  imported role's or a saved role's "Town, ST" or address). Typing after a choice clears the
+  answer until another row is chosen. Continue with text and no answer: **Choose a location
+  from the list.** Continue with the box empty: **Enter the location.** Escape puts back the
+  answer the box had, as the other lists do.
+- When the server has no rows for the text, the list shows the one line **Nothing found for
+  “{text}”. Try the street address, or the town and state.** One exception keeps a provider
+  outage from blocking a post: with no rows, text that reads as a town, a comma and a state
+  (two letters or the state's name, "Leesburg, VA", "Leesburg, Virginia") is taken as that
+  town and state on Continue, and the server resolves it as it always has.
+- **The wire.** `GET /api/v1/jobs/place-suggestions?q=` — signed-in, rate-limited per
+  account, never an open proxy to the metered provider. Answers at most 6 of
+  `{ label, addressLine, town, state, postcode, lat, lng }`: United States only, each with a
+  town and a two-letter state; `addressLine` and `postcode` are null for a town. Fewer than
+  3 characters and a provider outage both answer `[]`. It goes through
+  `IGeocodingGateway.AutocompleteAsync` (which must now carry the state; Apple's structured
+  address has it). The Development stub answers a small fixed set of real addresses and
+  towns in Virginia, DC and Maryland filtered by the text, so tests are repeatable.
+- A role's `place` in a post or edit body is `{ town, state, addressLine, postcode, lat,
+  lng }`, the last four null for a town. The town is resolved exactly as before (a town the
+  board has, else geocoded; `place_not_found` otherwise), so town marks, areas and the Where
+  box are unchanged. With an `addressLine`, `lat` and `lng` are required and must lie within
+  60 km of that town's centre, else `422 place_not_found` on `place`, whose words are now
+  **Couldn’t find that location. Choose it from the list.** The address, postcode and point
+  are stored on the role (new nullable columns, same changeset as B or its own).
+- **What the public sees.** Rows on the board and the count lines keep "Town, ST". The role
+  page, Review and the server-rendered document show the whole address where there is one
+  ("21 Church St, Leesburg, VA 20175"), and the selected role's pin stands at the address
+  instead of the town's centre. Town marks and their counts do not move. The role's
+  structured data for search engines carries `streetAddress` and `postalCode`. A role's
+  `place` on the wire out gains `addressLine` and `postcode`; `lat` and `lng` are the
+  role's own point when it has one, the town's centre otherwise.
+- An employer who wants only the town shown chooses the town's row. There is no setting.
+
+**D. Remote.** The tick **The role is remote** stands above Location. Ticked, the Location
+box is not on the form; unticked, it is back with whatever it held. Nothing is renamed and
+nothing above the tick moves when it is pressed. "Head office town" is gone: the form sends
+`place: null` for a remote role it creates, and an edit of a remote role leaves the stored
+place alone. (The API still accepts a place on a remote role; the seed has some.)
+
+**E. Fields.** The draft's `city` and `state` give way to one `location` answer (`label`,
+`addressLine`, `town`, `state`, `postcode`, `lat`, `lng`); a draft saved before this change
+that holds a `city` and `state` reads as that town. The Review step's fact is "Location".
+
+### 17.22 Every control, by hand (phase 19n)
+
+The suites walk scripted paths with the events a script finds convenient. The faults in
+§17.21 were all one press off those paths. So before the next deploy:
+
+- Two testers, each on a stack of their own, use the site as a careless person would, with a
+  real pointer and keyboard at 1440×900 and 390×844: the seeker's side (board, map, Where,
+  filters, a role, saving, sign-in, applying, changing and withdrawing an application, the
+  applied list, the account menu) and the employer's (every posting step, import from a
+  link, Review, publishing, roles posted, editing, closing and reopening, an application
+  and its résumé, the account menu).
+- For every control: press it, press it again, undo it, do it out of order, leave and come
+  back (Back, Forward, reload, a second tab), fill it with too little, too much and the
+  wrong thing, and do it by keyboard alone. A fault is anything a person would call broken,
+  lost, stuck, renamed, jumped or unexplained.
+- Each fault is written down with the steps, what happened, what a person would expect and
+  a capture. Every one is fixed, and each fix brings a test that presses the way the tester
+  did. Then the same two passes are run again on the fixed site and must come back clean.

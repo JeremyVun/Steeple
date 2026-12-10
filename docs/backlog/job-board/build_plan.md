@@ -1391,6 +1391,49 @@ seeker only: every Overall 8, and round 8's finding is no reviewer's ask
 (`runs/council/round-9/findings.md`). The rounds stop: the scores have not moved since round
 3 and the first asks are the owner's rulings or new scope.
 
+## Phase 19l — Type and spacing on the design system's scales (design §17.20)
+
+Two agents, one after the other, both Opus (visual work).
+- **19l-A.** The tokens, the check in `npm run lint`, every declaration in `app.css`,
+  `base.css` and `devsign.css` moved onto the tokens, the header, and a screen-by-screen
+  review of the seeker's side (board, empty board, filters, role, sign-in, apply, sent,
+  applied) at 1440 and 390. `browse-test`, `apply-test`, `probe-test` green.
+- **19l-B.** The same review of the employer's side (posting steps, Review, Published, roles
+  posted, an application, the account menu, dialogs). `post-test`, `botcheck-test` green.
+- **19l-B runs after phase 19m is merged**, since 19m changes the posting form.
+- **Then:** all gates on fresh databases, the orchestrator's own review of every frame of
+  both walks, phase 19n's second pass, the captures to the owner, and a deploy on his word.
+
+Done: [ ]
+
+## Phase 19m — What the owner found on the live posting form (design §17.21)
+
+One Fable agent in a checkout of its own (the style pass 19l-A is in the shared one). Owns:
+`src/Steeple.Api/**` (Jobs module, geocoding gateway and its three adapters, rate limiting),
+`src/Steeple.Persistence/**`, `db/changelog` (new changesets, the master file, the test
+fixture's list, `tools/check-deploy-migrations.py` only if a seed file is added),
+`tests/**`, `src/Steeple.Jobs.Web/src/ui/*.js` and `src/data/*.js`, `server/` and the
+role document, `tools/post-test.mjs`, the statement and place parts of the other suites,
+`docs/contracts/{jobs,web-jobs,seo,analytics}.md`, `copy-deck.md`. Does not touch
+`src/Steeple.Jobs.Web/src/styles/*` (it reuses the list box's classes and reports any rule
+it needs or leaves dead).
+
+Gate: `dotnet test Steeple.slnx`; `post-test`, `apply-test`, `browse-test`, `probe-test`,
+`botcheck-test` on a fresh database; `npm run build` and `npm run lint`; a real-pointer
+test for each of A, C and D; a grep that finds no "statement of faith" outside the docs'
+history and applied changesets.
+
+Done: [ ]
+
+## Phase 19n — Every control, by hand (design §17.22)
+
+- **First pass** (two Fable testers, read-only, on the deployed code): faults written to
+  `src/Steeple.Jobs.Web/runs/qa-seeker/faults.md` and `runs/qa-employer/faults.md`.
+- **Fixes**: every fault fixed with a test that presses as the tester did.
+- **Second pass** on the finished site (after 19l-B): both come back clean.
+
+Done: [ ]
+
 ## Phase 20 — Integrations proven, then ship
 
 `audit-integrations.md` worked through; a production-shaped local run of both stories
