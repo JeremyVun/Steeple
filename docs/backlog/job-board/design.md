@@ -2325,3 +2325,50 @@ Two faults the seeker-side fix agent saw and left, built after the employer fixe
   the board has a remote role, whatever the filters; with none passing it reads "No roles",
   and choosing it shows the empty list with "Clear filters". (Left by the follow-up agent,
   which had asked for this ruling; built in the last fix round.)
+
+### 17.26 The second hands-on pass: the seeker's side
+
+A second tester pressed the seeker's side as fixed by §17.23 and §17.25, at 1440×900 and
+1024×768 with a mouse, 390×844 and 360×740 by touch, 320 wide and 200% zoom, with real input
+only (`runs/qa2-seeker/faults.md`). Eleven faults, each fixed and held by a group in
+`tools/press-test.mjs`. The rulings:
+
+- **T1. What the person sent is read again when it is shown.** Arriving at "Roles you
+  applied for", at a role with an application, or back at the tab reads the applications
+  again, as "Roles you posted" reads its own (§17.6): an application the organization has
+  opened says so, and a role that closed says "No longer listed", without a reload. A read
+  made in the last 3 seconds counts as the showing's own.
+- **T2. A question is shown where it is asked.** "Withdraw" under a note longer than the
+  screen shows "Withdraw your application?" and both its buttons; a block too tall to show
+  whole gives way to the part of it that was asked for.
+- **T3. S9 holds for a place on two lines.** The open Where box keeps the height the closed
+  one had, so the count, Filters and the list stay put under "Near Reformed Theological
+  Seminary, Washington DC" as under a short place.
+- **T4. The map's line about remote roles is the board's.** Beside "Roles you applied for"
+  there is no list of remote roles for "See them in the list" to go to, so the line is not
+  drawn there.
+- **T5. A press that changes nothing adds nothing to history.** The wordmark pressed on the
+  board leaves Back with nothing to undo.
+- **T6. Escape in the form that changes a sent application does nothing**, as in the apply
+  form. The role under the form stays open; Cancel is the way out of the form.
+- **T7. Filters before the roles are read.** Opened while the board loads, its button reads
+  "Loading roles" (the list's own words) and takes no press, then becomes the count. When
+  the roles could not be read there is nothing to filter and Filters is not offered.
+- **T8. A role that closed behind the page.** When the API refuses a role the board still
+  lists (its text read, an application sent, or the person's own application marked not
+  listed), the role says "This role is no longer listed." with no Apply for as long as it is
+  on screen, the apply form keeps the note beside "This role is no longer listed, so it
+  can’t take applications.", and once the role is closed its row, its count and its pin
+  leave the board.
+- **T9. Going to the remote roles takes the keyboard.** "Remote roles" in the Where box and
+  "See them in the list" on the map put focus on the "Remote" heading they scroll to.
+- **T10. "Remove" keeps to the gutter.** A file name long enough to send "Remove" or
+  "Choose another file" to a line of its own leaves the button's words on the gutter.
+- **T11. A form on its way takes no more typing.** While an application or a change to one
+  is "Sending", its fields are read-only and its file stays as chosen, so nothing is typed
+  that would not be in what was sent.
+
+Seen and left to the owner (the report asks each as a question): "Sign out" with no
+connection signs the page out and a reload signs it back in (`session.js`, shared with the
+venue site, treats the server's sign-out as best effort); Filters with nothing matching
+leaves only Close and "Clear filters"; on a phone's region map some marks carry no name.

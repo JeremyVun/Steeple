@@ -13,7 +13,8 @@
  * drag to bring a control into view, the keyboard, and the browser's own file
  * chooser. The page is read with `evaluate`, never pressed, typed into or
  * scrolled by it. A group is named after the fault it holds (S1 to S18 of the
- * seeker's pass, `runs/qa-seeker/faults.md`).
+ * seeker's pass, `runs/qa-seeker/faults.md`; T1 to T11 of the second,
+ * `runs/qa2-seeker/faults.md`, design §17.26).
  */
 
 import fs from 'node:fs';
@@ -229,6 +230,38 @@ async function seedRole() {
 }
 
 const seeker = () => ({ email: `${unique('press')}@example.org`, name: 'Press Seeker' });
+
+const LONG_PLACE = 'near:inst:reformed-theological-seminary-washington-dc';
+const accountButton = (h) => (h.phone ? '#js-top-account' : '#js-nav-account');
+
+/* An employer with one listed role of its own. */
+async function ownRole(title) {
+  const employer = await person(`${unique('press-employer')}@example.org`, 'Press Employer');
+  const role = await publish(employer, roleBody(unique('Press Chapel'), title));
+  return { employer, role };
+}
+
+/* An application over the API with a note of the caller's choosing. */
+async function applyWith(who, slug, note) {
+  const form = new FormData();
+  form.append('note', note);
+  form.append('replyEmail', who.email);
+  form.append('resume', new Blob([pdfBytes()]), 'cv.pdf');
+  form.append('extra', '{}');
+  const response = await fetch(`${API}/api/v1/jobs/${slug}/applications`, { method: 'POST', body: form, headers: { authorization: `Bearer ${who.token}` } });
+  if (response.status !== 201) throw new Error(`applying for ${slug} answered ${response.status}`);
+  return response.json();
+}
+
+/* Another tab brought to the front and this one brought back: the page is hidden, then shown. */
+async function otherTab(h) {
+  const other = await h.page.browserContext().newPage();
+  await other.bringToFront();
+  await sleep(400);
+  await h.page.bringToFront();
+  await other.close();
+  await h.s.settle(300);
+}
 
 /* An empty file named as a PDF, as the tester chose. */
 function emptyFile() {
@@ -558,6 +591,27 @@ groups.whereStill = async (t) => {
       const again = await tops(h);
       t.eq(opened, shut, `${frame}: the count, Filters, the list and List/Map stay put as the Where box opens`);
       t.eq(again, shut, `${frame}: and as it closes`);
+    } finally {
+      await h.close();
+    }
+  }
+  // T3: a place whose name takes two lines in the box.
+  for (const frame of ['desktop', 'phone']) {
+    const h = await open(frame, `/?at=${LONG_PLACE}`, t);
+    try {
+      const box = await h.box('#js-where');
+      if (!t.ok(box.bottom - box.top > 60, `${frame}: "${await h.text('#js-where')}" takes two lines in the Where box`, box.bottom - box.top)) continue;
+      const shut = await tops(h);
+      await h.press('#js-where', { wait: 300 });
+      const opened = await tops(h);
+      await h.page.keyboard.type('Rich', { delay: 20 });
+      await h.s.settle(300);
+      const typing = await tops(h);
+      await h.keys('Escape', 1, 300);
+      const again = await tops(h);
+      t.eq(opened, shut, `${frame}: under a two-line place nothing moves as the Where box opens`);
+      t.eq(typing, shut, `${frame}: nor while a place is typed`);
+      t.eq(again, shut, `${frame}: nor as it closes`);
     } finally {
       await h.close();
     }
@@ -946,6 +1000,292 @@ groups.emptySend = async (t) => {
     t.ok(top.header >= 0 || top.y > 40, 'phone: the header is not left shaved under the window\'s top', top);
   } finally {
     await h.close();
+  }
+};
+
+/* T1: what the organization did while the page stayed open is on "Roles you applied for" the next time it is shown, and on a return to the tab. */
+groups.appliedFresh = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const { employer, role } = await ownRole('Organist');
+    const who = seeker();
+    const me = await person(who.email, who.name);
+    const sent = await applyOverApi(me, role.slug, pdfBytes(), 'cv.pdf');
+    const h = await open(frame, '/', t);
+    try {
+      await h.signIn(who.email, who.name);
+      const opened = await api('PATCH', `/me/jobs/${role.id}/applications/${sent.id}`, { token: employer.token, body: { opened: true } });
+      t.eq(opened.status, 200, `${frame}: the organization opens the application while the seeker's page stays open`);
+      await sleep(3200);
+      await h.press(accountButton(h), { wait: 300 });
+      await h.press('#js-acct-applied', { wait: 400 });
+      const line = () => h.page.evaluate(() => document.querySelector('#js-listwrap .js-row')?.innerText.replace(/\s+/g, ' ') ?? '');
+      await h.until(() => /Opened /.test(document.querySelector('#js-listwrap .js-row')?.innerText ?? ''), 'the row to say it was opened', 6000).catch(() => {});
+      t.match(await line(), /Opened /, `${frame}: "Roles you applied for" says it was opened, with no reload`);
+
+      const shut = await api('POST', `/jobs/${role.id}/close`, { token: employer.token });
+      t.ok(shut.status < 300, `${frame}: the organization closes the role`, shut.status);
+      await sleep(3200);
+      await otherTab(h);
+      await h.until(() => /No longer listed/.test(document.querySelector('#js-listwrap .js-row')?.innerText ?? ''), 'the row to say the role is no longer listed', 6000).catch(() => {});
+      t.match(await line(), /No longer listed/, `${frame}: back at the tab, the row says the role is no longer listed`);
+      await h.save('applied-fresh');
+    } finally {
+      await h.close();
+    }
+  }
+};
+
+/* T2: under a note longer than the screen, "Withdraw" shows its question, and "Keep application" shows Withdraw again. */
+groups.withdrawSeen = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const { role } = await ownRole('Bell Ringer');
+    const who = seeker();
+    const me = await person(who.email, who.name);
+    await applyWith(me, role.slug, 'A note longer than the screen. '.repeat(90).trim());
+    const h = await open(frame, `/applied?role=${role.slug}`, t);
+    try {
+      await h.signIn(who.email, who.name);
+      await h.until('#js-sent-withdraw', 'the application');
+      await h.press('#js-sent-withdraw', { wait: 400 });
+      const within = async (selector) => {
+        const b = await h.box(selector);
+        return !!b && b.inView && b.clear && b.top >= 0 && b.bottom <= h.s.frame.height;
+      };
+      t.ok(await within('#js-sent-ask'), `${frame}: the question "Withdraw your application?" is on the screen`, await h.box('#js-sent-ask'));
+      t.ok(await within('#js-sent-withdraw-yes') && await within('#js-sent-keep'), `${frame}: with both its buttons`, await h.box('#js-sent-keep'));
+      t.eq(await h.focus(), '#js-sent-keep', `${frame}: the keyboard is on "Keep application"`);
+      await h.save('withdraw-ask');
+      await h.press('#js-sent-keep', { scroll: false, wait: 400 });
+      t.ok(await within('#js-sent-withdraw'), `${frame}: "Keep application" leaves "Withdraw" on the screen`, await h.box('#js-sent-withdraw'));
+    } finally {
+      await h.close();
+    }
+  }
+};
+
+/* T4 and T9: the map's line about remote roles is the board's alone, and going to them takes the keyboard too. */
+groups.remoteNote = async (t) => {
+  const role = await seedRole();
+  const who = seeker();
+  const me = await person(who.email, who.name);
+  await applyOverApi(me, role.slug, pdfBytes(), 'cv.pdf');
+  const h = await open('desktop', '/', t);
+  try {
+    const link = '#js-mapover [data-act="show-remote"]';
+    if (!t.ok(await h.exists(link), 'desktop: the board\'s map says remote roles are not on it')) return;
+    await h.press(link, { wait: 500 });
+    const remote = await h.box('#js-remote');
+    t.ok(remote && remote.inView, 'desktop: "See them in the list" brings the remote roles into view', remote);
+    t.eq(await h.focus(), '#js-remote', 'desktop: and the keyboard goes to their heading');
+    await h.signIn(who.email, who.name);
+    await h.press(accountButton(h), { wait: 300 });
+    await h.press('#js-acct-applied', { wait: 600 });
+    await h.until('#js-sent-withdraw', 'the role applied for, beside the list');
+    t.ok(!await h.exists(link), 'desktop: beside "Roles you applied for" the map carries no link to a list that is not there');
+    await h.save('applied-map');
+  } finally {
+    await h.close();
+  }
+  for (const frame of ['desktop', 'phone']) {
+    const k = await open(frame, '/', t);
+    try {
+      await k.press('#js-where', { wait: 300 });
+      await k.page.keyboard.type('remote', { delay: 20 });
+      await k.s.settle(300);
+      await k.keys('Enter', 1, 600);
+      t.eq(await k.focus(), '#js-remote', `${frame}: "Remote roles" chosen in the Where box puts the keyboard on their heading`);
+      const heading = await k.box('#js-remote');
+      t.ok(heading && heading.inView, `${frame}: which is on the screen`, heading);
+    } finally {
+      await k.close();
+    }
+  }
+};
+
+/* T5: the wordmark pressed on the board leaves Back with nothing to undo. */
+groups.wordmark = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const h = await open(frame, '/', t);
+    try {
+      const mark = frame === 'phone' ? '#js-top [data-act="home"]' : '#js-brand [data-act="home"]';
+      const steps = () => h.page.evaluate(() => window.history.length);
+      const before = await steps();
+      for (let i = 0; i < 3; i += 1) await h.press(mark, { wait: 200 });
+      t.eq(await steps(), before, `${frame}: three presses of the wordmark on the board add no step to history`);
+      await h.press('#js-listwrap .js-row', { wait: 500 });
+      const open1 = await h.address();
+      await h.press(mark, { wait: 400 });
+      t.eq(await h.page.evaluate(() => document.getElementById('js').dataset.sheet), '0', `${frame}: from a role the wordmark goes to the board`);
+      await h.back();
+      t.eq(await h.address(), open1, `${frame}: and one Back returns to the role`);
+    } finally {
+      await h.close();
+    }
+  }
+};
+
+/* T6: Escape while changing a sent application leaves the form, and the role under it, where they are. */
+groups.editEscape = async (t) => {
+  const { role } = await ownRole('Verger');
+  const who = seeker();
+  const me = await person(who.email, who.name);
+  await applyOverApi(me, role.slug, pdfBytes(), 'cv.pdf');
+  const h = await open('desktop', `/applied?role=${role.slug}`, t);
+  try {
+    await h.signIn(who.email, who.name);
+    for (const address of [`/applied?role=${role.slug}`, `/role/${role.slug}`]) {
+      if (await h.address() !== address) {
+        await h.s.goto(address);
+      }
+      await h.until('#js-sent-edit', 'the application');
+      await h.press('#js-sent-edit', { wait: 400 });
+      await h.page.keyboard.type(' Half a change.', { delay: 5 });
+      await h.keys('Escape', 1, 400);
+      t.eq(await h.address(), address, `desktop: at ${address.split('?')[0].split('/').slice(0, 2).join('/')}, Escape in the form leaves the role open`);
+      t.eq(await h.page.evaluate(() => document.getElementById('js-c-note')?.value ?? null), 'Sent by a suite. Half a change.', 'desktop: and the form as it was');
+      t.eq(await h.focus(), '#js-c-note', 'desktop: with the keyboard still in the note');
+      await h.press('#js-sent-cancel', { wait: 300 });
+    }
+  } finally {
+    await h.close();
+  }
+};
+
+/* T7: Filters opened before the roles have been read says they are loading; with none read, it is not offered. */
+groups.filtersLoading = async (t) => {
+  const board = (url, req) => req.method() === 'GET' && /\/api\/v1\/jobs(\?|$)/.test(url);
+  for (const frame of ['desktop', 'phone']) {
+    const h = await open(frame, null, t);
+    try {
+      h.s.rules.push({ match: board, once: true, delay: 3000 });
+      await h.page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+      await h.until('#js-filters-open', 'the board\'s frame');
+      await h.press('#js-filters-open', { scroll: false, wait: 200 });
+      const done = () => h.page.evaluate(() => { const b = document.getElementById('js-filters-done'); return b ? [b.innerText.trim(), b.disabled] : null; });
+      t.eq(await done(), ['Loading roles', true], `${frame}: opened before the roles have loaded, Filters says "Loading roles"`);
+      await h.until(() => /^Show \d+ roles$/.test(document.getElementById('js-filters-done')?.innerText.trim() ?? ''), 'the count once the roles are read', 8000).catch(() => {});
+      const after = await done();
+      t.ok(after && /^Show \d+ roles$/.test(after[0]) && !after[1], `${frame}: and the count once they have`, after);
+    } finally {
+      await h.close();
+    }
+    const f = await open(frame, null, t);
+    try {
+      f.s.expect(/status of 500/);
+      f.s.rules.push({ match: board, answer: { status: 500, contentType: 'application/problem+json', body: '{"status":500}' } });
+      await f.page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+      await f.until(() => /Couldn’t load roles\./.test(document.getElementById('js-listwrap')?.innerText ?? ''), '"Couldn’t load roles."');
+      t.ok(!await f.exists('#js-filters-open'), `${frame}: with no roles read, Filters is not offered`);
+    } finally {
+      await f.close();
+    }
+  }
+};
+
+/* T8: a role that closed while the page was open says so when pressed or applied for, and then leaves the board. */
+groups.closedBehind = async (t) => {
+  const files = fixtures();
+  try {
+    for (const frame of ['desktop', 'phone']) {
+      const { employer, role } = await ownRole('Sacristan');
+      const second = await ownRole('Almoner');
+      const other = second.role;
+      const who = seeker();
+      const h = await open(frame, '/', t);
+      try {
+        h.s.expect(/status of 404/);
+        await h.signIn(who.email, who.name);
+        const row = (slug) => `#js-listwrap .js-row[data-role="${slug}"]`;
+        const count = () => h.page.evaluate(() => window.__probe().rolesHere);
+        const before = await count();
+        t.ok(await h.exists(row(role.slug)), `${frame}: the role is on the board`);
+        await api('POST', `/jobs/${role.id}/close`, { token: employer.token });
+        await h.press(row(role.slug), { wait: 600 });
+        await h.until(() => /This role is no longer listed\./.test(document.getElementById('js-sheet')?.innerText ?? ''), 'the role to say it is no longer listed', 6000).catch(() => {});
+        t.match(await h.text('#js-sheet'), /This role is no longer listed\./, `${frame}: pressed after it closed, the role says it is no longer listed`);
+        t.ok(!await h.exists('#js-apply') && !await h.exists('#js-apply-foot'), `${frame}: and offers no Apply`);
+        await h.press('#js-back', { wait: 500 });
+        t.ok(!await h.exists(row(role.slug)), `${frame}: closed, its row has left the board`);
+        t.eq(await count(), before - 1, `${frame}: and the count is one fewer`);
+
+        await h.press(row(other.slug), { wait: 500 });
+        await h.press(frame === 'phone' ? '#js-apply-foot' : '#js-apply', { wait: 500 });
+        await h.until('#js-q-note', 'the form');
+        await h.typeIn('#js-q-note', 'For a role that closes before Send.');
+        await h.choose('#js-file', files.pdf);
+        await api('POST', `/jobs/${other.id}/close`, { token: second.employer.token });
+        await h.press('#js-send-application', { wait: 400 });
+        await h.until(() => !document.getElementById('js-apply-problem')?.hidden, 'the answer to Send', 8000).catch(() => {});
+        t.match(await h.text('#js-apply-problem'), /no longer listed/, `${frame}: Send to a role that closed says it is no longer listed`);
+        t.eq(await h.page.evaluate(() => document.getElementById('js-q-note')?.value), 'For a role that closes before Send.', `${frame}: with the note still there to copy`);
+        await h.press('[data-act="apply-back"]', { wait: 600 });
+        t.match(await h.text('#js-sheet'), /This role is no longer listed\./, `${frame}: "Back to the role" shows it as no longer listed`);
+        t.ok(!await h.exists('#js-apply') && !await h.exists('#js-apply-foot'), `${frame}: with no Apply to press again`);
+        await h.press('#js-back', { wait: 500 });
+        t.ok(!await h.exists(row(other.slug)), `${frame}: and closed, its row has left the board too`);
+      } finally {
+        await h.close();
+      }
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* T10: a file name long enough to send "Remove" to a line of its own leaves the word on the gutter. */
+groups.fileName = async (t) => {
+  const role = await seedRole();
+  const who = seeker();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steeple-jobs-name-'));
+  const file = path.join(dir, 'Curriculum Vitae and Statement of Ministry Philosophy, Revised for the Autumn Round of Applications.pdf');
+  fs.writeFileSync(file, pdfBytes());
+  const h = await open('phone', `/role/${role.slug}/apply`, t);
+  try {
+    await h.signIn(who.email, who.name);
+    await h.until('#js-q-note', 'the form');
+    await h.choose('#js-file', file);
+    const drawn = await h.page.evaluate(() => {
+      const name = document.querySelector('.js-file__name').getBoundingClientRect();
+      const button = document.getElementById('js-file-remove');
+      const words = document.createRange();
+      words.selectNodeContents(button);
+      return { name: Math.round(name.left), nameBottom: Math.round(name.bottom), words: Math.round(words.getBoundingClientRect().left), top: Math.round(button.getBoundingClientRect().top), height: Math.round(button.getBoundingClientRect().height) };
+    });
+    if (t.ok(drawn.top + drawn.height / 2 > drawn.nameBottom, 'phone: the long name sends "Remove" to a line of its own', drawn)) {
+      t.eq(drawn.words, drawn.name, 'phone: where its word starts on the gutter, under the name');
+    }
+    t.ok(drawn.height >= 44, 'phone: and it is still 44 px to press', drawn.height);
+    await h.save('long-file-name');
+  } finally {
+    await h.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+/* T11: while an application is on its way, the form takes no more typing that would not be in it. */
+groups.sendingHeld = async (t) => {
+  const role = await seedRole();
+  const files = fixtures();
+  const who = seeker();
+  const h = await open('desktop', `/role/${role.slug}/apply`, t);
+  try {
+    await h.signIn(who.email, who.name);
+    await h.until('#js-q-note', 'the form');
+    await h.typeIn('#js-q-note', 'All of the note.');
+    await h.choose('#js-file', files.pdf);
+    h.s.rules.push({ match: (url, req) => req.method() === 'POST' && /\/applications$/.test(url), once: true, delay: 2500 });
+    await h.press('#js-send-application', { wait: 300 });
+    t.eq(await h.text('#js-send-application'), 'Sending', 'desktop: the application is on its way');
+    await h.press('#js-q-note', { wait: 80 });
+    await h.page.keyboard.type(' Typed too late.', { delay: 5 });
+    t.eq(await h.page.evaluate(() => document.getElementById('js-q-note')?.value), 'All of the note.', 'desktop: the note takes no typing while it is');
+    await h.press('#js-file-remove', { wait: 200 }).catch(() => {});
+    t.ok(await h.exists('#js-file-remove'), 'desktop: and the file stays chosen');
+    await h.until(() => window.__probe().step === 'sent', '"Application sent"', 15000);
+    t.match(await h.text('#js-sheet .js-applied'), /All of the note\.(?! Typed)/, 'desktop: what was sent is what the form showed');
+  } finally {
+    await h.close();
+    files.remove();
   }
 };
 

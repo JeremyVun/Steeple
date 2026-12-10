@@ -9,7 +9,9 @@
 
 import * as session from '@steeple-data/session.js';
 
-import { account, changedApplication, droppedApplication, load as loadAccount } from '../data/account.js';
+import {
+  account, applicationsReadAt, appliedTo, changedApplication, droppedApplication, load as loadAccount, refreshApplications,
+} from '../data/account.js';
 import * as jobsApi from '../data/jobsApi.js';
 import { APPLY_QUESTIONS } from '../data/questions.js';
 import { addressHTML, dateShort, esc, localDay } from '../data/vocab.js';
@@ -150,6 +152,9 @@ const invalid = (id, e) => ' aria-describedby="js-c-err-' + id + '" aria-invalid
 
 const of = (e) => ' data-id="' + esc(e.id) + '"';
 
+/* What is typed while the changes are on their way would not be in them. */
+const held = (e) => (e.busy ? ' readonly' : '');
+
 function fileRowHTML(application, e) {
   return e.file
     ? '<span class="js-file__name">' + esc(e.file.name) + '</span><button type="button" class="js-textbtn" id="js-c-file-remove" '
@@ -173,17 +178,17 @@ function emailHTML(application, e) {
   }
   return '<p class="js-sees">' + replacesSentence(application) + '</p>'
     + '<label class="js-label" for="js-c-replyEmail">' + esc(ASK.replyEmail.ask) + '</label>'
-    + '<input class="js-input" type="email" id="js-c-replyEmail" data-change="replyEmail"' + of(e) + ' autocomplete="email" inputmode="email"'
+    + '<input class="js-input" type="email" id="js-c-replyEmail" data-change="replyEmail"' + of(e) + held(e) + ' autocomplete="email" inputmode="email"'
     + invalid('replyEmail', e) + ' value="' + esc(e.answers.replyEmail) + '">' + errorSlot('replyEmail', e);
 }
 
 function formHTML(application, e) {
   return (apply.nameless(session.currentUser())
     ? '<label class="js-label" for="js-c-name">' + esc(ASK.name.ask) + '</label><input class="js-input" type="text" id="js-c-name" '
-      + 'data-change="name"' + of(e) + ' autocomplete="name"' + invalid('name', e) + ' value="' + esc(e.answers.name) + '">' + errorSlot('name', e)
+      + 'data-change="name"' + of(e) + held(e) + ' autocomplete="name"' + invalid('name', e) + ' value="' + esc(e.answers.name) + '">' + errorSlot('name', e)
     : '')
     + '<label class="js-label" for="js-c-note">' + esc(ASK.note.ask) + '</label><textarea class="js-input js-input--note" id="js-c-note" '
-    + 'data-change="note"' + of(e) + ' rows="4"' + invalid('note', e) + ' placeholder="' + esc(ASK.note.hint) + '">' + esc(e.answers.note) + '</textarea>'
+    + 'data-change="note"' + of(e) + held(e) + ' rows="4"' + invalid('note', e) + ' placeholder="' + esc(ASK.note.hint) + '">' + esc(e.answers.note) + '</textarea>'
     + errorSlot('note', e)
     + '<p class="js-label" id="js-c-resume-label">' + esc(ASK.resume.ask) + '</p><p class="js-file">' + fileRowHTML(application, e) + '</p>'
     + '<input type="file" id="js-c-file-input" data-change-file' + of(e) + ' accept="' + ASK.resume.accept + '" hidden>' + errorSlot('resume', e)
@@ -234,8 +239,34 @@ export function withdrawnCopy(slug) {
 const placeNow = () => S.screen + ' ' + (S.screen === 'apply' ? S.applyId : S.open ? S.selectedId : '');
 let saidAt = null;
 
-/** Called on every render: a line said on one screen is gone once the person is on another. */
+/* A read made this recently is the visit's own, as in ui/posted.js. */
+const FRESH_MS = 3000;
+let visited = null;
+
+/* What is on screen that shows an application sent: the list of them, or a role with one. */
+function showing() {
+  if (account.status !== 'ready') return null;
+  if (S.screen === 'applied') return 'applied';
+  const slug = S.screen === 'apply' ? S.applyId : S.screen === 'browse' && S.open ? S.selectedId : null;
+  return slug && appliedTo(slug) ? slug : null;
+}
+
+function readAgain() {
+  if (Date.now() - applicationsReadAt() > FRESH_MS) void refreshApplications();
+}
+
+/* The organization opens an application, closes its role, or the person withdraws in another tab, while this page stays open:
+   arriving at a screen that shows an application reads them again, as "Roles you posted" reads its own (design §17.26, T1). */
+function visit() {
+  const now = showing();
+  if (now === visited) return;
+  visited = now;
+  if (now) readAgain();
+}
+
+/** Called on every render: a line said on one screen is gone once the person is on another, and a visit reads again. */
 export function tidy() {
+  visit();
   const here = placeNow();
   if (saidAt === null) { saidAt = here; return; }
   if (saidAt === here) return;
@@ -270,7 +301,7 @@ function focusFirstError(e) {
   el.focus({ preventScroll: true });
 }
 
-/* The block that changed, brought into view whole where it can be. A form that
+/* The block that changed, brought into view whole where it can be, and otherwise the part of it named. A form that
    closes leaves the scroll it had, which on desktop puts the block under the role's pinned head. */
 function reveal(el) {
   const block = el.closest('.js-applied') ?? el;
@@ -280,7 +311,11 @@ function reveal(el) {
   const sheet = head ? el.closest('.js-sheet') : null;
   const scroller = sheet && /auto|scroll/.test(getComputedStyle(sheet).overflowY) && sheet.scrollHeight > sheet.clientHeight ? sheet : null;
   const bottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
-  const by = box.top < pinned ? box.top - pinned : box.bottom > bottom - 12 ? Math.min(box.bottom - bottom + 12, box.top - pinned) : 0;
+  // Under a note longer than the screen the block cannot be shown whole: what was asked for is shown, not the block's top.
+  const own = (el.closest('.js-sent__ask') ?? el).getBoundingClientRect();
+  const fits = box.height <= bottom - 12 - pinned;
+  const { top, bottom: end } = fits ? box : own;
+  const by = top < pinned ? top - pinned : end > bottom - 12 ? Math.min(end - bottom + 12, top - pinned) : 0;
   if (!by) return;
   if (scroller) scroller.scrollTop += by; else window.scrollBy(0, by);
 }
@@ -304,6 +339,10 @@ export function install(page) {
     page.render();
     apply.fit(document);
   };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && visited) readAgain();
+  });
 
   /* The application has gone: the role offers Apply again, and says why. */
   function gone(application, text, answers) {
@@ -441,7 +480,7 @@ export function install(page) {
   }
 
   const editOf = (el) => {
-    const e = open.get(el.getAttribute('data-id'));
+    const e = open.get(el.getAttribute?.('data-id'));
     return e?.editing ? e : null;
   };
 
@@ -450,6 +489,7 @@ export function install(page) {
       const id = el.getAttribute('data-change');
       const e = id && editOf(el);
       if (!e) return false;
+      if (e.busy) return true;
       e.answers[id] = el.value;
       apply.fit(el.parentElement);
       if (e.errors[id]) {
@@ -476,9 +516,12 @@ export function install(page) {
       });
       return true;
     },
-    /* Escape in the withdraw question keeps the application. */
+    /* Escape in the withdraw question keeps the application; in the form that changes one it does nothing, as in the
+       apply form, so the role under the form stays open (design §17.26, T6). */
     keydown(event) {
-      if (event.key !== 'Escape' || !event.target.closest?.('.js-sent__ask')) return false;
+      if (event.key !== 'Escape') return false;
+      if (editOf(event.target)) return true;
+      if (!event.target.closest?.('.js-sent__ask')) return false;
       const button = document.getElementById('js-sent-keep');
       if (button) button.click();
       return true;
@@ -512,10 +555,10 @@ export function install(page) {
         focus('js-sent-edit');
       },
       'sent-save': (el) => { void save(el.getAttribute('data-id')); },
-      'sent-file': () => { document.getElementById('js-c-file-input')?.click(); },
+      'sent-file': (el) => { if (!editOf(el)?.busy) document.getElementById('js-c-file-input')?.click(); },
       'sent-file-remove': (el) => {
         const e = editOf(el);
-        if (!e) return;
+        if (!e || e.busy) return;
         e.file = null;
         delete e.errors.resume;
         draw();

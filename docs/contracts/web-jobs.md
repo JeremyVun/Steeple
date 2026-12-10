@@ -88,7 +88,7 @@ src/data/listing.js   filters, the list model, Where-box suggestions
 src/data/vocab.js     label tables and formatting (pay, dates, plurals, the employment fact with its hours)
 src/data/institutions.js  the seminaries and colleges offered in the Where box (static)
 src/data/questions.js the apply questions
-src/data/account.js   what the signed-in person holds: roles applied for, roles posted, applications received (one changed in place by tookReceived); reads shared while in flight, read again quietly
+src/data/account.js   what the signed-in person holds: roles applied for, roles posted, applications received (one changed in place by tookReceived); reads shared while in flight, read again quietly (`refreshJobs`, `refreshApplications`)
 src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role and kind-of-organization guesses, each step's checks (the website on Organization's), New York's day for closing dates, length limits, the request body, what an edit changed, field errors, the drafts in localStorage, the postings published in the tab
 src/data/events.js    the analytics events
 src/ui/browse.js      the wordmark, Where box, count line, filters, rows, list
@@ -102,7 +102,7 @@ src/ui/office.js      which account screen is showing: its left column, its righ
 src/ui/apply.js       the apply form, the note kept in the tab, and "Application sent"
 src/ui/applied.js     "Roles you applied for"
 src/data/returning.js the one flag saying this browser may be signed in, so a reload holds Apply
-src/ui/sent.js        what was sent, wherever it is shown: whether it has been opened, the note and file, Edit (the apply form in place) and Withdraw
+src/ui/sent.js        what was sent, wherever it is shown: whether it has been opened, the note and file, Edit (the apply form in place) and Withdraw; reads the applications again on each showing and on a return to the tab
 src/ui/post.js        posting and editing a role in steps (design §16, §17.5, §17.10, §17.11): Organization, The role, Pay and dates, Description, Review, published; "Already posted this role elsewhere? Paste its link and Steeple fills in the form." above a new role's first step
 src/ui/combo.js       the searchable list (role="combobox"; its listbox in the page flow on a phone, floating on desktop): kind of organization, tradition, kind of role, and Location, whose rows the server finds
 src/ui/posted.js      "Roles you posted": status, close, reopen, the applications list, one application at a time with its marks, marking opened, the résumé viewer; reads again on each showing and on a return to the tab
@@ -993,6 +993,36 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **A reload while the session is restored** keeps the posting's heading, step and step
   list; `post.step()` returns the kept step while `signIn.state()` is `unknown` or
   `checking`, and the form returns once the session is.
+- **What the person sent is read again** (§17.26 T1). `sent.tidy()` calls `visit()` on every
+  render: arriving at "Roles you applied for", at "Application sent" or at an open role that
+  has an application reads `GET /me/job-applications` again (`refreshApplications()`), and so
+  does every `visibilitychange` to visible while one of them is showing. A read or a change
+  made here in the last 3 s counts as the showing's own (`applicationsReadAt()`), and a
+  failed read keeps what is shown. `joinBoard()` then marks gone any role the board lists
+  that an application says is not listed (next rule).
+- **A role the API refuses while the board lists it** (§17.26 T8). `board.markGone(slug)`
+  records it: `loadDetail` calls it on a `404` for a role on the board, `apply.js` through
+  `page.roleGone` on `not_found` from Send, `account.joinBoard()` for an application with
+  `listed: false`. Its detail reads `missing`, so the role says "This role is no longer
+  listed." with no Apply. `normalize()` calls `dropGone(onScreen)` on every render, which
+  takes the marked roles off `board.jobs` except the one open or being applied for; that one
+  leaves when it is closed. A fresh board read clears the marks.
+- **Escape in the form that changes a sent application is swallowed** by `sentUi.keydown`
+  (§17.26 T6), so the page's own Escape does not close the role under it.
+- **A form on its way is read-only** (§17.26 T11): `syncForm` sets `readOnly` on
+  `[data-apply]` while `sending`, the change form writes `readonly` while `busy`, and the
+  file and email buttons do nothing until the answer.
+- **The open Where box keeps the closed one's height** (S9, §17.26 T3): `where-open` reads
+  `#js-where`'s height into `whereTall` and `render()` sets it as the open box's
+  `min-height` (through the element's style, which the content policy allows; a `style`
+  attribute in markup it does not).
+- **Filters before the board is read** (§17.26 T7): `filtersHTML` labels its button
+  "Loading roles" (disabled) while `board.status` is `loading`; `headHTML` hides
+  `#js-filters-open` when it is `failed`, and `normalize()` closes the panel then.
+- **`reveal(el)` in `sent.js`** shows the `.js-applied` block whole when it fits the screen
+  and otherwise the element asked for (the question's group for a button in it), so
+  "Withdraw" under a long note shows its question (§17.26 T2).
+- **`ACT.home` replaces** when the address is the same before and after (§17.26 T5).
 - **Roles you posted read again** (§17.6, §17.24 E14). `tidy()` calls `visit()` on every
   render: arriving at "Roles you posted" or at Published reads the roles again
   (`readRoles`), and each showing of a role's list of applications (arriving, another role,

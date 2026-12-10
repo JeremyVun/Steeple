@@ -105,7 +105,7 @@ export function headHTML(m) {
   return whereHTML()
     + '<div class="js-controls"><p class="js-count" id="js-count">' + countHTML(m) + '</p>'
     + '<button type="button" class="pill js-pill js-filterbtn' + (n ? ' is-set' : '') + '" id="js-filters-open" '
-    + 'data-act="filters-open" aria-expanded="' + S.filtersOpen + '"' + (boardEmpty() ? ' hidden' : '') + '>Filters'
+    + 'data-act="filters-open" aria-expanded="' + S.filtersOpen + '"' + (boardEmpty() || board.status === 'failed' ? ' hidden' : '') + '>Filters'
     + (n ? '<span class="js-filterbtn__n">' + n + '</span>' : '') + '</button>'
     + '<div class="js-switch" role="group" aria-label="View">'
     + ['list', 'map'].map((v) => '<button type="button" class="js-switch__option' + (S.view === v ? ' is-on' : '') + '" id="js-view-' + v
@@ -144,7 +144,8 @@ export function filtersHTML(m) {
   const flag = (key, label) => '<button type="button" class="js-chip' + (f[key] ? ' is-on' : '') + '" data-act="filter-flag" data-key="'
     + key + '" aria-pressed="' + f[key] + '">' + label + '</button>';
   const chips = (group, pairs) => pairs.map((p) => chipHTML(group, p[0], p[1])).join('');
-  const done = m.here.length ? 'Show ' + plural(m.here.length, 'role')
+  // Before the roles have been read there is no count to give, and "No roles match" would be untrue (design §17.26, T7).
+  const done = board.status === 'loading' ? 'Loading roles' : m.here.length ? 'Show ' + plural(m.here.length, 'role')
     : m.total ? 'Show ' + m.total + ' elsewhere' : 'No roles match';
   return '<div class="js-filters" id="js-filters" role="dialog" aria-label="Filters">'
     + '<div class="js-filters__head"><h2 class="js-filters__title">Filters</h2>'
@@ -206,7 +207,7 @@ function bandHTML(sec) {
 }
 
 function plainBand(label, n, id) {
-  return '<h2 class="js-bandwrap"' + (id ? ' id="' + id + '"' : '') + '><span class="js-band js-band--still"><span class="js-band__name">'
+  return '<h2 class="js-bandwrap"' + (id ? ' id="' + id + '" tabindex="-1"' : '') + '><span class="js-band js-band--still"><span class="js-band__name">'
     + label + '</span>' + (n == null ? '' : '<span class="js-disc js-disc--out">' + n + '</span>') + '</span></h2>';
 }
 

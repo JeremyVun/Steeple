@@ -5,7 +5,7 @@
 
 import * as session from '@steeple-data/session.js';
 
-import { addJob, board, fromWire, jobById } from './board.js';
+import { addJob, board, fromWire, jobById, markGone } from './board.js';
 import * as jobsApi from './jobsApi.js';
 
 export const account = {
@@ -39,11 +39,14 @@ export function onChange(watch) {
 }
 
 /* A role the person applied for and that is still listed may lie past the
-   board's 500 rows; the list of applications must still be able to open it. */
+   board's 500 rows; the list of applications must still be able to open it.
+   One that has closed since the board was read leaves the board. */
 export function joinBoard() {
   if (board.status !== 'ready') return;
   account.applications.forEach((application) => {
-    if (application.listed && !jobById(application.job.slug)) addJob(fromWire(application.job));
+    const onBoard = !!jobById(application.job.slug);
+    if (application.listed && !onBoard) addJob(fromWire(application.job));
+    else if (!application.listed && onBoard) markGone(application.job.slug);
   });
 }
 
@@ -69,6 +72,11 @@ function takeJobs(jobs) {
 
 /** When the roles posted were last read, in ms; 0 before the first read. */
 export const jobsReadAt = () => jobsAt;
+
+let applicationsAt = 0;
+
+/** When the applications sent were last read or changed here, in ms; 0 before the first read. */
+export const applicationsReadAt = () => applicationsAt;
 
 let countFrom = 0;
 
@@ -105,6 +113,7 @@ export function load() {
       if (!keep()) return;
       takeJobs(jobs);
       account.applications = applications?.items ?? [];
+      applicationsAt = Date.now();
       account.status = 'ready';
       joinBoard();
     } catch {
@@ -129,9 +138,26 @@ export function refreshJobs() {
   });
 }
 
+/** The applications sent, read again without the roles posted; a failed read keeps what is shown. */
+export function refreshApplications() {
+  if (!session.isSignedIn() || account.status !== 'ready') return load();
+  if (asking.has('all')) return asking.get('all').read;
+  return once('applications', async (current) => {
+    try {
+      const applications = await jobsApi.myApplications();
+      if (!current()) return;
+      account.applications = applications?.items ?? [];
+      applicationsAt = Date.now();
+      joinBoard();
+      tell();
+    } catch { /* what is shown stays */ }
+  });
+}
+
 function clear() {
   turn += 1;
   jobsAt = 0;
+  applicationsAt = 0;
   asking.clear();
   account.status = 'idle';
   account.jobs = [];
@@ -162,6 +188,7 @@ export function organizationNamed(name) {
 
 export function tookApplication(application) {
   edits += 1;
+  applicationsAt = Date.now();
   account.applications = [application].concat(account.applications.filter((one) => one.id !== application.id));
   tell();
 }
@@ -169,12 +196,14 @@ export function tookApplication(application) {
 /** An application as the API answered a change to it; it keeps its place in the list. */
 export function changedApplication(application) {
   edits += 1;
+  applicationsAt = Date.now();
   account.applications = account.applications.map((one) => (one.id === application.id ? application : one));
   tell();
 }
 
 export function droppedApplication(id) {
   edits += 1;
+  applicationsAt = Date.now();
   account.applications = account.applications.filter((one) => one.id !== id);
   tell();
 }

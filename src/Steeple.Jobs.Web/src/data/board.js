@@ -113,6 +113,7 @@ function take(answer) {
   board.places.forEach((p) => { board.placeById[p.id] = p; });
   board.jobs = (answer.items ?? []).map(fromWire);
   board.totalCount = answer.totalCount ?? board.jobs.length;
+  gone.clear();
   index();
 }
 
@@ -147,6 +148,27 @@ export function indexOf(job) {
 const details = new Map();
 const detailFailures = new Set();
 const detailRequests = new Map();
+/* Roles the board holds that the API has since said are not listed. */
+const gone = new Set();
+
+/** A role on the board that the API has just refused as not listed: it says so while it is open, and leaves the board after. */
+export function markGone(id) {
+  details.set(id, null);
+  detailFailures.delete(id);
+  if (jobIndex[id] !== undefined) gone.add(id);
+}
+
+/** Take the roles marked gone off the board, all but the one on screen. True when any left. */
+export function dropGone(onScreen) {
+  const out = [...gone].filter((id) => id !== onScreen);
+  if (!out.length) return false;
+  out.forEach((id) => gone.delete(id));
+  const before = board.jobs.length;
+  board.jobs = board.jobs.filter((job) => !out.includes(job.id));
+  board.totalCount -= before - board.jobs.length;
+  index();
+  return true;
+}
 
 /**
  * One role in full. A role already read is answered from memory; a role that is
@@ -160,7 +182,7 @@ export function loadDetail(id) {
   const request = jobsApi.getJob(id)
     .then((row) => {
       const job = row ? fromWire(row) : null;
-      details.set(id, job);
+      if (job) details.set(id, job); else markGone(id);
       return job;
     })
     .catch(() => {

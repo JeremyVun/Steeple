@@ -61,7 +61,7 @@ export function mapOverHTML(m) {
       + 'Outlined places have roles outside your filters.</span></p>';
   } else if (!m.here.length && m.total) {
     note = '<p class="js-mapnote" id="js-mapnote">No roles ' + esc(inPhrase(S.where)) + (filterCount(S.filters) ? ' match your filters.' : ' yet.') + '</p>';
-  } else if (m.remote.length && !isFocused()) {
+  } else if (m.remote.length && !isFocused() && S.screen === 'browse') {
     note = '<p class="js-mapnote" id="js-mapnote">' + plural(m.remote.length, 'remote role') + (m.remote.length === 1 ? ' is' : ' are')
       + ' not on the map. <a href="' + esc(window.location.pathname + window.location.search) + '#js-remote" data-act="show-remote">See '
       + (m.remote.length === 1 ? 'it' : 'them') + ' in the list</a></p>';

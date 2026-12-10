@@ -428,6 +428,14 @@ overrule earlier rounds where they differ.**
   where the count goes ("No roles nearby" for a town), the count line's own words for none
   (design §17.25).
 
+**Round 14 (the second hands-on pass, seeker's side) (design §17.26). Not yet reviewed.**
+
+No new sentence. One existing sentence in a new place:
+
+- "Loading roles", the list's line while the board loads, is also the label of the Filters
+  panel's button when the panel is opened before the roles have been read (T7). It takes no
+  press, and becomes "Show {n} roles" when they arrive.
+
 **Round 13 (19n, roles posted) (design §17.24, the employer's side after posting).**
 
 Added:
