@@ -10,7 +10,7 @@ import {
   account, jobsReadAt, load as loadAccount, loadReceived, receivedBy, refreshJobs, roleById, tookJob, tookReceived,
 } from '../data/account.js';
 import { forgetDetail } from '../data/board.js';
-import { closingProblem, datePassed, earliestClosing, latestClosing } from '../data/draft.js';
+import { closingProblem, datePassed, earliestClosing, editUnsaved, latestClosing } from '../data/draft.js';
 import * as jobsApi from '../data/jobsApi.js';
 import { APPLY_QUESTIONS, fill } from '../data/questions.js';
 import { addressHTML, dateLong, dateShort, esc, localDay, plural } from '../data/vocab.js';
@@ -55,22 +55,41 @@ const ordered = (items) => items.filter((a) => markOf(a) !== 'notAFit').concat(i
 /* A read made this recently is the visit's own: the account read at sign-in, or the one a press just made. */
 const FRESH_MS = 3000;
 let visited = null;
+let screenAt = null;
+let listAt = null;
 
-/* A visit is arriving at the list or at one role. Each reads the roles and that role's applications once. */
+/* The roles posted are beside Published too (design §17.24, E14). */
+const published = () => S.screen === 'post' && S.post?.step === 'published' && !!S.post.made;
+
+/* Arriving at the screen reads the roles again, and showing a role's list of applications reads that list again; opening one
+   application reads nothing, as each read counts against the API's limit for the account. */
 function visit() {
-  const at = S.screen === 'posted' && account.status === 'ready' ? 'posted:' + (current()?.id ?? '') : null;
-  if (at === visited) return;
-  visited = at;
-  if (!at) return;
-  marks.forEach((m, id) => { if (!m.busy) marks.delete(id); });
-  readAgain();
+  const ready = account.status === 'ready';
+  const screen = !ready ? null : S.screen === 'posted' ? 'posted' : published() ? 'published' : null;
+  const role = screen === 'posted' ? current() : null;
+  const at = screen === 'posted' ? 'posted:' + (role?.id ?? '') : null;
+  if (at !== visited) {
+    visited = at;
+    if (at) marks.forEach((m, id) => { if (!m.busy) marks.delete(id); });
+  }
+  if (screen !== screenAt) {
+    screenAt = screen;
+    if (screen) readRoles();
+  }
+  const list = role && !S.postedApplicationId ? role.id : null;
+  if (list !== listAt) {
+    listAt = list;
+    if (list) readList(list);
+  }
 }
 
-function readAgain() {
+function readRoles() {
   if (Date.now() - jobsReadAt() > FRESH_MS) void refreshJobs();
-  const role = current();
-  const got = role ? receivedBy(role.id) : null;
-  if (role && (!got || Date.now() - (got.at ?? 0) > FRESH_MS)) void loadReceived(role.id);
+}
+
+function readList(id) {
+  const got = receivedBy(id);
+  if (!got || Date.now() - (got.at ?? 0) > FRESH_MS) void loadReceived(id);
 }
 
 /** The role whose applications are in view: the one in the address, or on desktop the newest. */
@@ -210,11 +229,12 @@ function actsHTML(role, u) {
   const off = u.busy ? ' disabled' : '';
   const see = role.status === 'open'
     ? '<button type="button" class="pill js-pill" id="js-posted-see" data-act="row" data-role="' + esc(role.slug) + '">See the role</button>' : '';
-  const edit = '<button type="button" class="pill js-pill" id="js-posted-edit" data-act="posted-edit" data-id="' + esc(role.id) + '">Edit the role</button>';
+  const edit = '<button type="button" class="pill js-pill" id="js-posted-edit" data-act="posted-edit" data-id="' + esc(role.id) + '">'
+    + (editUnsaved(role.id, S.post) ? 'Continue editing' : 'Edit the role') + '</button>';
   const turn = role.status === 'open'
     ? '<button type="button" class="js-textbtn js-inbox__shut" id="js-posted-shut" data-act="posted-shut"' + off + '>Close the role</button>'
     : role.status === 'takenDown' ? ''
-      : '<button type="button" class="pill js-pill" id="js-posted-reopen" data-act="posted-reopen"' + off + '>Reopen the role</button>';
+      : '<button type="button" class="pill js-pill" id="js-posted-reopen" data-act="posted-reopen" aria-describedby="js-posted-status"' + off + '>Reopen the role</button>';
   return '<div class="js-app__act js-inbox__acts">' + see + edit + turn + '</div>'
     + (u.reopen ? reopenHTML(u) : '')
     + (u.problem ? '<p class="js-q__error" role="alert" id="js-posted-problem">' + esc(u.problem) + '</p>' : '');
@@ -354,10 +374,11 @@ function applicationsHTML(role) {
   return gone + '<ol class="js-apps">' + order.map((id) => rowOf(got.items.find((a) => a.id === id))).join('') + '</ol>';
 }
 
-/* The role's own sentence counts the applications it lists; before they are read, the count the role came with. */
+/* The role's own sentence counts the applications it lists, once they are read. */
 function countSay(role) {
   const got = receivedBy(role.id);
-  const n = got?.status === 'ready' ? got.items.length : role.applicationCount;
+  if (got?.status !== 'ready') return '';
+  const n = got.items.length;
   // A closed role with none says so once, under its actions.
   return n === 1 ? '1 application.' : n ? plural(n, 'application') + ', newest first.' : role.status === 'open' ? 'No applications yet.' : '';
 }
@@ -382,7 +403,7 @@ export function postedSheet() {
   const back = backRow(listTitle(), 'posted-close');
   return {
     key: null,
-    html: back + '<div class="js-page js-inbox"><h1 class="js-h1">' + esc(role.title) + '</h1>'
+    html: back + '<div class="js-page js-inbox"><h1 class="js-h1" id="js-posted-title" tabindex="-1">' + esc(role.title) + '</h1>'
       + '<p class="js-lead" id="js-posted-status" role="status" tabindex="-1">' + esc((statusSay(role) + ' ' + countSay(role)).trim()) + '</p>'
       + (u.said && u.said.id === role.id ? '<p class="js-note js-posted__said" role="status" id="js-posted-said">' + esc(u.said.text) + '</p>' : '')
       + actsHTML(role, u) + applicationsHTML(role) + '</div>',
@@ -413,8 +434,20 @@ export function viewerLayer() {
 export function install(page) {
   const focus = (id) => { document.getElementById(id)?.focus({ preventScroll: true }); };
 
+  /* The second press of a double tap on "Close the role" or "Reopen the role" lands on whatever the change drew under it.
+     It neither presses that nor takes the keyboard from where the change put it. */
+  let turnedAt = 0;
+  for (const kind of ['pointerdown', 'mousedown', 'click']) {
+    page.sheet.addEventListener(kind, (event) => {
+      if (S.screen !== 'posted' || Date.now() - turnedAt >= 400) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, { capture: true });
+  }
+
   function took(role, said) {
     const u = ui();
+    turnedAt = Date.now();
     u.busy = false;
     u.reopen = null;
     u.problem = '';
@@ -531,12 +564,10 @@ export function install(page) {
     return true;
   }
 
-  // Back on the tab after a minute away, the roles and the role in view are read again.
-  let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-    if (hiddenAt && Date.now() - hiddenAt >= 60000 && S.screen === 'posted' && account.status === 'ready') readAgain();
-    hiddenAt = 0;
+    if (document.visibilityState !== 'visible' || !screenAt) return;
+    readRoles();
+    if (listAt) readList(listAt);
   });
 
   let copiedFor = 0;
@@ -610,12 +641,15 @@ export function install(page) {
     void saveMark(role.id, id);
   }
 
-  /* An application chosen from the list, or stepped to from another: the screen starts at its top. */
+  /* An application chosen from the list, or stepped to from another: the screen starts at its top. Each is a history entry;
+     `app` counts the entries back to the list it was opened from, 0 when it was not opened from one. */
   function showApplication(id, how) {
     const u = ui();
+    S.postedJobId = current()?.id ?? S.postedJobId;
     S.postedApplicationId = id;
     if (how === 'step') u.shown = id;
-    page.commit(how === 'step' ? 'replace' : 'push', { sheetTop: true }, how === 'step' ? null : { app: true });
+    const from = window.history.state?.app;
+    page.commit('push', { sheetTop: true }, { app: how === 'step' ? (from ? from + 1 : 0) : 1 });
     if (isPhone()) window.scrollTo(0, 0);
   }
 
@@ -688,7 +722,8 @@ export function install(page) {
         (go && !go.disabled ? go : document.getElementById('js-app-name-' + to))?.focus({ preventScroll: true });
       },
       'posted-app-back': () => {
-        if (page.depth() > 0 && window.history.state?.app) { window.history.back(); return; }
+        const app = window.history.state?.app;
+        if (app && page.depth() >= app) { window.history.go(-app); return; }
         S.postedApplicationId = null;
         page.commit('replace', { sheetTop: true });
       },
@@ -708,9 +743,10 @@ export function install(page) {
         page.render();
         try {
           took(await jobsApi.closeJob(role.id));
-          focus('js-posted-status');
+          focus('js-posted-reopen');
         } catch (error) {
           failed(error, 'close');
+          if (document.activeElement === document.body) focus('js-posted-shut');
         }
       },
       'posted-reopen': () => {

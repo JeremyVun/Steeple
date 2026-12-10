@@ -14,7 +14,8 @@
     "test:apply": "node tools/apply-test.mjs",
     "test:post": "node tools/post-test.mjs",
     "test:probe": "node tools/probe-test.mjs",
-    "test:press": "node tools/press-test.mjs"
+    "test:press": "node tools/press-test.mjs",
+    "test:press-posted": "node tools/press-posted-test.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

@@ -525,3 +525,9 @@ export function forgetOthers(owner) {
     if (held?.owner && held.owner !== owner) drop(key);
   });
 }
+
+/** Whether changes to the posted role `editId` are kept and not yet saved: in `live`, the form in memory, when it is that edit. */
+export function editUnsaved(editId, live) {
+  const held = live?.mode === 'edit' && live.editId === editId && live.draft ? live : restore('edit', editId);
+  return !!held?.was && Object.keys(changes(held.draft, held.was)).length > 0;
+}
