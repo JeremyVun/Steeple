@@ -24,7 +24,6 @@ public record MyJobDto(
     bool IsRemote,
     JobPayDto? Pay,
     bool? Housing,
-    bool? StatementOfFaith,
     DateOnly? ClosingDate,
     bool NoClosingDate,
     DateTimeOffset PublishedAtUtc,
@@ -39,6 +38,4 @@ public record MyJobDto(
 public record MyJobsDto(IReadOnlyList<MyJobDto> Items, IReadOnlyList<MyJobOrganizationDto> Organizations);
 
 /// <summary>An employer the caller has posted for.</summary>
-/// <param name="StatementConfirmed">False means the next role for this employer must carry <c>statementVersion</c>.</param>
-public record MyJobOrganizationDto(
-    string Name, string Kind, string? Tradition, string? Website, string? About, bool StatementConfirmed);
+public record MyJobOrganizationDto(string Name, string Kind, string? Tradition, string? Website, string? About);

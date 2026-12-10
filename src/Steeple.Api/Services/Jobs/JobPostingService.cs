@@ -26,6 +26,9 @@ public sealed class JobPostingService(
 
     private const int MaxTownLength = 120;
 
+    /// <summary>How far from its town's centre a role's own point may lie; farther is not in that town.</summary>
+    public const double MaxAddressKmFromTown = 60;
+
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
 
     /// <inheritdoc />
@@ -59,7 +62,7 @@ public sealed class JobPostingService(
         }
 
         var outcome = await transactions.RunAsync(
-            () => PublishCoreAsync(callerId, draft, place, request.StatementVersion, idempotencyKey, now, ct), ct).ConfigureAwait(false);
+            () => PublishCoreAsync(callerId, draft, place, idempotencyKey, now, ct), ct).ConfigureAwait(false);
         if (outcome.Error is not null)
         {
             return JobPostingResult<CreateOutcome<MyJobDto>>.Fail(outcome.Error);
@@ -69,13 +72,6 @@ public sealed class JobPostingService(
         if (!outcome.Created)
         {
             return Published(await PresentAsync(job, now, ct).ConfigureAwait(false), created: false);
-        }
-
-        if (outcome.Affirmed)
-        {
-            await TrackSafelyAsync(
-                "organization_affirmed",
-                new { organizationId = job.OrganizationId, statementVersion = JobStatement.CurrentVersion }).ConfigureAwait(false);
         }
 
         await TrackSafelyAsync("job_posted", new
@@ -127,22 +123,16 @@ public sealed class JobPostingService(
             return JobPostingResult<MyJobDto>.Fail(placeError);
         }
 
-        var affirmed = false;
         var refused = await transactions.RunAsync<JobPostingError?>(
             async () =>
             {
-                affirmed = false;
                 if (renaming)
                 {
                     await jobs.LockOwnerAsync(callerId, ct).ConfigureAwait(false);
-                    var (renameError, affirming) = await RenameAsync(
-                        callerId, job, draft.OrganizationName, request.StatementVersion, now, ct).ConfigureAwait(false);
-                    if (renameError is not null)
+                    if (await RenameAsync(callerId, job, draft.OrganizationName, ct).ConfigureAwait(false) is { } renameError)
                     {
                         return renameError;
                     }
-
-                    affirmed = affirming;
                 }
 
                 // A changed closing date sets the expiry as reopening with it would, so an expired role is listed again.
@@ -172,13 +162,6 @@ public sealed class JobPostingService(
         if (refused is not null)
         {
             return JobPostingResult<MyJobDto>.Fail(refused);
-        }
-
-        if (affirmed)
-        {
-            await TrackSafelyAsync(
-                "organization_affirmed",
-                new { organizationId = job.OrganizationId, statementVersion = JobStatement.CurrentVersion }).ConfigureAwait(false);
         }
 
         await TrackSafelyAsync("job_edited", new { jobId = job.Id }).ConfigureAwait(false);
@@ -235,35 +218,24 @@ public sealed class JobPostingService(
     }
 
     private async Task<PublishOutcome> PublishCoreAsync(
-        Guid callerId, JobDraft draft, ResolvedPlace? place, string? statementVersion, Guid? idempotencyKey,
-        DateTimeOffset now, CancellationToken ct)
+        Guid callerId, JobDraft draft, ResolvedPlace? place, Guid? idempotencyKey, DateTimeOffset now, CancellationToken ct)
     {
         await jobs.LockOwnerAsync(callerId, ct).ConfigureAwait(false);
 
         // Two requests with one key take turns at the lock, so the second finds the first's role here.
         if (await FindReplayAsync(callerId, idempotencyKey, ct).ConfigureAwait(false) is { } first)
         {
-            return new PublishOutcome(first, Created: false, Affirmed: false, Error: null);
-        }
-
-        var organization = await jobs.FindOrganizationAsync(callerId, draft.OrganizationName, ct).ConfigureAwait(false);
-        var affirming = organization is null || !JobStatement.HasConfirmed(organization);
-        if (affirming && JobStatement.Problem(statementVersion, "Confirm the statement of faith to continue.") is { } statementProblem)
-        {
-            return new PublishOutcome(null, Created: false, Affirmed: false, statementProblem);
+            return new PublishOutcome(first, Created: false, Error: null);
         }
 
         if (await jobs.CountListedAsync(callerId, now, ct).ConfigureAwait(false) >= MaxListedRoles)
         {
-            return new PublishOutcome(null, Created: false, Affirmed: false, TooManyRoles());
+            return new PublishOutcome(null, Created: false, TooManyRoles());
         }
 
-        organization ??= new JobOrganization { Id = Guid.NewGuid(), OwnerUserId = callerId, CreatedAtUtc = now };
+        var organization = await jobs.FindOrganizationAsync(callerId, draft.OrganizationName, ct).ConfigureAwait(false)
+            ?? new JobOrganization { Id = Guid.NewGuid(), OwnerUserId = callerId, CreatedAtUtc = now };
         Describe(organization, draft, now);
-        if (affirming)
-        {
-            Affirm(organization, callerId, now);
-        }
 
         var id = Guid.NewGuid();
         var job = new Job
@@ -286,7 +258,7 @@ public sealed class JobPostingService(
             }
             : null;
         await jobs.AddAsync(job, spent, ct).ConfigureAwait(false);
-        return new PublishOutcome(job, Created: true, affirming, Error: null);
+        return new PublishOutcome(job, Created: true, Error: null);
     }
 
     private async Task<(Job? Job, JobPostingError? Error)> ReopenCoreAsync(
@@ -329,43 +301,22 @@ public sealed class JobPostingService(
 
     /// <summary>
     /// A new employer name on an edit (design §17.15, C2). The role moves to the caller's organization of
-    /// that name, which must then have confirmed the statement as a publish would; with none, the role's
-    /// own organization takes the name, unless another role is posted under it.
+    /// that name; with none, the role's own organization takes the name, unless another role is posted under it.
     /// </summary>
-    private async Task<(JobPostingError? Error, bool Affirmed)> RenameAsync(
-        Guid callerId, Job job, string name, string? statementVersion, DateTimeOffset now, CancellationToken ct)
+    private async Task<JobPostingError?> RenameAsync(Guid callerId, Job job, string name, CancellationToken ct)
     {
         if (await jobs.FindOrganizationAsync(callerId, name, ct).ConfigureAwait(false) is not { } target)
         {
             return await jobs.HasOtherRolesAsync(job.OrganizationId, job.Id, ct).ConfigureAwait(false)
-                ? (Invalid(
+                ? Invalid(
                     "organization.name",
-                    $"Your other roles are posted under {job.Organization!.Name}. To use another name, post a new role."), false)
-                : (null, false);
-        }
-
-        var affirming = !JobStatement.HasConfirmed(target);
-        if (affirming)
-        {
-            if (JobStatement.Problem(statementVersion, "Confirm the statement of faith to continue.") is { } problem)
-            {
-                return (problem, false);
-            }
-
-            Affirm(target, callerId, now);
+                    $"Your other roles are posted under {job.Organization!.Name}. To use another name, post a new role.")
+                : null;
         }
 
         job.OrganizationId = target.Id;
         job.Organization = target;
-        return (null, affirming);
-    }
-
-    private static void Affirm(JobOrganization organization, Guid callerId, DateTimeOffset now)
-    {
-        organization.StatementVersion = JobStatement.CurrentVersion;
-        organization.AffirmedAtUtc = now;
-        organization.AffirmedByUserId = callerId;
-        organization.UpdatedAtUtc = now;
+        return null;
     }
 
     /// <summary>Why an edit may not put an expired role back on the board: the limit a reopen is held to.</summary>
@@ -390,10 +341,27 @@ public sealed class JobPostingService(
             : null;
 
     /// <summary>
-    /// The stored town for what the employer typed, or one the geocoder found and nothing has
+    /// The stored town for what the employer sent, or one the geocoder found and nothing has
     /// stored yet. The row keeps the provider's spelling, so a typing slip does not become a town.
+    /// A street address must come with a point in that town.
     /// </summary>
     private async Task<(ResolvedPlace? Place, JobPostingError? Error)> ResolvePlaceAsync(
+        JobDraftPlace? typed, CancellationToken ct)
+    {
+        var (place, error) = await ResolveTownAsync(typed, ct).ConfigureAwait(false);
+        if (place is null || typed?.AddressLine is null)
+        {
+            return (place, error);
+        }
+
+        var town = place.Place;
+        return typed is { Latitude: { } latitude, Longitude: { } longitude }
+            && GeoMath.DistanceMeters(town.Latitude, town.Longitude, latitude, longitude) <= MaxAddressKmFromTown * 1000
+                ? (place, null)
+                : (null, PlaceNotFound());
+    }
+
+    private async Task<(ResolvedPlace? Place, JobPostingError? Error)> ResolveTownAsync(
         JobDraftPlace? typed, CancellationToken ct)
     {
         if (typed is null)
@@ -414,8 +382,7 @@ public sealed class JobPostingService(
             || found.Town.Length is 0 or > MaxTownLength
             || !TownMatch.Names(typed.Town, found.Town))
         {
-            var message = "Couldn’t find that town. Check the spelling and state.";
-            return (null, new JobPostingError(JobPostingErrorCodes.PlaceNotFound, message, FieldErrors("place.town", message)));
+            return (null, PlaceNotFound());
         }
 
         // Storing it yields to a row of the same name, so a corrected spelling lands on the town already there.
@@ -433,6 +400,12 @@ public sealed class JobPostingService(
                 },
                 IsNew: true),
             null);
+    }
+
+    private static JobPostingError PlaceNotFound()
+    {
+        const string message = "Couldn’t find that location. Choose it from the list.";
+        return new JobPostingError(JobPostingErrorCodes.PlaceNotFound, message, FieldErrors("place", message));
     }
 
     private async Task<JobPlace?> StoreAsync(ResolvedPlace? place, CancellationToken ct) =>
@@ -473,12 +446,15 @@ public sealed class JobPostingService(
         job.IsRemote = draft.IsRemote;
         job.Place = place;
         job.PlaceId = place?.Id;
+        job.AddressLine = draft.Place?.AddressLine;
+        job.Postcode = draft.Place?.Postcode;
+        job.Latitude = draft.Place?.Latitude;
+        job.Longitude = draft.Place?.Longitude;
         job.PayMin = draft.PayMin;
         job.PayMax = draft.PayMax;
         job.PayPeriod = draft.PayPeriod;
         job.PayText = draft.PayText;
         job.Housing = draft.Housing;
-        job.StatementOfFaith = draft.StatementOfFaith;
         job.ClosingDate = draft.ClosingDate;
         job.NoClosingDate = draft.NoClosingDate;
         job.Summary = draft.Summary;
@@ -587,5 +563,5 @@ public sealed class JobPostingService(
 
     private sealed record ResolvedPlace(JobPlace Place, bool IsNew);
 
-    private sealed record PublishOutcome(Job? Job, bool Created, bool Affirmed, JobPostingError? Error);
+    private sealed record PublishOutcome(Job? Job, bool Created, JobPostingError? Error);
 }

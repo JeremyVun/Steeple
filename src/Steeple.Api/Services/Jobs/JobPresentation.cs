@@ -16,12 +16,13 @@ public static class JobPresentation
             HoursNote: job.HoursNote,
             HoursPerWeek: job.HoursPerWeek,
             Place: job.Place is { } place
-                ? new JobPlaceDto(place.Town, place.State, place.Latitude, place.Longitude, place.AreaKey)
+                ? new JobPlaceDto(
+                    place.Town, place.State, place.AddressLatitude ?? place.Latitude, place.AddressLongitude ?? place.Longitude,
+                    place.AreaKey, place.AddressLine, place.Postcode, place.Latitude, place.Longitude)
                 : null,
             IsRemote: job.IsRemote,
             Pay: ToPayDto(job.PayMin, job.PayMax, job.PayPeriod, job.PayText),
             Housing: job.Housing,
-            StatementOfFaith: job.StatementOfFaith,
             ClosingDate: job.ClosingDate,
             NoClosingDate: job.NoClosingDate,
             PublishedAtUtc: job.PublishedAtUtc);
@@ -35,9 +36,11 @@ public static class JobPresentation
             job.Slug, job.Title, organization.Name, organization.Kind, organization.Tradition, job.RoleType,
             job.Employment, job.HoursNote, job.HoursPerWeek,
             job.Place is { } place
-                ? new ListedJobPlace(place.Town, place.State, place.Latitude, place.Longitude, place.AreaKey)
+                ? new ListedJobPlace(
+                    place.Town, place.State, place.Latitude, place.Longitude, place.AreaKey,
+                    job.AddressLine, job.Postcode, job.Latitude, job.Longitude)
                 : null,
-            job.IsRemote, job.PayMin, job.PayMax, job.PayPeriod, job.PayText, job.Housing, job.StatementOfFaith,
+            job.IsRemote, job.PayMin, job.PayMax, job.PayPeriod, job.PayText, job.Housing,
             job.ClosingDate, job.NoClosingDate, job.PublishedAtUtc).ToSummaryDto();
     }
 
@@ -46,22 +49,20 @@ public static class JobPresentation
     {
         var organization = job.Organization
             ?? throw new InvalidOperationException("A role is presented with its organization loaded.");
+        var row = job.ToSummaryDto();
         return new JobDetailDto(
             Slug: job.Slug,
             Title: job.Title,
             Employer: new JobEmployerDetailDto(
                 organization.Name, Token(organization.Kind), organization.Tradition, organization.Website, organization.About),
-            RoleType: Token(job.RoleType),
-            Employment: Token(job.Employment),
+            RoleType: row.RoleType,
+            Employment: row.Employment,
             HoursNote: job.HoursNote,
             HoursPerWeek: job.HoursPerWeek,
-            Place: job.Place is { } place
-                ? new JobPlaceDto(place.Town, place.State, place.Latitude, place.Longitude, place.AreaKey)
-                : null,
+            Place: row.Place,
             IsRemote: job.IsRemote,
-            Pay: ToPayDto(job.PayMin, job.PayMax, job.PayPeriod, job.PayText),
+            Pay: row.Pay,
             Housing: job.Housing,
-            StatementOfFaith: job.StatementOfFaith,
             ClosingDate: job.ClosingDate,
             NoClosingDate: job.NoClosingDate,
             PublishedAtUtc: job.PublishedAtUtc,
@@ -88,7 +89,6 @@ public static class JobPresentation
             IsRemote: role.IsRemote,
             Pay: role.Pay,
             Housing: role.Housing,
-            StatementOfFaith: role.StatementOfFaith,
             ClosingDate: role.ClosingDate,
             NoClosingDate: role.NoClosingDate,
             PublishedAtUtc: role.PublishedAtUtc,
@@ -101,9 +101,7 @@ public static class JobPresentation
     }
 
     public static MyJobOrganizationDto ToMyDto(this JobOrganization organization) =>
-        new(
-            organization.Name, Token(organization.Kind), organization.Tradition, organization.Website,
-            organization.About, JobStatement.HasConfirmed(organization));
+        new(organization.Name, Token(organization.Kind), organization.Tradition, organization.Website, organization.About);
 
     /// <summary>A stored role in the shape its employer sends, which is what an edit is laid over.</summary>
     public static SaveJobRequest ToSaveRequest(this Job job)
@@ -119,13 +117,14 @@ public static class JobPresentation
             HoursNote: job.HoursNote,
             HoursPerWeek: job.HoursPerWeek,
             IsRemote: job.IsRemote,
-            Place: job.Place is { } place ? new JobPlaceRequest(place.Town, place.State) : null,
+            Place: job.Place is { } place
+                ? new JobPlaceRequest(place.Town, place.State, job.AddressLine, job.Postcode, job.Latitude, job.Longitude)
+                : null,
             // Pay stored without a figure and period reads as not stated, so an edit starts from that.
             Pay: job.PayMin is { } lowest && job.PayPeriod is { } period
                 ? new JobPayRequest(lowest, job.PayMax, Token(period), job.PayText)
                 : null,
             Housing: job.Housing,
-            StatementOfFaith: job.StatementOfFaith,
             ClosingDate: job.ClosingDate,
             NoClosingDate: job.NoClosingDate,
             Summary: job.Summary,

@@ -51,6 +51,7 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
                      "026-application-quotes.sql", "027-jobs.sql", "028-jobs-dev-seed.sql", "029-jobs-one-description.sql",
                      "030-jobs-application-statement.sql", "031-jobs-hours-and-application-state.sql",
                      "032-notifications-named-user.sql", "033-jobs-dev-seed-about.sql",
+                     "034-jobs-no-statement-role-address.sql",
                  })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(changelogDir, file));

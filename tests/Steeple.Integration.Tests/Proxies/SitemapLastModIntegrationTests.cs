@@ -494,7 +494,8 @@ public class SitemapLastModIntegrationTests
         public Task<GeoPoint?> GeocodeAsync(string address, CancellationToken ct = default) =>
             Task.FromResult<GeoPoint?>(FixtureCentre);
 
-        public Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(string text, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(
+            string text, bool unitedStatesOnly = false, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<AddressSuggestion>>([]);
     }
 

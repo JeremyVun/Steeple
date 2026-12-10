@@ -19,13 +19,6 @@ public class JobOrganization
 
     public string? About { get; set; }
 
-    /// <summary>The statement version this organization confirmed; null until it confirms.</summary>
-    public string? StatementVersion { get; set; }
-
-    public DateTimeOffset? AffirmedAtUtc { get; set; }
-
-    public Guid? AffirmedByUserId { get; set; }
-
     public DateTimeOffset CreatedAtUtc { get; set; }
 
     public DateTimeOffset UpdatedAtUtc { get; set; }

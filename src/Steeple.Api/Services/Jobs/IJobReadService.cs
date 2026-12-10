@@ -12,7 +12,7 @@ public interface IJobReadService
     Task<JobDetailDto?> GetBySlugAsync(string slug, CancellationToken ct = default);
 
     /// <summary>The United States town the Where-box text names, or null when there is none.</summary>
-    Task<JobPlaceDto?> FindWhereAsync(string? text, CancellationToken ct = default);
+    Task<JobTownDto?> FindWhereAsync(string? text, CancellationToken ct = default);
 
     /// <summary>What the server-rendered role page needs, or null when the slug is unknown or the role is not listed.</summary>
     Task<JobRolePage?> GetRolePageAsync(string slug, CancellationToken ct = default);

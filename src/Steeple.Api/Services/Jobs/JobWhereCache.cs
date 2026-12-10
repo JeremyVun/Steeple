@@ -12,10 +12,10 @@ public sealed class JobWhereCache(TimeProvider clock)
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(1);
     public const int Capacity = 2000;
 
-    private readonly ConcurrentDictionary<string, (JobPlaceDto Answer, DateTimeOffset ExpiresAt)> _entries =
+    private readonly ConcurrentDictionary<string, (JobTownDto Answer, DateTimeOffset ExpiresAt)> _entries =
         new(StringComparer.Ordinal);
 
-    public bool TryGet(string key, out JobPlaceDto answer)
+    public bool TryGet(string key, out JobTownDto answer)
     {
         if (_entries.TryGetValue(key, out var entry) && entry.ExpiresAt > clock.GetUtcNow())
         {
@@ -27,7 +27,7 @@ public sealed class JobWhereCache(TimeProvider clock)
         return false;
     }
 
-    public void Set(string key, JobPlaceDto answer)
+    public void Set(string key, JobTownDto answer)
     {
         var now = clock.GetUtcNow();
         if (_entries.Count >= Capacity)

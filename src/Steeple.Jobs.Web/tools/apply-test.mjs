@@ -13,10 +13,6 @@
  * needs a role of its own, its own employer, and deletes them when it ends.
  */
 
-import { STATEMENT } from '../src/data/questions.js';
-
-/* The line under a role's quoted statement, wherever it is drawn (copy-deck.md §0, Round 4). */
-const WHO = (organization) => `Steeple’s statement of faith. Every organization on Steeple agrees with it, and ${organization} asks applicants to agree too.`;
 import {
   API, agreementsOf, api, applyOverApi, clientAddress, fixtures, mailbox, main, open as openPage, pdfBytes, person, publish, roleBody, signInEdges, sleep, unique,
 } from './suite.mjs';
@@ -38,8 +34,6 @@ const kept = (s) => s.page.evaluate((prefix) => Object.fromEntries(Object.keys(w
   .map((key) => [key.slice(prefix.length), JSON.parse(window.sessionStorage.getItem(key))])), KEPT);
 const posting = (url, req) => req.method() === 'POST' && /\/api\/v1\/jobs\/[^/]+\/applications$/.test(url);
 const OTHER_EMAIL = 'Use another email for this application';
-const MUST_AGREE = 'To apply, you need to agree with this statement.';
-const STATEMENT_CHANGED = 'The statement of faith has changed. Reload the page and read it again.';
 /* Where the role page says when the person applied: in the phone's head box, or the desktop's pinned head. */
 const appliedSay = (s) => (s.phone ? '.js-applied__say' : '.js-role__day');
 const CLOSES_ON = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(`${iso}T12:00:00Z`));
@@ -96,9 +90,9 @@ async function open(frame, address, t, options = {}) {
   return s;
 }
 
-async function seedRole(wantsFaith) {
+async function seedRole() {
   const jobs = (await api('GET', '/jobs')).body.items;
-  const role = jobs.find((job) => (job.statementOfFaith === true) === wantsFaith && job.place && !job.isRemote && REGION.includes(job.place.state));
+  const role = jobs.find((job) => job.place && !job.isRemote && REGION.includes(job.place.state));
   if (!role) throw new Error('the seed has no role to apply for');
   return role;
 }
@@ -128,40 +122,6 @@ function watchParts(s) {
   });
 }
 const partsSent = (s) => s.page.evaluate(() => window.__parts ?? []);
-
-/* The statement block of the apply form, as drawn, and what lies between it and the button whose press agrees to it
-   (nothing, or the sentence a refused press says there). */
-const statementShown = (s) => s.page.evaluate(() => {
-  const group = document.querySelector('#js-sheet .js-agree');
-  if (!group) return null;
-  const quote = group.querySelector('blockquote.js-quote');
-  const send = document.getElementById('js-send-application');
-  const box = (el) => el.getBoundingClientRect();
-  const look = getComputedStyle(quote);
-  const who = group.querySelector('.js-statement__who');
-  const whoLook = who && getComputedStyle(who);
-  const between = [];
-  let said = 0;
-  for (let el = group.nextElementSibling; el && el !== send; el = el.nextElementSibling) {
-    if (el.id === 'js-apply-problem') said = box(el).height;
-    else if (box(el).height > 0) between.push(el.id || el.className);
-  }
-  return {
-    quote: quote.textContent,
-    ticks: document.querySelectorAll('#js-sheet [role="checkbox"], #js-sheet input[type="checkbox"], [data-act="apply-agree"]').length,
-    who: who && {
-      text: who.textContent, small: parseFloat(whoLook.fontSize) < parseFloat(look.fontSize) && !/Iowan|Palatino|Georgia/.test(whoLook.fontFamily),
-      underQuote: box(who).top >= box(quote).bottom,
-    },
-    afterResume: box(group).top >= box(document.getElementById('js-q-resume-row')).bottom,
-    afterSentence: box(group).top >= box(document.querySelector('.js-sees')).bottom,
-    aboveSend: between.length === 0 && box(send).top - box(group).bottom >= 0 && box(send).top - box(group).bottom <= 28 + said,
-    send: send.textContent,
-    serif: /Iowan|Palatino|Georgia|serif/.test(look.fontFamily) && !/-apple-system/.test(look.fontFamily), rule: look.borderLeftWidth,
-  };
-});
-
-const AGREE_AND_SEND = 'Agree and send application';
 
 /* Design §17.13: a heading the page focuses for a screen reader draws no ring. */
 const landing = (s) => s.page.evaluate(() => {
@@ -236,6 +196,9 @@ async function pinnedApplied(s, t, f) {
   t.eq(head, { parts: ['js-back', 'js-role__title', 'js-role__who', 'js-role__on', 'pill'], apart: true, noBoxInHead: true, first: [NOTE, 'Suite Resume.pdf'] },
     `${f}: the head holds Close with "Copy link" on its line, the title, the employer line and "You applied on"; the note and file lead the text`);
   await s.save('applied');
+  // A window short enough that any role's page scrolls.
+  await s.page.setViewport({ width: 1440, height: 560, deviceScaleFactor: 1 });
+  await s.settle(200);
   await s.page.evaluate(() => { const sheet = document.getElementById('js-sheet'); sheet.scrollTop = sheet.scrollHeight; });
   await s.settle(300);
   const pinned = await s.page.evaluate(() => {
@@ -247,14 +210,16 @@ async function pinnedApplied(s, t, f) {
   t.eq(pinned, { scrolled: true, atTop: true, under: true, fade: true }, `${f}: scrolled to the end, the head stays pinned with its rule and fade`);
   await s.save('applied-scrolled');
   await s.page.evaluate(() => { document.getElementById('js-sheet').scrollTop = 0; });
+  await s.page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await s.settle(200);
 }
 
 /* The whole journey at one frame size: sign in at Apply, send nothing and be
    told what is missing, be refused twice beside the résumé, send, go back to
    the board, find it under "Roles you applied for", and be told what was sent
    from then on. */
-async function journey(t, frame, wantsFaith) {
-  const role = await seedRole(wantsFaith);
+async function journey(t, frame) {
+  const role = await seedRole();
   const files = fixtures();
   const email = `${unique('apply')}@example.org`;
   const name = 'Suite Seeker';
@@ -287,20 +252,10 @@ async function journey(t, frame, wantsFaith) {
     t.eq(await s.focused(), '#js-q-note', `${f}: with the keyboard in the note`);
     t.eq(await s.text('#js-sheet .js-h1'), 'Apply', `${f}: the form is headed "Apply"`);
     t.ok(!await s.exists('#js-sheet .js-lead'), `${f}: no "Applying as" line`);
-    t.ok(!await s.exists('.js-notice'), `${f}: no statement-of-faith notice`);
-    if (wantsFaith) {
-      t.eq(await s.texts('#js-sheet .js-label'), ['Your note', 'Résumé', 'Statement of faith'],
-        `${f}: the form asks for a note and a résumé, then shows the statement of faith under the plain label "Statement of faith"`);
-      t.eq(await statementShown(s), {
-        quote: STATEMENT.text, ticks: 0, who: { text: WHO(role.employer.name), small: true, underQuote: true },
-        afterResume: true, afterSentence: true, aboveSend: true, send: AGREE_AND_SEND, serif: true, rule: '3px',
-      }, `${f}: no tick; the statement in full as a quotation, the role page's line under it in the small face, after the sentence and directly above "${AGREE_AND_SEND}"`);
-    } else {
-      t.eq(await s.texts('#js-sheet .js-label'), ['Your note', 'Résumé'], `${f}: the form asks for a note and a résumé`);
-      t.ok(!await s.exists('#js-sheet .js-agree') && !await s.exists('#js-q-statement') && !/statement/i.test(await s.text('#js-sheet')),
-        `${f}: a role that does not ask draws no statement and no tick`);
-      t.eq(await s.text('#js-send-application'), 'Send application', `${f}: and its button is "Send application"`);
-    }
+    t.eq(await s.texts('#js-sheet .js-label'), ['Your note', 'Résumé'], `${f}: the form asks for a note and a résumé`);
+    t.ok(!await s.exists('.js-notice') && !await s.exists('#js-sheet .js-agree') && !await s.exists('#js-q-statement') && !/statement|agree/i.test(await s.text('#js-sheet')),
+      `${f}: with nothing to agree to and no tick (design §17.21 B)`);
+    t.eq(await s.text('#js-send-application'), 'Send application', `${f}: and its button is "Send application"`);
     t.eq(await s.page.evaluate(() => document.getElementById('js-q-note').placeholder), 'A few lines on why this role and what you would bring.', `${f}: the note's placeholder says how much to write`);
     t.eq([await s.text('#js-file'), await s.text('#js-file-kinds')], ['Choose a file', 'PDF or Word'], `${f}: "Choose a file" with "PDF or Word" beside it`);
     t.ok(!await s.exists('#js-q-name'), `${f}: an account with a real name is not asked for one`);
@@ -313,8 +268,8 @@ async function journey(t, frame, wantsFaith) {
     await s.save('apply-form');
 
     await s.press('#js-send-application', { wait: 300 });
-    t.eq([await s.text('#js-err-note'), await s.text('#js-err-resume'), await s.exists('#js-err-statement'), await hidden(s, '#js-apply-problem')],
-      ['Write a note.', 'Add your résumé.', false, true], `${f}: Send with nothing filled in says what is missing beside each field, and nothing about the statement`);
+    t.eq([await s.text('#js-err-note'), await s.text('#js-err-resume'), await hidden(s, '#js-apply-problem')],
+      ['Write a note.', 'Add your résumé.', true], `${f}: Send with nothing filled in says what is missing beside each field`);
     t.eq(await s.focused(), '#js-q-note', `${f}: and puts the keyboard in the first`);
     t.eq([posts.length, (await s.probe()).step], [0, 'form'], `${f}: and sends nothing`);
     await s.save('apply-missing');
@@ -368,13 +323,12 @@ async function journey(t, frame, wantsFaith) {
     t.eq(await s.text('#js-send-application'), 'Sending', `${f}: while it goes, the button reads "Sending"`);
     await s.press('#js-send-application', { wait: 100 });
     await s.until(isSent, 'the application to be sent');
-    t.eq(posts.length - before, 1, `${f}: two presses of "${wantsFaith ? AGREE_AND_SEND : 'Send application'}" send one request`);
+    t.eq(posts.length - before, 1, `${f}: two presses of "Send application" send one request`);
     t.eq(await s.text('#js-sheet .js-h1'), 'Application sent', `${f}: the confirmation is shown`);
     t.eq(await s.focused(), '#js-sent-title', `${f}: and takes the focus, so it is announced`);
     t.eq(await landing(s), { heading: true, ring: false }, `${f}: with no ring drawn around it`);
     t.eq(await title(s), 'Application sent | Steeple', `${f}: the tab is titled "Application sent"`);
-    const versions = (await partsSent(s)).filter(([part]) => part === 'statementVersion').map(([, value]) => value);
-    t.eq(versions, wantsFaith ? [STATEMENT.version] : [], wantsFaith ? `${f}: the application carries statementVersion ${STATEMENT.version}` : `${f}: a role that does not ask is sent no statementVersion`);
+    t.eq((await partsSent(s)).map(([part]) => part).sort(), ['extra', 'note', 'replyEmail', 'resume'], `${f}: the application carries the note, the reply address and the résumé, and nothing else`);
     const sentWords = `${role.employer.name} has your application and will email ${reply} if they want to talk. Steeple sent a confirmation to ${email}.`;
     t.eq(await s.texts('#js-sheet .js-lead'), [sentWords], `${f}: "Application sent" names the reply address given and the account's address the confirmation went to`);
     t.eq((await lay(s, '#js-sheet .js-lead', reply))?.lines, 1, `${f}: the address is on one line`);
@@ -394,7 +348,7 @@ async function journey(t, frame, wantsFaith) {
     const events = await s.events();
     t.eq(events.filter((e) => e.name === 'job_apply_started').map((e) => e.slug), [role.slug], `${f}: job_apply_started is sent once, with the role`);
     t.eq(events.filter((e) => e.name === 'job_question_shown' && e.form === 'apply').map((e) => e.question),
-      wantsFaith ? ['note', 'resume', 'statement', 'replyEmail'] : ['note', 'resume', 'replyEmail'], `${f}: job_question_shown for what the form asked, and the reply address once it was opened`);
+      ['note', 'resume', 'replyEmail'], `${f}: job_question_shown for what the form asked, and the reply address once it was opened`);
 
     await s.press('#js-apply-done', { wait: 500 });
     p = await s.probe();
@@ -484,9 +438,9 @@ async function journey(t, frame, wantsFaith) {
 
 const GROUPS = {};
 
-GROUPS.desktop = (t) => journey(t, 'desktop', true);
-GROUPS.phone = (t) => journey(t, 'phone', false);
-GROUPS.narrow = (t) => journey(t, 'narrow', true);
+GROUPS.desktop = (t) => journey(t, 'desktop');
+GROUPS.phone = (t) => journey(t, 'phone');
+GROUPS.narrow = (t) => journey(t, 'narrow');
 
 /* Defects 1 and 4: what is typed survives the way back to the role, a reload
    and history, and belongs to the person who typed it. */
@@ -559,149 +513,22 @@ GROUPS.kept = async (t) => {
   }
 };
 
-/* Applying over the API itself, with or without a statement version. */
-async function applyRaw(who, slug, version) {
+/* Design §17.21 B: a page loaded before Steeple's statement was removed still sends its version; the API takes the application. */
+GROUPS.oldPage = async (t) => {
+  const owner = await person(`${unique('old-owner')}@example.org`, 'Old Page Owner');
+  const role = await publish(owner, roleBody(unique('Old Page Church'), 'Old page role'));
+  const seeker = await person(`${unique('old-page')}@example.org`, 'Old Page Seeker');
   const form = new FormData();
   form.append('note', 'Sent by a suite.');
-  form.append('replyEmail', who.email);
+  form.append('replyEmail', seeker.email);
   form.append('resume', new Blob([pdfBytes()]), 'cv.pdf');
   form.append('extra', '{}');
-  if (version !== undefined) form.append('statementVersion', version);
-  const response = await fetch(`${API}/api/v1/jobs/${slug}/applications`, {
-    method: 'POST', body: form, headers: { authorization: `Bearer ${who.token}`, 'x-forwarded-for': clientAddress() },
+  form.append('statementVersion', '2026-04-23');
+  const response = await fetch(`${API}/api/v1/jobs/${role.slug}/applications`, {
+    method: 'POST', body: form, headers: { authorization: `Bearer ${seeker.token}`, 'x-forwarded-for': clientAddress() },
   });
-  return { status: response.status, body: await response.json().catch(() => null) };
-}
-
-const problemAnswer = (status, code, detail) => ({
-  status, contentType: 'application/problem+json', body: JSON.stringify({ status, code, detail, statementVersion: STATEMENT.version }),
-});
-
-/* With the button scrolled to the foot of the screen, as a person brings it into view to press it: the whole statement above it,
-   uncovered, from its label to the line saying whose it is. */
-const agreeOnScreen = (s) => s.page.evaluate(async () => {
-  const send = document.getElementById('js-send-application');
-  send.scrollIntoView({ block: 'end' });
-  await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
-  const group = document.querySelector('#js-sheet .js-agree');
-  const seen = (el) => {
-    const r = el.getBoundingClientRect();
-    const at = document.elementFromPoint(r.left + 6, r.top + Math.min(8, r.height / 2));
-    return r.top >= 0 && r.bottom <= window.innerHeight && !!at && el.contains(at);
-  };
-  return { label: seen(group.querySelector('.js-label')), quote: seen(group.querySelector('.js-quote')), who: seen(group.querySelector('.js-statement__who')), send: seen(send) };
-});
-
-/* Design §17.17: on a role that asks, the statement sits directly above "Agree and send application", whose one press sends
-   statementVersion; nothing about agreeing is kept with the note; the API's two refusals are met where they belong. */
-GROUPS.statement = async (t) => {
-  const owner = await person(`${unique('sof-owner')}@example.org`, 'Statement Owner');
-  const employer = unique('The Episcopal Parish of Saint Bartholomew the Apostle and All Saints');
-  const role = await publish(owner, roleBody(employer, 'Statement role', { statementOfFaith: true }));
-  const files = fixtures();
-  try {
-    const direct = await person(`${unique('sof-api')}@example.org`, 'Direct Seeker');
-    const missing = await applyRaw(direct, role.slug);
-    t.eq([missing.status, missing.body?.code, missing.body?.statementVersion, missing.body?.detail], [422, 'affirmation_required', STATEMENT.version, MUST_AGREE],
-      'the API refuses an application with no statementVersion to a role that asks: 422 affirmation_required');
-    const old = await applyRaw(direct, role.slug, '2025-01-01');
-    t.eq([old.status, old.body?.code, old.body?.statementVersion, old.body?.detail], [400, 'invalid_statement', STATEMENT.version, STATEMENT_CHANGED],
-      'and one with another version: 400 invalid_statement');
-
-    for (const frame of ['desktop', 'phone']) {
-      const seeker = { email: `${unique('sof')}@example.org`, name: 'Statement Seeker' };
-      const s = await open(frame, `/role/${role.slug}`, t);
-      const posts = watchPosts(s);
-      await s.press(applyButton(s), { wait: 300 });
-      await s.signIn(seeker.email, seeker.name);
-      await s.until('#js-q-statement', 'the form with the statement');
-      t.eq(await s.page.evaluate(() => {
-        const line = document.querySelector('#js-sheet .js-agree .js-statement__who');
-        const lines = Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight));
-        return {
-          label: document.getElementById('js-q-statement-label').textContent, text: line.textContent,
-          whole: line.scrollWidth <= line.clientWidth && getComputedStyle(line).textOverflow !== 'ellipsis', wraps: lines > 1,
-        };
-      }), { label: 'Statement of faith', text: WHO(employer), whole: true, wraps: true }, `${frame}: a long organization's name wraps in the line under the statement, whole`);
-      t.eq((await statementShown(s))?.aboveSend, true, `${frame}: directly above "${AGREE_AND_SEND}"`);
-      t.eq(await agreeOnScreen(s), { label: true, quote: true, who: true, send: true }, `${frame}: with the button brought to the foot of the screen, the whole statement is on screen above it`);
-      if (s.phone) {
-        await s.page.setViewport({ width: 390, height: 450, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-        await s.page.focus('#js-q-note');
-        await s.settle(200);
-        t.eq(await agreeOnScreen(s), { label: true, quote: true, who: true, send: true }, `${frame}: and at 390×450, a phone with its keyboard up`);
-        await s.page.evaluate(() => document.activeElement?.blur());
-        await s.page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-        await s.settle(200);
-      }
-      await s.type('#js-q-note', NOTE);
-      await s.choose('#js-file', files.pdf);
-      t.eq((await kept(s))[role.slug], { userId: await meId(seeker.email, seeker.name), name: '', note: NOTE, replyEmail: '' },
-        `${frame}: the note is kept under the role and the account, with nothing about agreeing`);
-      await s.press('#js-back', { wait: 400 });
-      await s.until(applyButton(s), 'the role');
-      await s.press(applyButton(s), { wait: 400 });
-      await s.until('#js-q-statement', 'the form again');
-      t.eq([await s.value('#js-q-note'), await s.text('#js-send-application')], [NOTE, AGREE_AND_SEND], `${frame}: "Back to the role" then Apply keeps the note, and the statement and its button`);
-
-      // A page older than the statement: the API refuses the version it holds, and a reload agrees to the statement it then shows.
-      await watchParts(s);
-      s.expect(/status of 400/);
-      s.rules.push({ once: true, match: posting, answer: problemAnswer(400, 'invalid_statement', STATEMENT_CHANGED) });
-      await s.press('#js-send-application', { wait: 300 });
-      await s.until(() => !document.getElementById('js-apply-problem')?.hidden, 'the whole-form refusal');
-      t.eq(await s.text('#js-apply-problem'), STATEMENT_CHANGED, `${frame}: the API's 400 invalid_statement shows its own sentence where the form's other failures show`);
-      t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('.js-file__name'), await s.text('#js-send-application'), posts.length],
-        ['form', NOTE, 'Suite Resume.pdf', AGREE_AND_SEND, 1], `${frame}: after one request, and everything typed is kept`);
-      t.eq((await partsSent(s)).filter(([part]) => part === 'statementVersion').map(([, value]) => value), [STATEMENT.version],
-        `${frame}: that press of "${AGREE_AND_SEND}" carried the statement shown, ${STATEMENT.version}`);
-      await s.save('statement-changed');
-      await s.reload();
-      await s.until('#js-q-statement', 'the form after a reload');
-      t.eq([await s.value('#js-q-note'), await hidden(s, '#js-apply-problem'), await s.text('#js-sheet .js-agree .js-quote')], [NOTE, true, STATEMENT.text],
-        `${frame}: a reload shows the current statement, the note kept and nothing said`);
-      await s.choose('#js-file', files.pdf);
-      await watchParts(s);
-      await s.press('#js-send-application', { wait: 300 });
-      await s.until(isSent, 'the application to be sent');
-      t.eq([posts.length, (await partsSent(s)).filter(([part]) => part === 'statementVersion').map(([, value]) => value)], [2, [STATEMENT.version]],
-        `${frame}: one press of "${AGREE_AND_SEND}" sends one request, carrying statementVersion ${STATEMENT.version}`);
-      const stored = (await api('GET', '/me/job-applications', { token: (await person(seeker.email, seeker.name)).token })).body.items;
-      t.eq(stored.map((one) => one.job.slug), [role.slug], `${frame}: and the API holds the application`);
-
-      // A role that comes to ask after the form was drawn: the API's 422 shows the statement, and the next press agrees to it.
-      const late = await publish(owner, roleBody(unique('Late Asking Church'), 'Late statement role'));
-      await s.goto(`/role/${late.slug}/apply`);
-      await s.until('#js-q-note', 'the form for a role that does not ask');
-      t.eq([await s.exists('#js-q-statement'), await s.text('#js-send-application')], [false, 'Send application'], `${frame}: a role that does not ask has no statement and "Send application"`);
-      await s.type('#js-q-note', NOTE);
-      await s.choose('#js-file', files.pdf);
-      await api('PATCH', `/jobs/${late.id}`, { token: owner.token, body: { statementOfFaith: true } });
-      await watchParts(s);
-      s.expect(/status of 422/);
-      const before = posts.length;
-      await s.press('#js-send-application', { wait: 300 });
-      await s.until(() => !document.getElementById('js-apply-problem')?.hidden, 'the refusal for want of agreeing');
-      t.eq([(await partsSent(s)).some(([part]) => part === 'statementVersion'), posts.length - before], [false, 1], `${frame}: that press sent one request with no statementVersion`);
-      t.eq([await s.text('#js-apply-problem'), await s.text('#js-send-application'), await s.focused(), (await statementShown(s))?.aboveSend],
-        [MUST_AGREE, AGREE_AND_SEND, '#js-q-statement', true],
-        `${frame}: the API's 422 affirmation_required draws the statement above "${AGREE_AND_SEND}", says "${MUST_AGREE}" and puts the keyboard on the statement`);
-      t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('.js-file__name')], ['form', NOTE, 'Suite Resume.pdf'], `${frame}: and keeps the form`);
-      await s.save('statement-asked-late');
-      await watchParts(s);
-      await s.press('#js-send-application', { wait: 300 });
-      await s.until(isSent, 'the late application to be sent');
-      t.eq([posts.length - before, (await partsSent(s)).filter(([part]) => part === 'statementVersion').map(([, value]) => value)], [2, [STATEMENT.version]],
-        `${frame}: "${AGREE_AND_SEND}" then sends it with statementVersion, in one request`);
-
-      await s.goto(`/role/${role.slug}`);
-      await s.signOut();
-      t.eq(await kept(s), {}, `${frame}: signing out leaves nothing of the application in the tab`);
-      await s.close();
-    }
-  } finally {
-    files.remove();
-  }
+  const body = await response.json().catch(() => null);
+  t.eq([response.status, body?.code ?? null, 'statementVersion' in (body ?? {})], [201, null, false], 'an application carrying a statementVersion is taken as any other, and answered with none');
 };
 
 /* Design §17.17: an organization whose name holds its town keeps the town in its line, "Calvary Chapel of Ashburn, Ashburn, VA",
@@ -932,35 +759,6 @@ GROUPS.keys = async (t) => {
     t.eq(await s.texts('#js-sheet .js-lead'), [once], 'and a reload of the apply address says the same');
   } finally {
     await s.close();
-  }
-
-  // Design §17.17: on a role that asks there is no tick to pass on the way; the statement takes no stop and the one button agrees and sends.
-  const asks = await publish(owner, roleBody(unique('Keys Asking Church'), 'Keys asking role', { statementOfFaith: true }));
-  try {
-    for (const frame of ['desktop', 'phone']) {
-      const k = await open(frame, `/role/${asks.slug}/apply`, t);
-      const posts = watchPosts(k);
-      await k.signIn(`${unique('keys-asks')}@example.org`, 'Keys Asking Seeker');
-      await k.until('#js-q-statement', 'the form with the statement');
-      await k.page.focus('#js-q-note');
-      await k.page.keyboard.type('Typed with the keyboard.');
-      await k.page.keyboard.press('Tab');
-      t.eq(await k.focused(), '#js-file', `${frame}: Tab from the note reaches "Choose a file"`);
-      const [chooser] = await Promise.all([k.page.waitForFileChooser({ timeout: 5000 }), k.page.keyboard.press('Enter')]);
-      await chooser.accept([files.pdf]);
-      await k.settle(300);
-      const order = [await k.focused()];
-      for (let i = 0; i < 2; i += 1) { await k.page.keyboard.press('Tab'); order.push(await k.focused()); }
-      t.eq([...order, await k.text('#js-send-application')], ['#js-file-remove', '#js-change-email', '#js-send-application', AGREE_AND_SEND],
-        `${frame}: then "Remove", "${OTHER_EMAIL}" and "${AGREE_AND_SEND}", with no tick or statement stop between`);
-      await watchParts(k);
-      await k.page.keyboard.press('Enter');
-      await k.until(isSent, 'sent by keyboard');
-      t.eq([posts.length, (await partsSent(k)).filter(([part]) => part === 'statementVersion').map(([, value]) => value), await k.focused()],
-        [1, [STATEMENT.version], '#js-sent-title'], `${frame}: Enter on it sends one request carrying statementVersion, and "Application sent" takes the focus`);
-      await k.close();
-    }
-  } finally {
     files.remove();
   }
 };
@@ -968,7 +766,7 @@ GROUPS.keys = async (t) => {
 /* Design §17.17: choosing a résumé by the real file chooser moves neither the page nor the panel, on the form and on Edit. */
 GROUPS.chooseStill = async (t) => {
   const owner = await person(`${unique('still-owner')}@example.org`, 'Still Owner');
-  const role = await publish(owner, roleBody(unique('Still Church'), 'Still role', { statementOfFaith: true, summary: LONG }));
+  const role = await publish(owner, roleBody(unique('Still Church'), 'Still role', { summary: LONG }));
   const files = fixtures();
   const scrolls = (s) => s.page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll('#js-sheet, #js-listwrap, .js-role')]
     .map((el) => Math.round(el.scrollTop)).concat(Math.round(document.getElementById('js-back')?.getBoundingClientRect().top ?? -1)));
@@ -1220,21 +1018,21 @@ GROUPS.lists = async (t) => {
   }
 };
 
-/* The statement fact and its control, the phone's facts under the employer line, and the organization's website when the role has one. */
+/* The role's facts against the API's printed page, the phone's facts under the employer line, and the organization's website when the role has one. */
 GROUPS.facts = async (t) => {
   const owner = await person(`${unique('facts')}@example.org`, 'Facts Owner');
   const linkedName = unique('Linked Church');
   const closes = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
   const linked = await publish(owner, roleBody(linkedName, 'Linked role', {
-    statementOfFaith: true, housing: true, closingDate: closes,
+    housing: true, closingDate: closes, place: { town: 'Leesburg', state: 'VA', addressLine: '25 W Market St', postcode: '20176', lat: 39.1154, lng: -77.5653 },
     organization: { name: linkedName, kind: 'church', tradition: 'Southern Baptist', website: 'https://www.linked.example.org/about', about: 'A church in Leesburg.' },
   }));
-  const bare = await publish(owner, roleBody(unique('Bare Church'), 'Bare role', { statementOfFaith: true }));
+  const bare = await publish(owner, roleBody(unique('Bare Church'), 'Bare role'));
   const siteOnly = await publish(owner, roleBody(unique('Site Church'), 'Site role', {
-    statementOfFaith: null, organization: { name: unique('Site Church'), kind: 'church', website: 'http://site.example.org' },
+    organization: { name: unique('Site Church'), kind: 'church', website: 'http://site.example.org' },
   }));
   const notAsked = await publish(owner, roleBody(unique('Open Church'), 'Open role', {
-    statementOfFaith: false, noClosingDate: true, pay: { min: 40000, max: 48000, period: 'year' },
+    noClosingDate: true, pay: { min: 40000, max: 48000, period: 'year' },
     organization: { name: unique('Open Church'), kind: 'church', tradition: '   ' },
   }));
   /* Each fact's label, its words and whether it is drawn as saying nothing, in order. */
@@ -1248,97 +1046,27 @@ GROUPS.facts = async (t) => {
     const site = document.querySelector('.js-role__site a');
     const fact = (label) => [...document.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === label)?.querySelector('.js-fact__value').textContent ?? null;
     return {
-      statement: fact('Statement of faith'), housing: fact('Housing'), links: document.querySelectorAll('.js-facts a').length,
+      location: fact('Location'), housing: fact('Housing'), links: document.querySelectorAll('.js-facts a').length,
       site: site && { text: site.textContent, href: site.getAttribute('href'), target: site.target, rel: site.rel },
       about: [...document.querySelectorAll('#js-role-body .js-h2')].map((el) => el.textContent),
     };
   });
-  const statementFact = (s) => s.page.evaluate(() => {
-    const fact = [...document.querySelectorAll('#js-sheet .js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith');
-    const details = fact?.querySelector('dd > details.js-statement');
-    if (!details) return null;
-    const box = (el) => el.getBoundingClientRect();
-    const value = box(fact.querySelector('.js-fact__value'));
-    const summary = details.querySelector('summary');
-    const quote = details.querySelector('blockquote.js-quote');
-    const shown = box(quote).height > 0 && quote.checkVisibility();
-    const look = getComputedStyle(quote);
-    const who = details.querySelector('.js-statement__who');
-    const whoShown = !!who && who.checkVisibility() && who.getBoundingClientRect().height > 0;
-    return {
-      open: details.open, summary: summary.innerText.trim(), quote: shown ? quote.textContent : null,
-      who: whoShown ? {
-        text: who.textContent, small: parseFloat(getComputedStyle(who).fontSize) < parseFloat(look.fontSize) && getComputedStyle(who).fontFamily === getComputedStyle(summary).fontFamily,
-        last: details.lastElementChild === who && who.getBoundingClientRect().top >= box(quote).bottom,
-      } : null,
-      underValue: Math.abs(box(summary).left - value.left) <= 1 && box(summary).top >= value.bottom - 2,
-      noTriangle: getComputedStyle(summary).listStyleType === 'none' && getComputedStyle(summary).display !== 'list-item',
-      fullWidth: shown ? Math.abs(box(quote).left - box(fact).left) <= 1 && Math.abs(box(quote).right - box(fact).right) <= 1
-        && box(quote).top >= value.bottom && box(quote).bottom <= box(fact).bottom : null,
-      look: shown ? [/Iowan|Palatino|Georgia/.test(look.fontFamily), look.borderLeftWidth] : null,
-    };
-  });
-  /* How the control that opens the statement is drawn, apart from the colour a pointer over it gives. */
-  const summaryLook = (s) => s.page.evaluate(() => {
-    const look = getComputedStyle(document.querySelector('#js-sheet .js-fact .js-statement > summary'));
-    return [look.textDecorationLine, look.textDecorationStyle, look.fontSize, look.fontWeight, look.fontFamily];
-  });
-  const summaryColour = (s) => s.page.evaluate(() => getComputedStyle(document.querySelector('#js-sheet .js-fact .js-statement > summary')).color);
-  const factHTML = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith')?.outerHTML ?? null);
   const serverFacts = (s, slug) => s.page.evaluate(async (one) => {
     const html = await (await fetch(`/role/${one}`)).text();
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    return {
-      text: doc.querySelector('.js-facts').textContent,
-      statement: [...doc.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith')?.outerHTML ?? null,
-    };
+    return { text: doc.querySelector('.js-facts').textContent, html: doc.querySelector('.js-facts').outerHTML };
   }, slug);
   for (const frame of ['desktop', 'phone']) {
     const s = await open(frame, `/role/${linked.slug}`, t);
     let got = await read(s);
-    t.eq([got.statement, got.links], ['Applicants must agree', 0], `${frame}: the statement fact says "Applicants must agree", with no link`);
-    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith')
-      .querySelector('.js-fact__value').getClientRects().length), 1, `${frame}: "Applicants must agree" reads on one line`);
-    t.eq(await statementFact(s), { open: false, summary: 'Read the statement', quote: null, who: null, underValue: true, noTriangle: true, fullWidth: null, look: null },
-      `${frame}: under it, closed, "Read the statement", with no triangle`);
+    t.eq([got.location, got.links], ['25 W Market St, Leesburg,\u00a0VA\u00a020176', 0], `${frame}: a role with a street address gives it whole as "Location", with no link (design §17.21 C)`);
+    t.ok(!/statement|agree/i.test(await s.text('.js-facts')) && !await s.exists('#js-sheet .js-statement'), `${frame}: and no fact about a statement (design §17.21 B)`);
     const server = await serverFacts(s, linked.slug);
-    t.eq(await factHTML(s), server.statement, `${frame}: the fact and its control are the API's page's markup`);
-    const closedLook = [await summaryLook(s), await summaryColour(s)];
-    t.eq(closedLook[0][0], 'underline', `${frame}: "Read the statement" is underlined, as a link to press`);
-    /* On a phone the page is scrolled as a reader would leave it, past the header, and the control pressed where it is. */
-    const edge = () => s.page.evaluate(() => {
-      const top = document.getElementById('js-top').getBoundingClientRect();
-      return { y: Math.round(window.scrollY), cut: top.top < 0 && top.bottom > 0 };
-    });
-    let left = null;
-    if (s.phone) {
-      await s.page.evaluate(() => {
-        const header = document.getElementById('js-top').getBoundingClientRect().bottom + window.scrollY;
-        const summary = document.querySelector('#js-sheet .js-statement > summary').getBoundingClientRect().top + window.scrollY;
-        window.scrollTo(0, Math.max(header, summary - window.innerHeight * 0.4));
-      });
-      await s.settle(120);
-      left = await edge();
-    }
-    await s.press('#js-sheet .js-statement > summary', { wait: 200, scroll: !s.phone });
-    if (s.phone) {
-      t.eq(await edge(), left, 'phone: opening the statement leaves the page where it was, nothing cut off at the top edge (design §17.16)');
-      t.ok(!left.cut, 'phone: (the page was left with the header wholly out of view)', left);
-    }
-    t.eq(await summaryLook(s), closedLook[0], `${frame}: "Hide the statement", with the pointer still on it, looks as "Read the statement" did (design §17.16)`);
-    if (!s.phone) await s.page.mouse.move(2, 2);
-    await s.settle(120);
-    t.eq([await summaryLook(s), await summaryColour(s)], closedLook, `${frame}: and with the pointer gone, the same in every respect`);
-    t.eq(await statementFact(s), {
-      open: true, summary: 'Hide the statement', quote: STATEMENT.text, who: { text: WHO(linkedName), small: true, last: true }, underValue: true, noTriangle: true, fullWidth: true, look: [true, '3px'],
-    }, `${frame}: pressed, it opens the statement under the row at the row's full width, ends with the line that names Steeple and the organization in the small face, and says "Hide the statement"`);
-    await s.save('facts-statement-open');
-    await s.press('#js-sheet .js-statement > summary', { wait: 200 });
-    t.eq((await statementFact(s))?.open, false, `${frame}: pressed again, it closes`);
+    t.eq(await s.page.evaluate(() => document.querySelector('#js-sheet .js-facts').outerHTML), server.html, `${frame}: the facts are the API's page's markup`);
     t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-fact dt')].map((dt) => dt.textContent)),
-      ['Pay', 'Employment', 'Closes', 'Posted', 'Tradition', 'Statement of faith', 'Housing'], `${frame}: with every fact given, "Posted" is a fact, directly after "Closes"`);
+      ['Location', 'Pay', 'Employment', 'Closes', 'Posted', 'Tradition', 'Housing'], `${frame}: with every fact given, "Location" comes first and "Posted" directly after "Closes"`);
     const linkedRows = await appFacts(s);
-    t.eq([linkedRows[0], linkedRows[2], linkedRows[4]], [['Pay', 'Not stated', true], ['Closes', CLOSES_ON(closes), false], ['Tradition', 'Southern Baptist', false]],
+    t.eq([linkedRows[1], linkedRows[3], linkedRows[5]], [['Pay', 'Not stated', true], ['Closes', CLOSES_ON(closes), false], ['Tradition', 'Southern Baptist', false]],
       `${frame}: pay not given still reads "Not stated"; a closing date and a tradition given are rows`);
     t.eq(linkedRows, await printedFacts(s, linked.slug), `${frame}: and every row, word and quiet value is the printed page's`);
     t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === 'Posted')
@@ -1373,24 +1101,22 @@ GROUPS.facts = async (t) => {
 
     await s.goto(`/role/${bare.slug}`);
     got = await read(s);
-    t.eq([got.statement, got.links, got.site, got.about], ['Applicants must agree', 0, null, []], `${frame}: with no website or About, none is drawn`);
+    t.eq([got.location, got.links, got.site, got.about], [null, 0, null, []], `${frame}: a role placed by its town alone has no "Location" fact; with no website or About, none is drawn`);
     const bareRows = await appFacts(s);
-    t.eq(bareRows.map(([label]) => label), ['Pay', 'Employment', 'Posted', 'Statement of faith'],
+    t.eq(bareRows.map(([label]) => label), ['Pay', 'Employment', 'Posted'],
       `${frame}: with no closing date and no tradition, "Closes" and "Tradition" are not rows; "Pay" stays`);
     t.eq(bareRows, await printedFacts(s, bare.slug), `${frame}: as the printed page has it`);
 
     await s.goto(`/role/${notAsked.slug}`);
     const openRows = await appFacts(s);
-    t.eq(openRows.filter(([label]) => ['Closes', 'Tradition', 'Statement of faith'].includes(label)),
-      [['Closes', 'Open until filled', false], ['Statement of faith', 'Not required of applicants', false]],
-      `${frame}: "Open until filled" is still a row, a blank tradition is none, and a role that does not ask reads "Not required of applicants", with nothing to open`);
-    t.eq([await statementFact(s), openRows, await s.text('#js-sheet .js-fact .js-fact__value')], [null, await printedFacts(s, notAsked.slug), '$40,000 to $48,000 a year'],
+    t.eq(openRows.filter(([label]) => ['Closes', 'Tradition'].includes(label)), [['Closes', 'Open until filled', false]],
+      `${frame}: "Open until filled" is still a row, and a blank tradition is none`);
+    t.eq([openRows, await s.text('#js-sheet .js-fact .js-fact__value')], [await printedFacts(s, notAsked.slug), '$40,000 to $48,000 a year'],
       `${frame}: as the printed page has it`);
 
     await s.goto(`/role/${siteOnly.slug}`);
     got = await read(s);
-    t.eq([got.statement, await statementFact(s)], ['Not stated', null], `${frame}: a statement not mentioned reads "Not stated", with nothing to open`);
-    t.eq(await appFacts(s), await printedFacts(s, siteOnly.slug), `${frame}: quiet, as the printed page has it`);
+    t.eq(await appFacts(s), await printedFacts(s, siteOnly.slug), `${frame}: the facts are the printed page's`);
     t.eq([got.about.length, got.site?.text], [1, 'site.example.org'], `${frame}: a website alone is enough for the About block`);
     t.eq(await s.page.evaluate(() => document.querySelector('.js-facts').textContent), (await serverFacts(s, siteOnly.slug)).text, `${frame}: and the facts match the API's page`);
     await s.close();
@@ -1995,7 +1721,7 @@ GROUPS.status = async (t) => {
 GROUPS.edit = async (t) => {
   const owner = await person(`${unique('edit-owner')}@example.org`, 'Edit Owner');
   const orgName = unique('Edit Church');
-  const role = await publish(owner, roleBody(orgName, 'Edit role', { statementOfFaith: true, summary: LONG }));
+  const role = await publish(owner, roleBody(orgName, 'Edit role', { summary: LONG }));
   const files = fixtures();
   try {
     for (const frame of ['desktop', 'phone']) {
@@ -2027,14 +1753,13 @@ GROUPS.edit = async (t) => {
         note: document.getElementById('js-c-note')?.value,
         resume: [document.getElementById('js-c-resume-label')?.innerText, document.querySelector('#js-sheet .is-editing .js-file__name')?.innerText, document.getElementById('js-c-file')?.innerText],
         name: !!document.getElementById('js-c-name'),
-        tick: !!document.querySelector('#js-sheet .js-agree, #js-q-statement'),
         go: [document.getElementById('js-sent-save')?.innerText, document.getElementById('js-sent-cancel')?.innerText],
         focus: document.activeElement?.id,
       }));
       t.eq(form, {
-        inPlace: true, layer: '', note: NOTE, resume: ['Résumé', 'Suite Resume.pdf', 'Choose another file'], name: false, tick: false,
+        inPlace: true, layer: '', note: NOTE, resume: ['Résumé', 'Suite Resume.pdf', 'Choose another file'], name: false,
         go: ['Send changes', 'Cancel'], focus: 'js-c-note',
-      }, `${frame}: Edit opens the form in place, filled with the note as sent, the stored résumé named with "Choose another file", never the statement again, "Send changes", and the keyboard in the note`);
+      }, `${frame}: Edit opens the form in place, filled with the note as sent, the stored résumé named with "Choose another file", "Send changes", and the keyboard in the note`);
       t.eq((await s.probe()).address, address, `${frame}: on the same address, not a new page`);
       t.eq(await s.text('#js-sheet .is-editing .js-sees'), REPLACES(orgName, seeker.email),
         `${frame}: never opened, the sentence says the organization will see only the latest version, and names the reply address as sent`);
@@ -2495,13 +2220,13 @@ const noteBox = (s, id) => s.page.evaluate((sel) => {
   };
 }, id);
 
-/* Design §17.18: at 1440×900, on a role that asks applicants to agree, "Agree and send application" is wholly in the window when the
+/* Design §17.18: at 1440×900 "Send application" is wholly in the window when the
    form first shows, unscrolled; the note box starts four lines tall and grows a line at a time as lines are typed, with no
    scrollbar of its own until its limit and the page not moving; the edit form's box opens tall enough for the whole note as sent.
    On a phone the button stays in the form's flow, under the box at every size. */
 GROUPS.noteGrows = async (t) => {
   const owner = await person(`${unique('grow-owner')}@example.org`, 'Grow Owner');
-  const role = await publish(owner, roleBody(unique('Grow Church'), 'Note grows', { statementOfFaith: true }));
+  const role = await publish(owner, roleBody(unique('Grow Church'), 'Note grows'));
   const files = fixtures();
   const lines = Array.from({ length: 20 }, (unused, i) => `Line ${i + 1} of a note that grows.`);
   try {
@@ -2512,9 +2237,8 @@ GROUPS.noteGrows = async (t) => {
       await s.until('#js-q-note', 'the form');
       await s.settle(300);
       const first = await noteBox(s, '#js-q-note');
-      t.eq(await s.text('#js-send-application'), AGREE_AND_SEND, `${frame}: the role asks, so the button agrees and sends`);
       if (!s.phone) {
-        t.ok(first.sendBottom <= first.window && first.scrolled === 0, `${frame}: "${AGREE_AND_SEND}" is wholly inside the window on arrival, with nothing scrolled`, first);
+        t.ok(first.sendBottom <= first.window && first.scrolled === 0, `${frame}: "Send application" is wholly inside the window on arrival, with nothing scrolled`, first);
       }
       t.eq([first.height, first.inner, first.pinned], [120, false, false], `${frame}: the note box starts four lines tall, with no scrollbar, the button in the form's flow`);
       await s.save('note-arrival');

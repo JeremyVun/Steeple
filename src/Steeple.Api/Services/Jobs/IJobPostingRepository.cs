@@ -8,7 +8,7 @@ public interface IJobPostingRepository
 {
     /// <summary>
     /// Makes this owner's publishes and reopens take turns until the surrounding transaction ends,
-    /// so the role cap and an organization's one confirmation cannot be raced past.
+    /// so the role cap cannot be raced past and two publishes under a new name make one organization.
     /// </summary>
     Task LockOwnerAsync(Guid ownerUserId, CancellationToken ct = default);
 

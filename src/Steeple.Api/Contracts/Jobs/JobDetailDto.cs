@@ -18,7 +18,6 @@ public record JobDetailDto(
     bool IsRemote,
     JobPayDto? Pay,
     bool? Housing,
-    bool? StatementOfFaith,
     DateOnly? ClosingDate,
     bool NoClosingDate,
     DateTimeOffset PublishedAtUtc,

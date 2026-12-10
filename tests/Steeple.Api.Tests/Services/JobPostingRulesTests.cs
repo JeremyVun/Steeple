@@ -93,7 +93,7 @@ public class JobPostingRulesTests
     public void Read_NothingFilledIn_NamesEveryRequiredField()
     {
         var empty = new SaveJobRequest(
-            null, null, null, null, null, null, false, null, null, null, null, null, false, null, null, null);
+            null, null, null, null, null, null, false, null, null, null, null, false, null, null, null);
 
         var (_, errors) = JobPostingRules.Read(empty, Now);
 
@@ -121,7 +121,7 @@ public class JobPostingRulesTests
     }
 
     [Fact]
-    public void Read_RemoteRole_NeedsNoPlace_ButKeepsAHeadOfficeTownWhenGiven()
+    public void Read_RemoteRole_NeedsNoPlace_ButKeepsATownWhenGiven()
     {
         var nowhere = JobPostingRules.Read(Role() with { IsRemote = true, Place = null }, Now);
         var headOffice = JobPostingRules.Read(Role() with { IsRemote = true }, Now);
@@ -130,6 +130,39 @@ public class JobPostingRulesTests
         Assert.Null(nowhere.Draft!.Place);
         Assert.Equal(new JobDraftPlace("Leesburg", "VA"), headOffice.Draft!.Place);
         Assert.Equal(["place.state"], halfATown.Errors.Keys);
+    }
+
+    [Fact]
+    public void Read_APlaceWithNoTownOrAStateThatIsNotOne_IsRefusedInTheLocationBoxsWords()
+    {
+        var noTown = JobPostingRules.Read(Role() with { Place = new JobPlaceRequest(" ", "VA") }, Now);
+        var noState = JobPostingRules.Read(Role() with { Place = new JobPlaceRequest("Leesburg", "Virginia") }, Now);
+
+        Assert.Equal("Enter the location.", Assert.Single(noTown.Errors["place.town"]));
+        Assert.Equal("Choose a location from the list.", Assert.Single(noState.Errors["place.state"]));
+    }
+
+    [Fact]
+    public void Read_AStreetAddress_IsTrimmedAndKeptWithItsPostcodeAndPoint_AndWithoutItsLineTheyAreDropped()
+    {
+        var address = JobPostingRules.Read(
+            Role() with { Place = new JobPlaceRequest("Leesburg", "va", " 25 W Market St ", " 20176 ", 39.1154, -77.5653) }, Now);
+        var town = JobPostingRules.Read(Role() with { Place = new JobPlaceRequest("Leesburg", "VA", " ", "20176", 39.1154, -77.5653) }, Now);
+
+        Assert.Equal(new JobDraftPlace("Leesburg", "VA", "25 W Market St", "20176", 39.1154, -77.5653), address.Draft!.Place);
+        Assert.Equal(new JobDraftPlace("Leesburg", "VA"), town.Draft!.Place);
+    }
+
+    [Theory]
+    [InlineData(201, 5)]
+    [InlineData(20, 11)]
+    public void Read_AnAddressLineOver200Characters_OrAPostcodeOver10_IsRefusedOnPlace(int lineLength, int postcodeLength)
+    {
+        var place = new JobPlaceRequest("Leesburg", "VA", new string('x', lineLength), new string('1', postcodeLength), 39.1, -77.5);
+
+        Assert.Equal(["place"], JobPostingRules.Read(Role() with { Place = place }, Now).Errors.Keys);
+        Assert.Empty(JobPostingRules.Read(
+            Role() with { Place = place with { AddressLine = new string('x', 200), Postcode = new string('1', 10) } }, Now).Errors);
     }
 
     [Fact]
@@ -282,7 +315,6 @@ public class JobPostingRulesTests
             Place: new JobPlaceRequest("Leesburg", "VA"),
             Pay: null,
             Housing: null,
-            StatementOfFaith: true,
             ClosingDate: null,
             NoClosingDate: false,
             Summary: "Lead the youth ministry.",

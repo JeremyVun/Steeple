@@ -23,8 +23,18 @@ public class Job
     /// <summary>1 to 80; always null for a full-time role.</summary>
     public short? HoursPerWeek { get; set; }
 
-    /// <summary>Null only when <see cref="IsRemote"/>; a remote role may still name a head-office town.</summary>
+    /// <summary>Null only when <see cref="IsRemote"/>; a remote role may still name a town.</summary>
     public Guid? PlaceId { get; set; }
+
+    /// <summary>The street address in the role's town, when the employer chose one; null places the role by its town alone.</summary>
+    public string? AddressLine { get; set; }
+
+    public string? Postcode { get; set; }
+
+    /// <summary>The address's own point; set with <see cref="AddressLine"/> and null without it.</summary>
+    public double? Latitude { get; set; }
+
+    public double? Longitude { get; set; }
 
     public bool IsRemote { get; set; }
 
@@ -37,8 +47,6 @@ public class Job
     public string? PayText { get; set; }
 
     public bool? Housing { get; set; }
-
-    public bool? StatementOfFaith { get; set; }
 
     public DateOnly? ClosingDate { get; set; }
 

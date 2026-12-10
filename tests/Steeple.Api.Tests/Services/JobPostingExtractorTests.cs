@@ -25,7 +25,7 @@ public class JobPostingExtractorTests
         Assert.Equal(new DateOnly(2027, 1, 15), role.ClosingDate);
         Assert.StartsWith("DePaul Cristo Rey is seeking a Principal to lead the school's academic program", role.Summary);
         Assert.Contains("\n\nWho We're Looking For\n\n", role.Summary);
-        Assert.Equal(["organization.kind", "sof"], role.Missing);
+        Assert.Equal(["organization.kind"], role.Missing);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class JobPostingExtractorTests
         // 05:00 UTC on the 23rd is the first minute of that day in New York.
         Assert.Equal(new DateOnly(2026, 11, 23), role.ClosingDate);
         Assert.StartsWith("The Executive Pastor serves as the primary strategic integrator", role.Summary);
-        Assert.Equal(["organization.kind", "pay", "sof"], role.Missing);
+        Assert.Equal(["organization.kind", "pay"], role.Missing);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class JobPostingExtractorTests
         Assert.StartsWith("Position Summary\n\nThe Associate Pastor of Worship and Connections is a full-time position", role.Summary);
         Assert.Contains("Primary Responsibilities\n\n- Worship Leadership - Provide pastoral leadership", role.Summary);
         Assert.Contains("\n- Meets the biblical qualifications for pastoral leadership outlined in Scripture.", role.Summary);
-        Assert.Equal(["organization.kind", "employment", "sof"], role.Missing);
+        Assert.Equal(["organization.kind", "employment"], role.Missing);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class JobPostingExtractorTests
         Assert.Equal(new DateOnly(2026, 12, 6), role.ClosingDate);
         Assert.Contains("\n- Previous experience in children’s ministry required", role.Summary);
         Assert.Contains("- Commitment to Children: ", role.Summary);
-        Assert.Equal(["organization.kind", "pay", "sof"], role.Missing);
+        Assert.Equal(["organization.kind", "pay"], role.Missing);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public class JobPostingExtractorTests
         Assert.Null(role.Place);
         Assert.Null(role.Pay);
         Assert.Equal(new DateOnly(2027, 2, 18), role.ClosingDate);
-        Assert.Equal(["organization.kind", "place", "pay", "sof"], role.Missing);
+        Assert.Equal(["organization.kind", "place", "pay"], role.Missing);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class JobPostingExtractorTests
         Assert.Contains("The church's worship style is liturgical", role.Summary);
         Assert.Equal("interimPastor", role.RoleType);
         Assert.Equal((null, null, null, null, null), (role.Organization, role.Employment, role.Place, role.Pay, role.ClosingDate));
-        Assert.Equal(["organization.name", "organization.kind", "employment", "place", "pay", "closes", "sof"], role.Missing);
+        Assert.Equal(["organization.name", "organization.kind", "employment", "place", "pay", "closes"], role.Missing);
     }
 
     [Fact]
@@ -211,7 +211,6 @@ public class JobPostingExtractorTests
                 role.Place ?? new JobPlaceRequest("Leesburg", "VA"),
                 role.Pay,
                 Housing: null,
-                StatementOfFaith: null,
                 role.ClosingDate,
                 NoClosingDate: false,
                 role.Summary ?? "A summary.",
@@ -468,7 +467,7 @@ public class JobPostingExtractorTests
                 "sourceUrl", "missing"],
             json.RootElement.EnumerateObject().Select(property => property.Name));
         Assert.Equal(
-            ["organization.name", "organization.kind", "employment", "place", "summary", "pay", "closes", "sof"],
+            ["organization.name", "organization.kind", "employment", "place", "summary", "pay", "closes"],
             role.Missing);
         Assert.Equal("worship", role.RoleType);
     }

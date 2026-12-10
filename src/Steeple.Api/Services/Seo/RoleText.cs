@@ -62,17 +62,6 @@ public static partial class RoleText
         return rest.Any(char.IsLetterOrDigit) ? hoursNote : null;
     }
 
-    /// <summary>
-    /// The statement-of-faith fact: <c>Applicants must agree</c> when the role asks, <c>Not required of applicants</c>
-    /// when it says it does not, <c>Not stated</c> when it says neither (<c>statementFact</c> in vocab.js).
-    /// </summary>
-    public static string StatementOfFaith(bool? asks) => asks switch
-    {
-        true => "Applicants must agree",
-        false => "Not required of applicants",
-        null => "Not stated",
-    };
-
     /// <summary><c>$52,000</c>, or <c>$18.50</c> when the figure has cents.</summary>
     public static string Money(decimal amount) =>
         "$" + amount.ToString(amount == decimal.Truncate(amount) ? "#,0" : "#,0.00", CultureInfo.InvariantCulture);
@@ -121,6 +110,15 @@ public static partial class RoleText
 
     /// <summary><c>Town, ST</c> with a no-break space, so a line break never parts the two (<c>townState</c> in vocab.js).</summary>
     public static string TownState(string town, string state) => $"{town},\u00a0{state}";
+
+    /// <summary>
+    /// The Location fact, <c>21 Church St, Leesburg, VA 20175</c>, for a role that is not remote and has a
+    /// street address; null otherwise, and the fact is then not drawn (<c>addressFact</c> in vocab.js).
+    /// </summary>
+    public static string? Address(JobDetailDto role) =>
+        role is { IsRemote: false, Place: { AddressLine: { } line } place }
+            ? $"{line}, {TownState(place.Town, place.State)}{(place.Postcode is { } postcode ? $"\u00a0{postcode}" : "")}"
+            : null;
 
     /// <summary>
     /// <c>Employer, Town, ST</c>, the town printed even when the employer's name carries it (design §17.17);

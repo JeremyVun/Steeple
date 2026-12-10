@@ -6,9 +6,8 @@ import { account, appliedTo, counted, ownRole } from '../data/account.js';
 import { detailOf, detailState, fromWire } from '../data/board.js';
 import * as events from '../data/events.js';
 import { mayBeSignedIn } from '../data/returning.js';
-import { statementHTML } from '../data/questions.js';
 import {
-  cap, dateLong, dateShort, employmentFact, esc, hoursNoteBeyond, localDay, payLong, payQualifier, plural, statementFact, townState,
+  addressFact, cap, dateLong, dateShort, employmentFact, esc, hoursNoteBeyond, localDay, payLong, payQualifier, plural, townState,
 } from '../data/vocab.js';
 import * as router from '../core/router.js';
 import { S, isPhone } from '../state.js';
@@ -37,22 +36,22 @@ export function webAddress(text) {
 
 const hostShown = (url) => url.hostname.replace(/^www\./i, '');
 
-function factHTML(label, value, note, none, more) {
+function factHTML(label, value, note, none) {
   return '<div class="js-fact"><dt>' + label + '</dt><dd><span class="js-fact__value' + (none ? ' is-none' : '') + '">'
-    + esc(value) + '</span>' + (more || '') + (note ? '<span class="js-fact__note">' + esc(note) + '</span>' : '') + '</dd></div>';
+    + esc(value) + '</span>' + (note ? '<span class="js-fact__note">' + esc(note) + '</span>' : '') + '</dd></div>';
 }
 
 export function factsHTML(j) {
   const qualifier = payQualifier(j.pay);
-  const asks = j.statementOfFaith ? true : j.sofNotRequired ? false : null;
+  const address = addressFact(j);
   return '<dl class="js-facts">'
     + (j.noFixedPlace ? factHTML('Workplace', 'Remote', j.city ? 'Head office in ' + townState(j.city, j.state) + '.' : '') : '')
+    + (address ? factHTML('Location', address, '') : '')
     + factHTML('Pay', payLong(j.pay) || 'Not stated', qualifier || '', !j.pay)
     + factHTML('Employment', employmentFact(j), hoursNoteBeyond(j) ? '“' + hoursNoteBeyond(j) + '”' : '')
     + (j.openUntilFilled || j.closingDate ? factHTML('Closes', j.openUntilFilled ? 'Open until filled' : dateLong(j.closingDate), '') : '')
     + (j.postedDate ? factHTML('Posted', dateLong(j.postedDate), '') : '')
     + (j.tradition?.trim() ? factHTML('Tradition', j.tradition, '') : '')
-    + factHTML('Statement of faith', statementFact(asks), '', asks === null, asks ? ' ' + statementHTML(j.employer) : '')
     + (j.housing ? factHTML('Housing', 'Provided', '') : '')
     + '</dl>';
 }

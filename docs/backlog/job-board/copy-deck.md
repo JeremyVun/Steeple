@@ -355,6 +355,54 @@ round 4, ruled on 10 December. These overrule earlier rounds where they differ.*
   is not taken: the form has said it before the press, and the line would have to be true of
   every later change as well.
 
+**Round 10 (19m) (design §17.21, the owner's rulings of 10 December after using the live
+posting form). These overrule every earlier round, §1 and §2 where they differ.**
+
+Removed, with nothing in their place (Steeple has no statement of faith; an employer's own
+description is untouched):
+
+- Every string that names or quotes the statement, in §1 (the name "statement of faith"
+  itself) and §2: the statement's two sentences; "Steeple’s statement of faith" (the label on
+  Organization); "Our organization agrees with this statement"; "Applicants must agree with
+  Steeple’s statement of faith" (the tick on The role); the fact "Statement of faith" and its
+  values "Applicants must agree", "Not required of applicants" and "Not stated"; "Read the
+  statement" and "Hide the statement"; "Steeple’s statement of faith. Every organization on
+  Steeple agrees with it, and {Organization} asks applicants to agree too." and its short
+  form; the label "Statement of faith" on the apply form; "To apply, you need to agree with
+  this statement."; "Confirm the statement of faith to continue."; "The statement of faith
+  has changed. Reload the page and read it again."; "Statement of faith" in the posting
+  form's list of what is still needed; Admin's column "Statement confirmed" and its value
+  "Not confirmed".
+- On The role: the labels "Town", "State", "Head office town (optional)" and "State
+  (optional)", and the state list's first entry "Choose".
+
+Changed:
+
+- "Agree and send application" is "Send application", in every state of the apply form
+  (busy: "Sending", as before).
+- "Enter the town." is "Enter the location." (Location empty, on the form and from the API).
+- "Choose the state." is "Choose a location from the list." (words in Location and no answer
+  chosen; from the API, a place with no state).
+- "Couldn’t find that town. Check the spelling and state." is "Couldn’t find that location.
+  Choose it from the list." (the API's `place_not_found`, said beside Location). The Where
+  box's "Couldn’t find that town. Check the spelling, or try a state." on the board is not
+  this sentence and stays.
+
+Added:
+
+- "Location": the label of the one list box that replaces Town and State; the same word in
+  the list of what is still needed; and the fact's label on Review, the role page and the
+  printed role, whose value is the whole address, "{street address}, {Town}, {ST}
+  {postcode}". A role placed by its town alone has no such fact. Rows, count lines and the
+  employer line keep "{Town}, {ST}".
+- "Street address or town": Location's placeholder.
+- "Nothing found for “{text}”. Try the street address, or the town and state.": the one line
+  in Location's list when the search finds nothing or cannot be reached.
+
+Unchanged and still printed: "The role is remote" (now directly above Location); a remote
+role's "Remote" and, for a role published before this round with a head-office town, "Head
+office in {Town}, {ST}." The form no longer asks for one.
+
 ## 1. Names
 
 One thing has one name everywhere on the site.

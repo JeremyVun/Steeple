@@ -92,7 +92,6 @@ public sealed class JobBoardProbeAccountTests(PostgresDatabaseFixture database) 
             ["roleType"] = "worship", ["employment"] = "partTime", ["isRemote"] = true,
             ["summary"] = field == "summary" ? "Play\u0000 for services." : "Play for services.",
             ["extra"] = new Dictionary<string, string> { ["relocation"] = field == "extra" ? "No\u0000ne." : "None." },
-            ["statementVersion"] = JobStatement.CurrentVersion,
         };
 
         using var response = await host.Send(HttpMethod.Post, "/api/v1/jobs", host.Token(userId: owner.Id), body);
@@ -130,7 +129,7 @@ public sealed class JobBoardProbeAccountTests(PostgresDatabaseFixture database) 
         {
             title = "Organist", organization = new { name = $"Probe Chapel {Guid.NewGuid():N}"[..24], kind = "church" },
             roleType = "worship", employment = "partTime", isRemote = true, summary = "Play for services.",
-            pay = new { min = 0.004m, period = "hour" }, statementVersion = JobStatement.CurrentVersion,
+            pay = new { min = 0.004m, period = "hour" },
         };
 
         using var posted = await host.Send(HttpMethod.Post, "/api/v1/jobs", token, body);
@@ -198,8 +197,7 @@ public sealed class JobBoardProbeAccountTests(PostgresDatabaseFixture database) 
         var organization = new JobOrganization
         {
             Id = Guid.NewGuid(), OwnerUserId = owner.Id, Name = $"Probe Chapel {Guid.NewGuid():N}"[..24],
-            Kind = JobEmployerKind.Church, StatementVersion = JobStatement.CurrentVersion, AffirmedAtUtc = now,
-            AffirmedByUserId = owner.Id, CreatedAtUtc = now, UpdatedAtUtc = now,
+            Kind = JobEmployerKind.Church, CreatedAtUtc = now, UpdatedAtUtc = now,
         };
         db.JobOrganizations.Add(organization);
         var id = Guid.NewGuid();

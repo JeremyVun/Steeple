@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  API, BASE, DUMMY_TOKEN, api, clientAddress, fixtures, main, open as openPage, person, sleep, unique,
+  API, BASE, DUMMY_TOKEN, api, chooseLocation, clientAddress, fixtures, main, open as openPage, person, sleep, unique,
 } from './suite.mjs';
 
 const KEYS = {
@@ -321,16 +321,14 @@ async function next(s, wait = 300) {
 
 const stepIs = (s, name) => waitFor(s, (want) => document.getElementById('js-step-title')?.innerText.trim() === want, [name], `the step "${name}"`);
 
-/* From the first step to Review, a part-time role in `town`. */
+/* From the first step to Review, a part-time role in a Virginia `town`. */
 async function writeRole(s, employer, title, town) {
   await s.type('#js-f-employer', employer);
-  await s.press('#js-confirm');
   await next(s);
   await stepIs(s, 'The role');
   await s.type('#js-f-title', title);
   await s.press('#js-hours-partTime', { wait: 200 });
-  await s.type('#js-f-city', town);
-  await s.pick('#js-f-state', 'VA');
+  await chooseLocation(s, town, `${town}, VA`);
   await next(s);
   await stepIs(s, 'Pay and dates');
   await next(s);
@@ -671,10 +669,10 @@ GROUPS.field = async (t) => {
       t.eq([!!first?.token, first?.status, first?.code], [true, 422, 'validation_failed'], `${f}: the API checks the token, then refuses the town`);
       await stepIs(s, 'The role');
       t.eq(await s.page.evaluate(() => {
-        const box = document.getElementById('js-f-city');
+        const box = document.getElementById('js-f-location');
         return [box?.getAttribute('aria-invalid'), !!document.getElementById(box?.getAttribute('aria-describedby') ?? '')?.innerText.trim()];
-      }), ['true', true], `${f}: the town's refusal is said beside the town`);
-      await s.type('#js-f-city', 'Leesburg');
+      }), ['true', true], `${f}: the town's refusal is said beside Location`);
+      await chooseLocation(s, 'Leesburg', 'Leesburg, VA');
       for (let i = 0; i < 4 && await s.text('#js-step-title') !== 'Review'; i += 1) await next(s);
       await stepIs(s, 'Review');
       await s.press('#js-next', { wait: 600 });

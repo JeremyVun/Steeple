@@ -4,17 +4,12 @@
 
 import * as session from '@steeple-data/session.js';
 
-import {
-  account, jobsReadAt, load as loadAccount, organizationNamed, refreshJobs, roleById, statementConfirmed, tookJob,
-} from '../data/account.js';
-import { addJob, board, forgetDetail, fromWire, keepDetail } from '../data/board.js';
+import { account, jobsReadAt, organizationNamed, refreshJobs, roleById, tookJob } from '../data/account.js';
+import { addJob, forgetDetail, fromWire, keepDetail } from '../data/board.js';
 import * as draftStore from '../data/draft.js';
 import * as events from '../data/events.js';
 import * as jobsApi from '../data/jobsApi.js';
-import { STATEMENT, statementHTML } from '../data/questions.js';
-import {
-  HOURS_LABELS, KIND_LABELS, ROLE_LABELS, STATES, TRADITIONS, addressHTML, esc, labelOf,
-} from '../data/vocab.js';
+import { HOURS_LABELS, KIND_LABELS, ROLE_LABELS, TRADITIONS, addressHTML, esc, labelOf } from '../data/vocab.js';
 import * as router from '../core/router.js';
 import { S, isPhone, job } from '../state.js';
 import * as botCheck from './botCheck.js';
@@ -35,6 +30,16 @@ const UNREACHED = 'Couldn’t reach Steeple. Check your connection and try again
 const SLOW = 'Steeple took too long to respond. Try again in a moment.';
 const ELSEWHERE = 'This role was changed somewhere else while you were editing. Your unsaved changes are kept, so check the role before you save.';
 
+/* What the Location box last found, and the text it was for. */
+let places = { text: null, rows: [] };
+
+function findPlaces(text) {
+  return jobsApi.placeSuggestions(text).then((rows) => rows ?? [], () => []).then((rows) => {
+    places = { text, rows };
+    return rows;
+  });
+}
+
 const COMBOS = {
   kind: { field: 'kind', label: 'Kind of organization', options: KIND_LABELS, placeholder: 'Church, school, mission board' },
   tradition: {
@@ -42,12 +47,17 @@ const COMBOS = {
     placeholder: 'For example, Baptist',
   },
   roleType: { field: 'roleType', label: 'Kind of role', options: ROLE_LABELS, placeholder: 'Pastor, youth, worship' },
+  location: {
+    field: 'location', label: 'Location', placeholder: 'Street address or town', search: findPlaces,
+    chosen: () => !!S.post?.draft?.location,
+    nothing: (text) => 'Nothing found for “' + text + '”. Try the street address, or the town and state.',
+  },
 };
 
 /* What Review lists when a required answer is missing: the field's own label. */
 const NEEDS = {
-  employer: 'Organization name', kind: 'Kind of organization', confirm: 'Statement of faith',
-  title: 'Role title', roleType: 'Kind of role', employment: 'Employment', city: 'Town', state: 'State', summary: 'Description',
+  employer: 'Organization name', kind: 'Kind of organization',
+  title: 'Role title', roleType: 'Kind of role', employment: 'Employment', location: 'Location', summary: 'Description',
 };
 /* A text over its limit is listed by its field's name too. */
 const TOO_LONG = { tradition: 'Tradition', website: 'Website', about: 'About your organization' };
@@ -60,8 +70,8 @@ function fresh() {
     step: null, mode: 'blank', url: '', error: '', importing: false, draft: null, errors: {}, problem: '', said: '',
     attempt: null, sending: false, pending: false, editId: null, made: null,
     linkOpen: false, linkAsk: false, linkCopied: false, seen: [], trail: [], shown: {}, reviewAt: 0, drawn: 0,
-    orgOpen: false, kindOpen: false, statementOpen: false, base: null, orgBase: null,
-    owner: null, was: null, elsewhere: false, fresh: false, reading: false, openedAt: Date.now(), roleShown: false, saved: false,
+    orgOpen: false, kindOpen: false, base: null, orgBase: null,
+    owner: null, was: null, elsewhere: false, fresh: false, reading: false, openedAt: Date.now(), saved: false,
   };
 }
 
@@ -71,7 +81,6 @@ function fromHeld(held) {
     attempt: held.attempt && typeof held.attempt === 'object' ? held.attempt : null,
     seen: held.seen ?? [], base: held.base ?? null, orgBase: held.orgBase ?? null, owner: held.owner ?? null, was: held.was ?? null,
     elsewhere: held.elsewhere === true,
-    roleShown: held.roleShown === true,
   });
   p.saved = touched(p);
   return p;
@@ -85,12 +94,7 @@ const kindOf = (p) => (p.mode === 'edit' ? 'edit' : 'new');
 const isFormStep = (step) => FORM_STEPS.indexOf(step) !== -1;
 const stepName = (step) => (STEPS.find(([id]) => id === step) || [null, ''])[1];
 
-/* Whether the organization being posted for must confirm Steeple's statement. */
-const asksStatement = (d) => !statementConfirmed(d.employer);
-const ask = (d) => ({
-  statement: S.post?.mode !== 'edit' && asksStatement(d),
-  closes: S.post?.mode === 'edit' ? S.post.was?.closes : undefined,
-});
+const ask = () => ({ closes: S.post?.mode === 'edit' ? S.post.was?.closes : undefined });
 
 /* The first time a step is drawn for a role, it is counted (design §16.9). */
 function viewed(stepId) {
@@ -120,10 +124,10 @@ export const isEdit = () => !!S.post && S.post.mode === 'edit';
 /** On a phone a form step is the screen alone; sign-in and the published screen keep both columns. */
 export const phonePane = () => (isFormStep(step()) ? 'right' : 'both');
 
-/* A new role's first step: The role when the account has one organization, confirmed and complete (design §16.12). */
+/* A new role's first step: The role when the account has one organization, and it is complete (design §16.12). */
 function firstStepFor(draft) {
   const orgs = organizations();
-  return orgs.length === 1 && !!draft.kind && draft.pick === orgs[0].name && statementConfirmed(draft.employer) ? 'role' : 'organization';
+  return orgs.length === 1 && !!draft.kind && draft.pick === orgs[0].name ? 'role' : 'organization';
 }
 
 /* The step this role began on, which carries "Fill in from a link" and has no Back. */
@@ -233,20 +237,6 @@ function organizations() {
 
 const newestRoleOf = (name) => account.jobs.find((one) => one.employer?.name?.toLowerCase() === String(name).toLowerCase()) ?? null;
 
-/* The state the board is showing, when the place it shows is in one state. */
-function boardState() {
-  const w = S.where;
-  const towns = (keys) => keys.map((key) => board.towns[key]?.state);
-  const states = w.kind === 'place' ? board.placeById[w.id]?.states ?? []
-    : w.kind === 'town' ? towns([w.townKey]) : w.kind === 'towns' ? towns(w.townKeys)
-      : w.kind === 'near' ? (w.townKey ? towns([w.townKey]) : [w.state]) : [];
-  const one = [...new Set(states.filter(Boolean))];
-  return one.length === 1 ? one[0] : '';
-}
-
-/* A new role's state: the last role's, or else the board's. */
-const usualState = () => account.jobs.find((one) => one.place?.state)?.place.state || boardState();
-
 /* The edit being left keeps its changes, however recently they were typed. */
 function leaveEdit() {
   if (S.post && S.post.mode === 'edit' && S.post.draft) draftStore.save('edit', S.post);
@@ -309,7 +299,6 @@ function begun() {
   const draft = draftStore.blankDraft();
   const orgs = organizations();
   if (orgs.length) draftStore.useOrganization(draft, orgs[0], newestRoleOf(orgs[0].name));
-  if (!draft.state) Object.assign(draft, { state: usualState(), stateGuessed: true });
   const first = firstStepFor(draft);
   Object.assign(p, { mode: 'blank', draft, step: first, trail: [first], seen: first === 'role' ? ['organization'] : [] });
   p.orgBase = orgs.length ? draftStore.orgOf(draft) : null;
@@ -362,6 +351,7 @@ const roving = (on, i, anyOn) => on || (!anyOn && i === 0);
 function comboShown(field) {
   const p = S.post;
   const d = p.draft;
+  if (field === 'location') return d.locationText;
   if (p.shown[field] != null) return p.shown[field];
   if (field === 'tradition') return d.tradition;
   return d[field] ? labelOf(COMBOS[field].options, d[field]) : '';
@@ -379,15 +369,6 @@ function orgFieldsHTML(named) {
   return name + '<div class="js-pair js-pair--org"><div>' + comboField('kind') + '</div><div>' + comboField('tradition') + '</div></div>'
     + inputHTML('website', 'Website (optional)', { type: 'url', placeholder: 'https://', attrs: ' inputmode="url" autocomplete="url"' })
     + inputHTML('about', 'About your organization (optional)', { rows: 3 });
-}
-
-function affirmHTML(d) {
-  return '<div class="js-affirm" id="js-affirm" role="group" aria-labelledby="js-affirm-label">'
-    + '<p class="js-label js-label--tight" id="js-affirm-label">Steeple’s statement of faith</p>'
-    + '<blockquote class="js-quote">' + esc(STATEMENT.text) + '</blockquote>'
-    + '<button type="button" class="js-check" id="js-confirm" role="checkbox" aria-checked="' + !!d.confirmed
-    + '" data-act="confirm-toggle"' + invalid('confirm') + '><span class="js-check__box">' + ICON.tick + '</span><span>Our organization agrees with this statement'
-    + '</span></button>' + errorHTML('confirm') + '</div>';
 }
 
 function organizationHTML() {
@@ -419,8 +400,7 @@ function organizationHTML() {
       + '<button type="button" class="js-textbtn" id="js-org-details" data-act="post-org-details">Edit details</button></div>'
     : orgFieldsHTML(!!chosen);
   return (orgs.length ? '<p class="js-label">Which organization is hiring?</p>' + choices : '')
-    + '<div class="js-step__group">' + details + '</div>'
-    + (asksStatement(d) ? affirmHTML(d) : '');
+    + '<div class="js-step__group">' + details + '</div>';
 }
 
 /* ── The role ───────────────────────────────────────────────────────── */
@@ -453,14 +433,8 @@ function roleStepHTML() {
     }) + '</div>' : '');
   return who + inputHTML('title', 'Role title', { placeholder: 'For example, Youth Pastor' })
     + '<div class="js-kind" id="js-kind">' + kindHTML() + '</div>' + employment
-    + '<div class="js-pair js-pair--state"><div>' + inputHTML('city', d.remote ? 'Head office town (optional)' : 'Town', { attrs: ' autocomplete="address-level2"' }) + '</div>'
-    + '<div><label class="js-label js-label--tight" for="js-f-state">' + (d.remote ? 'State (optional)' : 'State') + '</label>'
-    + '<select class="js-input js-select" id="js-f-state" data-field="state"' + invalid('state') + '><option value="">Choose</option>'
-    + STATES.map(([code, name]) => '<option value="' + code + '"' + (code === d.state ? ' selected' : '') + '>' + esc(name) + '</option>').join('')
-    + '</select>' + errorHTML('state') + '</div></div>'
     + checkHTML('js-f-remote', 'post-remote', d.remote, 'The role is remote')
-    + checkHTML('js-f-sof', 'post-sof', d.sof, 'Applicants must agree with Steeple’s statement of faith')
-    + (d.sof ? statementHTML(d.employer, p.statementOpen) : '');
+    + (d.remote ? '' : comboField('location'));
 }
 
 /* ── Pay and dates ──────────────────────────────────────────────────── */
@@ -519,14 +493,15 @@ function jobFromDraft(d) {
     const { organization, ...rest } = changed;
     const row = Object.assign(draftStore.copyOf(stored), rest, { publishedAtUtc: null });
     if (organization) row.employer = Object.assign({}, stored.employer, organization);
-    return fromWire(row);
+    return Object.assign(fromWire(row), { noFixedPlace: d.remote });
   }
   const body = draftStore.requestBody(d);
   return {
     id: null, title: body.title, employer: body.organization.name, employerType: d.kind || null,
     tradition: body.organization.tradition, roleType: d.roleType, employment: d.employment, hoursNote: body.hoursNote, hoursPerWeek: body.hoursPerWeek,
-    city: body.place?.town || null, state: body.place?.state || null, noFixedPlace: d.remote || !body.place?.town,
-    pay: body.pay, housing: body.housing, statementOfFaith: body.statementOfFaith === true, sofNotRequired: body.statementOfFaith === false,
+    city: body.place?.town || null, state: body.place?.state || null, noFixedPlace: d.remote,
+    addressLine: body.place?.addressLine ?? null, postcode: body.place?.postcode ?? null,
+    pay: body.pay, housing: body.housing,
     closingDate: body.closingDate, openUntilFilled: body.noClosingDate, postedDate: null,
     summary: body.summary, aboutEmployer: body.organization.about, website: body.organization.website, full: true,
   };
@@ -539,18 +514,18 @@ const reviewBlock = (inner, target, what, cls) => '<div class="js-review__block'
   + inner + '</div>';
 
 function stillNeeded(d) {
-  const missing = draftStore.allProblems(d, ask(d));
+  const missing = draftStore.allProblems(d, ask());
   return draftStore.FIELD_ORDER.filter((key) => missing[key]);
 }
 
 /* A missing answer is named by its field's label; a wrong one (pay, a date, a link) says what is wrong with it. */
 function neededLabel(d, key) {
-  return NEEDS[key] ?? (draftStore.overLimit(key, d[key]) ? TOO_LONG[key] : null) ?? draftStore.allProblems(d, ask(d))[key];
+  return NEEDS[key] ?? (draftStore.overLimit(key, d[key]) ? TOO_LONG[key] : null) ?? draftStore.allProblems(d, ask())[key];
 }
 
 /* Which step asks for each of the role page's facts (design §16.8), so each sits under the Edit that changes it. */
 const FACT_STEP = {
-  Workplace: 'role', Employment: 'role', 'Statement of faith': 'role', Pay: 'pay', Closes: 'pay', Housing: 'pay', Tradition: 'organization',
+  Workplace: 'role', Location: 'role', Employment: 'role', Pay: 'pay', Closes: 'pay', Housing: 'pay', Tradition: 'organization',
 };
 
 /* The role page's own facts, rows and words (`factsHTML`), split by the step that asks for them; a step with none gets nothing. */
@@ -687,7 +662,6 @@ function stepHTML() {
   const p = S.post;
   const at = FORM_STEPS.indexOf(p.step);
   viewed(p.step);
-  if (p.step === 'role') p.roleShown = true;
   const told = p.step === 'review' && p.elsewhere ? ELSEWHERE : p.said;
   const said = told ? '<p class="js-lead js-step__lead js-step__said" role="status" id="js-post-said">' + esc(told) + '</p>' : '';
   const body = p.step === 'organization' ? organizationHTML() : p.step === 'role' ? roleStepHTML()
@@ -835,11 +809,6 @@ export function install(page) {
   view?.addEventListener('resize', keyboard);
   keyboard();
 
-  // The statement stays open through the redraws a choice on the step makes.
-  document.addEventListener('toggle', (event) => {
-    if (S.post && event.target.matches?.('.js-step[data-step="role"] .js-statement')) S.post.statementOpen = event.target.open;
-  }, true);
-
   host = { redraw, keep, toPosted: page.toPosted };
 
   // A session that ends without the person choosing it (it could not be renewed, or another tab signed
@@ -895,10 +864,13 @@ export function install(page) {
     (field, value, label) => {
       const p = S.post;
       if (!p || !p.draft) return;
-      p.draft[field] = value;
+      if (field === 'location') Object.assign(p.draft, { location: draftStore.placeAnswer(value), locationText: label });
+      else {
+        p.draft[field] = value;
+        p.shown[field] = field === 'tradition' ? value : label;
+      }
       if (field === 'roleType') p.draft.typeGuessed = false;
       if (field === 'kind') p.draft.kindGuessed = false;
-      p.shown[field] = field === 'tradition' ? value : label;
       delete p.errors[field];
       keep();
       redraw();
@@ -907,10 +879,12 @@ export function install(page) {
     (field, text) => {
       const p = S.post;
       if (!p || !p.draft) return;
-      p.shown[field] = text;
+      if (field !== 'location') p.shown[field] = text;
       if (field === 'roleType') p.draft.typeGuessed = false;
       if (field === 'kind') p.draft.kindGuessed = false;
       if (field === 'tradition') p.draft.tradition = text;
+      // The box holds an answer only while its words are a row that was chosen.
+      else if (field === 'location') Object.assign(p.draft, { location: null, locationText: text });
       else {
         const hit = combo.exact(COMBOS[field].options, text);
         p.draft[field] = hit ? hit[0] : '';
@@ -926,12 +900,16 @@ export function install(page) {
     {
       hold: (field) => {
         const p = S.post;
+        if (field === 'location') return { location: p.draft.location, locationText: p.draft.locationText };
         return { value: p.draft[field], shown: p.shown[field], kindGuessed: p.draft.kindGuessed, typeGuessed: p.draft.typeGuessed };
       },
       putBack: (field, held) => {
         const p = S.post;
-        Object.assign(p.draft, { [field]: held.value, kindGuessed: held.kindGuessed, typeGuessed: held.typeGuessed });
-        if (held.shown == null) delete p.shown[field]; else p.shown[field] = held.shown;
+        if (field === 'location') Object.assign(p.draft, held);
+        else {
+          Object.assign(p.draft, { [field]: held.value, kindGuessed: held.kindGuessed, typeGuessed: held.typeGuessed });
+          if (held.shown == null) delete p.shown[field]; else p.shown[field] = held.shown;
+        }
         keep();
         sayOver(field, document.getElementById('js-f-' + field));
         return comboShown(field);
@@ -990,14 +968,11 @@ export function install(page) {
     if (error && !p.errors.kind) error.hidden = true;
   }
 
-  /* The first step after `from` that still needs an answer, else Review. A
-     page never says whether applicants must share its beliefs, so an imported
-     role is shown The role, where that choice is. */
+  /* The first step after `from` that still needs an answer, else Review. */
   function firstOpenAfter(from) {
     const p = S.post;
     const later = FORM_STEPS.slice(FORM_STEPS.indexOf(from) + 1, -1);
-    return later.find((id) => Object.keys(draftStore.problems(p.draft, id, ask(p.draft))).length
-      || (p.mode === 'import' && id === 'role' && !p.roleShown)) || 'review';
+    return later.find((id) => Object.keys(draftStore.problems(p.draft, id, ask())).length) || 'review';
   }
 
   /* What a page read from a link becomes: the role it describes, with the person's own organization when it names one. */
@@ -1014,7 +989,7 @@ export function install(page) {
     made.typeGuessed = !!made.roleType && draftStore.guessRoleType(made.title) === made.roleType;
     Object.assign(p, {
       mode: 'import', draft: made, said: 'Filled in from ' + (made.host || 'your link') + '.', errors: {}, problem: '', attempt: null,
-      linkOpen: false, linkAsk: false, importing: false, error: '', shown: {}, orgOpen: false, kindOpen: false, roleShown: false,
+      linkOpen: false, linkAsk: false, importing: false, error: '', shown: {}, orgOpen: false, kindOpen: false,
       orgBase,
     });
     p.base = draftStore.answersOf(made);
@@ -1082,7 +1057,7 @@ export function install(page) {
     const first = draftStore.FIELD_ORDER.find((key) => fields[key]);
     const owner = first ? draftStore.stepOf(first) : 'review';
     if (p.step !== owner) toStep(owner, 'push'); else redraw();
-    if (first) focus(first === 'confirm' ? 'js-confirm' : first === 'pay' ? 'js-pay-min' : first === 'employment' ? 'js-hours-fullTime' : 'js-f-' + first);
+    if (first) focus(first === 'pay' ? 'js-pay-min' : first === 'employment' ? 'js-hours-fullTime' : 'js-f-' + first);
     else if (p.problem) sayProblem();
   }
 
@@ -1100,12 +1075,6 @@ export function install(page) {
       return;
     }
     if (error?.status === 401) return;
-    if (error?.code === 'affirmation_required' || error?.code === 'invalid_statement') {
-      p.draft.confirmed = false;
-      void loadAccount();
-      showErrors({ confirm: problem?.detail || 'Confirm the statement of faith to continue.' });
-      return;
-    }
     p.problem = error?.status === 429 ? SOON
       : error?.code === 'turnstile_failed' ? NOT_CHECKED
         : error?.code === 'not_found' ? 'This role wasn’t found. It may have been deleted.'
@@ -1155,7 +1124,6 @@ export function install(page) {
      the API renames the employer or moves the role to the one named (jobs.md, "Changing the employer's name"). */
   async function correct(role, d) {
     const changed = draftStore.changes(d, draftStore.draftFromJob(role), { rename: true });
-    if (changed.organization && !sameName(role, d) && asksStatement(d)) changed.statementVersion = STATEMENT.version;
     return Object.keys(changed).length ? jobsApi.editJob(role.id, changed) : role;
   }
 
@@ -1195,10 +1163,7 @@ export function install(page) {
       if (!made) {
         if (!p.attempt) p.attempt = newAttempt(sent);
         keep();
-        const send = async () => jobsApi.publishJob({
-          ...body, statementVersion: asksStatement(d) ? STATEMENT.version : null, turnstileToken: await botCheck.take(),
-        }, p.attempt.key);
-        made = await send();
+        made = await jobsApi.publishJob({ ...body, turnstileToken: await botCheck.take() }, p.attempt.key);
         if (p.attempt.tried?.length) made = await correct(made, d);
       }
       if (S.post === p) published(made);
@@ -1222,8 +1187,9 @@ export function install(page) {
   async function saveEdit() {
     const p = S.post;
     if (p.sending) return;
+    settleLocation();
     if (stillNeeded(p.draft).length) {
-      showErrors(draftStore.allProblems(p.draft, ask(p.draft)));
+      showErrors(draftStore.allProblems(p.draft, ask()));
       return;
     }
     const changed = draftStore.changes(p.draft, p.was);
@@ -1255,16 +1221,27 @@ export function install(page) {
     }
   }
 
+  /* While the list has nothing for the words in the Location box, a town, a comma and a state are taken
+     as that town, so a search that is not answering cannot stop a role being posted. */
+  function settleLocation() {
+    const d = S.post.draft;
+    const typed = d.locationText.trim();
+    if (d.remote || d.location || (places.text === typed && places.rows.length)) return;
+    const town = draftStore.townTyped(typed);
+    if (town) Object.assign(d, { location: town, locationText: town.label });
+  }
+
   function next() {
     const p = S.post;
     if (p.sending) return;
-    const wrong = draftStore.problems(p.draft, p.step, ask(p.draft));
+    if (p.step === 'role') settleLocation();
+    const wrong = draftStore.problems(p.draft, p.step, ask());
     if (Object.keys(wrong).length) {
       p.errors = wrong;
       keep();
       redraw();
       const first = draftStore.FIELD_ORDER.find((key) => wrong[key]);
-      focus(first === 'confirm' ? 'js-confirm' : first === 'pay' ? 'js-pay-min' : first === 'employment' ? 'js-hours-fullTime' : 'js-f-' + first);
+      focus(first === 'pay' ? 'js-pay-min' : first === 'employment' ? 'js-hours-fullTime' : 'js-f-' + first);
       return;
     }
     p.errors = {};
@@ -1334,7 +1311,6 @@ export function install(page) {
       p.draft[key] = el.value;
       if (key === 'title') guessType(el.value);
       if (key === 'employer' && !p.draft.pick) guessKind(el.value);
-      if (key === 'state') p.draft.stateGuessed = false;
       const shown = key === 'payMin' || key === 'payMax' ? 'pay' : key;
       if (p.errors[shown]) {
         delete p.errors[shown];
@@ -1344,8 +1320,7 @@ export function install(page) {
       sayOver(key, el);
       if (el.tagName === 'SELECT') {
         keep();
-        // Redrawing the state's box would end the browser's search by typing after its first letter.
-        if (key !== 'state') redraw();
+        redraw();
       } else {
         keepSoon();
       }
@@ -1396,11 +1371,11 @@ export function install(page) {
         const field = el.getAttribute('data-field');
         const p = S.post;
         // A "Still needed" item opens its field with the same sentence beside it.
-        const wrong = field ? draftStore.allProblems(p.draft, ask(p.draft))[field] : null;
+        const wrong = field ? draftStore.allProblems(p.draft, ask())[field] : null;
         if (wrong) p.errors = { [field]: wrong };
         toStep(target, 'push');
         const highest = field === 'pay' && wrong && /highest/.test(wrong);
-        if (field) focus(field === 'confirm' ? 'js-confirm' : field === 'pay' ? (highest ? 'js-pay-max' : 'js-pay-min') : 'js-f-' + field);
+        if (field) focus(field === 'pay' ? (highest ? 'js-pay-max' : 'js-pay-min') : 'js-f-' + field);
       },
       'post-org': (el) => {
         const p = S.post;
@@ -1442,25 +1417,11 @@ export function install(page) {
       'post-remote': () => {
         const p = S.post;
         p.draft.remote = !p.draft.remote;
-        delete p.errors.city;
-        delete p.errors.state;
+        delete p.errors.location;
         keep();
         redraw();
       },
       'post-housing': () => { S.post.draft.housing = !S.post.draft.housing; keep(); redraw(); },
-      'post-sof': () => {
-        const p = S.post;
-        p.draft.sof = !p.draft.sof;
-        keep();
-        redraw();
-      },
-      'confirm-toggle': () => {
-        const p = S.post;
-        p.draft.confirmed = !p.draft.confirmed;
-        delete p.errors.confirm;
-        keep();
-        redraw();
-      },
       'post-publish': () => { if (S.post.mode === 'edit') void saveEdit(); else void publish(); },
       'post-published-posted': () => { page.toPosted(S.post.made.id); },
       'post-copy-link': () => {

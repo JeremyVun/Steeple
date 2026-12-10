@@ -37,10 +37,18 @@ public sealed record ListedJob(
     JobPayPeriod? PayPeriod,
     string? PayText,
     bool? Housing,
-    bool? StatementOfFaith,
     DateOnly? ClosingDate,
     bool NoClosingDate,
     DateTimeOffset PublishedAtUtc);
 
-/// <summary>A role's town as the board shows it.</summary>
-public sealed record ListedJobPlace(string Town, string State, double Latitude, double Longitude, string? AreaKey);
+/// <summary>A role's town and its centre, and the role's own address and point when it has them.</summary>
+public sealed record ListedJobPlace(
+    string Town,
+    string State,
+    double Latitude,
+    double Longitude,
+    string? AreaKey,
+    string? AddressLine = null,
+    string? Postcode = null,
+    double? AddressLatitude = null,
+    double? AddressLongitude = null);

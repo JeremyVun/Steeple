@@ -42,7 +42,7 @@ public sealed record JobPostingResult<T>(T? Value, JobPostingError? Error) where
 }
 
 /// <summary>A posting failure: stable ProblemDetails <c>code</c>, a sentence for the person, and any extra members.</summary>
-/// <param name="Extensions">Ride beside <c>code</c>: <c>errors</c> by field, or <c>statementVersion</c>.</param>
+/// <param name="Extensions">Ride beside <c>code</c>: <c>errors</c> by field.</param>
 public sealed record JobPostingError(string Code, string Detail, IReadOnlyDictionary<string, object?>? Extensions = null);
 
 /// <summary>Stable ProblemDetails <c>code</c> values for the posting routes (docs/contracts/jobs.md).</summary>
@@ -58,12 +58,6 @@ public static class JobPostingErrorCodes
     public const string ValidationFailed = "validation_failed";
 
     public const string PlaceNotFound = "place_not_found";
-
-    /// <summary>The organization has not confirmed the current statement and the request did not carry it.</summary>
-    public const string AffirmationRequired = "affirmation_required";
-
-    /// <summary>The request confirmed a statement version that is not the current one.</summary>
-    public const string InvalidStatement = "invalid_statement";
 
     public const string TooManyRoles = "too_many_roles";
 

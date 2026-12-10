@@ -52,15 +52,18 @@ export function fromWire(row) {
     hoursPerWeek: row.hoursPerWeek ?? null,
     city: place?.town ?? null,
     state: place?.state ?? null,
-    lat: place?.lat ?? null,
-    lng: place?.lng ?? null,
+    // The town's centre, which the town's mark, its counts and "near" go by, wherever in the town the role is.
+    lat: place?.townLat ?? place?.lat ?? null,
+    lng: place?.townLng ?? place?.lng ?? null,
+    addressLine: place?.addressLine ?? null,
+    postcode: place?.postcode ?? null,
+    // The role's own point, when it has a street address.
+    at: place?.addressLine && place.lat != null && place.lng != null ? { lat: place.lat, lng: place.lng } : null,
     area: place?.areaKey ?? null,
     // A remote role is never on the map, even when it names a head-office town.
     noFixedPlace: row.isRemote === true || !place,
     pay: row.pay ?? null,
     housing: row.housing ?? null,
-    statementOfFaith: row.statementOfFaith === true,
-    sofNotRequired: row.statementOfFaith === false,
     closingDate: row.closingDate ?? null,
     openUntilFilled: row.noClosingDate === true,
     postedDate: postedDay(row.publishedAtUtc),

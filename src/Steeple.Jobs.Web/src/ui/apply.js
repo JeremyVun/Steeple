@@ -13,7 +13,7 @@ import * as session from '@steeple-data/session.js';
 import { account, appliedTo, load as loadAccount, ownRole, tookApplication } from '../data/account.js';
 import * as events from '../data/events.js';
 import * as jobsApi from '../data/jobsApi.js';
-import { APPLY_QUESTIONS, STATEMENT, asked, fill, statementWhoHTML } from '../data/questions.js';
+import { APPLY_QUESTIONS, asked, fill } from '../data/questions.js';
 import { addressHTML, esc } from '../data/vocab.js';
 import { S, job } from '../state.js';
 import * as botCheck from './botCheck.js';
@@ -193,15 +193,7 @@ function fieldHTML(q, j) {
   return '';
 }
 
-/* The statement a role asks applicants to agree with, directly above the button whose press agrees to it. */
-function agreeHTML(q) {
-  const j = job(S.apply.roleId);
-  return '<div class="js-agree" id="js-q-' + q.id + '" role="group" tabindex="-1" aria-labelledby="js-q-' + q.id + '-label">'
-    + '<p class="js-label" id="js-q-' + q.id + '-label">' + esc(q.ask) + '</p>'
-    + '<blockquote class="js-quote">' + esc(STATEMENT.text) + '</blockquote>' + statementWhoHTML(j.employer) + '</div>';
-}
-
-const sendLabel = (a, agree) => (a.sending ? 'Sending' : agree ? agree.send : 'Send application');
+const sendLabel = (a) => (a.sending ? 'Sending' : 'Send application');
 
 /* What the employer receives, with the reply address in it; the button under
    it turns the address into its input, for this application only. */
@@ -250,7 +242,7 @@ function syncForm(el) {
     el.querySelector('#js-q-' + q.id)?.setAttribute('aria-invalid', String(!!a.errors[q.id]));
   });
   const send = el.querySelector('#js-send-application');
-  send.textContent = sendLabel(a, questions(j, session.currentUser()).find((q) => q.kind === 'agree'));
+  send.textContent = sendLabel(a);
   send.setAttribute('aria-disabled', String(a.sending));
   const problem = el.querySelector('#js-apply-problem');
   problem.textContent = a.problem;
@@ -295,7 +287,6 @@ export function applySheet() {
 
   const user = session.currentUser();
   const asking = questions(j, user);
-  const agree = asking.find((q) => q.kind === 'agree');
   asking.forEach((q) => { if (q.kind !== 'email' || a.emailOpen) shownOnce(j.id, q.id); });
   return {
     key: 'apply-form:' + j.id + ':' + user.id + ':' + asking.map((q) => q.id).join(),
@@ -303,9 +294,9 @@ export function applySheet() {
     html: open('form', head('Apply')
       + asking.map((q) => fieldHTML(q, j)).join('')
       + '<div class="js-submit"><div id="js-apply-email"></div>'
-      + '<div id="js-botcheck-slot"></div>' + (agree ? agreeHTML(agree) : '')
+      + '<div id="js-botcheck-slot"></div>'
       + '<p class="js-q__error" role="alert" id="js-apply-problem" hidden></p>'
-      + '<button type="button" class="pill pill--primary" id="js-send-application" data-act="apply-send">' + sendLabel(a, agree) + '</button></div>'),
+      + '<button type="button" class="pill pill--primary" id="js-send-application" data-act="apply-send">' + sendLabel(a) + '</button></div>'),
   };
 }
 
@@ -323,7 +314,6 @@ function check(a, j, user) {
   const errors = {};
   questions(j, user).forEach((q) => {
     const answer = String(a.answers[q.id] ?? '').trim();
-    if (q.kind === 'agree') return;
     if (q.kind === 'file') {
       if (!a.file) errors[q.id] = q.missing;
     } else if (!answer) {
@@ -384,10 +374,6 @@ export function install(page) {
     const extra = {};
     questions(j, user).forEach((q) => {
       if (q.kind === 'file') return;
-      if (q.kind === 'agree') {
-        form.append('statementVersion', STATEMENT.version);
-        return;
-      }
       const answer = String(a.answers[q.id] ?? '').trim();
       if (PARTS.includes(q.id)) form.append(q.id, answer);
       else if (answer) extra[q.id] = answer;
@@ -422,17 +408,6 @@ export function install(page) {
       firstError(a);
       return;
     }
-    // The role came to ask after the form was drawn: the statement is shown, and the next press agrees to it.
-    if (error?.code === 'affirmation_required') {
-      const j = job(a.roleId);
-      if (j && !j.statementOfFaith) Object.assign(j, { statementOfFaith: true, sofNotRequired: false });
-      a.problem = APPLY_QUESTIONS.find((q) => q.kind === 'agree').missing;
-      page.render();
-      const statement = document.getElementById('js-q-statement');
-      statement?.scrollIntoView({ block: 'center' });
-      statement?.focus({ preventScroll: true });
-      return;
-    }
     if (error?.status === 413 || (error?.status === 400 && !error.code)) {
       a.errors.resume = TOO_LARGE;
       page.render();
@@ -453,8 +428,7 @@ export function install(page) {
       return;
     }
     if (error?.status === 401) return;
-    a.problem = error?.code === 'invalid_statement' ? error.detail || 'The statement of faith has changed. Reload the page and read it again.'
-      : error?.code === 'not_found' ? 'This role is no longer listed, so it can’t take applications.'
+    a.problem = error?.code === 'not_found' ? 'This role is no longer listed, so it can’t take applications.'
         : error?.status === 429 ? 'Too many attempts. Try again in a minute.'
           : error?.code === 'turnstile_failed' ? 'Couldn’t confirm you’re a person. Wait a moment and try again.'
             : error?.timedOut ? 'Steeple took too long to respond. Check Roles you applied for before sending again.'

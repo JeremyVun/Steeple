@@ -19,7 +19,7 @@ public sealed class JobApplicationsController(IJobApplicationService application
     // What nginx lets through, so a résumé over the 5 MB rule is refused in words beside its field, not as a bare 413.
     private const long MaxRequestBytes = 11 * 1024 * 1024;
 
-    /// <summary>Applies once: multipart <c>note</c>, <c>replyEmail</c>, <c>resume</c>, <c>name</c>, <c>extra</c>, <c>statementVersion</c> and <c>turnstileToken</c>.</summary>
+    /// <summary>Applies once: multipart <c>note</c>, <c>replyEmail</c>, <c>resume</c>, <c>name</c>, <c>extra</c> and <c>turnstileToken</c>.</summary>
     [HttpPost("jobs/{slug}/applications")]
     [RequireCurrentAgreements]
     [EnableRateLimiting(RateLimitPolicies.JobsApply)]
@@ -31,7 +31,6 @@ public sealed class JobApplicationsController(IJobApplicationService application
         [FromForm] string? replyEmail,
         [FromForm] string? extra,
         [FromForm] string? turnstileToken,
-        [FromForm] string? statementVersion,
         IFormFile? resume,
         CancellationToken ct)
     {
@@ -42,7 +41,7 @@ public sealed class JobApplicationsController(IJobApplicationService application
         var result = await applications.ApplyAsync(
             User.GetUserId(),
             slug,
-            new JobApplicationSubmission(note, replyEmail, extra, content, resume?.FileName, turnstileToken, name, statementVersion),
+            new JobApplicationSubmission(note, replyEmail, extra, content, resume?.FileName, turnstileToken, name),
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             ct);
         return result.Error is null ? StatusCode(StatusCodes.Status201Created, result.Value) : ToProblem(result.Error);
@@ -131,9 +130,8 @@ public sealed class JobApplicationsController(IJobApplicationService application
             JobPostingErrorCodes.NotFound => StatusCodes.Status404NotFound,
             JobPostingErrorCodes.TurnstileFailed => StatusCodes.Status403Forbidden,
             JobPostingErrorCodes.InvalidRequest => StatusCodes.Status400BadRequest,
-            JobPostingErrorCodes.InvalidStatement => StatusCodes.Status400BadRequest,
             JobApplicationErrorCodes.AlreadyApplied => StatusCodes.Status409Conflict,
-            // validation_failed / unsupported_file / own_role / affirmation_required
+            // validation_failed / unsupported_file / own_role
             _ => StatusCodes.Status422UnprocessableEntity,
         };
 

@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Steeple.Persistence.Configurations;
 /// <summary>
-/// EF mapping for <see cref="Job"/> (mirrors 027-jobs.sql, 029 and 031 column-for-column). The checks that a
-/// role without a place is remote and that hours a week lie from 1 to 80 live in the SQL only.
+/// EF mapping for <see cref="Job"/> (mirrors 027-jobs.sql, 029, 031 and 034 column-for-column). The checks that a
+/// role without a place is remote, that hours a week lie from 1 to 80 and that an address has its point live in the SQL only.
 /// </summary>
 public class JobConfiguration : IEntityTypeConfiguration<Job>
 {
@@ -21,6 +21,8 @@ public class JobConfiguration : IEntityTypeConfiguration<Job>
         builder.Property(j => j.Employment).HasConversion<int>();
         builder.Property(j => j.HoursNote).HasMaxLength(300);
         builder.Property(j => j.IsRemote).HasDefaultValue(false);
+        builder.Property(j => j.AddressLine).HasMaxLength(200);
+        builder.Property(j => j.Postcode).HasMaxLength(10);
         builder.Property(j => j.PayMin).HasPrecision(12, 2);
         builder.Property(j => j.PayMax).HasPrecision(12, 2);
         builder.Property(j => j.PayPeriod).HasConversion<int?>();

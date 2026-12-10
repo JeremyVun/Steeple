@@ -115,7 +115,8 @@ public sealed class GoogleGeocodingGateway : IGeocodingGateway, ITownGeocoder
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(string text, CancellationToken ct = default) =>
+    public Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(
+        string text, bool unitedStatesOnly = false, CancellationToken ct = default) =>
         // Search-box autocomplete is a later, separately-metered Places concern (SYSTEM_DESIGN §10).
         Task.FromResult<IReadOnlyList<AddressSuggestion>>([]);
 

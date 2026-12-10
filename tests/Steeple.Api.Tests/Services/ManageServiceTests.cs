@@ -885,7 +885,8 @@ public class ManageServiceTests
             return Task.FromResult(Point);
         }
 
-        public Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(string text, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(
+            string text, bool unitedStatesOnly = false, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<AddressSuggestion>>([]);
     }
 

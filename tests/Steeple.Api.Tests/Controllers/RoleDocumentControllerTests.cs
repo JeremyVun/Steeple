@@ -159,7 +159,7 @@ public class RoleDocumentControllerTests
 
         public Task<JobDetailDto?> GetBySlugAsync(string slug, CancellationToken ct = default) => throw new NotSupportedException();
 
-        public Task<JobPlaceDto?> FindWhereAsync(string? text, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<JobTownDto?> FindWhereAsync(string? text, CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<ListedJobAddress>> GetListedAddressesAsync(CancellationToken ct = default) =>
             throw new NotSupportedException();

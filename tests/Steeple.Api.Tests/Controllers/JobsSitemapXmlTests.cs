@@ -154,7 +154,7 @@ public class JobsSitemapXmlTests
 
         public Task<JobDetailDto?> GetBySlugAsync(string slug, CancellationToken ct = default) => throw new NotSupportedException();
 
-        public Task<JobPlaceDto?> FindWhereAsync(string? text, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<JobTownDto?> FindWhereAsync(string? text, CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<JobRolePage?> GetRolePageAsync(string slug, CancellationToken ct = default) => throw new NotSupportedException();
     }

@@ -29,8 +29,6 @@ public class JobPostingServiceTests
         Assert.Equal($"youth-minister-round-chapel-{job.Id:N}"[..34], job.Slug);
         var organization = Assert.Single(scenario.Jobs.Organizations);
         Assert.Equal((Ruth, "Round Chapel", JobEmployerKind.Church), (organization.OwnerUserId, organization.Name, organization.Kind));
-        Assert.Equal((JobStatement.CurrentVersion, Now, Ruth),
-            (organization.StatementVersion, organization.AffirmedAtUtc, organization.AffirmedByUserId));
         var place = Assert.Single(scenario.Jobs.Places);
         Assert.Equal(("Leesburg", "VA", 39.1157, -77.5636, "dc-metro"),
             (place.Town, place.State, place.Latitude, place.Longitude, place.AreaKey));
@@ -56,14 +54,14 @@ public class JobPostingServiceTests
         var json = JsonSerializer.SerializeToElement(role, Web);
         Assert.Equal(
             ["id", "slug", "status", "applicationCount", "title", "employer", "roleType", "employment", "hoursNote", "hoursPerWeek",
-                "place", "isRemote", "pay", "housing", "statementOfFaith", "closingDate", "noClosingDate",
+                "place", "isRemote", "pay", "housing", "closingDate", "noClosingDate",
                 "publishedAtUtc", "summary", "extra",
                 "sourceUrl", "expiresAtUtc", "closedAtUtc", "updatedAtUtc"],
             json.EnumerateObject().Select(property => property.Name));
         Assert.Equal(scenario.Jobs.Jobs[0].Id, role.Id);
         Assert.Equal(("open", 0), (role.Status, role.ApplicationCount));
         Assert.Equal(new JobEmployerDetailDto("Round Chapel", "church", "PCA", "https://www.example.org", "A chapel."), role.Employer);
-        Assert.Equal(new JobPlaceDto("Leesburg", "VA", 39.1157, -77.5636, "dc-metro"), role.Place);
+        Assert.Equal(new JobPlaceDto("Leesburg", "VA", 39.1157, -77.5636, "dc-metro", null, null, 39.1157, -77.5636), role.Place);
         Assert.Equal(new JobPayDto(52000m, 60000m, "year", null), role.Pay);
         Assert.Equal("https://www.example.org/jobs/youth", role.SourceUrl);
         Assert.Equal("Help is available.", role.Extra["relocation"]);
@@ -159,8 +157,9 @@ public class JobPostingServiceTests
         var result = await scenario.PublishAsync(Role() with { Place = new JobPlaceRequest("Atlantis", "VA") });
 
         Assert.Equal(JobPostingErrorCodes.PlaceNotFound, result.Error!.Code);
-        Assert.Equal("Couldn’t find that town. Check the spelling and state.", result.Error.Detail);
-        Assert.Equal(["place.town"], Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(result.Error.Extensions!["errors"]).Keys);
+        Assert.Equal("Couldn’t find that location. Choose it from the list.", result.Error.Detail);
+        var errors = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(result.Error.Extensions!["errors"]);
+        Assert.Equal(("place", "Couldn’t find that location. Choose it from the list."), (Assert.Single(errors).Key, Assert.Single(errors).Value[0]));
         scenario.AssertNothingHappened();
     }
 
@@ -189,37 +188,7 @@ public class JobPostingServiceTests
     }
 
     [Fact]
-    public async Task Publish_NewOrganizationWithoutTheStatement_Is422AffirmationRequired_AndStoresNothing()
-    {
-        var scenario = new Scenario();
-        scenario.Jobs.Places.Add(Leesburg());
-
-        var result = await scenario.PublishAsync(Role() with { StatementVersion = null });
-
-        Assert.Equal(
-            (JobPostingErrorCodes.AffirmationRequired, "Confirm the statement of faith to continue."),
-            (result.Error!.Code, result.Error.Detail));
-        Assert.Equal(JobStatement.CurrentVersion, result.Error.Extensions!["statementVersion"]);
-        scenario.AssertNothingHappened();
-    }
-
-    [Fact]
-    public async Task Publish_AnotherStatementVersion_Is400InvalidStatement_AndStoresNothing()
-    {
-        var scenario = new Scenario();
-        scenario.Jobs.Places.Add(Leesburg());
-
-        var result = await scenario.PublishAsync(Role() with { StatementVersion = "2025-01-01" });
-
-        Assert.Equal(
-            (JobPostingErrorCodes.InvalidStatement, "The statement of faith has changed. Reload the page and read it again."),
-            (result.Error!.Code, result.Error.Detail));
-        Assert.Equal(JobStatement.CurrentVersion, result.Error.Extensions!["statementVersion"]);
-        scenario.AssertNothingHappened();
-    }
-
-    [Fact]
-    public async Task Publish_SecondRoleForTheOrganization_NeedsNoStatement_AndConfirmsNothingAgain()
+    public async Task Publish_SecondRoleUnderTheNameInOtherCapitals_SharesTheOrganization_AndRewritesItsDetails()
     {
         var scenario = new Scenario();
         scenario.Jobs.Places.Add(Leesburg());
@@ -230,61 +199,105 @@ public class JobPostingServiceTests
         {
             Title = "Organist",
             Organization = new JobOrganizationRequest("ROUND chapel", "church", null, null, "A chapel of ninety."),
-            StatementVersion = null,
         });
 
         Assert.Null(second.Error);
         var organization = Assert.Single(scenario.Jobs.Organizations);
-        Assert.Equal(Now, organization.AffirmedAtUtc);
         Assert.Equal(("ROUND chapel", null, "A chapel of ninety."), (organization.Name, organization.Tradition, organization.About));
         Assert.Equal(2, scenario.Jobs.Jobs.Count);
         Assert.All(scenario.Jobs.Jobs, job => Assert.Equal(organization.Id, job.OrganizationId));
-        Assert.Single(scenario.Analytics.Events, e => e.Name == "organization_affirmed");
-        Assert.Equal(2, scenario.Analytics.Events.Count(e => e.Name == "job_posted"));
+        Assert.Equal(["job_posted", "job_posted"], scenario.Analytics.Events.Select(e => e.Name));
     }
 
     [Fact]
-    public async Task Publish_SamePersonUnderAnotherEmployerName_IsANewOrganization_AndNeedsTheStatementAgain()
-    {
-        var scenario = new Scenario();
-        scenario.Jobs.Places.Add(Leesburg());
-        await scenario.PublishAsync(Role());
-        var otherName = Role() with { Organization = Role().Organization! with { Name = "Round Chapel School" } };
-
-        var withoutStatement = await scenario.PublishAsync(otherName with { StatementVersion = null });
-        var withStatement = await scenario.PublishAsync(otherName);
-
-        Assert.Equal(JobPostingErrorCodes.AffirmationRequired, withoutStatement.Error!.Code);
-        Assert.Null(withStatement.Error);
-        Assert.Equal(2, scenario.Jobs.Organizations.Count);
-    }
-
-    [Fact]
-    public async Task Publish_SameEmployerNameFromAnotherAccount_IsThatAccountsOwnOrganization()
+    public async Task Publish_AnotherEmployerName_OrTheSameNameFromAnotherAccount_IsAnOrganizationOfItsOwn()
     {
         var scenario = new Scenario();
         scenario.Jobs.Places.Add(Leesburg());
         await scenario.PublishAsync(Role());
 
-        var result = await scenario.PublishAsync(Role() with { StatementVersion = null }, caller: Sam);
+        var otherName = await scenario.PublishAsync(Role() with { Organization = Role().Organization! with { Name = "Round Chapel School" } });
+        var otherAccount = await scenario.PublishAsync(Role(), caller: Sam);
 
-        Assert.Equal(JobPostingErrorCodes.AffirmationRequired, result.Error!.Code);
+        Assert.Null(otherName.Error);
+        Assert.Null(otherAccount.Error);
+        Assert.Equal(
+            [(Ruth, "Round Chapel"), (Ruth, "Round Chapel School"), (Sam, "Round Chapel")],
+            scenario.Jobs.Organizations.Select(organization => (organization.OwnerUserId, organization.Name)));
     }
 
     [Fact]
-    public async Task Publish_OrganizationThatConfirmedAnEarlierStatement_ConfirmsTheCurrentOne()
+    public async Task Publish_AStreetAddressInItsTown_IsStoredWithItsPoint_AndTheTownKeepsItsCentre()
     {
         var scenario = new Scenario();
         scenario.Jobs.Places.Add(Leesburg());
-        var organization = scenario.SeedOrganization("Round Chapel");
-        organization.StatementVersion = "2025-01-01";
 
-        var without = await scenario.PublishAsync(Role() with { StatementVersion = null });
-        var with = await scenario.PublishAsync(Role());
+        var result = await scenario.PublishAsync(
+            Role() with { Place = new JobPlaceRequest("Leesburg", "va", " 25 W Market St ", " 20176 ", 39.1154, -77.5653) });
 
-        Assert.Equal(JobPostingErrorCodes.AffirmationRequired, without.Error!.Code);
-        Assert.Null(with.Error);
-        Assert.Equal((JobStatement.CurrentVersion, Now), (organization.StatementVersion, organization.AffirmedAtUtc));
+        Assert.Null(result.Error);
+        var job = Assert.Single(scenario.Jobs.Jobs);
+        Assert.Equal(("25 W Market St", "20176", 39.1154, -77.5653), (job.AddressLine, job.Postcode, job.Latitude, job.Longitude));
+        Assert.Equal(
+            new JobPlaceDto("Leesburg", "VA", 39.1154, -77.5653, "dc-metro", "25 W Market St", "20176", 39.1157, -77.5636),
+            result.Value!.Resource.Place);
+        Assert.Empty(scenario.Towns.Asked);
+    }
+
+    [Fact]
+    public async Task Publish_ATownAlone_KeepsNoPostcodeOrPointSentWithIt()
+    {
+        var scenario = new Scenario();
+        scenario.Jobs.Places.Add(Leesburg());
+
+        var result = await scenario.PublishAsync(
+            Role() with { Place = new JobPlaceRequest("Leesburg", "VA", null, "20176", 39.2, -77.6) });
+
+        var job = Assert.Single(scenario.Jobs.Jobs);
+        Assert.Equal((null, null, null, null), (job.AddressLine, job.Postcode, job.Latitude, job.Longitude));
+        Assert.Equal(
+            new JobPlaceDto("Leesburg", "VA", 39.1157, -77.5636, "dc-metro", null, null, 39.1157, -77.5636),
+            result.Value!.Resource.Place);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(39.1154, null)]
+    [InlineData(37.5413, -77.4332)]
+    public async Task Publish_AStreetAddressWithNoPoint_OrOneFarFromItsTown_Is422PlaceNotFoundOnPlace(double? lat, double? lng)
+    {
+        var scenario = new Scenario();
+        scenario.Jobs.Places.Add(Leesburg());
+
+        var result = await scenario.PublishAsync(
+            Role() with { Place = new JobPlaceRequest("Leesburg", "VA", "25 W Market St", "20176", lat, lng) });
+
+        Assert.Equal(
+            (JobPostingErrorCodes.PlaceNotFound, "Couldn’t find that location. Choose it from the list."),
+            (result.Error!.Code, result.Error.Detail));
+        Assert.Equal(["place"], Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(result.Error.Extensions!["errors"]).Keys);
+        scenario.AssertNothingHappened();
+    }
+
+    [Fact]
+    public async Task Publish_AStreetAddressSixtyKilometresOut_IsTaken_AndOneJustPastItIsNot()
+    {
+        var scenario = new Scenario();
+        scenario.Jobs.Places.Add(Leesburg());
+        const double KmPerDegreeOfLatitude = 111.195;
+
+        var inside = await scenario.PublishAsync(Role() with
+        {
+            Place = new JobPlaceRequest("Leesburg", "VA", "1 Edge Rd", null, 39.1157 + (59.5 / KmPerDegreeOfLatitude), -77.5636),
+        });
+        var outside = await scenario.PublishAsync(Role() with
+        {
+            Title = "Organist",
+            Place = new JobPlaceRequest("Leesburg", "VA", "1 Edge Rd", null, 39.1157 + (60.5 / KmPerDegreeOfLatitude), -77.5636),
+        });
+
+        Assert.Null(inside.Error);
+        Assert.Equal(JobPostingErrorCodes.PlaceNotFound, outside.Error?.Code);
     }
 
     [Fact]
@@ -429,8 +442,8 @@ public class JobPostingServiceTests
 
         var role = (await scenario.PublishAsync(Role() with { Pay = new JobPayRequest(26m, null, "hour", null) })).Value!.Resource;
 
-        Assert.Equal(["organization_affirmed", "job_posted"], scenario.Analytics.Events.Select(e => e.Name));
-        var posted = JsonSerializer.SerializeToElement(scenario.Analytics.Events[1].Payload, Web);
+        Assert.Equal(["job_posted"], scenario.Analytics.Events.Select(e => e.Name));
+        var posted = JsonSerializer.SerializeToElement(scenario.Analytics.Events[0].Payload, Web);
         Assert.Equal(
             ["jobId", "organizationId", "roleType", "employment", "employerKind", "state", "isRemote", "payStated",
                 "closingDateStated", "imported"],
@@ -442,8 +455,6 @@ public class JobPostingServiceTests
         Assert.True(posted.GetProperty("payStated").GetBoolean());
         Assert.False(posted.GetProperty("closingDateStated").GetBoolean());
         Assert.False(posted.GetProperty("imported").GetBoolean());
-        var affirmed = JsonSerializer.SerializeToElement(scenario.Analytics.Events[0].Payload, Web);
-        Assert.Equal(JobStatement.CurrentVersion, affirmed.GetProperty("statementVersion").GetString());
     }
 
     [Fact]
@@ -546,7 +557,7 @@ public class JobPostingServiceTests
     }
 
     [Fact]
-    public async Task Edit_ACorrectedNameForTheOnlyRoleOfAnOrganization_RenamesIt_AndKeepsItsConfirmation()
+    public async Task Edit_ACorrectedNameForTheOnlyRoleOfAnOrganization_RenamesIt()
     {
         var scenario = new Scenario();
         var misspelt = scenario.SeedOrganization("Grcae Chapel");
@@ -560,10 +571,8 @@ public class JobPostingServiceTests
         Assert.Null(corrected.Error);
         Assert.Equal("Grace Chapel", corrected.Value!.Employer.Name);
         Assert.Equal((misspelt.Id, "Grace Chapel"), (job.OrganizationId, misspelt.Name));
-        Assert.True(JobStatement.HasConfirmed(misspelt));
         Assert.Equal([misspelt], scenario.Jobs.Organizations);
         Assert.Equal(slug, corrected.Value.Slug);
-        Assert.DoesNotContain(scenario.Analytics.Events, e => e.Name == "organization_affirmed");
     }
 
     [Fact]
@@ -582,26 +591,6 @@ public class JobPostingServiceTests
         Assert.Null(moved.Error);
         Assert.Equal((grace.Id, "grace chapel", "PCA"), (job.OrganizationId, grace.Name, grace.Tradition));
         Assert.Equal([grace], scenario.Jobs.Organizations);
-    }
-
-    [Fact]
-    public async Task Edit_MovingToAnOrganizationThatHasNotConfirmed_AsksForTheStatementAsPublishingDoes()
-    {
-        var scenario = new Scenario();
-        var grace = scenario.SeedOrganization("Grace Chapel");
-        grace.StatementVersion = "2020-01-01";
-        scenario.SeedJob(grace);
-        var job = scenario.SeedJob(scenario.SeedOrganization("Grcae Chapel"));
-        const string Move = """{ "organization": { "name": "Grace Chapel", "kind": "church" } """;
-
-        var unconfirmed = await scenario.EditAsync(job.Id, Move + "}");
-        var confirmed = await scenario.EditAsync(job.Id, Move + $$""", "statementVersion": "{{JobStatement.CurrentVersion}}" }""");
-
-        Assert.Equal(JobPostingErrorCodes.AffirmationRequired, unconfirmed.Error?.Code);
-        Assert.Null(confirmed.Error);
-        Assert.Equal(grace.Id, job.OrganizationId);
-        Assert.True(JobStatement.HasConfirmed(grace));
-        Assert.Single(scenario.Analytics.Events, e => e.Name == "organization_affirmed");
     }
 
     [Fact]
@@ -868,7 +857,6 @@ public class JobPostingServiceTests
         var scenario = new Scenario();
         var chapel = scenario.SeedOrganization("Round Chapel");
         var school = scenario.SeedOrganization("Chapel School");
-        school.StatementVersion = "2025-01-01";
         var oldest = scenario.SeedJob(chapel, publishedDaysAgo: 30);
         var newest = scenario.SeedJob(school, publishedDaysAgo: 1);
         var closed = scenario.SeedJob(chapel, publishedDaysAgo: 10);
@@ -885,19 +873,19 @@ public class JobPostingServiceTests
         Assert.Equal(["open", "closed", "takenDown", "expired"], mine.Items.Select(item => item.Status));
         Assert.Equal([0, 3, 0, 0], mine.Items.Select(item => item.ApplicationCount));
         Assert.Equal(
-            [new MyJobOrganizationDto("Chapel School", "church", null, null, null, false),
-                new MyJobOrganizationDto("Round Chapel", "church", null, null, null, true)],
+            [new MyJobOrganizationDto("Chapel School", "church", null, null, null),
+                new MyJobOrganizationDto("Round Chapel", "church", null, null, null)],
             mine.Organizations);
         var json = JsonSerializer.SerializeToElement(mine, Web);
         Assert.Equal(["items", "organizations"], json.EnumerateObject().Select(property => property.Name));
         Assert.Equal(
-            ["name", "kind", "tradition", "website", "about", "statementConfirmed"],
+            ["name", "kind", "tradition", "website", "about"],
             json.GetProperty("organizations")[0].EnumerateObject().Select(property => property.Name));
         Assert.Equal((Ruth, JobPostingService.MyJobsCap), scenario.Jobs.OwnedCall);
     }
 
     private static SaveJobRequest Role() =>
-        JobPostingRulesTests.Role() with { StatementVersion = JobStatement.CurrentVersion, TurnstileToken = "token" };
+        JobPostingRulesTests.Role() with { TurnstileToken = "token" };
 
     private static JobPlace Leesburg() =>
         new()
@@ -941,8 +929,7 @@ public class JobPostingServiceTests
             var organization = new JobOrganization
             {
                 Id = Guid.NewGuid(), OwnerUserId = owner ?? Ruth, Name = name, Kind = JobEmployerKind.Church,
-                StatementVersion = JobStatement.CurrentVersion, AffirmedAtUtc = Now.AddDays(-40),
-                AffirmedByUserId = owner ?? Ruth, CreatedAtUtc = Now.AddDays(-40), UpdatedAtUtc = Now.AddDays(-40),
+                CreatedAtUtc = Now.AddDays(-40), UpdatedAtUtc = Now.AddDays(-40),
             };
             Jobs.Organizations.Add(organization);
             return organization;

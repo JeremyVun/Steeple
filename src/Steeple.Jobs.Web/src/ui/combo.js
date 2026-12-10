@@ -5,6 +5,9 @@
 //
 // The list is redrawn in place while the person types; the page is written out
 // again only when a choice is made.
+//
+// A box with `search` has no entries of its own: its rows are what `search`
+// finds for the text, asked for once the typing pauses.
 
 import { esc } from '../data/vocab.js';
 
@@ -64,7 +67,13 @@ export function exact(options, typed) {
  * @property {boolean} [open]   any text is accepted (tradition)
  * @property {string} [placeholder]
  * @property {number} [max]     the longest text the box takes
+ * @property {(text:string)=>Promise<Array<{label:string}>>} [search]  finds the rows for a text, in place of `options`
+ * @property {()=>boolean} [chosen]   whether a searched box's text is a row that was chosen
+ * @property {(text:string)=>string} [nothing]  the one line a searched box shows when nothing is found
  */
+
+export const SEARCH_FROM = 3;
+const SEARCH_WAIT = 250;
 
 function rows(spec, typed) {
   const found = matching(spec.options, typed);
@@ -77,16 +86,23 @@ function rows(spec, typed) {
   return all;
 }
 
+const optionHTML = (spec, i, active, value, label, say) => '<li class="js-combo__opt' + (i === active ? ' is-active' : '') + '" role="option" id="js-f-'
+  + spec.field + '-opt-' + i + '" aria-selected="' + (i === active) + '" data-act="combo-pick" data-combo="' + spec.field + '" data-value="' + esc(value)
+  + '" data-label="' + esc(label) + '">' + esc(say) + '</li>';
+
+/* A searched box's rows: what was found, or the one line saying nothing was. A row's value is its place among them. */
+function foundHTML(spec, found, active) {
+  if (!found.rows.length) return '<li class="js-combo__none" role="presentation">' + esc(spec.nothing(found.text)) + '</li>';
+  return found.rows.map((row, i) => optionHTML(spec, i, active, i, row.label, row.label)).join('');
+}
+
 export function rowsHTML(spec, typed, active) {
-  const id = 'js-f-' + spec.field;
   let list = rows(spec, typed);
   // A closed list with nothing like the text shows all it holds rather than an empty box.
   const none = !list.length;
   if (none) list = spec.options.map(([value, label]) => ({ value, label, say: label }));
   return (none ? '<li class="js-combo__none" role="presentation">Nothing matches “' + esc(String(typed).trim()) + '”. Choose one of these.</li>' : '')
-    + list.map((row, i) => '<li class="js-combo__opt' + (i === active ? ' is-active' : '') + '" role="option" id="' + id + '-opt-' + i
-    + '" aria-selected="' + (i === active) + '" data-act="combo-pick" data-combo="' + spec.field + '" data-value="' + esc(row.value)
-    + '" data-label="' + esc(row.label) + '">' + esc(row.say) + '</li>').join('');
+    + list.map((row, i) => optionHTML(spec, i, active, row.value, row.label, row.say)).join('');
 }
 
 /**
@@ -108,8 +124,8 @@ export function comboHTML(spec, shown, error) {
 
 /**
  * Wire every combobox under `root`. `specOf(field)` gives a box's spec;
- * `picked(field, value, label)` is told of a choice, and `typed(field, text)`
- * of each change to the text. `answer.hold(field)` takes the box's answer before
+ * `picked(field, value, label)` is told of a choice (for a searched box the value is
+ * the row found), and `typed(field, text)` of each change to the text. `answer.hold(field)` takes the box's answer before
  * typing changes it, and `answer.putBack(field, held)` restores it on Escape and
  * returns the text the box shows for it.
  */
@@ -117,7 +133,8 @@ export function install(root, specOf, picked, typed, answer) {
   // `whole`: the box was opened, not typed in, so a choice already made shows among all the others.
   // `pressing`: the box was given the focus by a press still under way, so its list waits for the press to end.
   // `held`: the answer the open box had, while it is typed in.
-  const state = { field: null, active: -1, quiet: null, whole: false, pressing: null, held: null };
+  // `found`: what a searched box's last answer was, and for which text. `asked` counts the questions, so an older answer is dropped.
+  const state = { field: null, active: -1, quiet: null, whole: false, pressing: null, held: null, found: null, asked: 0, timer: 0 };
 
   const phone = () => window.matchMedia('(max-width: 860px)').matches;
 
@@ -149,7 +166,11 @@ export function install(root, specOf, picked, typed, answer) {
     const list = listOf(field);
     const spec = specOf(field);
     if (!input || !list || !spec) return;
-    list.innerHTML = rowsHTML(spec, state.whole && exact(spec.options, input.value) ? '' : input.value, state.active);
+    if (spec.search && !state.found) { shut(field); return; }
+    list.innerHTML = spec.search ? foundHTML(spec, state.found, state.active)
+      : rowsHTML(spec, state.whole && exact(spec.options, input.value) ? '' : input.value, state.active);
+    // The one line saying nothing was found is drawn in the page's flow, so it never lies over the step's way on.
+    list.style.position = spec.search && !state.found.rows.length ? 'static' : '';
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     holdFloor();
@@ -165,16 +186,47 @@ export function install(root, specOf, picked, typed, answer) {
     }
   }
 
-  function close(field) {
+  function shut(field) {
     const input = inputOf(field);
     const list = listOf(field);
-    if (list) { list.hidden = true; list.innerHTML = ''; }
+    if (list) { list.hidden = true; list.innerHTML = ''; list.style.position = ''; }
     lowerFloor();
     if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+  }
+
+  /* `leaving`: the box lost the focus. A line saying nothing was found stays under it then: taken away, whatever is
+     below would move up from under the press that took the focus, and the press would land on nothing. */
+  function close(field, leaving = false) {
+    const stays = leaving && state.field === field && state.found?.rows.length === 0 && !!specOf(field)?.search;
+    if (stays) inputOf(field)?.setAttribute('aria-expanded', 'false');
+    else shut(field);
+    window.clearTimeout(state.timer);
+    state.asked += 1;
+    state.found = null;
     if (state.field === field) state.field = null;
     state.active = -1;
     state.held = null;
   }
+
+  /* Ask for a searched box's rows once the typing has paused for `wait`. The rows shown stay until the answer is in. */
+  function ask(field, wait) {
+    const spec = specOf(field);
+    const text = (inputOf(field)?.value ?? '').trim();
+    window.clearTimeout(state.timer);
+    state.asked += 1;
+    const turn = state.asked;
+    if (text.length < SEARCH_FROM) { state.found = null; return; }
+    state.timer = window.setTimeout(() => {
+      spec.search(text).catch(() => []).then((rows) => {
+        if (turn !== state.asked || state.field !== field) return;
+        state.found = { text, rows };
+        state.active = rows.length && !state.whole ? 0 : -1;
+        draw(field);
+      });
+    }, wait);
+  }
+
+  const settled = (spec, input) => (spec.search ? !!spec.chosen?.() : !!exact(spec.options, input.value));
 
   function open(field) {
     if (state.field && state.field !== field) close(state.field);
@@ -182,13 +234,15 @@ export function install(root, specOf, picked, typed, answer) {
     state.active = -1;
     state.whole = true;
     const input = inputOf(field);
+    const spec = specOf(field);
+    if (spec?.search) ask(field, 0);
     draw(field);
     // On a phone the keyboard takes the lower half of the screen; the question goes to the top, its label still in view, so the rows stay above the keyboard.
     const label = root.querySelector('label[for="js-f-' + field + '"]') || input;
     if (label && phone()) window.scrollBy(0, label.getBoundingClientRect().top - 12);
     // A choice already made is replaced by what is typed next. The caret is set otherwise: after a tap Chrome can leave its selection in the last box typed in, and drop what is typed here.
-    if (!input) return;
-    if (exact(specOf(field)?.options ?? [], input.value)) input.select();
+    if (!input || !spec) return;
+    if (settled(spec, input)) input.select();
     else input.setSelectionRange(input.value.length, input.value.length);
   }
 
@@ -197,6 +251,15 @@ export function install(root, specOf, picked, typed, answer) {
     // The box gets the focus back once the page is written out again; that is not a reason to open the list.
     state.quiet = field;
     picked(field, value, label);
+    state.quiet = null;
+  }
+
+  /* The choice a row stands for: an entry's value, or the place a searched box found. */
+  function chooseRow(row) {
+    const field = row.getAttribute('data-combo');
+    const found = specOf(field)?.search ? state.found?.rows[Number(row.getAttribute('data-value'))] : null;
+    if (specOf(field)?.search && !found) return;
+    choose(field, found ?? row.getAttribute('data-value'), row.getAttribute('data-label'));
   }
 
   // Nothing on the page may move between the press's down and up, or the up lands elsewhere and the box takes no typing.
@@ -205,11 +268,12 @@ export function install(root, specOf, picked, typed, answer) {
     state.pressing = field && event.target.tagName === 'INPUT' && document.activeElement !== event.target ? field : null;
   });
 
+  // A press on a box whose list is closed opens it, whether the press gave the box the focus or found it there.
   root.addEventListener('click', (event) => {
     const field = event.target.getAttribute?.('data-combo');
-    if (!field || state.pressing !== field) return;
+    if (!field || event.target.tagName !== 'INPUT') return;
     state.pressing = null;
-    if (document.activeElement === event.target) open(field);
+    if (state.field !== field && document.activeElement === event.target) open(field);
   });
 
   root.addEventListener('focusin', (event) => {
@@ -222,7 +286,7 @@ export function install(root, specOf, picked, typed, answer) {
 
   root.addEventListener('focusout', (event) => {
     const field = event.target.getAttribute?.('data-combo');
-    if (field && event.target.tagName === 'INPUT') close(field);
+    if (field && event.target.tagName === 'INPUT') close(field, true);
     if (state.pressing === field) state.pressing = null;
   });
 
@@ -238,7 +302,11 @@ export function install(root, specOf, picked, typed, answer) {
     typed(field, event.target.value);
     state.field = field;
     state.whole = false;
-    state.active = event.target.value.trim() && rows(specOf(field), event.target.value).length ? 0 : -1;
+    const spec = specOf(field);
+    if (spec.search) {
+      state.active = -1;
+      ask(field, SEARCH_WAIT);
+    } else state.active = event.target.value.trim() && rows(spec, event.target.value).length ? 0 : -1;
     draw(field);
   });
 
@@ -260,7 +328,7 @@ export function install(root, specOf, picked, typed, answer) {
       }
       if (event.key === 'Enter' && state.field === field && state.active !== -1) {
         const row = list.querySelector('.is-active');
-        if (row) choose(field, row.getAttribute('data-value'), row.getAttribute('data-label'));
+        if (row) chooseRow(row);
         event.preventDefault();
         return true;
       }
@@ -273,7 +341,7 @@ export function install(root, specOf, picked, typed, answer) {
       return false;
     },
     pick(el) {
-      choose(el.getAttribute('data-combo'), el.getAttribute('data-value'), el.getAttribute('data-label'));
+      chooseRow(el);
     },
   };
 }

@@ -108,7 +108,8 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(string text, CancellationToken ct = default)
+    public async Task<IReadOnlyList<AddressSuggestion>> AutocompleteAsync(
+        string text, bool unitedStatesOnly = false, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -116,8 +117,9 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
         }
 
         var searchLocation = FormattableString.Invariant($"{_geofence.CenterLatitude},{_geofence.CenterLongitude}");
+        var country = unitedStatesOnly ? "&limitToCountries=US" : _countryParam;
         var url = $"{BaseUrl}/v1/searchAutocomplete?q={Uri.EscapeDataString(text)}" +
-            $"&resultTypeFilter=address{_countryParam}&lang=en-US&searchLocation={searchLocation}";
+            $"&resultTypeFilter=address{country}&lang=en-US&searchLocation={searchLocation}";
 
         var response = await GetAsync<AutocompleteResponse>(url, ct).ConfigureAwait(false);
         if (response is null)
@@ -156,12 +158,13 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
                 continue;
             }
 
-            string? addressLine = null, suburb = null, postcode = null;
+            string? addressLine = null, suburb = null, postcode = null, state = null;
             if (result.StructuredAddress is { } address)
             {
                 addressLine = address.FullThoroughfare;
                 suburb = address.Locality;
                 postcode = address.PostCode;
+                state = address.AdministrativeAreaCode;
             }
 
             suggestions.Add(new AddressSuggestion(
@@ -170,7 +173,8 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
                 longitude.Value,
                 addressLine,
                 suburb,
-                postcode));
+                postcode,
+                state));
         }
 
         return suggestions;

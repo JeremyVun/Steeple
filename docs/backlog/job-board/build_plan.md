@@ -1423,7 +1423,19 @@ Gate: `dotnet test Steeple.slnx`; `post-test`, `apply-test`, `browse-test`, `pro
 test for each of A, C and D; a grep that finds no "statement of faith" outside the docs'
 history and applied changesets.
 
-Done: [ ]
+Done: [x] 10 December 2026. One changeset file, `034-jobs-no-statement-role-address.sql`,
+which drops columns the image before it reads: it ships with the new image, not ahead of
+it. On a database recreated from the changelog, API published from source, the image
+rebuilt: `dotnet test Steeple.slnx` 1,453 unit and 280 integration; `post-test` 55 groups,
+2,108; `apply-test` 35 groups, 1,442; `browse-test` 24 groups, 3,181; `probe-test` 209;
+`botcheck-test` 173 (`pages`, `stories`), 330 (`failing`, `spent`, `field`) and 38
+(`blocked`, on an image rebuilt with the blocking key); lint and build clean. The real-pointer
+checks are `post-test`'s `lists`, `location`, `remote` and `address` and `browse-test`'s
+`lists`, each at 1440×900 and 390×844. The grep finds only changesets 027, 028, 030 and 034.
+The Where box needed no change. `tools/check-deploy-migrations.py` fails until the deploy
+copies 034 into the infra repo's changelog and its master file, which is the deploy's step,
+not this checkout's. Not checked against Apple's documentation:
+that its `resultTypeFilter=address` search also answers a bare town.
 
 ## Phase 19n — Every control, by hand (design §17.22)
 

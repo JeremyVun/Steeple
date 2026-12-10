@@ -148,8 +148,6 @@ public static partial class JobPostingExtractor
         MissingWhen(summary is null, "summary");
         MissingWhen(pay is null, "pay");
         MissingWhen(closingDate is null, "closes");
-        // Structured data has no field for a statement of faith.
-        missing.Add("sof");
 
         // The form sends these straight back, so they leave as any typed text is kept.
         return new JobImportDto(

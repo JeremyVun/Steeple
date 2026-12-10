@@ -15,8 +15,19 @@ namespace Steeple.Api.Controllers.Jobs;
 [RequireActiveAccount]
 [Route("api/v1/jobs")]
 [EnableRateLimiting(RateLimitPolicies.JobsPost)]
-public sealed class JobPostingController(IJobPostingService posting, IJobImportService imports) : ControllerBase
+public sealed class JobPostingController(
+    IJobPostingService posting, IJobImportService imports, IJobPlaceSuggestions places) : ControllerBase
 {
+    /// <summary>
+    /// Street addresses and towns for the posting form's Location box. Signed in and limited per
+    /// account, because each call reaches the metered geocoder; short text and an outage answer an empty list.
+    /// </summary>
+    [HttpGet("place-suggestions")]
+    [EnableRateLimiting(RateLimitPolicies.JobsPlaces)]
+    public async Task<ActionResult<IReadOnlyList<JobPlaceSuggestionDto>>> PlaceSuggestions(
+        [FromQuery] string? q, CancellationToken ct) =>
+        Ok(await places.SuggestAsync(q, ct));
+
     /// <summary>
     /// Reads a role from a public listing's address so the form can be filled from it. Anyone may
     /// ask, signed in or not; nothing is stored.
@@ -82,9 +93,8 @@ public sealed class JobPostingController(IJobPostingService posting, IJobImportS
             JobPostingErrorCodes.NotFound => StatusCodes.Status404NotFound,
             JobPostingErrorCodes.TurnstileFailed => StatusCodes.Status403Forbidden,
             JobPostingErrorCodes.TakenDown => StatusCodes.Status409Conflict,
-            JobPostingErrorCodes.InvalidStatement => StatusCodes.Status400BadRequest,
             JobPostingErrorCodes.InvalidRequest => StatusCodes.Status400BadRequest,
-            // validation_failed / place_not_found / affirmation_required / too_many_roles / import_unreadable
+            // validation_failed / place_not_found / too_many_roles / import_unreadable
             _ => StatusCodes.Status422UnprocessableEntity,
         };
 
