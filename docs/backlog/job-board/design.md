@@ -2223,3 +2223,67 @@ Every fault is fixed; where a fix is a choice, it is made here.
 Each fix brings a test that presses as the tester did (real pointer, touch and keys). They
 live in a new suite, `tools/press-test.mjs`, the home of every hands-on regression from now
 on, documented in `tools/HARNESS.md` and run in the gate with the other five.
+
+### 17.24 What the first hands-on pass found, employer's side (phase 19n)
+
+The tester's report is `src/Steeple.Jobs.Web/runs/qa-employer/faults.md` (ids E1 to E22 and
+its "Small things"). Nothing blocked the story. Every fault is fixed; the choices are here.
+These fixes are built on top of §17.21's (the form's lists, Location and statement change
+first).
+
+- **E1 One press, one step.** A press on Next, Back or Publish within 400 ms of a step being
+  drawn does nothing, on every size. A double tap moves one step and shows no errors on the
+  step it lands on.
+- **E2 A saved draft is saved.** The draft is kept in the browser's lasting storage under
+  the signed-in person's account id, not in the tab: it is there after the tab is closed,
+  in a second tab, and after the browser restarts, for 30 days from its last change. It is
+  shown only to the same person signed in, and is removed on publish, on "Sign out" once
+  confirmed, and on account deletion. A tab that is not the one being typed in takes up the
+  newer draft when it is next shown. It holds what the draft holds today and nothing else:
+  no token, no profile.
+- **E3 After Published.** Once a role is published, every history entry of that posting
+  shows Published for it; Back and Forward never show an empty form or an "Untitled role".
+  A new role starts only from "Post a role".
+- **E4** An open application always has its own address
+  (`/posted/{role}/applications/{application}`), however it was opened; a reload shows it.
+- **E5** Choosing "Another organization" empties the location along with the organization's
+  own fields.
+- **E6 Import can be undone.** "Filled in from {host}." is followed by an **Undo** button
+  until the person changes any answer. Undo puts the form back as it was before the fill
+  and brings the offer back. Still one import at a time (§17.17).
+- **E7** "Your account is deleted" closes only by its own button; a press outside does nothing.
+- **E8** A step opened from Review's "Edit" returns with one press: its main button is
+  **Back to review**, for a new role as for a published one.
+- **E9** Whatever takes the keyboard's focus is scrolled clear of the pinned bar.
+- **E10** On a phone a finger on an open list scrolls the page once the list is at its end.
+- **E11** After a choice by Enter, typing replaces the choice (its text is selected, as after
+  a choice by pointer).
+- **E12** A list box that the form gives the focus to (after Next finds it empty or wrong)
+  does not open; its error sentence is in view. It opens when the person presses it or types.
+- **E13** A role's pane says nothing about how many applications it has until it knows.
+- **E14** "Roles you posted", a role's applications, and the list beside Published read
+  again each time the screen is shown and each time the tab is shown again.
+- **E15, E16** Every dialog and the résumé viewer hold the keyboard until closed: Tab and
+  Shift+Tab cycle inside, nothing behind can be reached.
+- **E17** Escape closes the paste-a-link box and returns the focus to its offer.
+- **E18** "Still needed" items look like what they are: links, in the site's link style.
+- **E19 Editing a published role.** "Discard changes" asks first (**Discard changes?** ·
+  **Discard** · **Keep editing**). Changes left unsaved are kept, and the role's pane shows
+  it: its button reads **Continue editing** in place of "Edit the role" until they are saved
+  or discarded.
+- **E20 Errors that fit.** A pay of zero or less: **Enter an amount above zero.** A date
+  that is half typed or impossible: **That date isn’t complete.**
+- **E21** A line that starts with a dash is a list item with or without a space after the
+  dash, never a heading; a short line above such a list is its heading (with S18's rule,
+  §17.23, in the same place in the code).
+- **E22** Every step is drawn from its top: the step's title is on screen after Next, Back
+  and the browser's Back, on a phone as on desktop.
+- **Small things.** Text that matches an entry in any letter case becomes that entry when
+  the box is left. After "Close the role" the focus is on "Reopen". The pay period is three
+  pills (**a year**, **a month**, **an hour**) like Employment, not a list. Editing a
+  published role shows no "Step n of 5". An applicant's wrapped email address keeps "Copy"
+  on its line's edge. The Tab order of Back and Next follows the order they are drawn in.
+  "Next application" and "Previous application" make history entries, so Back returns to
+  the one before.
+
+Tests go in `tools/press-test.mjs` (§17.23), pressed as the tester pressed.
