@@ -580,7 +580,7 @@ both closing-date fields:
 
 ### `GET /api/v1/me/jobs` ✅
 
-Signed in. Rate policy `manage` (30/min per account). The caller's roles of every status,
+Signed in. Rate policy `jobs-account` (120/min per account). The caller's roles of every status,
 newest first by `publishedAtUtc`, at most 200, and the employers the caller has posted for,
 by name.
 
@@ -975,7 +975,7 @@ The job site refuses an empty file before sending it, with "That file is empty."
 
 ### `GET /api/v1/me/job-applications` ✅
 
-Signed in. Rate policy `manage` (30/min per account). The applications the caller sent,
+Signed in. Rate policy `jobs-account` (120/min per account). The applications the caller sent,
 newest first, at most 200. A caller who has sent none gets `{"items": []}`.
 
 `MyJobApplication`, fields in this order:
@@ -1029,7 +1029,7 @@ is never told "not a fit" by a press the employer made for themselves.
 
 ### `GET /api/v1/me/jobs/{id}/applications` ✅
 
-The role's owner. Rate policy `manage`. The applications the role received, newest first,
+The role's owner. Rate policy `jobs-account`. The applications the role received, newest first,
 at most 500; `totalCount` is how many there are in all. `404 not_found` ("Role not found.")
 when the caller does not own a role with that id. It answers for a role of any status, so
 an employer can still read what a closed role received.
@@ -1168,7 +1168,7 @@ unopened) or the change did (the open moves `openedAtUtc` to its own time, not e
 
 ### `PATCH /api/v1/me/jobs/{id}/applications/{applicationId}` ✅
 
-The role's owner. Rate policy `manage`. Body, JSON: `{"opened": true}`, `{"status": "new" |
+The role's owner. Rate policy `jobs-account`. Body, JSON: `{"opened": true}`, `{"status": "new" |
 "contacted" | "notAFit"}`, or both.
 
 - `opened: true` sets `openedAtUtc` to now when the application is unopened, and otherwise
@@ -1200,7 +1200,7 @@ read earlier than the one that saved the change).
 
 ### `GET /api/v1/me/job-applications/{id}/resume` ✅
 
-The person who sent the application, or the owner of its role. Rate policy `manage`. `200`
+The person who sent the application, or the owner of its role. Rate policy `jobs-account`. `200`
 with the file's bytes. `404 not_found` ("Application not found.") for anyone else and for
 an id that does not exist.
 

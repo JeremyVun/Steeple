@@ -111,7 +111,7 @@ What it needs and what it does about it:
 - **`keys` and `responds` sign in as `browse-suite@example.org`**, written to the database
   the first time and reused. `header` and `signin` make new people (`fresh()`) and delete
   them at the group's end (`forget()`); a killed run leaves them, with no roles.
-- **The account reads are limited per account** (`Manage`, 30 a minute: `GET /me/jobs`
+- **The account reads are limited per account** (`jobs-account`, 120 a minute: `GET /me/jobs`
   and `GET /me/job-applications` on every load). A group that loads many signed-in pages
   as one person turns red with 429s; `header` signs in a new person for each frame.
 - **`bundle` rebuilds `dist/`.**
@@ -385,9 +385,9 @@ group does not depend on the posting form.
 | `steps` | 1440 and 390: from an emailed link, "Next application" then Back returns to the first, Forward to the next; from the list, each Next and Previous is undone by Back; the back link from a stepped-to application reaches the list in one press |
 | `see` | 390 and 1440: "See the role" from Roles you posted names its way back "Roles you posted" on a phone ("Close" on desktop) and goes there |
 
-The API's "manage" limit is 30 reads and writes a minute per account. Each group makes
-its own employer, so groups do not share it; a hand-made run that signs one employer in on
-many pages within a minute meets a 429 and "Couldn’t load your roles."
+The API's `jobs-account` limit is 120 reads and marks a minute per account (it was the
+shared `manage` 30, which a quick hand-made run met within 40 seconds). Each group makes its
+own employer, so groups do not share it.
 
 ## The bot check
 

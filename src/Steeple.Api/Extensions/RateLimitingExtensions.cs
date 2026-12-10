@@ -88,6 +88,14 @@ public static class RateLimitPolicies
     /// geocoder; its own budget so typing an address never spends the account's reads.
     /// </summary>
     public const string JobsPlaces = "jobs-places";
+
+    /// <summary>
+    /// Per-account limiter for a person's own job board reads and an employer's marks: their roles,
+    /// their applications, a role's applications and a résumé. Its own budget, above
+    /// <see cref="Manage"/>, because these screens read again each time they are shown and an
+    /// employer going through applications makes one read and one mark for each.
+    /// </summary>
+    public const string JobsAccount = "jobs-account";
 }
 
 /// <summary>
@@ -114,6 +122,7 @@ public static class RateLimitingExtensions
     private const int JobsApplyPermitLimit = 5;
     private const int JobsImportPermitLimit = 6;
     private const int JobsPlacesPermitLimit = 60;
+    private const int JobsAccountPermitLimit = 120;
     private const int GlobalPermitLimit = 300;
 
     // Both policies share a 1-minute window, which keeps the single OnRejected Retry-After honest.
@@ -292,6 +301,16 @@ public static class RateLimitingExtensions
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = JobsPlacesPermitLimit,
+                        Window = Window,
+                        QueueLimit = 0,
+                    }));
+
+            options.AddPolicy(RateLimitPolicies.JobsAccount, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: context.User.FindFirst("sub")?.Value ?? ClientIp(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = JobsAccountPermitLimit,
                         Window = Window,
                         QueueLimit = 0,
                     }));

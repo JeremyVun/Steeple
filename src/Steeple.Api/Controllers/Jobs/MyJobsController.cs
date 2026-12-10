@@ -14,7 +14,7 @@ public sealed class MyJobsController(IJobPostingService posting) : ControllerBas
 {
     /// <summary>The caller's roles in any status, newest first, with how many applications each has.</summary>
     [HttpGet]
-    [EnableRateLimiting(RateLimitPolicies.Manage)]
+    [EnableRateLimiting(RateLimitPolicies.JobsAccount)]
     public async Task<ActionResult<MyJobsDto>> Mine(CancellationToken ct) =>
         Ok(await posting.GetMineAsync(User.GetUserId(), ct));
 }

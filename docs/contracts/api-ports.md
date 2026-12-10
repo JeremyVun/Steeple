@@ -116,7 +116,10 @@ fallback (publishing, editing, closing and reopening a role; set on the controll
 `jobs-apply` 5/min per account, per-IP fallback (applying for a role) · `jobs-import` 6/min
 per IP (import from a link, the one route that fetches a stranger's address) · `jobs-places`
 60/min per account, per-IP fallback (the posting form's Location suggestions, each a metered
-geocoder call).
+geocoder call) · `jobs-account` 120/min per account, per-IP fallback (a person's own job board
+reads and an employer's marks: `GET /me/jobs`, `GET /me/job-applications`, a role's
+applications, a mark, a résumé; above `manage` because those screens read again each time they
+are shown, design §17.24 E14).
 All answer `429` + `Retry-After` with ProblemDetails `code: rate_limited`.
 
 `payments` was split out of `apply` on 2026-08-05: card setup is a two-call handshake in the

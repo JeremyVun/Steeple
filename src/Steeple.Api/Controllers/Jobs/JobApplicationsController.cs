@@ -78,7 +78,7 @@ public sealed class JobApplicationsController(IJobApplicationService application
 
     /// <summary>The role's owner marks an application opened, sets its status, or both.</summary>
     [HttpPatch("me/jobs/{id:guid}/applications/{applicationId:guid}")]
-    [EnableRateLimiting(RateLimitPolicies.Manage)]
+    [EnableRateLimiting(RateLimitPolicies.JobsAccount)]
     public async Task<ActionResult<ReceivedJobApplicationDto>> Mark(
         Guid id, Guid applicationId, [FromBody] MarkJobApplicationRequest mark, CancellationToken ct)
     {
@@ -88,13 +88,13 @@ public sealed class JobApplicationsController(IJobApplicationService application
 
     /// <summary>The roles the caller applied for, newest first.</summary>
     [HttpGet("me/job-applications")]
-    [EnableRateLimiting(RateLimitPolicies.Manage)]
+    [EnableRateLimiting(RateLimitPolicies.JobsAccount)]
     public async Task<ActionResult<MyJobApplicationsDto>> Mine(CancellationToken ct) =>
         Ok(await applications.GetMineAsync(User.GetUserId(), ct));
 
     /// <summary>The applications to one of the caller's roles, newest first.</summary>
     [HttpGet("me/jobs/{id:guid}/applications")]
-    [EnableRateLimiting(RateLimitPolicies.Manage)]
+    [EnableRateLimiting(RateLimitPolicies.JobsAccount)]
     public async Task<ActionResult<ReceivedJobApplicationsDto>> Received(Guid id, CancellationToken ct)
     {
         var received = await applications.GetReceivedAsync(User.GetUserId(), id, ct);
@@ -103,7 +103,7 @@ public sealed class JobApplicationsController(IJobApplicationService application
 
     /// <summary>Streams a résumé to the person who sent it or the role's owner: a PDF to open, a Word file to save.</summary>
     [HttpGet("me/job-applications/{id:guid}/resume")]
-    [EnableRateLimiting(RateLimitPolicies.Manage)]
+    [EnableRateLimiting(RateLimitPolicies.JobsAccount)]
     public async Task<IActionResult> Resume(Guid id, CancellationToken ct)
     {
         var resume = await applications.OpenResumeAsync(User.GetUserId(), id, ct);
