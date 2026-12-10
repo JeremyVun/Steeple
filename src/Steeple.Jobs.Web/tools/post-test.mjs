@@ -32,6 +32,12 @@ const quiet = { match: (url) => url.endsWith('/@vite/client'), answer: { status:
 async function open(frame, address, t, options = {}) {
   const s = await openPage(frame, null, t, options);
   s.rules.push(quiet);
+  // A step takes no Next, Back or Publish in its first 400 ms (E1), so a press on them waits that out as a person would.
+  const press = s.press.bind(s);
+  s.press = async (selector, opts) => {
+    if (/^#js-(next|prev)$/.test(selector)) await s.settle(400);
+    return press(selector, opts);
+  };
   if (address != null) await s.goto(address, options);
   return s;
 }
@@ -118,8 +124,24 @@ const toTop = async (s) => {
 /* After a reload the session is restored from its cookie before the step's form is drawn again. */
 const restored = (s) => s.until(() => document.getElementById('js').dataset.account === 'in' && !!document.querySelector('.js-step'), 'the session to be restored', 15000);
 const checked = (s, sel) => s.page.evaluate((one) => document.querySelector(one)?.getAttribute('aria-checked'), sel);
-const held = (s, key = 'steeple-jobs-draft-2') => s.page.evaluate((k) => JSON.parse(window.sessionStorage.getItem(k) ?? 'null'), key);
-const editsKept = (s) => s.page.evaluate(() => Object.keys(window.sessionStorage).filter((k) => k.startsWith('steeple-jobs-edit-')).sort());
+/* A new role's draft is kept as `steeple-jobs-draft-3:{account id}`, a published role's changes as `steeple-jobs-edit-3:{account id}:{role id}`. */
+const DRAFT_KEY = 'steeple-jobs-draft-3:';
+const EDIT_KEY = 'steeple-jobs-edit-3:';
+const held = (s, editId = null) => s.page.evaluate(([draftKey, editKey, id]) => {
+  // Signed out, the one role kept in the browser is read, whoever's it is.
+  const owner = window.__probe().userId;
+  const key = owner ? (id ? `${editKey}${owner}:${id}` : draftKey + owner)
+    : Object.keys(window.localStorage).find((k) => (id ? k.startsWith(editKey) && k.endsWith(`:${id}`) : k.startsWith(draftKey)));
+  return JSON.parse((key && window.localStorage.getItem(key)) ?? 'null');
+}, [DRAFT_KEY, EDIT_KEY, editId]);
+const editsKept = (s) => s.page.evaluate((editKey) => Object.keys(window.localStorage).filter((k) => k.startsWith(editKey)).map((k) => k.slice(k.lastIndexOf(':') + 1)).sort(), EDIT_KEY);
+/* What the browser keeps beyond the tab, with the account id in a key shown as "{id}", and whether anything about a person is in either storage. */
+const storedNow = (s, person) => s.page.evaluate((who) => [
+  Object.keys(window.localStorage).map((k) => k.replace(/^(steeple-jobs-(?:draft|edit)-3:)[^:]+/, '$1{id}')).sort(),
+  Object.keys(window.sessionStorage).filter((k) => /draft|edit/.test(k)),
+  new RegExp(`accessToken|refreshToken|bearer|eyJ[\\w-]{8,}\\.|@example\\.org${who ? `|${who}` : ''}`, 'i').exec(JSON.stringify({ ...window.localStorage, ...window.sessionStorage }))?.[0] ?? null,
+], person ?? '');
+const periodNow = (s) => s.page.evaluate(() => document.querySelector('#js-pay-period [aria-checked="true"]')?.getAttribute('data-value') ?? null);
 const postPill = (s) => (s.phone ? '#js-top-post' : '#js-nav-post');
 const pillShown = (s) => s.page.evaluate(() => [...document.querySelectorAll('.js-navpost')]
   .some((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility({ visibilityProperty: true })));
@@ -183,10 +205,10 @@ const closesShown = (s) => s.page.evaluate(() => {
 });
 const OPEN_UNTIL_FILLED = [['Open until filled', 'true', 0], ['On a date', 'false', -1]];
 const ON_A_DATE = [['Open until filled', 'false', -1], ['On a date', 'true', 0]];
-const heldClosing = (s) => s.page.evaluate(() => {
-  const held = JSON.parse(window.sessionStorage.getItem('steeple-jobs-draft-2') ?? 'null')?.draft;
-  return held && [held.closes, held.closesOnDate];
-});
+const heldClosing = async (s) => {
+  const kept = (await held(s))?.draft;
+  return kept && [kept.closes, kept.closesOnDate];
+};
 
 /* A tap that opens a tab leaves the page behind it, where its frames stop, so the page is brought back before anything waits on one. */
 async function tapOpening(s, sel, wait = 300) {
@@ -401,14 +423,16 @@ async function journey(t, frame) {
     t.eq([await stepNow(s), await s.focused(), await s.text('#js-err-employment')], ['role', '#js-f-title', 'Choose an employment type.'],
       `${f}: an empty title is refused with the keyboard in it, and Next with no employment says so at the pills`);
     await s.type('#js-f-title', 'Director of Children’s Ministry (Suite)');
+    t.eq([await s.value('#js-f-roleType'), await s.focused()], ['Children', '#js-f-title'],
+      `${f}: while the title is typed, the kind of role box shows what it reads as, and the title keeps the keyboard`);
+    await s.key('Tab');
     t.eq([await s.text('#js-kind-said'), await s.text('#js-kind-change'), await s.exists('#js-f-roleType')], ['Listed under Children.', 'Change', false],
-      `${f}: a title that settles the kind of role shows one line, "Listed under Children.", with "Change"`);
-    t.eq(await s.focused(), '#js-f-title', `${f}: and the title keeps the keyboard while it is typed`);
+      `${f}: once the title is left, a title that settles the kind of role shows one line, "Listed under Children.", with "Change"`);
     await s.press('#js-kind-change', { wait: 250 });
     t.eq([await s.value('#js-f-roleType'), await s.focused(), await s.page.evaluate(() => document.getElementById('js-f-roleType').getAttribute('aria-expanded'))],
       ['Children', '#js-f-roleType', 'true'], `${f}: "Change" opens the searchable list in place`);
     const marks = await chevrons(s, ['js-f-roleType', 'js-f-location']);
-    t.ok(!/^none/.test(marks[0]) && marks[0] === marks[1], `${f}: Location is a list box drawn as the kind of role is, with the same chevron`, marks);
+    t.ok(!/^none/.test(marks[0]) && /^none/.test(marks[1]), `${f}: the kind of role has a list's chevron; Location, a search box, has none`, marks);
     await s.type('#js-f-roleType', 'youth');
     await s.key('Enter', 250);
     await s.type('#js-f-title', 'Director of Children’s Ministry (Suite)');
@@ -446,9 +470,8 @@ async function journey(t, frame) {
     await s.reload();
     await restored(s);
     t.eq([await stepNow(s), await s.value('#js-f-employer'), await s.value('#js-f-kind')], ['organization', employer, 'Church'], `${f}: a reload keeps the step and what was typed`);
-    t.eq(await s.page.evaluate(() => [Object.keys(window.sessionStorage).filter((k) => /draft|edit/.test(k)).sort(), Object.entries(window.localStorage),
-      /token|bearer|@example\.org/i.test(JSON.stringify({ ...window.sessionStorage }))]), [['steeple-jobs-draft-2'], [['steeple-jobs-signed-in', '1']], false],
-    `${f}: the browser's storage holds the draft, the flag saying someone may be signed in, and nothing about a person`);
+    t.eq(await storedNow(s), [['steeple-jobs-draft-3:{id}', 'steeple-jobs-signed-in'], [], null],
+    `${f}: the browser's storage holds the draft under the account's id, the flag saying someone may be signed in, and nothing about a person`);
     await next(s);
     await next(s);
     t.eq(await stepNow(s), 'pay', `${f}: Next goes on again`);
@@ -458,7 +481,7 @@ async function journey(t, frame) {
     t.match(await s.text('.js-step'), /Applicants look at pay first\./, `${f}: pay says "Applicants look at pay first."`);
     t.ok(!/Seekers/.test(await s.text('.js-step')), `${f}: and "Seekers" is not a word the employer is shown`);
     t.eq(await shown(s, GONE.pay), [], `${f}: and every other sentence on the step is gone`);
-    t.eq(await s.value('#js-pay-period'), 'hour', `${f}: a part-time role's pay is by the hour to begin with`);
+    t.eq(await periodNow(s), 'hour', `${f}: a part-time role's pay is by the hour to begin with`);
     t.eq(await s.page.evaluate(() => ['js-pay-min', 'js-pay-max'].map((id) => document.getElementById(id).inputMode)), ['decimal', 'decimal'],
       `${f}: the pay boxes ask a phone for the keyboard with a decimal point (audit U11)`);
     await s.type('#js-pay-min', '25');
@@ -480,7 +503,7 @@ async function journey(t, frame) {
     await next(s);
     t.eq(await s.text('#js-err-pay'), 'Enter numbers only, for example 25 or 60,000.', `${f}: so is a figure with words in it`);
     await s.type('#js-pay-min', '$25');
-    await s.pick('#js-pay-period', 'year');
+    await s.press('#js-period-year', { wait: 200 });
     await next(s);
     t.eq([await stepNow(s), await s.text('#js-err-pay')], ['pay', 'That reads “$25 a year”. Check the pay period or the amount.'], `${f}: an hourly figure left on "a year" is caught`);
     await s.type('#js-pay-min', '');
@@ -637,7 +660,7 @@ async function journey(t, frame) {
     t.eq(await leftRows(s), s.phone ? [] : [{ title: 'Director of Children’s Ministry (Suite)', current: true }],
       s.phone ? `${f}: on a phone Published is the screen as it was, with no list` : `${f}: the left column lists the roles posted, the new one marked`);
     t.ok((await s.accountItems()).includes('posted'), `${f}: the account menu offers "Roles you posted" straight after publishing`);
-    t.eq(await s.page.evaluate(() => window.sessionStorage.getItem('steeple-jobs-draft-2')), null, `${f}: the draft is forgotten once published`);
+    t.eq(await held(s), null, `${f}: the draft is forgotten once published`);
     await s.save('post-published');
     const events = await s.events();
     t.eq(events.filter((e) => e.name === 'job_post_step_viewed').map((e) => e.step), ['organization', 'role', 'pay', 'description', 'review'],
@@ -677,6 +700,7 @@ async function journey(t, frame) {
     await next(s);
     t.eq(await stepNow(s), 'role', `${f}: and Next comes back to The role`);
     await s.type('#js-f-title', 'Sexton');
+    await s.key('Tab');
     t.eq(await s.text('#js-kind-said'), 'Listed under Operations.', `${f}: "Sexton" is listed under Operations`);
     await s.press('#js-kind-change', { wait: 250 });
     t.eq(await s.page.evaluate(() => document.querySelectorAll('#js-f-roleType-list [role="option"]').length), 15, `${f}: "Change" opens the whole list, the guess among the rest`);
@@ -790,7 +814,7 @@ async function fromLink(t, frame) {
     if (s.phone) await s.press('#js-import', { wait: 400 }); else await s.key('Enter', 400);
     await s.until(() => !!document.getElementById('js-post-said'), 'the page to be read');
     t.eq(asked?.url, 'https://listing.example.org/job/director', `${f}: a link without https:// is sent with it, with no question when nothing would be lost`);
-    t.eq([await stepNow(s), await s.text('#js-post-said')], ['organization', 'Filled in from listing.example.org.'], `${f}: a read link fills the steps and says where from`);
+    t.eq([await stepNow(s), await s.text('#js-post-said')], ['organization', 'Filled in from listing.example.org. Undo'], `${f}: a read link fills the steps and says where from, with Undo beside it`);
     t.eq([await s.exists('#js-url'), await s.exists('#js-fill-open')], [false, false], `${f}: and the box closes, the link no longer offered once the form is filled from one (design §17.17)`);
     t.eq([await s.value('#js-f-employer'), await s.value('#js-f-website')], [employer, 'https://www.example.org/'], `${f}: with the organization read from the page`);
     await s.save('post-import-organization');
@@ -800,7 +824,7 @@ async function fromLink(t, frame) {
 
     // A new role with an answer given: the link asks first.
     // The tab writes its draft as it is left, so it is dropped after that.
-    await s.page.evaluate(() => window.addEventListener('pagehide', () => window.sessionStorage.removeItem('steeple-jobs-draft-2')));
+    await s.page.evaluate((draftKey) => window.addEventListener('pagehide', () => Object.keys(window.localStorage).filter((k) => k.startsWith(draftKey)).forEach((k) => window.localStorage.removeItem(k))), DRAFT_KEY);
     await s.reload();
     await restored(s);
     await s.until('#js-fill-open', 'a blank first step again');
@@ -822,7 +846,7 @@ async function fromLink(t, frame) {
       `${f}: "Cancel" keeps every answer and reads nothing`);
     await s.press('#js-import', { wait: 200 });
     await s.press('#js-fill-replace', { wait: 400 });
-    await s.until(() => document.getElementById('js-post-said')?.innerText === 'Filled in from listing.example.org.', 'the second page');
+    await s.until(() => /^Filled in from listing\.example\.org\.\s+Undo$/.test(document.getElementById('js-post-said')?.innerText ?? ''), 'the second page');
     t.eq([reads - before, await s.value('#js-f-employer'), await s.value('#js-f-kind'), await s.exists('#js-fill-open')],
       [1, employer, '', false], `${f}: "Replace" reads the link and replaces the answers, and the link is no longer offered`);
     await s.press('#js-f-kind', { wait: 200 });
@@ -1005,10 +1029,11 @@ async function measure(t) {
 
 /* A new role's draft put where the page keeps it, then the page loaded again on /post at `step`. The page keeps its own draft as it goes, so the seed is written after. */
 async function seed(s, draft, step = 'organization') {
-  await s.page.evaluate((one) => {
-    window.addEventListener('pagehide', () => window.sessionStorage.setItem('steeple-jobs-draft-2', JSON.stringify(one)));
-    window.history.replaceState(Object.assign({}, window.history.state, { post: one.step }), '');
-  }, { mode: 'blank', step, url: '', draft, editId: null, attempt: null, seen: ['organization', 'role', 'pay', 'description', 'review'].slice(0, step === 'organization' ? 1 : 5) });
+  await s.page.evaluate(([one, draftKey]) => {
+    const owner = window.__probe().userId;
+    window.addEventListener('pagehide', () => window.localStorage.setItem(draftKey + owner, JSON.stringify({ ...one, owner, savedAt: Date.now() })));
+    window.history.replaceState(Object.assign({}, window.history.state, { post: one.step, posting: one.posting, made: null }), '');
+  }, [{ posting: crypto.randomUUID(), mode: 'blank', step, url: '', draft, editId: null, attempt: null, seen: ['organization', 'role', 'pay', 'description', 'review'].slice(0, step === 'organization' ? 1 : 5) }, DRAFT_KEY]);
   await s.reload();
   await s.page.waitForFunction((want) => window.__probe().step === want, { timeout: 10000 }, step);
   await s.settle(200);
@@ -1502,8 +1527,7 @@ GROUPS.expiry = async (t) => {
       await s.until(() => window.__probe().step === 'review', 'Review again');
       t.eq([await stepNow(s), await s.text('.js-role--preview .js-role__title'), (await held(s))?.draft?.summary],
         ['review', 'Typed for twenty minutes', 'Twenty minutes of careful writing.'], `${f}: signing in again returns to the step, with every answer`);
-      t.eq(await s.page.evaluate(() => [Object.keys(window.sessionStorage).filter((k) => /draft|edit/.test(k)).sort(), Object.entries(window.localStorage),
-        /token|bearer|@example\.org|Suite Employer/i.test(JSON.stringify({ ...window.sessionStorage }))]), [['steeple-jobs-draft-2'], [['steeple-jobs-signed-in', '1']], false],
+      t.eq(await storedNow(s, 'Suite Employer'), [['steeple-jobs-draft-3:{id}', 'steeple-jobs-signed-in'], [], null],
       `${f}: the stamp on the draft is an id: no name, address or token is in the browser's storage`);
 
       // "Sign out" with a role half written asks first, in the menu.
@@ -1525,13 +1549,22 @@ GROUPS.expiry = async (t) => {
       await signedOut(s);
       await s.signIn(other.email, other.name);
       await s.until(() => window.__probe().step === 'organization', 'the other person’s first step');
-      t.eq([await s.value('#js-f-employer'), (await held(s))?.draft?.title, /Typed for twenty minutes/.test(JSON.stringify(await s.page.evaluate(() => ({ ...window.sessionStorage }))))],
-        ['', '', false], `${f}: a different person signing in starts a blank role, and the first person's is gone from the tab`);
+      t.eq([await s.value('#js-f-employer'), (await held(s))?.draft?.title, /Typed for twenty minutes/.test(await s.text('#js')),
+        await s.page.evaluate(() => Object.keys(window.localStorage).filter((k) => /Typed for twenty minutes/.test(window.localStorage.getItem(k))).length)],
+      ['', '', false, 1], `${f}: a different person signing in starts a blank role, and the first person's waits under their own id, unseen (E2)`);
       await s.accountMenu('signout');
       await signedOut(s);
       t.ok(!await s.exists('#js-acct-ask'), `${f}: with nothing written, "Sign out" signs out without a question`);
 
-      // Chosen, signing out discards.
+      // The first person finds their role again; chosen, signing out discards it.
+      await s.signIn(owner.email, owner.name);
+      await s.until(() => window.__probe().step === 'review', 'the owner’s kept role');
+      t.eq(await s.text('.js-role--preview .js-role__title'), 'Typed for twenty minutes', `${f}: signing in again, the first person finds their role at Review`);
+      await s.accountMenu('signout');
+      await s.press('#js-acct-signout-yes', { wait: 300 });
+      await signedOut(s);
+      t.eq(await s.page.evaluate(() => Object.keys(window.localStorage).filter((k) => /Typed for twenty minutes/.test(window.localStorage.getItem(k))).length), 0,
+        `${f}: "Sign out" chosen discards it from the browser`);
       await s.signIn(owner.email, owner.name);
       await s.until(() => window.__probe().step === 'role', 'the owner’s new role');
       await s.type('#js-f-title', 'Half written');
@@ -1568,7 +1601,7 @@ GROUPS.reloadEdit = async (t) => {
         if (late) s.rules.push({ match: (url, req) => REFRESH.test(url) && req.method() === 'POST', delay: late, once: true });
         await s.reload();
         await s.until('#js-f-title', 'the step after the reload');
-        t.eq([await stepNow(s), await s.value('#js-f-title'), (await held(s, `steeple-jobs-edit-2:${role.id}`))?.draft?.title], ['role', typed, typed],
+        t.eq([await stepNow(s), await s.value('#js-f-title'), (await held(s, role.id))?.draft?.title], ['role', typed, typed],
           `${f}: a reload while editing keeps the step and the unsaved title, the session back ${late} ms late`);
         await toReview();
         t.eq(await s.text('.js-role--preview .js-role__title'), typed, `${f}: and Review shows it`);
@@ -1581,7 +1614,7 @@ GROUPS.reloadEdit = async (t) => {
       await next(s, 400);
       await signedOut(s);
       let p = await s.probe();
-      t.eq([p.screen, p.step, p.address.split('&')[0], (await held(s, `steeple-jobs-edit-2:${role.id}`))?.draft?.summary],
+      t.eq([p.screen, p.step, p.address.split('&')[0], (await held(s, role.id))?.draft?.summary],
         ['post', 'signin', `/post?edit=${role.id}`, 'Unsaved when the session ended.'], `${f}: an edit whose session ends keeps its changes and asks for sign-in at its own address`);
       t.ok(!/Unsaved when the session ended/.test(await s.text('#js')), `${f}: with none of them on the screen while signed out`);
       await s.signIn(owner.email, owner.name);
@@ -1760,16 +1793,14 @@ GROUPS.twoTabs = async (t) => {
       await tab.until('#js-posted-said', 'the edit to be saved');
     };
 
-    // Tab two has changes it has not saved; tab one saves a different field and the same field.
+    // Tab two has changes it has not saved; another device saves a different field. (The browser keeps one edit of a role for its person, E2.)
     await b.page.bringToFront();
     await b.press('#js-posted-edit', { wait: 400 });
     await b.until('#js-review-description', 'Review in tab two');
     await b.press('#js-review-description', { wait: 300 });
     await b.type('#js-f-summary', 'Description changed in tab two.');
-    await a.page.bringToFront();
-    await a.press('#js-posted-edit', { wait: 400 });
-    await a.until('#js-review-role', 'Review in tab one');
-    await saveIn(a, '#js-review-role', '#js-f-title', 'Renamed in tab one');
+    const renamed = await api('PATCH', `/jobs/${role.id}`, { token: (await person(owner.email, owner.name)).token, body: { title: 'Renamed on another device' } });
+    t.ok(renamed.status < 300, 'desktop: another device renames the role', renamed.status);
 
     // Tab two comes back to its edit (a reload): the role as it is now, its own change kept, and told once.
     await b.page.bringToFront();
@@ -1779,7 +1810,7 @@ GROUPS.twoTabs = async (t) => {
     t.ok(!await b.exists('#js-post-said'), 'desktop: and is not told about the other tab on a step');
     await b.press('#js-prev', { wait: 300 });
     t.eq([await b.text('.js-role--preview .js-role__title'), await b.text('#js-post-said')],
-      ['Renamed in tab one', 'This role was changed somewhere else while you were editing. Your unsaved changes are kept, so check the role before you save.'],
+      ['Renamed on another device', 'This role was changed somewhere else while you were editing. Your unsaved changes are kept, so check the role before you save.'],
       'desktop: Review shows the role as the server has it now, and says once that it was changed elsewhere');
     await b.save('post-changed-elsewhere');
     await b.press('#js-review-pay', { wait: 300 });
@@ -1788,7 +1819,7 @@ GROUPS.twoTabs = async (t) => {
     await b.press('#js-next', { wait: 400 });
     await b.until('#js-posted-said', 'the edit to be saved in tab two');
     let now = (await myRoles(owner)).find((one) => one.id === role.id);
-    t.eq([now.title, now.summary, patches], ['Renamed in tab one', 'Description changed in tab two.', [{ summary: 'Description changed in tab two.' }]],
+    t.eq([now.title, now.summary, patches], ['Renamed on another device', 'Description changed in tab two.', [{ summary: 'Description changed in tab two.' }]],
       'desktop: saving sends only what this tab changed, so the other tab’s title stays');
 
     // Opening an edit reads the role again: tab one's list was read before tab two saved, its edit is not that old.
@@ -2073,7 +2104,7 @@ GROUPS.editOther = async (t) => {
     const employer = `Suite Two Roles ${unique('o')}`;
     const first = await publish(who, roleBody(employer, 'First role'));
     const second = await publish(who, roleBody(employer, 'Second role'));
-    const keyOf = (role) => `steeple-jobs-edit-2:${role.id}`;
+    const keyOf = (role) => role.id;
     const s = await open(frame, `/post?edit=${first.id}`, t);
     const editFromList = async (title) => {
       await s.accountMenu('posted');
@@ -2314,7 +2345,6 @@ GROUPS.guess = async (t) => {
     t.eq(await s.value('#js-f-location'), '', 'desktop: after a remote role, a new role\'s Location starts empty');
     await chooseLocation(s, 'Rockville, MD');
     await s.press('#js-role-change-org', { wait: 300 });
-    await s.press('#js-org-new', { wait: 300 });
     await s.press('#js-org-0', { wait: 300 });
     t.eq((await held(s)).draft.location?.label, 'Rockville, MD', 'desktop: a location the person chose stays theirs when the organization is chosen again');
   } finally { await s.close(); }
@@ -2579,7 +2609,7 @@ GROUPS.saveRace = async (t) => {
     t.eq([await where(), await stepNow(s), await s.value('#js-f-title'), await s.focused()], [before, 'role', 'Role B, half typed', '#js-f-title'],
       'desktop: when Role A\'s save answers, the person is still in Role B\'s edit, typing');
     t.eq((await myRoles(owner)).map((one) => one.title).sort(), ['Role A, retitled', 'Role B'], 'desktop: and Role A\'s save was made');
-    t.eq(await editsKept(s), [`steeple-jobs-edit-2:${b.id}`], 'desktop: Role A\'s kept changes are let go, Role B\'s kept');
+    t.eq(await editsKept(s), [b.id], 'desktop: Role A\'s kept changes are let go, Role B\'s kept');
     await s.goto(`/post?edit=${b.id}`);
     await s.until(() => document.getElementById('js').dataset.account === 'in' && window.__probe().step === 'role', 'the edit of B, opened again');
     t.eq(await s.value('#js-f-title'), 'Role B, half typed', 'desktop: and Role B\'s edit, opened again, is where it was left, with what was typed');
@@ -2601,7 +2631,7 @@ GROUPS.publishedReload = async (t) => {
       await s.until(() => document.getElementById('js').dataset.account === 'in' && window.__probe().step === 'published', 'Published again', 15000);
       t.eq([await stepNow(s), await s.text('#js-sheet .js-h1')], ['published', 'Published'], `${frame}: a reload of Published shows Published again`);
       t.match(await s.text('.js-preview .js-row'), new RegExp(`^Bell Ringer ${frame}`), `${frame}: with the role that was published`);
-      t.eq(await s.page.evaluate(() => window.sessionStorage.getItem('steeple-jobs-draft-2')), null, `${frame}: and no new role begun behind it`);
+      t.eq(await held(s), null, `${frame}: and no new role begun behind it`);
     } finally { await s.close(); }
   }
   t.eq((await myRoles(owner)).length, 2, 'one role for each, and no more');
@@ -3452,7 +3482,7 @@ GROUPS.draftSaved = async (t) => {
       new MutationObserver((list) => {
         for (const change of list) {
           const live = (change.target.nodeType === 1 ? change.target : change.target.parentElement)?.closest('[role="status"].js-saved');
-          if (live?.textContent.trim() && live.checkVisibility()) window.__said.push([live.id, live.textContent.trim(), JSON.parse(sessionStorage.getItem('steeple-jobs-draft-2') ?? 'null')?.draft?.employer]);
+          if (live?.textContent.trim() && live.checkVisibility()) window.__said.push([live.id, live.textContent.trim(), JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('steeple-jobs-draft-3:'))) ?? 'null')?.draft?.employer]);
         }
       }).observe(document.body, { subtree: true, childList: true, characterData: true });
     });
@@ -3685,7 +3715,7 @@ GROUPS.reviewSteps = async (t) => {
       // A remote role: "Workplace" stands where Location did, under the same heading, and the role names no town.
       await s.press('#js-review-role', { wait: 300 });
       await s.press('#js-f-remote', { wait: 200 });
-      if (s.phone) { for (let i = 0; i < 3; i += 1) await next(s); } else await s.press('#js-goto-review', { wait: 300 });
+      if (s.phone) await next(s); else await s.press('#js-goto-review', { wait: 300 });
       await s.until(() => window.__probe().step === 'review', 'Review');
       t.eq([(await factsByBlock(s))[0].facts.map(([label, says]) => (label === 'Workplace' ? `${label}: ${says}` : label)), await s.text('.js-role--preview .js-role__who')],
         [['Workplace: Remote', 'Employment'], `${employer}. Remote.`], `${f}: isRemote: ticked, Review prints "Workplace, Remote" under The role, with no Location and no head office`);
@@ -3982,32 +4012,13 @@ GROUPS.lists = async (t) => {
       await next(s);
       await s.until(() => window.__probe().step === 'pay', 'Pay and dates');
 
-      // The pay period is the form's one native list. A desktop browser's own list, once a pointer opens it, is outside the page and takes
-      // no keys from this harness, so there the box is reached by Tab and its entries by their first letter; a phone's is pressed open each time.
-      const change = async () => {
-        if (s.phone) {
-          await s.press('#js-pay-period', { wait: 200 });
-          await s.key('ArrowDown', 80);
-          await s.key('Enter', 200);
-        } else {
-          await s.page.keyboard.type('a');
-          await s.settle(200);
-        }
-        return s.value('#js-pay-period');
-      };
-      await s.press('#js-pay-period', { wait: 200 });
-      t.eq(await s.focused(), '#js-pay-period', `${f}: a press on the pay period gives it the keyboard`);
-      if (!s.phone) {
-        await s.key('Escape', 100);
-        await s.press('#js-pay-max', { wait: 100 });
-        await s.key('Tab', 150);
-      } else {
-        await s.key('Escape', 100);
-      }
-      const once = await change();
-      const twice = await change();
-      t.ok(once !== 'year' && twice !== once && (await held(s)).draft.payPeriod === twice && await s.focused() === '#js-pay-period',
-        `${f}: the pay period takes a new choice each time, and keeps the keyboard as the step is drawn again`, { once, twice, focused: await s.focused() });
+      // The pay period is three pills: a press chooses one, the arrow keys move along them, and the keyboard stays on the choice.
+      await s.press('#js-period-month', { wait: 200 });
+      const once = [await periodNow(s), (await held(s)).draft.payPeriod, await s.focused()];
+      await s.key('ArrowRight', 200);
+      const twice = [await periodNow(s), (await held(s)).draft.payPeriod, await s.focused()];
+      t.eq([once, twice], [['month', 'month', '#js-period-month'], ['hour', 'hour', '#js-period-hour']],
+        `${f}: the pay period takes a new choice each time, and keeps the keyboard as the step is drawn again`);
     } finally { await s.close(); }
   }
 };

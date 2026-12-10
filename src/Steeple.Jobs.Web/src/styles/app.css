@@ -1535,92 +1535,6 @@ button.js-band:hover .js-disc {
   color: var(--ink-soft);
 }
 
-/* the statement, opened in place; printed the same by RoleDocumentRenderer */
-
-.js .js-quote {
-  margin: 0;
-  padding: 0 0 0 var(--space-4);
-  border-left: 3px solid var(--terracotta-strong);
-  font-family: var(--serif);
-  font-size: var(--text-title-lg);
-  line-height: var(--lead-title-lg);
-  text-wrap: pretty;
-}
-
-.js details.js-statement {
-  margin: 0;
-}
-
-/* "Read the statement" and "Hide the statement" are one control and look alike, pointer or not. */
-.js-statement > summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  border-radius: 6px;
-  color: var(--ink-soft);
-  font-size: var(--text-body-sm);
-  line-height: var(--lead-body-sm);
-  font-weight: 550;
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
-  list-style: none;
-  cursor: pointer;
-}
-
-.js-statement > summary::-webkit-details-marker {
-  display: none;
-}
-
-@media (hover: hover) {
-  .js-statement > summary:hover {
-    color: var(--ink);
-    text-decoration-color: currentColor;
-  }
-}
-
-.js-statement[open] .js-statement__show,
-.js-statement:not([open]) .js-statement__hide {
-  display: none;
-}
-
-.js-statement[open] .js-quote {
-  margin: var(--space-2) 0 var(--space-1);
-}
-
-.js .js-statement__who {
-  /* under the quotation's text, past its 3px rule */
-  margin: var(--space-2) 0 var(--space-1) 19px;
-  color: var(--ink-soft);
-  font-size: var(--text-body-sm);
-  line-height: var(--lead-body-sm);
-}
-
-.js-fact .js-statement {
-  margin-bottom: calc(-1 * var(--space-2));
-}
-
-@supports selector(::details-content) {
-  .js-fact:has(> dd > .js-statement) > dd {
-    display: contents;
-  }
-
-  .js-fact .js-statement {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-  }
-
-  .js-fact .js-statement > summary {
-    grid-column: 2;
-    justify-self: start;
-  }
-
-  .js-fact .js-statement::details-content {
-    grid-column: 1 / -1;
-  }
-}
-
 .js-act {
   margin-top: var(--space-6);
 }
@@ -1958,19 +1872,6 @@ button.js-band:hover .js-disc {
   line-height: var(--lead-body);
 }
 
-/* The statement a role asks applicants to agree with, between what is sent and the press that agrees to it. */
-.js-agree {
-  margin-top: var(--space-3);
-}
-
-.js-agree:focus {
-  outline: none;
-}
-
-.js-agree .js-statement__who {
-  margin-bottom: 0;
-}
-
 .js .js-apply__sent {
   margin-top: var(--space-5);
 }
@@ -2147,11 +2048,6 @@ button.js-band:hover .js-disc {
   width: 10rem;
 }
 
-.js-select--short {
-  width: auto;
-  min-width: 8rem;
-}
-
 .js-edit {
   flex: none;
   min-width: var(--touch-target);
@@ -2243,14 +2139,6 @@ button.js-band:hover .js-disc {
   border-color: var(--sage-deep);
   background: var(--sage-deep);
   color: #fff;
-}
-
-.js-affirm {
-  margin-top: var(--space-5);
-}
-
-.js .js-affirm .js-quote {
-  margin: 0 0 var(--space-4);
 }
 
 .js .js-sign__go {
@@ -2977,25 +2865,6 @@ button.js-band:hover .js-disc {
   margin-top: var(--space-6);
 }
 
-/* The posting form's own fields (ui/post.js). */
-.js-fact--edit dd.js-fact__fields {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-}
-
-.js-fact__fields .js-q__error {
-  flex-basis: 100%;
-  margin-top: 0;
-}
-
-.js-fact__fields .js-select--short {
-  min-width: 11rem;
-}
-
-.js-pair--state {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
-}
-
 /* Kind and tradition share a row on desktop, so the step ends in view with Website and About shown. */
 .js-pair--org {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -3405,9 +3274,8 @@ button.js-steps__row:hover .js-steps__name {
   color: #fff;
 }
 
-/* The searchable lists carry the selects' chevron, so they read as lists before they open. */
-.js-step .js-select,
-.js-combo__input {
+/* The lists carry a select's chevron, so they read as lists before they open. A searched box (Location) opens nothing until something is typed, so it has none. */
+.js-combo__input:not(.js-combo__input--search) {
   padding-right: var(--space-10);
   background-image:
     linear-gradient(45deg, transparent calc(50% - 0.8px), var(--ink-soft) calc(50% - 0.8px), var(--ink-soft) calc(50% + 0.8px), transparent calc(50% + 0.8px)),
@@ -3415,10 +3283,6 @@ button.js-steps__row:hover .js-steps__name {
   background-position: calc(100% - 22px) 52%, calc(100% - 16px) 52%;
   background-size: 6px 6px;
   background-repeat: no-repeat;
-}
-
-.js-step .js-select {
-  appearance: none;
 }
 
 .js-combo__list {
@@ -3430,6 +3294,13 @@ button.js-steps__row:hover .js-steps__name {
   background: var(--card);
   list-style: none;
   overscroll-behavior: contain;
+}
+
+/* On a phone the list is in the page, and a finger on it moves the page once the list is at its end (E10). */
+@media (max-width: 860px) {
+  .js-combo__list {
+    overscroll-behavior: auto;
+  }
 }
 
 /* A list in the page flow shifts the page when the box loses focus, so a press on Next would land where Next used to be. Phones keep it in flow, above the keyboard. */
@@ -3445,6 +3316,12 @@ button.js-steps__row:hover .js-steps__name {
     right: 0;
     left: 0;
     box-shadow: var(--shadow-sheet);
+  }
+
+  /* The one line saying nothing was found stays in the page's flow, so it never lies over the step's way on. */
+  .js-combo__list.is-none {
+    position: static;
+    box-shadow: none;
   }
 }
 
@@ -3477,8 +3354,12 @@ button.js-steps__row:hover .js-steps__name {
 
 .js-payrow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 9rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-2);
+}
+
+.js-seg--period {
+  margin-top: var(--space-2);
 }
 
 .js-payrow .js-input--num {
@@ -3599,6 +3480,13 @@ button.js-steps__row:hover .js-steps__name {
   margin: var(--space-1) 0 0 calc(-1 * var(--space-3));
 }
 
+/* Each item opens its field: drawn as the form's other text links (E18). */
+.js-needs__list .js-textbtn {
+  color: var(--sage-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 @media (max-width: 860px) {
   /* A step is the screen alone, its way on pinned to the foot (design §16.1).
      The way on never sits over a field being typed in. */
@@ -3621,7 +3509,6 @@ button.js-steps__row:hover .js-steps__name {
   /* Back at the left, the way on at the right and the larger target; a step with no Back keeps its room (design §17.17). */
   .js-step__go .pill {
     flex: 1;
-    order: 1;
   }
 
   .js-step__back--held {
@@ -3643,13 +3530,6 @@ button.js-steps__row:hover .js-steps__name {
     display: none;
   }
 
-  .js-payrow {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .js-payrow .js-select {
-    grid-column: 1 / -1;
-  }
 }
 
 .js-orgcard {
@@ -3700,17 +3580,6 @@ button.js-steps__row:hover .js-steps__name {
   text-wrap: balance;
 }
 
-/* On the posting form and Review the control that opens the statement is drawn as the form's other text links. */
-.js-step .js-statement > summary {
-  color: var(--sage-deep);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.js-step .js-statement > summary:hover {
-  color: var(--ink);
-}
-
 .js-fill.is-open {
   margin: var(--space-2) 0 var(--space-1);
   padding-bottom: var(--space-5);
@@ -3736,6 +3605,19 @@ button.js-steps__row:hover .js-steps__name {
 .js .js-step__said {
   color: var(--sage-deep);
   font-weight: 550;
+}
+
+/* "Filled in from {host}." and its Undo on one line where they fit. */
+.js .js-step__said:has(.js-step__undo) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.js-step__undo {
+  color: var(--sage-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* "Listed under {kind}." when the title settles the kind of role. */

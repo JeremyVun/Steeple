@@ -114,7 +114,7 @@ export function backRow(labelPhone, act, labelDesk) {
    RoleDocumentRenderer.AppendSummary's: the two must print the same items and
    headings. Whitespace is .NET's (char.IsWhiteSpace, and \s in its regexes). */
 const SPACE = '[\\t-\\r\\x85\\p{Z}]';
-const ITEM = new RegExp('^(?:[-–—•·*]|[0-9]{1,3}[.)])' + SPACE + '+([^]+)$', 'u');
+const ITEM = new RegExp('^(?:[-–—](?![-–—])' + SPACE + '*|[•·*]' + SPACE + '+|[0-9]{1,3}[.)]' + SPACE + '+)([^]+)$', 'u');
 const EDGES = new RegExp('^' + SPACE + '+|' + SPACE + '+$', 'gu');
 const headsList = (row, next) => row.length <= 60 && !'.!?,;'.includes(row[row.length - 1]) && next !== undefined && ITEM.test(next);
 

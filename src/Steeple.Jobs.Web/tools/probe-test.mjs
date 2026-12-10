@@ -45,8 +45,8 @@ GROUPS.signout = async (t) => {
     await s.goto('/posted');
     await s.signOut();
 
-    const kept = await s.page.evaluate(() => Object.keys(window.sessionStorage).map((key) => `${key}=${window.sessionStorage.getItem(key)}`).join('\n'));
-    t.ok(!kept.includes(title), `${frame}: after signing out, the tab's storage holds none of the role that was being edited`, kept.slice(0, 120));
+    const kept = await s.page.evaluate(() => Object.entries({ ...window.localStorage, ...window.sessionStorage }).map(([key, value]) => `${key}=${value}`).join('\n'));
+    t.ok(!kept.includes(title), `${frame}: after signing out, the browser's storage holds none of the role that was being edited`, kept.slice(0, 120));
 
     await s.goto(`/post?edit=${role.id}`);
     await s.settle(600);
@@ -71,8 +71,8 @@ GROUPS.signout = async (t) => {
     await s.until('#js-f-employer', 'the first step');
     await s.type('#js-f-employer', title);
     await s.settle(600);
-    const before = await s.page.evaluate(() => window.sessionStorage.getItem('steeple-jobs-draft-2') ?? '');
-    t.ok(before.includes(title), `${leaving}: the unpublished role is kept in the tab while it is written`);
+    const before = await s.page.evaluate(() => Object.entries({ ...window.localStorage, ...window.sessionStorage }).map(([key, value]) => `${key}=${value}`).join('\n'));
+    t.ok(before.includes(title), `${leaving}: the unpublished role is kept in the browser while it is written`);
     await s.goto('/posted');
     if (leaving === 'sign-out') {
       await s.accountMenu('signout');
@@ -85,8 +85,8 @@ GROUPS.signout = async (t) => {
       await s.until('#js-delete-done', 'the account to be deleted');
     }
     await s.until(() => document.getElementById('js').dataset.account === 'out', 'the page to say signed out');
-    const after = await s.page.evaluate(() => Object.keys(window.sessionStorage).map((key) => `${key}=${window.sessionStorage.getItem(key)}`).join('\n'));
-    t.ok(!after.includes(title), `${leaving}: afterwards the tab keeps none of the role that was being written`, after.slice(0, 120));
+    const after = await s.page.evaluate(() => Object.entries({ ...window.localStorage, ...window.sessionStorage }).map(([key, value]) => `${key}=${value}`).join('\n'));
+    t.ok(!after.includes(title), `${leaving}: afterwards the browser keeps none of the role that was being written`, after.slice(0, 120));
     await s.close();
   }
 };

@@ -942,9 +942,7 @@ const LIST_LINES = [
   '-',
   '•',
   '1.',
-  '-one',
   '*Starred* text',
-  '-based',
   '1.5 hours a week',
   '1,000 families',
   '2026) is four digits',
@@ -973,6 +971,8 @@ const LIST_LINES = [
   '- After an exclamation',
   '-\tA tab after the marker',
   '- A no-break space after the marker',
+  '-No space after the marker',
+  '–No space after an en dash',
   'The last paragraph.',
 ];
 
@@ -981,7 +981,7 @@ const LIST_EXPECTED = [
   ['H3', 'js-role__subhead', 'What you will do'],
   ['UL', 'js-points', ['A dash', 'An en dash', 'An em dash', 'A bullet', 'A middle dot', 'A star', 'A number and a full stop', 'A number and a bracket', 'Three digits']],
   ['P', '', 'A paragraph after an empty line.'],
-  ...['-', '•', '1.', '-one', '*Starred* text', '-based', '1.5 hours a week', '1,000 families', '2026) is four digits', 'a. a letter', '١. a digit that is not ASCII', 'Bring a list * or two', 'Faith-based school'].map((text) => ['P', '', text]),
+  ...['-', '•', '1.', '*Starred* text', '1.5 hours a week', '1,000 families', '2026) is four digits', 'a. a letter', '١. a digit that is not ASCII', 'Bring a list * or two', 'Faith-based school'].map((text) => ['P', '', text]),
   ['H3', 'js-role__subhead', 'A heading with two colons'],
   ['UL', 'js-points', ['An indented item']],
   ['P', '', 'A sentence that ends with a full stop.'],
@@ -994,7 +994,7 @@ const LIST_EXPECTED = [
   ['UL', 'js-points', ['Under sixty-one']],
   ...['Ends with a question?', 'Ends with a comma,', 'Ends with a semicolon;'].flatMap((text) => [['P', '', text], ['UL', 'js-points', [`After a ${text.split(' ').at(-1).replace(/\W$/, '')}`]]]),
   ['P', '', 'Ends with an exclamation!'],
-  ['UL', 'js-points', ['After an exclamation', 'A tab after the marker', 'A no-break space after the marker']],
+  ['UL', 'js-points', ['After an exclamation', 'A tab after the marker', 'A no-break space after the marker', 'No space after the marker', 'No space after an en dash']],
   ['P', '', 'The last paragraph.'],
 ];
 

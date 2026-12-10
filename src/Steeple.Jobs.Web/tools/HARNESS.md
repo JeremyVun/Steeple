@@ -11,6 +11,7 @@ Read this before running or extending anything in `tools/`.
 | `browse-test.mjs` | The browsing suite: the owner's rulings in design §9, asserted by real presses. Exits 1 on any failed assertion. See "The browsing suite" below. |
 | `apply-test.mjs` | The applying suite: Apply through sign-in to "Application sent", "Roles you applied for", a role of one's own, the account menu, sign out and delete account. See "The apply and post suites" below. |
 | `post-test.mjs` | The posting suite. `desktop`, `phone` and `narrow` walk the steps with a blank role, then a second role and an edit. `import` covers the link button ("Already posted this role elsewhere? Paste its link and Steeple fills in the form."), from canned answers. `combo` covers the searchable lists, `measure` checks that steps fit at 390×844 and counts presses. `startWipes` and `stale` are the audit's two probes, moved in. `mail` and `states` cover "Roles you posted", applications, the résumé and the emailed link; `back` its "Browse roles". `expiry`, `reloadEdit`, `replay`, `twoTabs`, `truncate`, `expiredEdit` and `editDrops` guard the audit's seven data-loss defects on the employer's side; `editOther` and `reviewEdit` guard edits of several roles and Review while editing. Phase 19d-P's groups follow the audits' and playtests' numbers: `typing`, `keyboardUp`, `guess`, `closeOnce`, `oneApplication` (19e-P), `longName`, `editSignedOut`, `reviewTop`, `reloadStep` and `keys` (a posting by keyboard alone); `orgStale`, `orgName`, `closeRace`, `saveRace`, `publishedReload` and `notHere` are the second correctness audit's probes C1, C2, C6, C7, C9 and C10, moved in; `replayClosed` and `closingDay` settle its two suspicions. Phase 19g-P's are `inbox`, `marks`, `gone` and `hours` (design §17.15); phase 19h-P's are `marksSaid`, `reviewHeads`, `draftSaved`, `comboScroll` and `fillCut` (design §17.16); phase 19i-P's are `reviewSteps`, `markSaved`, `fillOffer` and `stepBar` (design §17.17). On a phone the pinned Next hides only while the keyboard is up; the suite's `next()` still blurs first, as a person puts the keyboard away. |
+| `press-post-test.mjs` | The posting form pressed as the hands-on tester pressed it (design §17.24, phase 19n): real input only (`page.mouse`, `page.keyboard`, `touchscreen.tap`, and finger drags through CDP's `Input.synthesizeScrollGesture` at 390×844), never `el.click()`, a synthetic event or a set `.value`. One group per fault; see "The pressing suite" below. |
 | `suite.mjs` | What those two share: starting the servers, requests to the API, people, fixtures, `Group` and `Screen`. A new suite for an account screen starts from it. |
 | `botcheck-test.mjs` | The bot check (Turnstile) switched on, against the dev server or the image: `pages` (every page that loads the widget, content policy, console, layout, focus), `stories` (an employer imports, publishes and reads; a seeker applies; real widget tokens), `failing` and `spent` (refused twice under a test secret, then through), `field` (a field refused after the check), `blocked` (the always-blocking site key). See "The bot check" below. |
 | `driver.mjs` | What the tools share: finding Puppeteer, the four frame sizes, the expected 401, and `blockExternalProtocols`. Every new driver takes these from here. |
@@ -115,6 +116,39 @@ What it needs and what it does about it:
 - **`bundle` rebuilds `dist/`.**
 - Screenshots the suite takes on the way go to `runs/browse-test/`, with a `fail-` name
   when a press could not be made.
+
+## The pressing suite
+
+```bash
+npm run test:press-post                                  # 19 groups, about 4 minutes
+node tools/press-post-test.mjs --group draftKept,published
+```
+
+It runs against the dev server as the post suite does, and every group starts from a new
+account. Its `Hand` presses where a control is drawn and fails when something covers that
+point; `next()` waits 450 ms first, as a step takes no press in its first 400 ms (E1).
+
+| Group | What it asserts |
+|---|---|
+| `doubleNext` | E1: a double click (desktop) or double tap (phone) on Next and Back moves one step, the step it lands on showing no errors; on Publish it publishes once |
+| `draftKept` | E2: a second tab opens on the draft; the first tab, shown again, takes up what the second typed; with every tab closed a new tab opens on it; it is in `localStorage` under the account's id alone, with no token, address or name; signed out nothing of it is drawn; another account starts blank and sees none of it while the first's stays kept; the first account signing in again is back on it; a confirmed sign-out removes it; one last changed 31 days ago is neither shown nor kept; deleting the account removes it |
+| `published` | E3: after Published, history Back and Forward show Published for that role, never an empty form |
+| `otherOrg` | E5: "Another organization" empties the location with the organization's fields |
+| `importUndo` | E6: "Filled in from {host}. Undo" puts the form back as before the fill and brings the offer back; a changed answer takes Undo away |
+| `backToReview` | E8: a new role's step opened from Review's Edit says "Back to review" and returns with one press |
+| `focusClear` | E9: on Review, a press that puts the focus under the pinned bar, and every Tab stop, is scrolled clear of it |
+| `listScroll` | E10: on a phone a finger drag on an open list scrolls the list, then, at its end, the page |
+| `enterThenType` | E11: after a choice by Enter, typing replaces it |
+| `quietFocus` | E12: a box Next puts the focus in stays closed with its sentence in view; a press or typing opens it |
+| `linkEscape` | E17: Escape closes the paste-a-link box and returns the focus to the offer |
+| `needsLinks` | E18: "Still needed" items are drawn in the link style |
+| `errorWords` | E20: "Enter an amount above zero." and "That date isn’t complete." (the date typed in the browser locale's order) |
+| `dashList` | E21: dash lines with and without a space are items under a short heading, on Review |
+| `stepTop` | E22: after Next, Back and the browser's Back every step's title is on screen with nothing scrolled, at both sizes |
+| `small` | Letter case settles to the entry on leaving a box; the pay period's three pills; no "Step n of 5" on an edit; Tab follows Back and Next as drawn |
+| `noneLine` | Location's "Nothing found" line is static, with no inline style and no shadow |
+| `locationPlain` | Location has no chevron and a text box's padding; the list boxes keep theirs |
+| `titleStill` | Nothing below the title moves while it is typed; "Listed under …" takes the list's place once the title is left, a press on Employment then lands on its pill, and Tab goes on to the list when it comes back |
 
 ## The apply and post suites
 
@@ -378,10 +412,15 @@ STEEPLE_JOBS_SITE_KEY=2x00000000000000000000AB node tools/botcheck-test.mjs --gr
   `/posted/{id}?role=…` are correct. Compare the path, not the whole address.
 - **The dev mailbox holds every run's mail.** Find a message by the role's title or the
   applicant's name, never by position.
-- **A draft survives in `sessionStorage` for the tab**, through a reload and through a
-  session that ends. A page reused after a posting journey opens `/post` at the step it
-  was left on, and signing the same person in again brings it back. Open a fresh page for
-  a fresh start. `s.signOut()` on a page with a role half written stops at the menu's
+- **A draft survives in `localStorage` under the account's id** (`steeple-jobs-draft-3:{id}`,
+  an edit's `steeple-jobs-edit-3:{id}:{jobId}`), through a reload, a closed tab and a
+  session that ends, and pages of one browser context share it. A page reused after a
+  posting journey, or a new page in the same context for the same person, opens `/post` at
+  the step it was left on. Use a new account (or a new context) for a fresh start. A seeded
+  draft goes under the key of `__probe().userId` with a `savedAt` and a new `posting` id,
+  and the history entry is given that id, or `arrive()` shows the posting's Published. Next,
+  Back and Publish take no press in a step's first 400 ms; post-test's `open` waits that out
+  before every `#js-next` and `#js-prev`. `s.signOut()` on a page with a role half written stops at the menu's
   question: press `#js-acct-signout-yes`.
 - **An edit's `PATCH` holds only what changed.** Assert the fields that were changed and
   read the rest from `GET /me/jobs`; `patched.organization` is absent unless the
@@ -465,6 +504,7 @@ replaced by `address`, plus:
 | `mapHeightInView` | height of map not covered by the role in the stacked layout |
 | `pinShift` | `[dx, dy]` the open role's pin is drawn from its town, to stay clear of a count |
 | `countsUnderPin` | other marks' counts whose middle lies under the pin; must be 0 |
+| `userId` | the signed-in account's id, or null: the key a seeded draft goes under |
 
 ## The walk and council rounds
 

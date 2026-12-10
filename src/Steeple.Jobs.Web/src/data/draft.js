@@ -3,17 +3,22 @@
 // what it sends, and where it is kept until it is published.
 //
 // The draft is role text an employer typed. It is neither a token nor a
-// profile, so sessionStorage may hold it (design §9): a reload, or a phone
-// that drops the tab, does not lose the role.
+// profile, so the browser's lasting storage may hold it (design §9, §17.24 E2),
+// under the account id of its writer: it outlives the tab, is the same in every
+// tab, and is handed back only to that account.
 
 import { STATES, payLong } from './vocab.js';
 
 // The steps' form replaced the one-page form on 22 November 2026; a draft kept
 // by the old form is not read into the new one. Each posted role's edit is kept
 // under its own key, so opening another role's edit leaves this one's alone.
-const NEW_KEY = 'steeple-jobs-draft-2';
-const EDIT_KEY = 'steeple-jobs-edit-2:';
-const keyOf = (kind, editId) => (kind === 'edit' ? EDIT_KEY + editId : NEW_KEY);
+const NEW_KEY = 'steeple-jobs-draft-3:';
+const EDIT_KEY = 'steeple-jobs-edit-3:';
+const keyOf = (kind, owner, editId) => (kind === 'edit' ? EDIT_KEY + owner + ':' + editId : NEW_KEY + owner);
+const KEPT_FOR = 30 * 24 * 60 * 60 * 1000;
+// The signed-in account's id, handed in by the page (`ownedBy`), so this module needs no session and loads in Node too.
+let me = () => null;
+export const ownedBy = (who) => { me = who; };
 
 /** The steps, in order, with the name each is shown by (design §16.1, §17.5). */
 export const STEPS = [
@@ -128,7 +133,7 @@ export const blankDraft = () => empty();
 export function useOrganization(draft, org, last) {
   draft.pick = org ? org.name : '';
   if (!org) {
-    Object.assign(draft, { employer: '', kind: '', tradition: '', website: '', about: '' });
+    Object.assign(draft, { employer: '', kind: '', tradition: '', website: '', about: '', location: null, locationText: '' });
     return draft;
   }
   Object.assign(draft, {
@@ -221,11 +226,11 @@ export function draftFromJob(job) {
   });
 }
 
-/** "$60,000", "60k" or "25.50" as a number; NaN for anything that is not a figure ("$25/hr", "sixty"). */
+/** "$60,000", "60k", "25.50" or "-5" as a number; NaN for anything that is not a figure ("$25/hr", "sixty"). */
 export function figureOf(typed) {
-  const t = String(typed ?? '').replace(/[\s,]/g, '').replace(/^\$/, '');
-  const m = /^(\d+(?:\.\d+)?)(k?)$/i.exec(t);
-  return m ? Number(m[1]) * (m[2] ? 1000 : 1) : NaN;
+  const t = String(typed ?? '').replace(/[\s,]/g, '');
+  const m = /^(-?)\$?(-?)(\d+(?:\.\d+)?)(k?)$/i.exec(t);
+  return m && !(m[1] && m[2]) ? (m[1] || m[2] ? -1 : 1) * Number(m[3]) * (m[4] ? 1000 : 1) : NaN;
 }
 
 /** The pay as `POST /jobs` takes it, or null when none is stated. */
@@ -404,9 +409,10 @@ export function problems(draft, step, ask = {}) {
     const pay = payOf(draft);
     const range = pay && SENSIBLE[pay.period];
     if (pay && !text(draft.payMin)) need('pay', 'Enter the lowest pay as well, or leave both blank.');
-    else if (pay && (!(pay.min > 0) || (text(draft.payMax) && Number.isNaN(figureOf(draft.payMax))))) {
+    else if (pay && (Number.isNaN(pay.min) || (text(draft.payMax) && Number.isNaN(figureOf(draft.payMax))))) {
       need('pay', 'Enter numbers only, for example 25 or 60,000.');
     }
+    else if (pay && !(pay.min > 0)) need('pay', 'Enter an amount above zero.');
     else if (pay && text(draft.payMax) && figureOf(draft.payMax) < pay.min) need('pay', 'The highest pay can’t be less than the lowest.');
     else if (range && (pay.min < range[0] || pay.min > range[1])) {
       need('pay', 'That reads “' + payLong(pay) + '”. Check the pay period or the amount.');
@@ -451,20 +457,25 @@ export const answersOf = (draft) => JSON.stringify(ANSWERS.map((key) => (typeof 
 /**
  * Keep what is being written. `kind` is 'new' for a role not yet published and
  * 'edit' for changes to one that is, kept by the role's id (`post.editId`); none
- * overwrites another. Each is stamped with the id of the account that wrote it
- * (`owner`), so it is only ever handed back to that account. False when the
- * tab would not keep it.
+ * overwrites another. Each is kept under the id of the account that wrote it
+ * (`owner`) and is only ever handed back to that account; a page signed in as
+ * anyone else, or as nobody, writes nothing. Answers the time it was kept, or 0
+ * when it was not.
  */
 export function save(kind, post) {
+  const owner = me();
+  if (!owner || (post.owner && post.owner !== owner)) return 0;
+  const savedAt = Date.now();
   try {
-    window.sessionStorage.setItem(keyOf(kind, post.editId), JSON.stringify({
+    window.localStorage.setItem(keyOf(kind, owner, post.editId), JSON.stringify({
       mode: post.mode, step: post.step, url: post.url ?? '', draft: post.draft, editId: post.editId ?? null,
       attempt: post.attempt ?? null, seen: post.seen ?? [], base: post.base ?? null, orgBase: post.orgBase ?? null,
-      owner: post.owner ?? null, was: post.was ?? null, elsewhere: post.elsewhere === true,
+      owner, was: post.was ?? null, elsewhere: post.elsewhere === true, posting: post.posting ?? null,
+      before: post.before ?? null, fromReview: post.fromReview === true, savedAt,
     }));
-    return true;
+    return savedAt;
   } catch {
-    return false;
+    return 0;
   }
 }
 
@@ -479,49 +490,82 @@ function current(kept) {
   return Object.assign(empty(), draft);
 }
 
+const stale = (held) => typeof held?.savedAt === 'number' && Date.now() - held.savedAt > KEPT_FOR;
+
 function read(key) {
   try {
-    const held = JSON.parse(window.sessionStorage.getItem(key) ?? 'null');
+    const held = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+    if (stale(held)) {
+      drop(key);
+      return null;
+    }
     if (!held || typeof held.draft !== 'object' || !held.draft) return null;
     held.draft = current(held.draft);
     if (held.was && typeof held.was === 'object') held.was = current(held.was);
+    if (held.before?.draft && typeof held.before.draft === 'object') held.before.draft = current(held.before.draft);
     return held;
   } catch {
     return null;
   }
 }
 
-/** The new role kept in this tab, or the kept changes to the posted role `editId`; null when there is none. */
-export const restore = (kind, editId) => read(keyOf(kind, editId));
+/** The signed-in account's new role, or its kept changes to the posted role `editId`; null when there is none. */
+export function restore(kind, editId) {
+  const owner = me();
+  return owner ? read(keyOf(kind, owner, editId)) : null;
+}
 
-function heldKeys() {
+function heldKeys(owner) {
   try {
-    return Object.keys(window.sessionStorage).filter((key) => key === NEW_KEY || key.startsWith(EDIT_KEY));
+    return Object.keys(window.localStorage).filter((key) => key === NEW_KEY + owner || key.startsWith(EDIT_KEY + owner + ':'));
   } catch {
     return [];
   }
 }
 
-/** Every posted role's kept changes. */
-export const edits = () => heldKeys().filter((key) => key !== NEW_KEY).map(read).filter(Boolean);
+/** Every posted role's kept changes, the signed-in account's. */
+export function edits() {
+  const owner = me();
+  return owner ? heldKeys(owner).filter((key) => key.startsWith(EDIT_KEY)).map(read).filter(Boolean) : [];
+}
 
 function drop(key) {
-  try { window.sessionStorage.removeItem(key); } catch { /* nothing was kept */ }
+  try { window.localStorage.removeItem(key); } catch { /* nothing was kept */ }
 }
 
 export function forget(kind, editId) {
-  drop(keyOf(kind, editId));
+  const owner = me();
+  if (owner) drop(keyOf(kind, owner, editId));
 }
 
-/** Drop every role kept in this tab, new or edited. */
+/** Drop every role the signed-in account keeps, new or edited. */
 export function forgetAll() {
-  heldKeys().forEach(drop);
+  const owner = me();
+  if (owner) heldKeys(owner).forEach(drop);
 }
 
-/** Drop whatever another account left in this tab. */
-export function forgetOthers(owner) {
-  heldKeys().forEach((key) => {
-    const held = read(key);
-    if (held?.owner && held.owner !== owner) drop(key);
-  });
+/* A draft left untouched for 30 days is gone, whoever wrote it. */
+try {
+  Object.keys(window.localStorage).filter((key) => key.startsWith(NEW_KEY) || key.startsWith(EDIT_KEY)).forEach(read);
+} catch { /* storage refused: nothing is kept */ }
+
+/* The roles this tab has published, by the posting that made each, so every history entry of a posting shows it published (design §17.24 E3). */
+const MADE_KEY = 'steeple-jobs-published-1';
+
+function madeHeld() {
+  try {
+    const held = JSON.parse(window.sessionStorage.getItem(MADE_KEY) ?? '{}');
+    return held && typeof held === 'object' ? held : {};
+  } catch {
+    return {};
+  }
 }
+
+export function markPublished(posting, made) {
+  if (!posting) return;
+  const held = Object.entries(madeHeld()).filter(([one]) => one !== posting).slice(-9);
+  try { window.sessionStorage.setItem(MADE_KEY, JSON.stringify(Object.fromEntries(held.concat([[posting, made]])))); } catch { /* the entry's own state still shows it */ }
+}
+
+/** The role a posting published in this tab, or null. */
+export const publishedBy = (posting) => (posting && madeHeld()[posting]) || null;

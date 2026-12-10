@@ -49,7 +49,14 @@ first step it needs (`role` when the account has one organization, else
 `organization`), and Back from that step leaves posting with the draft kept. Before a step pushes a new entry, it stamps the
 entry it leaves with that entry's own step (`markEntry` in `ui/post.js`). That is how
 Back to an address opened directly finds its step. A reload returns to the step held in
-the draft. The query that holds the board's state stays on every screen's address, so
+the draft. Each entry also carries the posting's id (`history.state.posting`, a UUID made
+when the role is begun and kept in its draft). Once that posting is published, every entry
+of it shows Published for the role (design §17.24 E3): `draftStore.markPublished` keeps the
+last ten postings published in the tab in `sessionStorage` (`steeple-jobs-published-1`, the
+role as the API answered it) and `arrive()` asks `publishedBy(posting)` first, so Back and
+Forward never show an empty form. A new role starts only from "Post a role". Every step,
+reached by Next, Back or the browser's Back, is drawn from its top, on a phone as on desktop
+(E22: `popstate` scrolls the window to 0 on `/post`). The query that holds the board's state stays on every screen's address, so
 the way back to the board is the board as it was left.
 
 `/?goto=<path>` (links in emails) is resolved against a closed list (`/posted`,
@@ -81,7 +88,7 @@ src/data/vocab.js     label tables and formatting (pay, dates, plurals, the empl
 src/data/institutions.js  the seminaries and colleges offered in the Where box (static)
 src/data/questions.js the apply questions
 src/data/account.js   what the signed-in person holds: roles applied for, roles posted, applications received (one changed in place by tookReceived); reads shared while in flight, read again quietly
-src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role and kind-of-organization guesses, each step's checks (the website on Organization's), New York's day for closing dates, length limits, the request body, what an edit changed, field errors, sessionStorage
+src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role and kind-of-organization guesses, each step's checks (the website on Organization's), New York's day for closing dates, length limits, the request body, what an edit changed, field errors, the drafts in localStorage, the postings published in the tab
 src/data/events.js    the analytics events
 src/ui/browse.js      the wordmark, Where box, count line, filters, rows, list
 src/ui/header.js      the header's items: "Sign in" or the account button and its menu, and "Post a role"
@@ -179,7 +186,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `column`).
 - **Sizes come from the scales** (DESIGN_SYSTEM §3 and §4, design §17.20), never fluid:
   `tools/tokens-check.mjs`, run by `npm run lint`, fails any font size, line height,
-  padding, margin or gap not on a token unless a comment sits on the line above (three do).
+  padding, margin or gap not on a token unless a comment sits on the line above (two do).
   The header bar is 60 tall (`--bar`: a 44 control with 8 above and below) under a 1 px rule,
   and the right column's content starts under the rule; its right gutter is `--gutter` (24,
   16 on a phone). A row is 12 above and below with the gutter at its sides and 4 between its
@@ -245,7 +252,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   left holding only the button (one's own role) has no margin. On a phone "Share" stays a pill
   under the facts, beside "Show on the map".
 - **The description's lists** (`summaryHTML`) follow `jobs.md` exactly and mirror
-  `RoleDocumentRenderer.AppendSummary`: .NET's whitespace (`[\t-\r\x85\p{Z}]`), every
+  `RoleDocumentRenderer.AppendSummary` (a dash line is an item with or without a space after
+  the dash, E21): .NET's whitespace (`[\t-\r\x85\p{Z}]`), every
   trailing colon off a heading. The applying suite's `lists` group compares every case
   with the API's page.
 - A listed role whose text answers 404 has left the board: `ui/role.js` shows "no longer
@@ -579,22 +587,31 @@ Shared with the venue site, imported through the alias `@steeple-data`
   "You applied on" and "This is your role"; opening one's own role calls `recount()`,
   and its count line is drawn only once `counted()` (a read answered since), or with the
   last count read when that read fails (C5).
-- **The draft** (`data/draft.js`). `requestBody(draft)` is the one place that writes the
-  publish body, and `changes(draft, was)` the edit body. A role being written is kept in
-  `sessionStorage` under `steeple-jobs-draft-2` (a new role) or `steeple-jobs-edit-2:{jobId}`
-  (an edit, one per role). Publishing forgets the new role; saving or discarding an edit
-  forgets that role's draft alone (`forget`), and opening another role's edit keeps the
-  one being left (`leaveEdit`). It is
-  written on every action, 300 ms after typing stops, and on `pagehide`. It also holds
-  the step and the steps already seen (for `job_post_step_viewed`).
+- **The draft** (`data/draft.js`, design §17.24 E2). `requestBody(draft)` is the one place
+  that writes the publish body, and `changes(draft, was)` the edit body. A role being written
+  is kept in `localStorage` under the signed-in account's id: `steeple-jobs-draft-3:{userId}`
+  (a new role) or `steeple-jobs-edit-3:{userId}:{jobId}` (an edit, one per role). It is
+  there after the tab is closed, in a second tab and after the browser restarts, for 30 days
+  from `savedAt`, its last write; an older one is dropped when read and swept when the page
+  loads, whoever's it is. Nothing is written while nobody is signed in. Publishing forgets
+  the new role; saving or discarding an edit forgets that role's draft alone (`forget`), and
+  opening another role's edit keeps the one being left (`leaveEdit`). It is written on every
+  action, 300 ms after typing stops, when a step is first seen, and on `pagehide` or the tab
+  being hidden only when typing is waiting to be written, so a tab left behind never writes
+  its older copy over a newer one. A tab shown again takes up a newer draft another tab
+  wrote (`takeUp`, comparing `savedAt`), or lets go of one another tab published or
+  discarded. It holds the form's answers, the step, the steps already seen (for
+  `job_post_step_viewed`), the posting's id and what an import replaced (for Undo): no
+  token, no name, no address.
 - **A draft belongs to one account and outlives its session.** Each is stamped with the
-  account's id (`owner`: an id, never a name, address or token). A session that ends
-  without the person choosing it (a refresh refused, a sign-out in another tab) leaves the
-  draft in the tab: the form gives way to the sign-in panel at the same address, nothing
-  of the draft is drawn while signed out, and the same account signing in returns to the
-  step with every answer. Another account signing in drops it unseen (`forgetOthers`,
-  `claim`). Only "Sign out" from the menu (after its question, asked while the new role or
-  any role's edit is unsaved) and deleting the account discard them all (`forgetAll`).
+  account's id (`owner`: an id, never a name, address or token) and kept under it. A session
+  that ends without the person choosing it (a refresh refused, a sign-out in another tab)
+  leaves the draft where it is: the form gives way to the sign-in panel at the same address,
+  nothing of the draft is drawn while signed out, and the same account signing in returns
+  to the step with every answer. Another account signing in finds its own draft, or none;
+  the first one's stays under the first id, unseen (`claim`). Only "Sign out" from the menu
+  (after its question, asked while the new role or any role's edit is unsaved) and deleting
+  the account discard them all (`forgetAll`).
 - **Publishing once.** The `Idempotency-Key` belongs to what was sent: the stored
   `attempt` is `{key, sent, known, unsure, tried}`, where `sent` is the request body,
   `known` the ids of the person's roles before it and `tried` the earlier bodies sent
@@ -744,7 +761,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   the order and the rows that say nothing are the role page's. A new fact on the role page
   needs a line in `FACT_STEP` (unknown labels go under The role).
 - **"Draft saved"** (§17.16, §17.17, `savedHTML`): `#js-saved-count` beside "Step n of 5" in
-  `.js-step__top` (phone) and `#js-saved-steps` on the line of the left column's "Post a
+  `.js-step__top` (phone; an edit draws no "Step n of 5") and `#js-saved-steps` on the line of the left column's "Post a
   role", at the column's right, baseline to baseline (`.js-office__titled`, desktop); one is
   `display: none` at each size, both have their space before they have words. A new role's
   draft shows it once `keep()` has written a `touched` draft (answers differ from `base`,
@@ -771,14 +788,33 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `#js-step-go` above its button, and takes the focus (U1).
 - **The step bar** (`goRow`, design §17.17). On desktop the primary button comes first and
   Back after it. On a phone Back is at the bar's left and the way on (Next, Publish, Save
-  changes) fills the rest at its right (`order`; the markup keeps the desktop's order, so Tab
-  goes Next then Back). A step with no Back (a new role's first step, an edit's Review)
+  changes) fills the rest at its right. The markup is in the order drawn at each size, so Tab
+  follows what is seen (Back then Next on a phone); the step is keyed by size, so a change of
+  size draws the bar again. **One press, one step** (E1): Next, Back and Publish do nothing
+  within 400 ms of a step being drawn (`tooSoon`, `post.shownAt`), so a double tap moves one
+  step. A new role's step opened from Review's "Edit" names its main button **Back to review**
+  and returns there with one press (E8, `fromReview`; Back in history when Review is the
+  entry before). Whatever takes the keyboard's focus on a step is scrolled clear of the pinned
+  bar (E9: a `focusin` on the sheet scrolls the window on a phone, the sheet on desktop, by
+  the overlap). A step with no Back (a new role's first step, an edit's Review)
   draws `.js-step__back--held` in its place: a span with Back's words, `aria-hidden`,
   `visibility: hidden` on a phone and `display: none` on desktop, so the way on has the
   same left edge and width on every step.
 - **The pinned bar on a phone** hides while `html[data-keyboard]` is set: `post.js` sets it
   on the visual viewport's `resize` when that viewport is more than 120 px shorter than the
   window (P4). A focused box alone does not hide it.
+- **An import can be undone** (E6). "Filled in from {host}." on the first step is followed by
+  `#js-fill-undo`, "Undo", while the answers are still the import's (`post.before` holds the
+  draft, mode, base and link as they were before the fill, kept with the draft); the first
+  change drops it. Undo puts them back and brings the link offer back with the focus on it.
+  Escape closes the paste-a-link box, when the focus is in it, and returns the focus to the
+  offer (E17).
+- **"Still needed" items look like links** (E18): `.js-needs__list .js-textbtn` carries the
+  site's link style.
+- **Pay period** is three pills, "a year", "a month", "an hour" (`#js-pay-period`, a radio
+  group of `#js-period-{year|month|hour}` that `moveRadio` walks), like Employment. A pay at
+  or below zero says "Enter an amount above zero." and a date box the browser holds as half
+  typed or impossible (`validity.badInput`) says "That date isn’t complete." (E20).
 - **Organization's fields are all drawn**: name, kind and tradition side by side
   (`.js-pair--org`, one column under 860 px), then "Website (optional)" and "About your
   organization (optional)", with no press to reveal them.
@@ -796,9 +832,10 @@ Shared with the venue site, imported through the alias `@steeple-data`
   a choice of the person's clears it and is never replaced. Location is never guessed from the
   board or from what is typed: `useOrganization` alone fills it, with the place of that
   organization's newest role, when that role is not remote and the box is empty.
-- **Location is one list box** (design §17.21 C and E; `COMBOS.location` in `post.js`,
+- **Location is one search box** (design §17.21 C and E; `COMBOS.location` in `post.js`,
   drawn by `combo.js` like the others, label "Location", placeholder "Street address or
-  town"). Its rows are not a fixed list: `search(text)` is `jobsApi.placeSuggestions`
+  town"). A press with nothing typed opens nothing, so it has no chevron
+  (`.js-combo__input--search`) and a plain text box's padding; the list boxes keep theirs. Its rows are not a fixed list: `search(text)` is `jobsApi.placeSuggestions`
   (`GET /jobs/place-suggestions`, `jobs.md`), asked from 3 characters (`SEARCH_FROM`), 250 ms
   after the last keystroke (`SEARCH_WAIT`), and at once when the box is pressed or focused
   with 3 or more characters in it, so a box holding an answer opens with that answer among
@@ -815,7 +852,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   the same box through `FIELD_OF`). With nothing found the list is one line that is not an
   option, `li.js-combo__none`: "Nothing found for “{text}”. Try the street address, or the
   town and state." A request that fails is shown the same way. That one line is drawn in the
-  page's flow (`position: static`, set inline by `combo.js`) and stays drawn when the box
+  page's flow (`combo.js` marks the list `.is-none`, which the stylesheet lays out static and
+  without a shadow) and stays drawn when the box
   loses focus, so it never lies over Next and Next does not move under a press; a list of
   rows floats on desktop as every list does.
 - **Typed town and state, when the list has nothing** (`settleLocation`, on Next and on
@@ -837,7 +875,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   yet its employer line is the organization alone and "Location" is listed among what is
   still needed.
 - **The draft's place** (`draft.js`): `location` (the answer or null) and `locationText` (the
-  words in the box), both kept in `sessionStorage` with the rest. A draft kept before
+  words in the box), both kept in `localStorage` with the rest. "Another organization"
+  empties both along with the organization's own fields (E5). A draft kept before
   10 December 2026 with `city` and `state` is read as that town (`current()`: `townAnswer`,
   then the old keys, `stateGuessed`, `sof` and `confirmed` are deleted), in the draft and in
   an edit's `was` alike. `withLocation(place)` makes both from a role's or an import's place.
@@ -845,8 +884,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   role's edit records the save, lets go of that edit's kept changes and leaves the screen
   alone (C7). `account.js`'s applications read is dropped only on another account's
   sign-in, so closing a role while its applications load still lists them (C6).
-- **Published survives a reload** (C9): the role is kept in `history.state.made` and
-  `arrive()` shows it again.
+- **Published survives a reload** (C9): the role is kept in `history.state.made` and in the
+  tab's published postings, and `arrive()` shows it again.
 - **A reload while the session is restored** keeps the posting's heading, step and step
   list; `post.step()` returns the kept step while `signIn.state()` is `unknown` or
   `checking`, and the form returns once the session is.
@@ -862,9 +901,14 @@ Shared with the venue site, imported through the alias `@steeple-data`
   opens it whether or not the box already has the focus** (design §17.21 A: after a choice
   the box keeps the focus with its list closed, and a press then opened nothing), and a
   press on a box whose list is open leaves it open; the `click` handler opens only when
-  `state.field` is not that box. Post `lists` presses every list box and the pay period's
-  native `<select>` with a real pointer at both sizes, and browse `lists` the Where box and
-  the tradition `<select>`. Opening sets the caret in the box (or
+  `state.field` is not that box. Post `lists` presses every list box with a real pointer at
+  both sizes, and browse `lists` the Where box and the tradition `<select>`. A box the form
+  gives the focus to (Next finding it empty or wrong) stays closed with its sentence in view
+  (`combo.calm`, E12); a press or typing opens it. After a choice by Enter, as by a pointer,
+  the choice's text is selected, so typing replaces it (E11). Text that matches an entry in
+  any letter case becomes that entry when the box is left. On a phone a finger on an open
+  list scrolls the page once the list is at its end (E10: `overscroll-behavior: auto` under
+  860 px; desktop's floating list keeps `contain`). Opening sets the caret in the box (or
   selects a whole choice), since after a tap Chrome can leave its selection in the box typed
   in before and insert nothing. The list scrolls only itself (never `scrollIntoView`), and
   the listbox is `tabindex="-1"` so Tab goes to the next field. On a phone the sheet keeps
@@ -880,6 +924,14 @@ Shared with the venue site, imported through the alias `@steeple-data`
   in an open list puts back the answer the box had before the typing began
   (`answer.hold` and `answer.putBack`, which post.js gives `combo.install`: the draft's
   value, the shown text and the kind guesses), so half-typed text is never kept.
+- **Nothing under the person moves while they type or press.** No control below a box may
+  move while it is typed in, and nothing may move between a press's down and up (the rule
+  `combo.js` keeps). Kind of role: while the title is typed only the box's text follows what
+  the title reads as; "Listed under {kind}. Change" takes the list's place (or gives it back)
+  when the title is left (`settleKind`): on Tab before the focus moves, so it goes on to what
+  is drawn after the title, and after a press's `click`, so a press on Employment as the
+  title is left lands on the pill it was aimed at. A press on the kind box itself keeps it a
+  list (`kindOpen`).
 - **A role's row in "Roles you posted"** (`statusLine`): "{Status}, {n} applications", or
   for a role with none "Live, no applications yet" while it is listed and "{Status}. No
   applications." once it is not ("Closed. No applications.").

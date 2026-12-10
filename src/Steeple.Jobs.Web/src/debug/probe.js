@@ -6,6 +6,7 @@ import { inClip, mapVisible, probeState, roleBeside, rowOf, stepFor } from '../a
 import { activeFilters } from '../data/listing.js';
 import { S, isPhone, isStacked, model } from '../state.js';
 import * as mapView from '../ui/map.js';
+import * as session from '@steeple-data/session.js';
 
 const root = document.getElementById('js');
 
@@ -47,6 +48,7 @@ function probe() {
   return {
     screen: S.screen,
     step: stepFor(),
+    userId: session.currentUser()?.id ?? null,
     board: root.getAttribute('data-board'),
     place: S.where.label,
     placeId: S.where.id,

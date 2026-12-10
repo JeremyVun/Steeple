@@ -2736,10 +2736,11 @@ const inert = (s, selector) => s.page.evaluate((sel) => !!document.querySelector
 /* A posting step reached as post-test does: the draft where the page keeps it, and the step in history. */
 async function onPostStep(s, step) {
   await s.page.evaluate((one) => {
-    window.addEventListener('pagehide', () => window.sessionStorage.setItem('steeple-jobs-draft-2', JSON.stringify(one)));
-    window.history.replaceState(Object.assign({}, window.history.state, { post: one.step }), '');
+    const owner = window.__probe().userId;
+    window.addEventListener('pagehide', () => window.localStorage.setItem(`steeple-jobs-draft-3:${owner}`, JSON.stringify({ ...one, owner, savedAt: Date.now() })));
+    window.history.replaceState(Object.assign({}, window.history.state, { post: one.step, posting: one.posting, made: null }), '');
   }, {
-    mode: 'blank', step, url: '', editId: null, attempt: null, seen: STEPS.map(([id]) => id),
+    posting: crypto.randomUUID(), mode: 'blank', step, url: '', editId: null, attempt: null, seen: STEPS.map(([id]) => id),
     draft: { pick: '', employer: 'Shell Church', kind: 'church', title: 'Verger', roleType: 'other', employment: 'fullTime', location: { label: 'Leesburg, VA', town: 'Leesburg', state: 'VA' }, locationText: 'Leesburg, VA', summary: 'A role the shell group writes.' },
   });
   await s.reload();
