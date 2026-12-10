@@ -1,7 +1,7 @@
 // A searchable list (design §16.6): an input with role="combobox" and its
 // listbox drawn in the page flow beneath it, so a phone keyboard cannot cover
-// it. A closed list takes only its own entries; an open one takes any text and
-// offers what was typed as its last row.
+// it. A closed list takes only its own entries; an open one takes any text and,
+// when nothing in it matches, offers what was typed as its one row.
 //
 // The list is redrawn in place while the person types; the page is written out
 // again only when a choice is made.
@@ -68,7 +68,7 @@ export function exact(options, typed) {
 
 function rows(spec, typed) {
   const found = matching(spec.options, typed);
-  const own = spec.open && String(typed ?? '').trim() && !exact(spec.options, typed);
+  const own = spec.open && String(typed ?? '').trim() && !found.length;
   const all = found.map(([value, label]) => ({ value, label, say: label }));
   if (own) {
     const text = String(typed).trim();
@@ -102,18 +102,22 @@ export function comboHTML(spec, shown, error) {
     + 'aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-list" autocomplete="off" spellcheck="false" '
     + (spec.placeholder ? 'placeholder="' + esc(spec.placeholder) + '" ' : '') + (spec.max ? 'maxlength="' + spec.max + '" ' : '')
     + 'value="' + esc(shown) + '"' + (error ? ' aria-invalid="true" aria-describedby="js-err-' + spec.field + '"' : '') + '>'
-    + '<ul class="js-combo__list" id="' + id + '-list" role="listbox" aria-label="' + esc(spec.label) + '" hidden></ul></div>'
+    + '<ul class="js-combo__list" id="' + id + '-list" role="listbox" aria-label="' + esc(spec.label) + '" tabindex="-1" hidden></ul></div>'
     + '<p class="js-q__error" role="alert" id="js-err-' + spec.field + '"' + (error ? '' : ' hidden') + '>' + esc(error || '') + '</p>';
 }
 
 /**
  * Wire every combobox under `root`. `specOf(field)` gives a box's spec;
  * `picked(field, value, label)` is told of a choice, and `typed(field, text)`
- * of each change to the text.
+ * of each change to the text. `answer.hold(field)` takes the box's answer before
+ * typing changes it, and `answer.putBack(field, held)` restores it on Escape and
+ * returns the text the box shows for it.
  */
-export function install(root, specOf, picked, typed) {
+export function install(root, specOf, picked, typed, answer) {
   // `whole`: the box was opened, not typed in, so a choice already made shows among all the others.
-  const state = { field: null, active: -1, quiet: null, whole: false };
+  // `pressing`: the box was given the focus by a press still under way, so its list waits for the press to end.
+  // `held`: the answer the open box had, while it is typed in.
+  const state = { field: null, active: -1, quiet: null, whole: false, pressing: null, held: null };
 
   const inputOf = (field) => root.querySelector('#js-f-' + field);
   const listOf = (field) => root.querySelector('#js-f-' + field + '-list');
@@ -129,7 +133,10 @@ export function install(root, specOf, picked, typed) {
     const active = list.querySelector('.is-active');
     if (active) {
       input.setAttribute('aria-activedescendant', active.id);
-      active.scrollIntoView({ block: 'nearest' });
+      const row = active.getBoundingClientRect();
+      const box = list.getBoundingClientRect();
+      if (row.top < box.top) list.scrollTop -= box.top - row.top;
+      else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
     } else {
       input.removeAttribute('aria-activedescendant');
     }
@@ -139,9 +146,12 @@ export function install(root, specOf, picked, typed) {
     const input = inputOf(field);
     const list = listOf(field);
     if (list) { list.hidden = true; list.innerHTML = ''; }
+    const held = input?.closest('.js-page');
+    if (held) held.style.minHeight = '';
     if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
     if (state.field === field) state.field = null;
     state.active = -1;
+    state.held = null;
   }
 
   function open(field) {
@@ -149,10 +159,18 @@ export function install(root, specOf, picked, typed) {
     state.field = field;
     state.active = -1;
     state.whole = true;
-    draw(field);
-    // On a phone the keyboard takes the lower half of the screen; the box goes to the top so its rows stay above it.
     const input = inputOf(field);
-    if (input && window.matchMedia('(max-width: 860px)').matches) window.scrollBy(0, input.getBoundingClientRect().top - 12);
+    draw(field);
+    // On a phone the keyboard takes the lower half of the screen; the question goes to the top, its label still in view, so the rows stay above the keyboard.
+    const label = root.querySelector('label[for="js-f-' + field + '"]') || input;
+    if (label && window.matchMedia('(max-width: 860px)').matches) window.scrollBy(0, label.getBoundingClientRect().top - 12);
+    // While the list is open the page keeps its height, so a shorter list never pulls the page, and the box, up under the person typing.
+    const held = input?.closest('.js-page');
+    if (held) held.style.minHeight = held.offsetHeight + 'px';
+    // A choice already made is replaced by what is typed next. The caret is set otherwise: after a tap Chrome can leave its selection in the last box typed in, and drop what is typed here.
+    if (!input) return;
+    if (exact(specOf(field)?.options ?? [], input.value)) input.select();
+    else input.setSelectionRange(input.value.length, input.value.length);
   }
 
   function choose(field, value, label) {
@@ -162,16 +180,31 @@ export function install(root, specOf, picked, typed) {
     picked(field, value, label);
   }
 
+  // Nothing on the page may move between the press's down and up, or the up lands elsewhere and the box takes no typing.
+  root.addEventListener('pointerdown', (event) => {
+    const field = event.target.getAttribute?.('data-combo');
+    state.pressing = field && event.target.tagName === 'INPUT' && document.activeElement !== event.target ? field : null;
+  });
+
+  root.addEventListener('click', (event) => {
+    const field = event.target.getAttribute?.('data-combo');
+    if (!field || state.pressing !== field) return;
+    state.pressing = null;
+    if (document.activeElement === event.target) open(field);
+  });
+
   root.addEventListener('focusin', (event) => {
     const field = event.target.getAttribute?.('data-combo');
     if (!field || event.target.tagName !== 'INPUT') return;
     if (state.quiet === field) { state.quiet = null; return; }
+    if (state.pressing === field) return;
     open(field);
   });
 
   root.addEventListener('focusout', (event) => {
     const field = event.target.getAttribute?.('data-combo');
     if (field && event.target.tagName === 'INPUT') close(field);
+    if (state.pressing === field) state.pressing = null;
   });
 
   // A press on a row must not take the focus from the box, or the row is gone before the click lands.
@@ -182,6 +215,7 @@ export function install(root, specOf, picked, typed) {
   root.addEventListener('input', (event) => {
     const field = event.target.getAttribute?.('data-combo');
     if (!field || event.target.tagName !== 'INPUT') return;
+    if (state.field !== field || !state.held) state.held = { field, answer: answer.hold(field) };
     typed(field, event.target.value);
     state.field = field;
     state.whole = false;
@@ -212,6 +246,7 @@ export function install(root, specOf, picked, typed) {
         return true;
       }
       if (event.key === 'Escape' && state.field === field) {
+        if (state.held?.field === field) event.target.value = answer.putBack(field, state.held.answer);
         close(field);
         event.preventDefault();
         return true;

@@ -4,7 +4,7 @@
 import { board, inPhrase, inWhere, parentOf, theName, townKey } from '../data/board.js';
 import { filterCount, matches } from '../data/listing.js';
 import { esc, plural } from '../data/vocab.js';
-import { S, isFocused, isHome, isPhone, isTowns, job } from '../state.js';
+import { S, isFocused, isHome, isPhone, isStacked, isTowns, job } from '../state.js';
 import { rowHTML } from './browse.js';
 import { ICON } from './icons.js';
 
@@ -20,21 +20,27 @@ export function leftOut(m) {
 export function mapOverHTML(m) {
   const parent = parentOf(S.where);
   let html = '';
-  if (parent && !isHome()) {
+  /* The account screens and posting are not browsing a place. With a role open beside the list the map
+     is too narrow to hold the way out, and the list's count line offers it. */
+  const roleBeside = S.open && !isPhone() && !isStacked();
+  if (parent && !isHome() && S.screen === 'browse' && !roleBeside) {
     html += '<button type="button" class="js-mapout" id="js-mapout" data-act="where-out">' + ICON.back
       + '<span>All of ' + esc(theName(parent)) + '</span></button>';
   }
   const selected = job(S.selectedId);
   let card = '';
   if (isPhone()) {
-    if (isTowns()) {
+    /* A pressed mark's roles, in a sheet at the map's foot; the map stays where it is. */
+    const close = '<button type="button" class="js-iconbtn" id="js-mapcard-close" data-act="where-out" aria-label="Close">' + ICON.x + '</button>';
+    if (S.mapSheet && (isTowns() || (S.where.kind === 'place' && !isHome()))) {
       const here = m.here;
-      card = '<div class="js-mapcard" id="js-mapcard"><div class="js-mapcard__head"><p class="js-mapcard__name">'
-        + esc(S.where.label) + '</p><button type="button" class="js-iconbtn" data-act="where-out" aria-label="Close '
-        + esc(S.where.label) + '">' + ICON.x + '</button></div><div class="js-mapcard__rows">'
-        + (here.length ? here.map((j) => rowHTML(j)).join('')
-          : '<p class="js-mapcard__none">No roles here match your filters.</p>')
-        + '</div></div>';
+      card = here.length === 1
+        ? '<div class="js-mapcard js-mapcard--one" id="js-mapcard"><div class="js-mapcard__rows">' + rowHTML(here[0]) + '</div>' + close + '</div>'
+        : '<div class="js-mapcard" id="js-mapcard"><div class="js-mapcard__head"><h2 class="js-mapcard__name">'
+          + (here.length ? esc(plural(here.length, 'role') + ' ' + inPhrase(S.where)) : esc(S.where.label)) + '</h2>' + close
+          + '</div><div class="js-mapcard__rows">'
+          + (here.length ? here.map((j) => rowHTML(j)).join('') : '<p class="js-mapcard__none">No roles here match your filters.</p>')
+          + '</div></div>';
     } else if (selected && !selected.noFixedPlace) {
       const others = board.jobs.filter((o) => !o.noFixedPlace && o.id !== selected.id && townKey(o) === townKey(selected) && matches(o, S.filters)).length;
       card = '<div class="js-mapcard js-mapcard--one" id="js-mapcard"><div class="js-mapcard__rows">' + rowHTML(selected) + '</div>'
@@ -49,10 +55,10 @@ export function mapOverHTML(m) {
   if (board.status !== 'ready' || !board.jobs.length) {
     note = '';
   } else if (m.hidden.length) {
-    note = '<p class="js-mapnote js-mapnote--keyed" id="js-mapnote"><span class="js-mapnote__key"></span><span>Outlined places have roles your filters leave out.</span></p>';
+    note = '<p class="js-mapnote js-mapnote--keyed" id="js-mapnote"><span class="js-mapnote__key"></span><span>Outlined places have roles outside your filters.</span></p>';
   } else if (!m.here.length && leftOut(m).length) {
     note = '<p class="js-mapnote js-mapnote--keyed" id="js-mapnote"><span class="js-mapnote__key"></span><span>No roles here match your filters. '
-      + 'Outlined places have roles they leave out.</span></p>';
+      + 'Outlined places have roles outside your filters.</span></p>';
   } else if (!m.here.length && m.total) {
     note = '<p class="js-mapnote" id="js-mapnote">No roles ' + esc(inPhrase(S.where)) + (filterCount(S.filters) ? ' match your filters.' : ' yet.') + '</p>';
   } else if (m.remote.length && !isFocused()) {

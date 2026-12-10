@@ -1,8 +1,8 @@
-// The sign-in panel: Google, Apple, the bot check and the agreements prompt,
-// over the shared session. One panel for the whole site, shown only where an
-// account is needed. It is a node that is built once and moved into place,
-// because the Google button and the bot check are frames that reload when
-// their markup is rebuilt.
+// The sign-in panel: Google, Apple, the bot check and the line saying that
+// continuing accepts the terms, over the shared session. One panel for the
+// whole site, shown only where an account is needed. It is a node that is
+// built once and moved into place, because the Google button and the bot
+// check are frames that reload when their markup is rebuilt.
 //
 // Which providers appear is decided by the build: a provider with no client id
 // is not offered (data/providers.js). The email form is for development only
@@ -16,6 +16,7 @@ import * as session from '@steeple-data/session.js';
 import * as turnstile from '@steeple-data/turnstile.js';
 
 import { esc } from '../data/vocab.js';
+import * as botCheck from './botCheck.js';
 import { ICON } from './icons.js';
 
 const DEV = import.meta.env.DEV === true;
@@ -23,7 +24,7 @@ if (DEV) void import('../styles/devsign.css');
 
 let element = null;
 let body = null;
-let guard = null;
+const check = botCheck.widget();
 let googleHost = null;
 let googleMounted = false;
 let busy = false;
@@ -31,6 +32,8 @@ let problem = '';
 /** What this person has not accepted yet; null until the API has been asked. */
 let owed = null;
 let asked = false;
+/** A sign-in started under the terms line: what it owes is accepted for it. */
+let consenting = false;
 let restored = false;
 let told = null;
 const watchers = new Set();
@@ -65,35 +68,39 @@ async function readAgreements() {
     owed = null;
     return;
   }
-  owed = await outstanding();
+  const due = await outstanding();
+  const agreed = consenting && due.length > 0 && (await acceptAgreements(due)).ok;
+  consenting = false;
+  owed = agreed ? [] : due;
   draw();
 }
 
-async function arrive(work) {
+async function arrive(work, signingIn = false) {
   if (busy) return;
   busy = true;
   problem = '';
+  consenting = signingIn;
   draw();
   try {
     await work();
   } catch (error) {
+    consenting = false;
     // Closing the provider's own window is not a failure and gets no sentence.
     if (!(error instanceof SignInCancelled)) {
-      problem = error?.timedOut ? 'Steeple is taking longer than usual to answer. Try again in a moment.'
-        : error?.status === 0 ? 'Steeple could not be reached. Try again in a moment.'
-          : error?.status === 409 ? 'This email address already signs in another way. Use the button you used the first time.'
-            : 'That sign-in did not go through. Try again.';
+      problem = error?.timedOut ? 'Steeple took too long to respond. Try again in a moment.'
+        : error?.status === 0 ? 'Couldn’t reach Steeple. Check your connection and try again.'
+          : error?.status === 409 ? 'This email already has an account with another sign-in option. Use the one you used before.'
+            : error?.code === 'turnstile_failed' ? 'Couldn’t confirm you’re a person. Wait a moment and try again.'
+              : 'Sign-in didn’t go through. Try again.';
     }
   } finally {
-    // A bot-check answer is spent by the request it travelled with.
-    guard.reset();
     busy = false;
     draw();
   }
 }
 
 function withProvider(credential) {
-  return arrive(() => session.signInWithProvider({ ...credential, turnstileToken: guard.token() }));
+  return arrive(async () => session.signInWithProvider({ ...credential, turnstileToken: await check.take() }), true);
 }
 
 function devForm() {
@@ -107,14 +114,20 @@ function devForm() {
     + '<button type="submit" class="pill js-pill" id="js-devsign-go">Sign in</button></form>';
 }
 
+const link = (doc, words) => '<a href="' + esc(doc.href) + '" target="_blank" rel="noopener">' + esc(words ?? doc.label) + '</a>';
+
 function agreementsHTML() {
-  const links = owed.map((doc) => '<a href="' + esc(doc.href) + '" target="_blank" rel="noopener">' + esc(doc.label) + '</a>');
   return '<p class="js-lead">Signed in as ' + esc(session.currentUser()?.displayName ?? '') + '.</p>'
-    + '<p class="js-note">Continuing accepts Steeple’s ' + links.join(' and ') + '.</p>'
+    + '<p class="js-note">By continuing you agree to Steeple’s ' + owed.map((doc) => link(doc)).join(' and ') + '.</p>'
     + '<div class="js-page__row js-page__row--pair"><button type="button" class="pill pill--primary" id="js-agree" data-sign="agree">'
     + 'Agree and continue</button><button type="button" class="js-textbtn" id="js-agree-decline" data-sign="decline">'
-    + 'Not now, sign out</button></div>';
+    + 'Sign out</button></div>';
 }
+
+const SHORT = { tos: 'Terms', privacy: 'Privacy policy' };
+
+const termsHTML = () => '<p class="js-signin__terms" id="js-signin-terms">By continuing you agree to Steeple’s '
+  + DOCUMENTS.map((doc) => link(doc, SHORT[doc.docType])).join(' and ') + '.</p>';
 
 function draw() {
   tell();
@@ -126,13 +139,16 @@ function draw() {
 
   const providers = element.querySelector('.js-sso');
   providers.hidden = Boolean(user) || !ways;
-  element.querySelector('.js-signin__check').hidden = Boolean(user) || !turnstile.configured();
+  const slot = element.querySelector('.js-signin__check');
+  slot.hidden = Boolean(user) || !turnstile.configured();
+  if (!user && element.isConnected) check.place(slot);
+  else check.drop();
   if (!user && googleConfigured() && !googleMounted) {
     googleMounted = true;
     mountGoogleButton(googleHost, {
       onCredential: withProvider,
       onError: () => {
-        problem = 'Google sign-in could not start. Try again in a moment.';
+        problem = 'Couldn’t start Google sign-in. Try again in a moment.';
         draw();
       },
     });
@@ -141,10 +157,7 @@ function draw() {
   let html = '';
   if (owing) html = agreementsHTML();
   else if (!user) {
-    const from = [googleConfigured() ? 'Google' : '', appleConfigured() ? 'Apple' : ''].filter(Boolean).join(' or ');
-    html = (ways ? '<p class="js-note">Steeple takes your name and email address from ' + from + '. There is nothing more to set up.</p>'
-      : DEV ? '' : '<p class="js-note">Sign-in is not available right now. Try again later.</p>')
-      + devForm();
+    html = (ways || DEV ? termsHTML() : '<p class="js-note">Sign-in isn’t available right now. Try again later.</p>') + devForm();
   }
   // The email form keeps what was typed while a sign-in is in flight.
   const typed = DEV ? [...body.querySelectorAll('input')].map((input) => input.value) : [];
@@ -164,17 +177,16 @@ function build() {
     + '</div><div class="js-signin__check"></div><div class="js-signin__body"></div>';
   body = element.querySelector('.js-signin__body');
   googleHost = element.querySelector('.js-sso__google');
-  guard = turnstile.mount(element.querySelector('.js-signin__check'));
 
   element.addEventListener('click', (event) => {
     const act = event.target.closest('[data-sign]')?.getAttribute('data-sign');
     if (act === 'apple') {
-      arrive(async () => session.signInWithProvider({ ...(await signInWithApple()), turnstileToken: guard.token() }));
+      arrive(async () => session.signInWithProvider({ ...(await signInWithApple()), turnstileToken: await check.take() }), true);
     } else if (act === 'agree') {
       arrive(async () => {
         const answer = await acceptAgreements(owed ?? DOCUMENTS);
         if (answer.ok) owed = [];
-        else problem = 'Steeple could not record that. Try again in a moment.';
+        else problem = 'Couldn’t save your agreement. Try again in a moment.';
       });
     } else if (act === 'decline') {
       // An account that has not accepted the current terms does not stay signed in.
@@ -192,7 +204,7 @@ function build() {
         draw();
         return;
       }
-      arrive(() => session.signIn({ email, displayName: name, turnstileToken: guard.token() }));
+      arrive(async () => session.signIn({ email, displayName: name, turnstileToken: await check.take() }), true);
     });
   }
 
@@ -219,7 +231,10 @@ function build() {
  */
 export function mount(host) {
   if (!element) build();
-  if (element.parentNode !== host) host.replaceChildren(element);
+  if (element.parentNode !== host) {
+    check.drop();
+    host.replaceChildren(element);
+  }
   problem = '';
   draw();
 }

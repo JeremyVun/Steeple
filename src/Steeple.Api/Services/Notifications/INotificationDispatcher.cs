@@ -19,8 +19,12 @@ public interface INotificationDispatcher
         CancellationToken ct = default);
 }
 
-/// <summary>A notification target: the inbox user plus their email address (null = inbox only).</summary>
-public sealed record NotificationRecipient(Guid UserId, string? Email);
+/// <summary>
+/// A notification target: the inbox user plus their email address (null = inbox only).
+/// <paramref name="NamedUserId"/> is another account the row names, so deleting that account
+/// deletes the row and its deliveries; it never reaches a client.
+/// </summary>
+public sealed record NotificationRecipient(Guid UserId, string? Email, Guid? NamedUserId = null);
 
 /// <summary>
 /// Transactional email content (CAN-SPAM transactional, no marketing). Plain text is the

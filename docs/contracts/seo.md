@@ -324,15 +324,56 @@ date, because the page prints the employer's own text too. `robots.txt` and the 
   town would be. The separator is the job site's own, so the title does not change when the
   app starts.
 - Description, at most 160 characters, cut at a word: role, employer and town, then
-  employment, pay and closing date when stated, then the summary if room is left.
+  employment (with its hours a week, `jobs.md` "Hours a week"), pay and closing date when
+  stated, then the summary if room is left.
 - Canonical `{public base}/role/{slug}`, `robots: index,follow`, Open Graph (`website`) and a
   `summary` Twitter card. There is no image.
 - Every head node that describes the role carries `data-steeple-role-meta`; the app removes
   them when the address leaves the role (`core/roleDocument.js`).
+- One inline script, first in the head after `<base>` and before the stylesheet:
+  `RoleDocumentRenderer.HoldScript`, which reads only the browser flag
+  `steeple-jobs-signed-in` and marks `<html>` with `data-hold-printed` so the printed Apply
+  is held from the first paint for a returning signed-in browser (`web-jobs.md`, "Apply
+  waits for a returning visitor"). It is wrapped in `try`, reads no token or profile, and
+  changes nothing a crawler reads. The job site's policy allows it by its sha256 and nothing
+  else inline; the script and that hash change together (`web-jobs.md`, Serving), and
+  `RoleDocumentRendererTests` fails when they differ.
 - `<script id="steeple-role-bootstrap" type="application/json">` is the wire's `JobDetail`
   (`GET /api/v1/jobs/{slug}`), so the app does not ask for the role again.
 - Text an employer typed, or an import read from another site, is HTML-encoded everywhere and
-  never made a link: an email address or a URL in a summary is printed as text.
+  never made a link: an email address or a URL in a summary is printed as text. There is one
+  exception, the employer's website (design §17, defect 13), printed only when it parses as an
+  absolute `http` or `https` address (the API refuses anything else; the renderer checks
+  again), HTML-encoded in `href`: the last line of the "About {employer}" block,
+  `<p class="js-role__site"><a href="…" rel="noopener nofollow">{host}</a></p>`, the host
+  without a leading `www.`. The block is drawn when the employer has `about` text or a website.
+- The "Statement of faith" fact (design §17.11). For a role that asks applicants to agree,
+  its `<dd>` is the value, then a native `<details>` that opens Steeple's statement under the
+  row without script; both labels are printed and the site's CSS shows one by
+  `details[open]`. Exactly, the app printing the same:
+  `<dd><span class="js-fact__value">Applicants must agree</span> <details class="js-statement"><summary><span class="js-statement__show">Read the statement</span><span class="js-statement__hide">Hide the statement</span></summary><blockquote class="js-quote">{JobStatement.Text, HTML-encoded}</blockquote><p class="js-statement__who">Steeple’s statement of faith. Every organization on Steeple agrees with it, and {Employer.Name, HTML-encoded} asks applicants to agree too.</p></details></dd>`
+  (the words since design §17.13, phase 19e; the closing line since §17.14, phase 19f, and
+  with a blank name it ends "…agrees with it."; `statementHTML(organization)` in the job site
+  prints the same, and browse `handoff` and apply `facts` compare them).
+  A role that does not ask prints "Not required", and one that did not say "Not stated"
+  (`is-none`), each a plain value with no `<details>`. The statement is not in the
+  `JobPosting` data or the bootstrap JSON (`jobs.md`, "The statement of faith").
+- The apply link says "Apply" and nothing under it explains it (design §17.3).
+- "Posted {date}" is a fact after "Closes" (the published day in the role's listing zone),
+  as in the app; the page's foot says nothing. A town and its state are joined by a
+  no-break space (`RoleText.TownState`) wherever they are printed together.
+- The page prints the app's panel for both layouts, so nothing above the fold moves when
+  the app takes over (`web-jobs.md`, Serving): `.js-role__top` holds the back link (on a
+  phone the name of the board the app shows cold, "Virginia, DC and Maryland" for a remote
+  role or one in VA, DC or MD and "United States" otherwise; "Close" on desktop; to `/`),
+  the title, the employer line, then Apply
+  and a share button ("Copy link"); the facts follow directly. Under the facts, the phone's
+  row: a second share button, "Share" as the app names it on a phone, and for a placed role
+  that is not remote `<a class="js-textbtn js-near" href="/?at=near:town:{town key}&around={slug}&view=map">Show on the map</a>`
+  beside it (design §17.11); then `.js-stick` with the phone's pinned Apply. The job site's
+  CSS hides what the layout showing does not draw. The share buttons do nothing before the
+  script loads.
+- The summary's paragraphs, headings and lists follow `jobs.md`, "The description's lists".
 
 **`JobPosting`.** One JSON-LD block. Google's documentation
 (<https://developers.google.com/search/docs/appearance/structured-data/job-posting>) was read on
@@ -345,9 +386,10 @@ and `title`; and as recommended: `applicantLocationRequirements`, `baseSalary`, 
 | Property | What is written |
 |---|---|
 | `title` | the role's title alone |
-| `description` | HTML of `<p>`, `<ul>` and `<li>` only: the summary (the one description), then the hours note; employer text encoded inside it |
+| `description` | HTML of `<p>`, `<h3>`, `<ul>` and `<li>` only: the summary (the one description), then the hours note unless it only repeats the hours a week; employer text encoded inside it |
 | `datePosted` | `PublishedAtUtc`, UTC |
 | `validThrough` | the stored `ExpiresAtUtc`: every role leaves the board then and its address answers 404 |
+| `workHours` | only when the role states hours a week and is not full-time: `"20 hours a week"` (`"1 hour a week"` for one) |
 | `employmentType` | `fullTime` `FULL_TIME`, `partTime` and `bivocational` `PART_TIME`, `interim` `TEMPORARY`, `contract` `CONTRACTOR`, anything else `OTHER` |
 | `hiringOrganization` | `Organization` with `name`; `sameAs` only when the website is an absolute http(s) address |
 | `jobLocation` | `Place` with a `PostalAddress` of town, state and `addressCountry: US` (placed roles only; the board is US-only) |

@@ -31,6 +31,48 @@ a BuildKit secret, not an image argument or environment layer. The key is still 
 browser bundle by design. If only the site key changes, rebuild the web image without cache because
 BuildKit does not invalidate a build step when secret contents change.
 
+## Turnstile on the job board: what has been proven locally
+
+Phase 19g ran the job board with Turnstile enabled at both ends on Cloudflare's test keys,
+through the production image (nginx, its content policy, the production bundle) and the dev
+server, at 1440 × 900 and 390 × 844 (`src/Steeple.Jobs.Web/tools/botcheck-test.mjs`, how to
+repeat it in that folder's `tools/HARNESS.md`, The bot check). Every page that loads the
+widget did so with no content-policy violation and no console error; sign-in, import, publish
+and apply each carried a widget token that the API verified with Cloudflare (a request with no
+token is refused `403 turnstile_failed`); under the failing and spent-token secrets and the
+blocking site key each said "Couldn’t confirm you’re a person. Wait a moment and try again.",
+kept everything typed and chosen, and went through on the next try once the check passed, with
+a token the widget gave after the refused attempt.
+
+The run found and fixed three faults that only show with a site key: the sign-in panel's
+widget never answered (it was made while the panel was off the page, and Turnstile forgets
+such a widget), "Fill in" sent no token (the step's redraw replaced the widget first), and
+every widget pushed the button under it down by about 85 px when it arrived.
+
+The site expects a widget that draws itself: choose **Managed** (or Non-interactive) for the
+site key's widget mode. The page holds the widget's 65 px from the start so nothing moves. An
+Invisible-mode key works, but the first form on each page load closes that room once it has
+answered, moving the button up.
+
+### Checks only the owner can make in production
+
+The test keys accept any hostname and every token; the real ones do not. After deploying with
+`TURNSTILE_MODE=enabled`:
+
+1. In the Cloudflare dashboard, the widget's hostnames include the job board's and the venue
+   site's production domains, and its mode is Managed.
+2. Signed out on the job board, open a role and press Apply: the widget in the sign-in panel
+   shows a tick within a few seconds, on a phone and a computer. Press "Back to the role",
+   then Apply again: it shows a tick again.
+3. Sign in with Google or Apple, apply to a role with a note and a résumé, post a role
+   (try "Fill in this form from a link" with a real listing) and publish it. None may say
+   "Couldn’t confirm you’re a person". The API's log shows one `siteverify` call per request
+   and no "Turnstile siteverify call failed" warning.
+4. In the browser console on those pages: no content-policy violation naming
+   `challenges.cloudflare.com`.
+5. A wrong `TURNSTILE_SECRET_KEY` refuses every sign-in, application, import and publish
+   with that sentence. If step 3 fails that way, check the secret before anything else.
+
 ## Real Apple acceptance test
 
 This remains an owner-run test because it requires the Apple Developer account and a real Apple

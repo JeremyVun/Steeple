@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace Steeple.Api.Proxies.Jobs;
 
-/// <summary>EF adapter for applications to roles.</summary>
+/// <summary>EF adapter for applications to roles. The row lock is raw SQL, which EF cannot say.</summary>
 public sealed class EfJobApplicationRepository(SteepleDbContext db) : IJobApplicationRepository
 {
     private const string OnePerPersonIndex = "UX_job_applications_JobId_ApplicantUserId";
@@ -78,6 +78,39 @@ public sealed class EfJobApplicationRepository(SteepleDbContext db) : IJobApplic
                 ct);
 
     /// <inheritdoc />
+    public Task<bool> IsSenderAsync(Guid applicationId, Guid applicantUserId, CancellationToken ct = default) =>
+        db.JobApplications.AnyAsync(
+            application => application.Id == applicationId && application.ApplicantUserId == applicantUserId, ct);
+
+    /// <inheritdoc />
+    public async Task<JobApplication?> LockSentAsync(Guid applicationId, Guid applicantUserId, CancellationToken ct = default)
+    {
+        await LockAsync(applicationId, ct).ConfigureAwait(false);
+        return await db.JobApplications
+            .Include(application => application.Job!.Organization)
+            .Include(application => application.Job!.Place)
+            .FirstOrDefaultAsync(
+                application => application.Id == applicationId && application.ApplicantUserId == applicantUserId, ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<JobApplication?> LockReceivedAsync(
+        Guid applicationId, Guid jobId, Guid ownerUserId, CancellationToken ct = default)
+    {
+        await LockAsync(applicationId, ct).ConfigureAwait(false);
+        return await db.JobApplications
+            .FirstOrDefaultAsync(
+                application => application.Id == applicationId && application.JobId == jobId
+                    && application.Job!.Organization!.OwnerUserId == ownerUserId,
+                ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+
+    /// <inheritdoc />
     public Task<int> CloseOwnedJobsAsync(Guid ownerUserId, DateTimeOffset now, CancellationToken ct = default) =>
         db.Jobs
             .Where(job => job.Organization!.OwnerUserId == ownerUserId && job.Status == JobStatus.Open)
@@ -99,4 +132,9 @@ public sealed class EfJobApplicationRepository(SteepleDbContext db) : IJobApplic
     /// <inheritdoc />
     public Task DeleteAsync(IReadOnlyCollection<Guid> applicationIds, CancellationToken ct = default) =>
         db.JobApplications.Where(application => applicationIds.Contains(application.Id)).ExecuteDeleteAsync(ct);
+
+    // A change, a withdrawal and the owner's mark each wait here for the one before, then read what it left.
+    private Task LockAsync(Guid applicationId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM job_applications WHERE "Id" = {applicationId} FOR UPDATE""", ct);
 }

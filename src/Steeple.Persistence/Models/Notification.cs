@@ -21,6 +21,12 @@ public class Notification
     /// <summary>Creation timestamp (UTC).</summary>
     public DateTimeOffset CreatedAtUtc { get; set; }
 
+    /// <summary>
+    /// The account the row names other than its recipient, so deleting that account deletes the
+    /// row. Never sent to a client.
+    /// </summary>
+    public Guid? NamedUserId { get; set; }
+
     /// <summary>When the recipient read this notification; null while unread.</summary>
     public DateTimeOffset? ReadAtUtc { get; set; }
 

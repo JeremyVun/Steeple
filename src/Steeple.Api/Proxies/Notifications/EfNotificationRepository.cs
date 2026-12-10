@@ -133,6 +133,42 @@ public class EfNotificationRepository : INotificationRepository
     }
 
     /// <inheritdoc />
+    public async Task DeleteInvolvingAsync(NotificationType type, Guid userId, CancellationToken ct = default)
+    {
+        var kind = (int)type;
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            WITH gone AS (
+                DELETE FROM notifications
+                WHERE "Type" = {kind} AND ("UserId" = {userId} OR "NamedUserId" = {userId})
+                RETURNING "Id"
+            )
+            DELETE FROM notification_outbox
+            WHERE "Kind" = {kind}
+              AND "PayloadJson" ->> 'notificationId' IN (SELECT "Id"::text FROM gone)
+            """,
+            ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteEmailsAboutAsync(
+        NotificationType kind, IReadOnlyCollection<Guid> aboutIds, CancellationToken ct = default)
+    {
+        if (aboutIds.Count == 0)
+        {
+            return;
+        }
+
+        var wanted = aboutIds.Select(id => id.ToString()).ToArray();
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            DELETE FROM notification_outbox
+            WHERE "Kind" = {(int)kind} AND "PayloadJson" ->> 'aboutId' = ANY({wanted})
+            """,
+            ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task MarkReadAsync(Guid userId, IReadOnlyList<Guid> ids, CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;

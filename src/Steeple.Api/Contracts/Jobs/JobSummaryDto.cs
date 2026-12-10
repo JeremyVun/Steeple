@@ -1,6 +1,7 @@
 namespace Steeple.Api.Contracts.Jobs;
 
 /// <summary>A role as one row of the board, with every field the page filters on.</summary>
+/// <param name="HoursPerWeek">1 to 80, or null when not stated; always null for a full-time role.</param>
 /// <param name="Place">Null only for a remote role with no head-office town.</param>
 /// <param name="Pay">Null when the role states no figure.</param>
 /// <param name="Housing">Null when the employer did not say.</param>
@@ -13,6 +14,7 @@ public record JobSummaryDto(
     string RoleType,
     string Employment,
     string? HoursNote,
+    int? HoursPerWeek,
     JobPlaceDto? Place,
     bool IsRemote,
     JobPayDto? Pay,

@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Steeple.Persistence.Configurations;
-/// <summary>EF mapping for <see cref="JobApplication"/> (mirrors 027-jobs.sql column-for-column).</summary>
+/// <summary>EF mapping for <see cref="JobApplication"/> (mirrors 027-jobs.sql, 030 and 031 column-for-column).</summary>
 public class JobApplicationConfiguration : IEntityTypeConfiguration<JobApplication>
 {
     /// <inheritdoc />
@@ -19,6 +19,8 @@ public class JobApplicationConfiguration : IEntityTypeConfiguration<JobApplicati
         builder.Property(a => a.ResumeFileName).IsRequired().HasMaxLength(200);
         builder.Property(a => a.ResumeContentType).IsRequired().HasMaxLength(100);
         builder.Property(a => a.Extra).IsRequired().HasColumnType("jsonb").HasDefaultValueSql("'{}'");
+        builder.Property(a => a.StatementVersion).HasMaxLength(50);
+        builder.Property(a => a.Status).HasConversion<int>().HasDefaultValue(JobApplicationStatus.New);
 
         builder.HasIndex(a => new { a.JobId, a.ApplicantUserId })
             .IsUnique()

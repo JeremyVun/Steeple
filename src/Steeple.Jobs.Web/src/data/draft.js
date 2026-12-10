@@ -6,13 +6,16 @@
 // profile, so sessionStorage may hold it (design §9): a reload, or a phone
 // that drops the tab, does not lose the role.
 
-import { payLong, today } from './vocab.js';
+import { payLong } from './vocab.js';
 
 // The steps' form replaced the one-page form on 22 November 2026; a draft kept
-// by the old form is not read into the new one.
-const KEYS = { new: 'steeple-jobs-draft-2', edit: 'steeple-jobs-edit-2' };
+// by the old form is not read into the new one. Each posted role's edit is kept
+// under its own key, so opening another role's edit leaves this one's alone.
+const NEW_KEY = 'steeple-jobs-draft-2';
+const EDIT_KEY = 'steeple-jobs-edit-2:';
+const keyOf = (kind, editId) => (kind === 'edit' ? EDIT_KEY + editId : NEW_KEY);
 
-/** The steps after Start, in order, with the name each is shown by (design §16.1). */
+/** The steps, in order, with the name each is shown by (design §16.1, §17.5). */
 export const STEPS = [
   ['organization', 'Organization'],
   ['role', 'The role'],
@@ -25,7 +28,7 @@ export const STEPS = [
 const STEP_OF = {
   employer: 'organization', kind: 'organization', tradition: 'organization', website: 'organization', about: 'organization',
   confirm: 'organization',
-  title: 'role', roleType: 'role', employment: 'role', hoursNote: 'role', city: 'role', state: 'role',
+  title: 'role', roleType: 'role', employment: 'role', hours: 'role', hoursNote: 'role', city: 'role', state: 'role',
   pay: 'pay', closes: 'pay',
   summary: 'description',
 };
@@ -40,6 +43,7 @@ const FIELD_OF = {
   title: 'title',
   roleType: 'roleType',
   employment: 'employment',
+  hoursPerWeek: 'hours',
   hoursNote: 'hoursNote',
   'place.town': 'city',
   'place.state': 'state',
@@ -53,15 +57,27 @@ export const FIELD_ORDER = Object.keys(STEP_OF);
 
 export const stepOf = (field) => STEP_OF[field] ?? null;
 
+/** The longest text the API stores for each field (docs/contracts/jobs.md). No box cuts what is typed; the step says how far over it is. */
+export const LIMITS = { employer: 200, tradition: 80, website: 300, about: 1500, title: 160, city: 120, summary: 10000 };
+
+const count = (n) => n.toLocaleString('en-US');
+
+/** What a field says while its text is longer than the API stores, or ''. */
+export function overLimit(field, value) {
+  const limit = LIMITS[field];
+  const over = limit ? text(value).length - limit : 0;
+  return over > 0 ? count(over) + (over === 1 ? ' character' : ' characters') + ' over the limit of ' + count(limit) + '.' : '';
+}
+
 const text = (value) => String(value ?? '').trim();
 const orNull = (value) => text(value) || null;
 
 function empty() {
   return {
     pick: null, employer: '', kind: '', tradition: '', website: '', about: '', confirmed: false,
-    title: '', roleType: '', employment: 'fullTime', hoursNote: '', city: '', state: '', remote: false,
-    payMin: '', payMax: '', payPeriod: 'year', payText: null, housing: false, closes: '', sof: true,
-    summary: '', host: null, sourceUrl: null, extra: {}, typeGuessed: false,
+    title: '', roleType: '', employment: '', hours: '', hoursNote: '', city: '', state: '', remote: false,
+    payMin: '', payMax: '', payPeriod: 'year', payText: null, housing: false, closes: '', closesOnDate: false, sof: false,
+    summary: '', host: null, sourceUrl: null, extra: {}, typeGuessed: false, kindGuessed: false, stateGuessed: false,
   };
 }
 
@@ -84,14 +100,35 @@ export function useOrganization(draft, org, last) {
   Object.assign(draft, {
     employer: org.name, kind: org.kind ?? '', tradition: org.tradition ?? '', website: org.website ?? '', about: org.about ?? '',
   });
-  if (last?.place && !text(draft.city) && !draft.state) {
-    Object.assign(draft, { city: last.place.town ?? '', state: last.place.state ?? '' });
+  if (last?.place && !text(draft.city) && (!draft.state || draft.stateGuessed)) {
+    Object.assign(draft, { city: last.place.town ?? '', state: last.place.state ?? '', stateGuessed: false });
   }
   return draft;
 }
 
+/** The organization's own fields, which the person may change in a role and which are otherwise read from the account when it is sent. */
+export const ORG_FIELDS = ['kind', 'tradition', 'website', 'about'];
+
+export const orgOf = (draft) => Object.fromEntries(ORG_FIELDS.map((key) => [key, draft[key]]));
+
 function hostOf(url) {
   return String(url ?? '').replace(/^https?:\/\//, '').split(/[/?#]/)[0].replace(/^www\./, '') || null;
+}
+
+/** A website as the API reads it: text with no scheme is an https address. */
+export const webLink = (typed) => {
+  const t = text(typed);
+  return !t || t.indexOf('://') !== -1 ? t : 'https://' + t;
+};
+
+/** An http or https address with a dotted host, as the API takes for a website. */
+export function looksLikeLink(link) {
+  try {
+    const url = new URL(link);
+    return /^https?:$/.test(url.protocol) && url.hostname.indexOf('.') > 0;
+  } catch {
+    return false;
+  }
 }
 
 const figure = (n) => (n == null ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }));
@@ -107,7 +144,8 @@ export function draftFromImport(answer, url) {
     website: org.website ?? '',
     title: answer.title ?? '',
     roleType: answer.roleType ?? '',
-    employment: answer.employment ?? 'fullTime',
+    employment: answer.employment ?? '',
+    hours: answer.hoursPerWeek == null ? '' : String(answer.hoursPerWeek),
     remote: answer.isRemote === true,
     city: answer.place?.town ?? '',
     state: answer.place?.state ?? '',
@@ -115,6 +153,7 @@ export function draftFromImport(answer, url) {
     payMax: figure(answer.pay?.max),
     payPeriod: answer.pay?.period ?? usualPeriod(answer.employment ?? 'fullTime'),
     closes: answer.closingDate ?? '',
+    closesOnDate: !!answer.closingDate,
     summary: answer.summary ?? '',
     sourceUrl: answer.sourceUrl ?? null,
     host: hostOf(answer.sourceUrl ?? url),
@@ -135,6 +174,7 @@ export function draftFromJob(job) {
     title: job.title ?? '',
     roleType: job.roleType ?? '',
     employment: job.employment ?? 'fullTime',
+    hours: job.hoursPerWeek == null ? '' : String(job.hoursPerWeek),
     hoursNote: job.hoursNote ?? '',
     remote: job.isRemote === true,
     city: job.place?.town ?? '',
@@ -145,6 +185,7 @@ export function draftFromJob(job) {
     payText: job.pay?.text ?? null,
     housing: job.housing === true,
     closes: job.closingDate ?? '',
+    closesOnDate: !!job.closingDate,
     sof: job.statementOfFaith === true,
     summary: job.summary ?? '',
     sourceUrl: job.sourceUrl ?? null,
@@ -191,6 +232,23 @@ const ROLE_GUESSES = [
   ['operations', /\b(?:operations|facilit|custodian|sexton|maintenance|groundskeeper)/],
 ];
 
+const KIND_GUESSES = [
+  ['seminaryCollege', /\b(?:seminary|college|university|bible institute)\b/],
+  ['schoolK6', /\belementary\b/],
+  ['school712', /\b(?:high school|middle school|secondary)\b/],
+  ['schoolK12', /\b(?:school|academy)\b/],
+  ['missionBoard', /\bmissions?\b/],
+  ['denomination', /\b(?:diocese|synod|presbytery|conference|convention|association of churches)\b/],
+  ['church', /\b(?:church|chapel|parish|cathedral|fellowship|congregation|tabernacle|assembly)\b/],
+];
+
+/** The kind of organization a name most likely is ("… Church", "… Christian School", "… Seminary"), or ''. */
+export function guessKind(name) {
+  const t = text(name).toLowerCase();
+  const hit = t && KIND_GUESSES.find(([, words]) => words.test(t));
+  return hit ? hit[0] : '';
+}
+
 /** The kind of role a title most likely is, or '' (the API's RoleTypeGuess, which reads imported titles the same way). */
 export function guessRoleType(title) {
   const t = text(title).toLowerCase();
@@ -199,58 +257,119 @@ export function guessRoleType(title) {
   return hit ? hit[0] : '';
 }
 
+/** Whether the role step asks for hours a week: only once an employment other than Full-time is chosen. */
+export const asksHours = (draft) => !!draft.employment && draft.employment !== 'fullTime';
+
+const HOURS = /^\d{1,2}$/;
+
+/** The hours a week the role is sent with: none for Full-time, and none until a whole number is typed. */
+export function hoursOf(draft) {
+  const typed = text(draft.hours);
+  return asksHours(draft) && HOURS.test(typed) ? Number(typed) : null;
+}
+
+/** The closing date the role is sent with: a date kept while "Open until filled" is chosen is not one. */
+export const closingOf = (draft) => (draft.closesOnDate ? draft.closes || '' : '');
+
 /** The role as `POST /jobs` and `PATCH /jobs/{id}` take it. */
 export function requestBody(draft) {
   const town = text(draft.city);
+  const closing = closingOf(draft);
   return {
     title: text(draft.title),
     organization: {
       name: text(draft.employer), kind: draft.kind || null, tradition: orNull(draft.tradition),
-      website: orNull(draft.website), about: orNull(draft.about),
+      website: orNull(webLink(draft.website)), about: orNull(draft.about),
     },
     roleType: draft.roleType || null,
     employment: draft.employment || null,
-    hoursNote: draft.employment === 'fullTime' ? null : orNull(draft.hoursNote),
+    hoursNote: orNull(draft.hoursNote),
+    hoursPerWeek: hoursOf(draft),
     isRemote: draft.remote === true,
     place: town || draft.state ? { town, state: draft.state } : null,
     pay: payOf(draft),
     housing: draft.housing ? true : null,
     statementOfFaith: draft.sof === true,
-    closingDate: draft.closes || null,
-    noClosingDate: !draft.closes,
+    closingDate: closing || null,
+    noClosingDate: !closing,
     summary: text(draft.summary),
     sourceUrl: draft.sourceUrl ?? null,
     extra: draft.extra ?? {},
   };
 }
 
-function addDays(iso, days) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const at = new Date(y, m - 1, d + days);
-  const pad = (n) => (n < 10 ? '0' : '') + n;
-  return at.getFullYear() + '-' + pad(at.getMonth() + 1) + '-' + pad(at.getDate());
+const SENT_WHOLE = ['title', 'organization', 'roleType', 'employment', 'isRemote', 'place', 'housing', 'summary'];
+
+/**
+ * What `PATCH /jobs/{id}` is sent for an edit: only what the person changed from
+ * `was`, the role as the server had it. A field the form cannot show (the hours
+ * note, the pay wording, a closing date or statement of faith nobody stated)
+ * is therefore never rewritten by saving something else.
+ * @param {object} draft
+ * @param {object} was  `draftFromJob` of the stored role
+ */
+export function changes(draft, was, { rename = false } = {}) {
+  const now = requestBody(draft);
+  const stored = requestBody(was);
+  const same = (key) => JSON.stringify(now[key]) === JSON.stringify(stored[key]);
+  const out = {};
+  SENT_WHOLE.forEach((key) => { if (!same(key)) out[key] = now[key]; });
+  // An edit keeps the employer's name as stored; only a role a lost publish made under a name since corrected is renamed (jobs.md, C2).
+  if (out.organization && !rename) out.organization.name = stored.organization.name;
+  if (now.hoursPerWeek !== stored.hoursPerWeek) out.hoursPerWeek = now.hoursPerWeek;
+  // The employer's own pay wording described the old figures.
+  if (!same('pay')) out.pay = now.pay && { ...now.pay, text: null };
+  if (!same('statementOfFaith')) out.statementOfFaith = now.statementOfFaith;
+  if (closingOf(draft) !== closingOf(was)) Object.assign(out, { closingDate: now.closingDate, noClosingDate: now.noClosingDate });
+  return out;
 }
 
-/** The last day a closing date may be (docs/contracts/jobs.md: not more than 366 days ahead). */
-export const latestClosing = () => addDays(today(), 366);
+/** A role as the form holds it, taken apart from the one it was copied from. */
+export const copyOf = (draft) => JSON.parse(JSON.stringify(draft));
+
+function addDays(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+const dayIn = (zone, now) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
+
+/** The first day a closing date may be: today in New York, where the API judges closing dates, wherever the browser is. */
+export const earliestClosing = (now = Date.now()) => dayIn('America/New_York', now);
+
+/** The last day a closing date may be: 366 days after today in UTC, as the API counts it (docs/contracts/jobs.md). */
+export const latestClosing = (now = Date.now()) => addDays(dayIn('UTC', now), 366);
+
+/** Why a closing date a person has chosen cannot be taken, or ''. Editing and reopening ask the same of it. */
+export function closingProblem(iso, now = Date.now()) {
+  return datePassed(iso, now) ? 'Choose a closing date that hasn’t passed.' : iso && iso > latestClosing(now) ? 'Choose a closing date within a year.' : '';
+}
 
 /**
  * What one step still needs, by form field, in the API's words where it has
  * them. The API checks the same and is the authority.
  * @param {string} step
- * @param {{statement?: boolean}} ask  whether the organization must confirm the statement
+ * @param {{statement?: boolean, closes?: string}} ask  whether the organization must confirm the statement,
+ *   and the closing date a posted role already has, which is not judged again (an expired role can be edited)
  */
 export function problems(draft, step, ask = {}) {
   const out = {};
   const need = (field, sentence) => { out[field] = sentence; };
+  Object.keys(LIMITS).forEach((field) => {
+    const over = STEP_OF[field] === step ? overLimit(field, draft[field]) : '';
+    if (over) need(field, over);
+  });
   if (step === 'organization') {
-    if (!text(draft.employer)) need('employer', 'Name the organization.');
+    if (!text(draft.employer)) need('employer', 'Enter the organization name.');
     if (!draft.kind) need('kind', 'Choose a kind of organization from the list.');
-    if (ask.statement && !draft.confirmed) need('confirm', 'Confirm the statement to go on.');
+    if (text(draft.website) && !out.website && !looksLikeLink(webLink(draft.website))) need('website', 'Enter a web address, for example https://example.org.');
+    if (ask.statement && !draft.confirmed) need('confirm', 'Confirm the statement of faith to continue.');
   } else if (step === 'role') {
     if (!text(draft.title)) need('title', 'Give the role a title.');
     if (!draft.roleType) need('roleType', 'Choose a kind of role from the list.');
-    if (!draft.employment) need('employment', 'Choose the hours.');
+    if (!draft.employment) need('employment', 'Choose an employment type.');
+    const hours = text(draft.hours);
+    if (asksHours(draft) && hours && !(HOURS.test(hours) && Number(hours) >= 1 && Number(hours) <= 80)) need('hours', 'Enter a whole number from 1 to 80.');
     if (!(draft.remote && !text(draft.city) && !draft.state)) {
       if (!text(draft.city)) need('city', 'Enter the town.');
       if (!draft.state) need('state', 'Choose the state.');
@@ -258,16 +377,18 @@ export function problems(draft, step, ask = {}) {
   } else if (step === 'pay') {
     const pay = payOf(draft);
     const range = pay && SENSIBLE[pay.period];
-    if (pay && !text(draft.payMin)) need('pay', 'Enter the lowest pay as well, or leave both empty.');
+    if (pay && !text(draft.payMin)) need('pay', 'Enter the lowest pay as well, or leave both blank.');
     else if (pay && (!(pay.min > 0) || (text(draft.payMax) && Number.isNaN(figureOf(draft.payMax))))) {
-      need('pay', 'Enter the pay as figures only, for example 25 or 60,000.');
+      need('pay', 'Enter numbers only, for example 25 or 60,000.');
     }
-    else if (pay && text(draft.payMax) && figureOf(draft.payMax) < pay.min) need('pay', 'The highest figure can’t be lower than the lowest.');
+    else if (pay && text(draft.payMax) && figureOf(draft.payMax) < pay.min) need('pay', 'The highest pay can’t be less than the lowest.');
     else if (range && (pay.min < range[0] || pay.min > range[1])) {
-      need('pay', 'That reads “' + payLong(pay) + '”. Choose how often it is paid, or check the figures.');
+      need('pay', 'That reads “' + payLong(pay) + '”. Check the pay period or the amount.');
     }
-    if (datePassed(draft.closes)) need('closes', 'Choose a closing date that hasn’t passed.');
-    else if (draft.closes && draft.closes > latestClosing()) need('closes', 'Choose a closing date within a year.');
+    if (draft.closesOnDate) {
+      const closing = !draft.closes ? 'Choose a date.' : draft.closes === ask.closes ? '' : closingProblem(draft.closes);
+      if (closing) need('closes', closing);
+    }
   } else if (step === 'description') {
     if (!text(draft.summary)) need('summary', 'Describe the role.');
   }
@@ -293,47 +414,36 @@ export function fieldErrors(problem) {
   return out;
 }
 
-/** "01/15/2027", "1-15-2027" or "January 15, 2027" as yyyy-MM-dd, or null. */
-export function parseDate(typed) {
-  const t = text(typed);
-  const pad = (n) => (n < 10 ? '0' : '') + n;
-  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t);
-  if (m) {
-    const month = Number(m[1]);
-    const day = Number(m[2]);
-    const made = new Date(Number(m[3]), month - 1, day);
-    return made.getMonth() === month - 1 && made.getDate() === day ? m[3] + '-' + pad(month) + '-' + pad(day) : null;
-  }
-  const d = new Date(t + ' 12:00');
-  if (!t || Number.isNaN(d.getTime())) return null;
-  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-}
+export const datePassed = (iso, now = Date.now()) => !!iso && iso < earliestClosing(now);
 
-export const datePassed = (iso) => !!iso && iso < today();
+/* The answers a person can lose by replacing the draft, as one comparable string. */
+const ANSWERS = ['pick', 'employer', 'kind', 'tradition', 'website', 'about', 'confirmed', 'title', 'roleType', 'employment', 'hours', 'city', 'state',
+  'remote', 'payMin', 'payMax', 'payPeriod', 'housing', 'closes', 'closesOnDate', 'sof', 'summary'];
 
-/* "12/19/2026", the way a typed date box takes it. */
-export function dateTyped(iso) {
-  const p = String(iso ?? '').split('-');
-  return p.length === 3 ? p[1] + '/' + p[2] + '/' + p[0] : '';
-}
+export const answersOf = (draft) => JSON.stringify(ANSWERS.map((key) => (typeof draft[key] === 'string' ? draft[key].trim() : draft[key])));
 
 /**
  * Keep what is being written. `kind` is 'new' for a role not yet published and
- * 'edit' for changes to one that is; the two never overwrite each other.
+ * 'edit' for changes to one that is, kept by the role's id (`post.editId`); none
+ * overwrites another. Each is stamped with the id of the account that wrote it
+ * (`owner`), so it is only ever handed back to that account.
  */
 export function save(kind, post) {
   try {
-    window.sessionStorage.setItem(KEYS[kind], JSON.stringify({
+    window.sessionStorage.setItem(keyOf(kind, post.editId), JSON.stringify({
       mode: post.mode, step: post.step, url: post.url ?? '', draft: post.draft, editId: post.editId ?? null,
-      attempt: post.attempt ?? null, seen: post.seen ?? [],
+      attempt: post.attempt ?? null, seen: post.seen ?? [], base: post.base ?? null, orgBase: post.orgBase ?? null, roleShown: post.roleShown === true,
+      owner: post.owner ?? null, was: post.was ?? null, elsewhere: post.elsewhere === true,
     }));
   } catch { /* a full or closed store only costs the convenience */ }
 }
 
-export function restore(kind) {
+function read(key) {
   try {
-    const held = JSON.parse(window.sessionStorage.getItem(KEYS[kind]) ?? 'null');
+    const held = JSON.parse(window.sessionStorage.getItem(key) ?? 'null');
     if (!held || typeof held.draft !== 'object' || !held.draft) return null;
+    // Kept before the closing date was a choice, a date meant "On a date".
+    if (held.draft.closesOnDate === undefined) held.draft.closesOnDate = !!held.draft.closes;
     held.draft = Object.assign(empty(), held.draft);
     return held;
   } catch {
@@ -341,6 +451,37 @@ export function restore(kind) {
   }
 }
 
-export function forget(kind) {
-  try { window.sessionStorage.removeItem(KEYS[kind]); } catch { /* nothing was kept */ }
+/** The new role kept in this tab, or the kept changes to the posted role `editId`; null when there is none. */
+export const restore = (kind, editId) => read(keyOf(kind, editId));
+
+function heldKeys() {
+  try {
+    return Object.keys(window.sessionStorage).filter((key) => key === NEW_KEY || key.startsWith(EDIT_KEY));
+  } catch {
+    return [];
+  }
+}
+
+/** Every posted role's kept changes. */
+export const edits = () => heldKeys().filter((key) => key !== NEW_KEY).map(read).filter(Boolean);
+
+function drop(key) {
+  try { window.sessionStorage.removeItem(key); } catch { /* nothing was kept */ }
+}
+
+export function forget(kind, editId) {
+  drop(keyOf(kind, editId));
+}
+
+/** Drop every role kept in this tab, new or edited. */
+export function forgetAll() {
+  heldKeys().forEach(drop);
+}
+
+/** Drop whatever another account left in this tab. */
+export function forgetOthers(owner) {
+  heldKeys().forEach((key) => {
+    const held = read(key);
+    if (held?.owner && held.owner !== owner) drop(key);
+  });
 }

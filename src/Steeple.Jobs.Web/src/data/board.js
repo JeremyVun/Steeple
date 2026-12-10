@@ -49,6 +49,7 @@ export function fromWire(row) {
     roleType: row.roleType,
     employment: row.employment,
     hoursNote: row.hoursNote ?? null,
+    hoursPerWeek: row.hoursPerWeek ?? null,
     city: place?.town ?? null,
     state: place?.state ?? null,
     lat: place?.lat ?? null,

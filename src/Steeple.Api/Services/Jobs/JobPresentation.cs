@@ -14,6 +14,7 @@ public static class JobPresentation
             RoleType: Token(job.RoleType),
             Employment: Token(job.Employment),
             HoursNote: job.HoursNote,
+            HoursPerWeek: job.HoursPerWeek,
             Place: job.Place is { } place
                 ? new JobPlaceDto(place.Town, place.State, place.Latitude, place.Longitude, place.AreaKey)
                 : null,
@@ -32,7 +33,7 @@ public static class JobPresentation
             ?? throw new InvalidOperationException("A role is presented with its organization loaded.");
         return new ListedJob(
             job.Slug, job.Title, organization.Name, organization.Kind, organization.Tradition, job.RoleType,
-            job.Employment, job.HoursNote,
+            job.Employment, job.HoursNote, job.HoursPerWeek,
             job.Place is { } place
                 ? new ListedJobPlace(place.Town, place.State, place.Latitude, place.Longitude, place.AreaKey)
                 : null,
@@ -53,6 +54,7 @@ public static class JobPresentation
             RoleType: Token(job.RoleType),
             Employment: Token(job.Employment),
             HoursNote: job.HoursNote,
+            HoursPerWeek: job.HoursPerWeek,
             Place: job.Place is { } place
                 ? new JobPlaceDto(place.Town, place.State, place.Latitude, place.Longitude, place.AreaKey)
                 : null,
@@ -81,6 +83,7 @@ public static class JobPresentation
             RoleType: role.RoleType,
             Employment: role.Employment,
             HoursNote: role.HoursNote,
+            HoursPerWeek: role.HoursPerWeek,
             Place: role.Place,
             IsRemote: role.IsRemote,
             Pay: role.Pay,
@@ -114,6 +117,7 @@ public static class JobPresentation
             RoleType: Token(job.RoleType),
             Employment: Token(job.Employment),
             HoursNote: job.HoursNote,
+            HoursPerWeek: job.HoursPerWeek,
             IsRemote: job.IsRemote,
             Place: job.Place is { } place ? new JobPlaceRequest(place.Town, place.State) : null,
             // Pay stored without a figure and period reads as not stated, so an edit starts from that.

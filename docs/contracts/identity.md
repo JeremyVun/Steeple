@@ -107,6 +107,12 @@ cookie and fetches its own profile; a tab hearing session-out drops memory witho
 refresh request. Retired `steeple-village-session` and `steeple-village-store:*` keys are purged at
 module boot and sign-out.
 
+The job board website keeps one exception, `steeple-jobs-signed-in` = `"1"` in localStorage
+(`src/Steeple.Jobs.Web/src/data/returning.js`): set when a session is held, removed at sign-out,
+expiry and any restore that ends with nobody. It says only that this browser may be signed in, so
+a reload can hold Apply in place until the session is restored; it never names the person and is
+never trusted for anything else (`web-jobs.md`, "Apply waits for a returning visitor").
+
 The web serializes all cookie-changing requests within a tab and, where available, across tabs
 with the origin-wide `steeple-village-session-cookie` Web Lock. Memory generation guards alone
 cannot discard a `Set-Cookie` header. The lock covers response handling and opaque announcements;
@@ -121,8 +127,9 @@ refresh clients and clients without the coordinator.
 ### `DELETE /api/v1/me` ✅ — account deletion (anonymize + revoke all sessions; Apple 5.1.1(v) requirement).
 Before the account is anonymized its job-board data is removed (`IJobAccountCleanup`, since
 2026-11-21): the roles it posted are closed, and every application it sent or its roles
-received is deleted with its résumé file. If a file cannot be deleted the request fails and
-the account is left as it was (`jobs.md` → Résumés).
+received is deleted with its résumé file, as is every withdrawal notice naming the account or
+sent to it (2026-12-10). If a file cannot be deleted the request fails and the account is left
+as it was (`jobs.md` → Résumés).
 ### `DELETE /api/v1/me/sessions` ✅ — revoke every session ("sign out everywhere"). Accepts
 either a bearer token or the refresh cookie, expires that cookie, and answers `401` only when
 neither credential is present.

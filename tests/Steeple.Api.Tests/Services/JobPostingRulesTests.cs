@@ -65,11 +65,35 @@ public class JobPostingRulesTests
         Assert.Single(errors[field]);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(81)]
+    [InlineData(-5)]
+    public void Read_HoursPerWeekOutsideOneToEighty_IsRefusedOnThatField(int hours)
+    {
+        var (draft, errors) = JobPostingRules.Read(Role() with { Employment = "partTime", HoursPerWeek = hours }, Now);
+
+        Assert.Null(draft);
+        Assert.Equal(["Enter a whole number from 1 to 80."], errors["hoursPerWeek"]);
+    }
+
+    [Fact]
+    public void Read_HoursPerWeek_IsKeptForEveryEmploymentButFullTime()
+    {
+        var (partTime, _) = JobPostingRules.Read(Role() with { Employment = "partTime", HoursPerWeek = 20 }, Now);
+        var (fullTime, _) = JobPostingRules.Read(Role() with { Employment = "fullTime", HoursPerWeek = 20 }, Now);
+        var (edge, _) = JobPostingRules.Read(Role() with { Employment = "contract", HoursPerWeek = 80 }, Now);
+
+        Assert.Equal((short?)20, partTime!.HoursPerWeek);
+        Assert.Null(fullTime!.HoursPerWeek);
+        Assert.Equal((short?)80, edge!.HoursPerWeek);
+    }
+
     [Fact]
     public void Read_NothingFilledIn_NamesEveryRequiredField()
     {
         var empty = new SaveJobRequest(
-            null, null, null, null, null, false, null, null, null, null, null, false, null, null, null);
+            null, null, null, null, null, null, false, null, null, null, null, null, false, null, null, null);
 
         var (_, errors) = JobPostingRules.Read(empty, Now);
 
@@ -253,6 +277,7 @@ public class JobPostingRulesTests
             RoleType: "youth",
             Employment: "fullTime",
             HoursNote: "Sundays and Wednesday evenings.",
+            HoursPerWeek: null,
             IsRemote: false,
             Place: new JobPlaceRequest("Leesburg", "VA"),
             Pay: null,

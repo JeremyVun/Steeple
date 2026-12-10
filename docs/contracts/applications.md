@@ -216,7 +216,7 @@ no background worker.
 applicationDeclined | bookingCancelled | renewalDue | ratingReceived | listingApproved |
 listingDeclined | counterOfferReceived | counterOfferAccepted | counterOfferDeclined |
 paymentFailed | occurrenceRefunded | bookingReceived | jobApplicationReceived |
-bookingReminder` (additive; `paymentFailed`/`occurrenceRefunded` go to the
+jobApplicationWithdrawn | bookingReminder` (additive; `paymentFailed`/`occurrenceRefunded` go to the
 organizer, `bookingReceived` is the host-side instant-booking notice, and
 `bookingReminder` is the reminder worker's nudge — payments payloads carry the
 booking display fields + `bookingId`, `occurrenceId?`, `amount?`, `currency?`,
@@ -241,6 +241,25 @@ applicantName, deepLink: "/posted/{jobId}/applications/{applicationId}"}`. It ne
 the note, the reply address or the résumé, and neither does its email (subject
 `New application: {jobTitle}`, button "Read the application"). The deep link is a job-site
 address; the venue site prints the row and has no screen behind it.
+For `jobApplicationWithdrawn` (2026-12-10, `jobs.md` → `DELETE /me/job-applications/{id}`;
+sent to the role's owner in the withdrawal's transaction, as an inbox row, push work and one
+email): `{jobId, jobTitle, employerName, applicantName, deepLink: "/posted/{jobId}/applications"}`.
+No `applicationId`: the application is gone, and the row is not deleted with it. The row keeps
+the applicant's account id in `notifications."NamedUserId"` (never on the wire), so deleting the
+applicant's account deletes the row with its email and push work; deleting the owner's account
+deletes it too (`jobs.md` → `DELETE /me/job-applications/{id}`). It never
+carries the note, the reply address or the résumé; its email is subject
+`Application withdrawn: {jobTitle}`, body "{applicantName} withdrew their application for
+{jobTitle} at {employerName}." then "Their note and résumé are no longer on Steeple.", CTA
+"See applications" (copy deck §0, Round 5).
+**Email-only kind `jobApplicationSent`** (2026-12-10, `jobs.md` → Applying): the applicant's
+confirmation that their job-board application went in. It is never an inbox row or a push, so
+it is not in the `type` list above, not a wire token (`tests/fixtures/wire-tokens.json` leaves
+it out) and never reaches a client. It is written through `IEmailOutbox.EnqueueAsync` (the
+dispatcher's email-only path) as one email `notification_outbox` row in the application's
+transaction, with the same CTA line every email gets ("See what you sent on Steeple",
+deep link `/role/{slug}`), `aboutId` = the application id in place of `notificationId`, and
+`notification_sent` with `channel: "email"`. Deleting the application deletes that row.
 `POST /api/v1/me/notifications/read` — `{ids: […]}` (at most 100 ids, matching the maximum
 inbox page; foreign/unknown ids ignored). More than 100 → `400 too_many_notification_ids`;
 the request body is capped at 8 KiB. FCM pushes

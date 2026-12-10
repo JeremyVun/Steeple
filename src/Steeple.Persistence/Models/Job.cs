@@ -20,6 +20,9 @@ public class Job
 
     public string? HoursNote { get; set; }
 
+    /// <summary>1 to 80; always null for a full-time role.</summary>
+    public short? HoursPerWeek { get; set; }
+
     /// <summary>Null only when <see cref="IsRemote"/>; a remote role may still name a head-office town.</summary>
     public Guid? PlaceId { get; set; }
 

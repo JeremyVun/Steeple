@@ -43,9 +43,7 @@ GROUPS.signout = async (t) => {
     t.ok(editing, `${frame}: the owner is shown the closed role for editing`);
     await s.settle(500);
     await s.goto('/posted');
-    await s.until('#js-sign-out', 'the account');
-    await s.press('#js-sign-out', { wait: 500 });
-    await s.until(() => document.getElementById('js').dataset.account === 'out', 'the page to say signed out');
+    await s.signOut();
 
     const kept = await s.page.evaluate(() => Object.keys(window.sessionStorage).map((key) => `${key}=${window.sessionStorage.getItem(key)}`).join('\n'));
     t.ok(!kept.includes(title), `${frame}: after signing out, the tab's storage holds none of the role that was being edited`, kept.slice(0, 120));
@@ -67,8 +65,9 @@ GROUPS.signout = async (t) => {
     const s = await open('desktop', '/posted', t);
     await s.signIn(email, 'Probe Writer');
     await s.goto('/post');
-    await s.until('#js-blank', 'the start of posting');
-    await s.press('#js-blank', { wait: 300 });
+    // The start step has gone (design §17.5); press its "blank role" only where it is still drawn.
+    await s.page.waitForFunction(() => document.getElementById('js-blank') || document.getElementById('js-f-employer'), { timeout: 10000 });
+    if (await s.exists('#js-blank')) await s.press('#js-blank', { wait: 300 });
     await s.until('#js-f-employer', 'the first step');
     await s.type('#js-f-employer', title);
     await s.settle(600);
@@ -76,11 +75,12 @@ GROUPS.signout = async (t) => {
     t.ok(before.includes(title), `${leaving}: the unpublished role is kept in the tab while it is written`);
     await s.goto('/posted');
     if (leaving === 'sign-out') {
-      await s.until('#js-sign-out', 'the account');
-      await s.press('#js-sign-out', { wait: 500 });
+      await s.accountMenu('signout');
+      // With a role half written the menu asks first (build plan, phase 18 second half).
+      t.eq(await s.text('#js-acct-ask'), 'You have a role you haven’t published. Sign out and discard it?', `${leaving}: the menu asks before it discards the role`);
+      await s.press('#js-acct-signout-yes', { wait: 300 });
     } else {
-      await s.until('#js-delete-account', 'the account');
-      await s.press('#js-delete-account');
+      await s.accountMenu('delete');
       await s.press('#js-delete-confirm', { wait: 400 });
       await s.until('#js-delete-done', 'the account to be deleted');
     }

@@ -75,13 +75,6 @@ function probe() {
       const tag = shown ? mapEl.querySelector('.js-mk.is-pinned .js-mk__tag') : null;
       return tag ? [].map.call(tag.children, (el) => el.textContent).join(' / ') : null;
     })(),
-    sendInView: (() => {
-      const menu = document.getElementById('js-send-menu');
-      if (!menu) return null;
-      const r = menu.getBoundingClientRect();
-      const clip = isPhone() ? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight } : sheetBox;
-      return r.left >= clip.left && r.right <= clip.right && r.top >= clip.top && r.bottom <= clip.bottom;
-    })(),
     rolePanelWidth: beside ? Math.round(sheetBox.width) : null,
     mapWidthInView: !shown ? null
       : Math.round(mapBox.right - (beside && !isStacked() ? sheetBox.right : mapBox.left)),
@@ -95,7 +88,6 @@ function probe() {
     focusMarks: shown ? mapView.keys('.js-mk.is-focus').join(' ') : '',
     listBands: listShown ? [].map.call(listEl.querySelectorAll('.js-band__name'), (el) => el.textContent) : [],
     listRows: listShown ? listEl.querySelectorAll('.js-row').length : 0,
-    listFoot: listShown && !!listEl.querySelector('.js-foot'),
     employerGroups: document.querySelectorAll('.js-group, .js-row--sub').length,
     hiddenRows: listEl.querySelectorAll('.js-row--quiet').length,
     hiddenMarks: shown ? mapView.count('.js-mk.is-hidden') : 0,

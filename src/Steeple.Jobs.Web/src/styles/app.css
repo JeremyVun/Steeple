@@ -17,8 +17,15 @@
   --dm-tile-filter: saturate(0.56) sepia(0.22) hue-rotate(-6deg) brightness(1.06) contrast(0.92);
   --dm-tile-opacity: 0.93;
   --gutter: 28px;
-  --col: clamp(430px, 37.8vw, 544px);
+  --col: clamp(360px, 30vw, 460px);
   --bar: 48px;
+  --band: 34px;
+  /* How far text fades as it passes under something pinned. Under a role's head a longer fade reads as half-visible text;
+     above Filters' foot it is a chip's height, so no chip shows sliced. */
+  --fade-under-head: 18px;
+  --fade-over-foot: 44px;
+  /* A field's edge, at 3:1 against paper and card (WCAG 1.4.11). */
+  --field-edge: color-mix(in srgb, var(--ink-faint) 60%, var(--line-strong));
 
   display: grid;
   grid-template-columns: var(--col) minmax(0, 1fr);
@@ -66,6 +73,11 @@
 .js :focus-visible {
   outline: 2px solid var(--sage-deep);
   outline-offset: 2px;
+}
+
+/* A heading or a line the page focuses so that a screen reader reads it is not a control. */
+.js :is(h1, h2, h3, p, div, section, dl)[tabindex='-1']:focus {
+  outline: none;
 }
 
 /* These run edge to edge inside a box that clips, so their ring is drawn inside. */
@@ -143,20 +155,13 @@
   color: var(--ink);
 }
 
-.js-navlink.is-current {
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 6px;
-}
-
 .js .js-navpost {
   margin-left: 8px;
 }
 
-.js .js-navpost.is-current {
-  border-color: var(--ink);
-  color: var(--ink);
+.js .js-navpost.is-away,
+.js .js-acct__signin.is-away {
+  visibility: hidden;
 }
 
 .js-mapwrap,
@@ -192,8 +197,9 @@
 /* An open role is a panel beside the list. The map stays where it was, in view
    to the right, and what sits over the map moves clear of the panel. */
 @media (min-width: 861px) {
+  /* The map gives the role its reading width and keeps the rest; the list does not move. */
   .js {
-    --rolew: clamp(360px, 30vw, 440px);
+    --rolew: clamp(400px, calc(100vw - var(--col) - 290px), 660px);
   }
 
   .js[data-kind='role'] .js-sheet {
@@ -211,10 +217,67 @@
     padding: 4px 28px 72px;
   }
 
-  /* The menu opens toward the list, inside the panel. */
-  .js[data-kind='role'] .js-menu {
+  .js[data-kind='role'] .js-pane:has(> .js-role > .js-role__top) {
+    padding-top: 0;
+  }
+
+  /* The role's head stays at the top of the panel while its text scrolls under it. */
+  .js[data-kind='role'] .js-role__top {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 -28px;
+    padding: 4px 28px 18px;
+    border-bottom: 1px solid transparent;
+    background: var(--sheet);
+  }
+
+  .js[data-kind='role'] .js-role__top.is-under {
+    border-bottom-color: var(--line);
+  }
+
+  /* Text passing under the rule shows no cut-off sliver: it is covered, then fades in. */
+  .js[data-kind='role'] .js-role__top.is-under::after {
+    content: '';
+    position: absolute;
+    top: calc(100% + 1px);
     right: 0;
-    left: auto;
+    left: 0;
+    height: var(--fade-under-head);
+    background: linear-gradient(var(--sheet) 8px, transparent);
+    pointer-events: none;
+  }
+
+  .js-role__acts {
+    margin-top: 18px;
+  }
+
+  .js-role__acts:has(.js-role__on) {
+    flex-wrap: nowrap;
+  }
+
+  .js .js-role__on {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 30rem;
+    margin-right: 6px;
+    font-family: var(--serif);
+    font-size: 19px;
+    line-height: 1.3;
+    color: var(--sage-deep);
+  }
+
+  .js-role__what {
+    margin-bottom: 22px;
+  }
+
+  /* The list's own column names the screen beside the sign-in panel. */
+  .js-page--signin > .js-h1 {
+    display: none;
+  }
+
+  .js[data-kind='role'] .js-role__cols {
+    margin-top: 2px;
   }
 
   .js[data-kind='role'] .js-mapover {
@@ -246,6 +309,7 @@
   align-items: center;
   justify-content: center;
   font-size: 14px;
+  line-height: normal;
   letter-spacing: 0;
   text-align: center;
 }
@@ -322,7 +386,7 @@
   width: 100%;
   min-height: 56px;
   padding: 6px 16px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius-input);
   background: var(--card);
   color: var(--ink);
@@ -342,12 +406,17 @@
   color: var(--terracotta-strong);
 }
 
+/* The region's name, which the box shows on arrival, stays on one line as the column narrows. */
 .js-where__label,
 .js-where__input {
   font-family: var(--serif);
-  font-size: 26px;
+  font-size: min(26px, calc((var(--col) - 117px) / 12.1));
   line-height: 1.15;
   color: var(--ink);
+}
+
+.js-where__label {
+  text-wrap: balance;
 }
 
 .js .js-where__input {
@@ -364,7 +433,7 @@
 /* The hint is one line that must be read whole, so it shrinks with the column. */
 .js-where__input::placeholder {
   color: var(--ink-faint);
-  opacity: 0.75;
+  opacity: 0.9;
   font-size: min(26px, calc((var(--col) - 124px) / 14.4));
 }
 
@@ -388,6 +457,12 @@
 
 .js .js-suggest {
   padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.js-suggest__list {
+  list-style: none;
 }
 
 .js-suggest__item {
@@ -425,6 +500,10 @@
   color: var(--ink-soft);
 }
 
+.js-suggest__none:empty {
+  padding: 0;
+}
+
 .js-controls {
   display: flex;
   align-items: center;
@@ -439,10 +518,16 @@
   font-size: 14px;
   line-height: 1.35;
   color: var(--ink);
+  text-wrap: balance;
 }
 
 .js-count__of {
   color: var(--ink-soft);
+}
+
+/* "of 38 in the United States" moves to the next line whole rather than break inside. */
+.js-count__to {
+  display: inline-block;
 }
 
 .js-count a {
@@ -683,6 +768,10 @@
   border-top: 1px solid var(--line);
 }
 
+.js .js-filters__foot #js-filters-done {
+  margin-left: auto;
+}
+
 .js-viewer {
   position: absolute;
   top: 0;
@@ -767,9 +856,14 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  height: 34px;
+  height: var(--band);
   border-bottom: 1px solid var(--line);
   background: var(--paper-deep);
+}
+
+/* A row the keyboard or a script scrolls to stops below its place's pinned heading, not under it. */
+.js-listwrap .js-row {
+  scroll-margin-top: var(--band);
 }
 
 .js-band {
@@ -836,11 +930,11 @@ button.js-band:hover .js-disc {
 .js-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 16px;
+  gap: 2px 12px;
   align-items: baseline;
   width: 100%;
   min-height: 44px;
-  padding: 10px var(--gutter) 11px;
+  padding: 8px var(--gutter) 9px;
   border: 0;
   background: none;
   color: var(--ink);
@@ -863,15 +957,17 @@ button.js-band:hover .js-disc {
   cursor: default;
 }
 
+/* Sized to the column as a phone's row is to its 358 px, so a title and its pay share a line where they do there. */
 .js-row__title {
   font-family: var(--serif);
-  font-size: 19px;
+  font-size: clamp(17px, calc((var(--col) - 2 * var(--gutter)) * 17 / 358), 19px);
   line-height: 1.25;
+  text-wrap: pretty;
 }
 
 .js-row__pay {
   font-family: var(--serif);
-  font-size: 16px;
+  font-size: clamp(14px, calc((var(--col) - 2 * var(--gutter)) * 14 / 358), 16px);
   line-height: 1.25;
   text-align: right;
   white-space: nowrap;
@@ -881,6 +977,20 @@ button.js-band:hover .js-disc {
   font-family: var(--sans);
   font-size: 13px;
   color: var(--ink-faint);
+}
+
+.js-row__tag {
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--sage-deep);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.js-row.is-applied .js-row__meta {
+  grid-column: 1;
 }
 
 .js-row__meta {
@@ -966,13 +1076,6 @@ button.js-band:hover .js-disc {
   color: var(--ink-faint);
 }
 
-.js .js-foot {
-  padding: 26px var(--gutter) 8px;
-  font-size: 14px;
-  color: var(--ink-soft);
-}
-
-.js-foot a,
 .js-mapnote a {
   color: var(--ink);
   text-underline-offset: 3px;
@@ -1246,6 +1349,19 @@ button.js-band:hover .js-disc {
   display: none;
 }
 
+.js[data-screen='posted'] .js-backrow--office {
+  display: block;
+  padding-top: 10px;
+}
+
+.js-backrow--office .js-back {
+  gap: 10px;
+}
+
+.js[data-screen='applied'] .js-backrow--office {
+  padding-top: 10px;
+}
+
 .js-back {
   display: inline-flex;
   align-items: center;
@@ -1258,6 +1374,7 @@ button.js-band:hover .js-disc {
   font-size: 14px;
   font-weight: 550;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -1285,7 +1402,7 @@ button.js-band:hover .js-disc {
   font-size: 38px;
   line-height: 1.1;
   letter-spacing: -0.012em;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 .js .js-role__who {
@@ -1293,62 +1410,32 @@ button.js-band:hover .js-disc {
   font-size: 16px;
   line-height: 1.4;
   color: var(--ink-soft);
-  text-wrap: balance;
+  text-wrap: wrap;
 }
 
-.js-role__side {
-  margin-top: 14px;
-}
-
-/* Where it is, and the one press to the roles near it. */
-.js-locator {
-  display: block;
-  width: 100%;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-input);
-  background: var(--card);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-
-.js-locator:hover {
-  border-color: var(--ink-faint);
-}
-
-.js-locator__text {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 1px 10px;
+/* "Show on the map": a button in the app, a link on the API's printed page, drawn alike. */
+.js .js-near {
+  display: inline-flex;
   align-items: center;
-  padding: 8px 14px 10px;
+  text-decoration: none;
 }
 
-.js-locator__text .js-ico-pin {
-  grid-row: 1 / 3;
-  color: var(--terracotta-strong);
-}
-
-.js-locator__town {
-  font-family: var(--serif);
-  font-size: 19px;
-  line-height: 1.25;
-}
-
-.js-locator__go {
-  font-size: 14px;
-  line-height: 1.35;
-  color: var(--ink-soft);
+.js .js-near:hover {
   text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
 }
 
-.js-locator:hover .js-locator__go {
-  color: var(--ink);
-  text-decoration-color: currentColor;
+/* The API's printed role carries both layouts' controls until the app draws its own panel (core/roleDocument.js). */
+@media (max-width: 860px) {
+  .js-sheet[data-key='printed-role'] .js-role__acts {
+    display: none;
+  }
+}
+
+@media (min-width: 861px) {
+  .js-sheet[data-key='printed-role'] .js-role__main > .js-act,
+  .js-sheet[data-key='printed-role'] .js-stick {
+    display: none;
+  }
 }
 
 .js .js-facts {
@@ -1388,8 +1475,91 @@ button.js-band:hover .js-disc {
   color: var(--ink-soft);
 }
 
+/* the statement, opened in place; printed the same by RoleDocumentRenderer */
+
+.js .js-quote {
+  margin: 0;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--terracotta-strong);
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.js details.js-statement {
+  margin: 0;
+}
+
+.js-statement > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  border-radius: 6px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+}
+
+.js-statement > summary::-webkit-details-marker {
+  display: none;
+}
+
+.js-statement > summary:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.js-statement[open] .js-statement__show,
+.js-statement:not([open]) .js-statement__hide {
+  display: none;
+}
+
+.js-statement[open] .js-quote {
+  margin: 6px 0 4px;
+}
+
+.js .js-statement__who {
+  margin: 8px 0 6px 19px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.js-fact .js-statement {
+  margin-bottom: -6px;
+}
+
+@supports selector(::details-content) {
+  .js-fact:has(> dd > .js-statement) > dd {
+    display: contents;
+  }
+
+  .js-fact .js-statement {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .js-fact .js-statement > summary {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .js-fact .js-statement::details-content {
+    grid-column: 1 / -1;
+  }
+}
+
 .js-act {
   margin-top: 24px;
+}
+
+.js-role__sent {
+  margin-top: 18px;
 }
 
 .js-act__row {
@@ -1399,67 +1569,10 @@ button.js-band:hover .js-disc {
   gap: 10px;
 }
 
-.js .js-act__next {
-  max-width: 34rem;
-  margin-top: 12px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--ink-soft);
-}
-
-.js-send {
-  position: relative;
-}
-
-.js-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 4;
-  width: 304px;
-  max-width: calc(100vw - 32px);
-  padding: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-input);
-  background: var(--card);
-  box-shadow: var(--shadow-sheet);
-  scroll-margin: 12px 0 88px;
-}
-
-.js-menu__item {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--ink);
-  font-size: 14px;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.js-menu__item:hover {
-  background: var(--paper-deep);
-}
-
-.js-menu__item.is-said,
-.js .js-pill--said.is-said {
-  background: var(--sage-tint);
-  color: var(--sage-deep);
-  font-weight: 550;
-}
-
 .js .js-pill--said.is-said {
   border-color: var(--sage);
-}
-
-/* What an email would carry, laid out to copy. Nothing leaves the page. */
-.js-menu__item[aria-expanded='true'] {
-  background: var(--paper-deep);
+  background: var(--sage-tint);
+  color: var(--sage-deep);
   font-weight: 550;
 }
 
@@ -1499,17 +1612,6 @@ button.js-band:hover .js-disc {
   overflow-wrap: anywhere;
 }
 
-.js-draft--reply .pill {
-  margin-top: 10px;
-}
-
-.js-draft--reply {
-  flex-basis: 100%;
-  max-width: 30rem;
-  margin: 4px 0 0;
-  padding-bottom: 12px;
-}
-
 .js-applied {
   padding: 13px 18px 15px;
   border-radius: var(--radius-input);
@@ -1528,6 +1630,21 @@ button.js-band:hover .js-disc {
   margin-top: 4px;
   font-size: 14px;
   line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.js .js-applied__note {
+  max-width: 36rem;
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.js .js-applied__file {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.4;
   color: var(--ink-soft);
 }
 
@@ -1574,14 +1691,20 @@ button.js-band:hover .js-disc {
   color: var(--ink-faint);
 }
 
+.js .js-role__body .js-role__site a {
+  color: var(--ink);
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.js .js-role__body .js-role__site a:hover {
+  text-decoration-color: currentColor;
+}
+
 .js .js-role__body .js-role__posted {
   margin-top: 34px;
   font-size: 14px;
   color: var(--ink-faint);
-}
-
-.js-stick {
-  display: none;
 }
 
 /* ── pages in the right pane: apply, post, sign, applications ─────────── */
@@ -1608,11 +1731,6 @@ button.js-band:hover .js-disc {
   font-size: 16px;
   line-height: 1.55;
   color: var(--ink-soft);
-}
-
-.js .js-lead--second {
-  margin-top: 36px;
-  color: var(--ink);
 }
 
 .js-page__row {
@@ -1702,30 +1820,6 @@ button.js-band:hover .js-disc {
   color: var(--ink-soft);
 }
 
-.js .js-note--slot {
-  min-height: 1.5em;
-}
-
-.js-notice {
-  margin-top: 22px;
-  padding: 13px 16px 14px;
-  border-radius: var(--radius-input);
-  background: var(--paper-deep);
-}
-
-.js .js-notice__say {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.js .js-notice__why {
-  margin-top: 4px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--ink-soft);
-}
-
 .js .js-label {
   display: block;
   margin: 24px 0 8px;
@@ -1744,7 +1838,7 @@ button.js-band:hover .js-disc {
   width: 100%;
   min-height: 48px;
   padding: 11px 14px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius-input);
   background: var(--card);
   color: var(--ink);
@@ -1754,7 +1848,7 @@ button.js-band:hover .js-disc {
 
 .js-input::placeholder {
   color: var(--ink-faint);
-  opacity: 0.8;
+  opacity: 0.9;
 }
 
 .js-input--note {
@@ -1769,13 +1863,26 @@ button.js-band:hover .js-disc {
   gap: 6px 12px;
 }
 
-.js .js-file .js-note {
-  margin-top: 0;
+.js-file__kinds {
+  font-size: 14px;
+  color: var(--ink-soft);
 }
 
 .js-file__name {
-  font-family: var(--serif);
-  font-size: 19px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.js-agree .js-check {
+  margin-top: 16px;
+}
+
+.js .js-apply__sent {
+  margin-top: 20px;
+}
+
+.js .js-apply__sent > :first-child {
+  margin-top: 0;
 }
 
 .js-submit {
@@ -1784,11 +1891,33 @@ button.js-band:hover .js-disc {
   border-top: 1px solid var(--line);
 }
 
-.js .js-privacy {
+.js .js-sees {
   max-width: 32rem;
-  margin-bottom: 14px;
   font-size: 14px;
   line-height: 1.5;
+}
+
+.js .js-sees__change {
+  margin: 0 0 0 -12px;
+}
+
+/* An email address stays on one line where it fits and breaks anywhere only where it cannot. */
+.js .js-addr {
+  display: inline-block;
+  max-width: 100%;
+  word-break: break-all;
+}
+
+.js-submit #js-send-application {
+  margin-top: 16px;
+}
+
+.js .js-h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+.js-page__row--go {
+  margin-top: 24px;
 }
 
 /* the left column when it is not the list of roles */
@@ -1820,10 +1949,6 @@ button.js-band:hover .js-disc {
   padding: 20px var(--gutter) 4px;
 }
 
-.js-prose--after {
-  padding-top: 18px;
-}
-
 .js .js-prose p {
   margin-bottom: 1em;
   font-size: 16px;
@@ -1831,17 +1956,8 @@ button.js-band:hover .js-disc {
   color: var(--ink-soft);
 }
 
-.js .js-prose--after p {
-  font-size: 14px;
-  line-height: 1.55;
-}
-
 .js-office__go {
   padding: 20px var(--gutter);
-}
-
-.js-office__go--quiet {
-  padding: 8px calc(var(--gutter) - 12px) 20px;
 }
 
 /* the role page while its employer is checking it */
@@ -1952,17 +2068,6 @@ button.js-band:hover .js-disc {
   cursor: pointer;
 }
 
-.js-sect__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.js-role__body .js-sect__head .js-h2 {
-  margin-top: 28px;
-}
-
 .js-sect--bare {
   display: flex;
   align-items: flex-start;
@@ -2039,31 +2144,12 @@ button.js-band:hover .js-disc {
   color: #fff;
 }
 
-.js-statement {
+.js-affirm {
   margin-top: 20px;
 }
 
-.js .js-statement__why {
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--ink-soft);
-}
-
-.js .js-statement__text {
-  margin: 10px 0 16px;
-  padding: 2px 0 2px 16px;
-  border-left: 3px solid var(--terracotta-strong);
-  font-family: var(--serif);
-  font-size: 20px;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
-.js .js-statement__note {
-  margin-top: 8px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-faint);
+.js .js-affirm .js-quote {
+  margin: 0 0 16px;
 }
 
 .js .js-sign__go {
@@ -2079,18 +2165,9 @@ button.js-band:hover .js-disc {
 
 .js-role--preview {
   max-width: 37.5rem;
-  padding-top: 20px;
+  padding-top: 4px;
 }
 
-.js .js-preview__say {
-  margin-bottom: 14px;
-  font-size: 14px;
-  color: var(--ink-faint);
-}
-
-.js-role--preview .js-facts {
-  margin-top: 24px;
-}
 
 .js-preview {
   margin-top: 18px;
@@ -2107,7 +2184,6 @@ button.js-band:hover .js-disc {
 /* applications */
 
 .js-inbox {
-  max-width: 41rem;
   padding-top: 20px;
 }
 
@@ -2118,8 +2194,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-app {
-  padding: 20px 0 22px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 0 22px;
 }
 
 .js-app__head {
@@ -2131,8 +2206,9 @@ button.js-band:hover .js-disc {
 
 .js .js-app__name {
   font-family: var(--serif);
-  font-size: 22px;
-  line-height: 1.25;
+  font-size: 26px;
+  line-height: 1.15;
+  text-wrap: balance;
 }
 
 .js .js-app__when {
@@ -2182,6 +2258,12 @@ button.js-band:hover .js-disc {
     background: var(--sheet);
   }
 
+  /* Posting's sign-in and Published are one colour to the foot of the screen. */
+  .js[data-screen='post'][data-pane='both'],
+  .js[data-screen='post'][data-pane='both'] .js-head {
+    background: var(--sheet);
+  }
+
   .js-long {
     display: none;
   }
@@ -2190,11 +2272,13 @@ button.js-band:hover .js-disc {
     display: inline;
   }
 
+  /* Its room is kept while it is still empty, as on the API's printed role page before the app draws it. */
   .js-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 4px;
+    min-height: calc(2px + var(--touch-target));
     padding: 2px 12px 0 16px;
   }
 
@@ -2275,6 +2359,11 @@ button.js-band:hover .js-disc {
 
   .js-controls {
     margin-top: 4px;
+  }
+
+  /* The open place list lies over the row of buttons under the box, not between them. */
+  .js-head:has(.js-where.is-open) :is(.js-controls, .js-active) {
+    visibility: hidden;
   }
 
   .js-count__of {
@@ -2393,8 +2482,13 @@ button.js-band:hover .js-disc {
   }
 
   .js-mapcard__rows {
-    max-height: 186px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: y proximity;
+  }
+
+  .js-mapcard__rows > * {
+    scroll-snap-align: start;
   }
 
   .js-mapcard__rows .js-row + .js-row {
@@ -2470,16 +2564,33 @@ button.js-band:hover .js-disc {
     background: var(--paper);
   }
 
+  /* As under the role's pinned head; the body starts below it, so nothing is faded at the top. */
+  .js-filters__head::after {
+    content: '';
+    position: absolute;
+    top: calc(100% + 1px);
+    right: 0;
+    left: 0;
+    height: var(--fade-under-head);
+    background: linear-gradient(var(--paper) 8px, transparent);
+    pointer-events: none;
+  }
+
   .js-filters__body {
     display: block;
     min-height: calc(100vh - 122px);
     min-height: calc(100dvh - 122px);
-    padding: 16px 16px 24px;
+    padding: var(--fade-under-head) 16px var(--fade-over-foot);
     overflow: visible;
   }
 
   .js-fg + .js-fg {
     margin-top: 20px;
+  }
+
+  /* A chip reached by Tab scrolls clear of the pinned head and foot. */
+  .js-filters {
+    scroll-padding: calc(56px + var(--fade-under-head)) 0 calc(72px + var(--fade-over-foot));
   }
 
   .js-filters__foot {
@@ -2488,6 +2599,18 @@ button.js-band:hover .js-disc {
     padding: 10px 16px 10px 4px;
     border-top-color: var(--line-strong);
     background: var(--paper);
+  }
+
+  /* As under the role's pinned head. */
+  .js-filters__foot::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 1px);
+    left: 0;
+    height: var(--fade-over-foot);
+    background: linear-gradient(transparent, var(--paper) calc(100% - 8px));
+    pointer-events: none;
   }
 
   .js-viewer {
@@ -2533,10 +2656,6 @@ button.js-band:hover .js-disc {
     margin-top: 8px;
   }
 
-  .js-locator__town {
-    font-size: 17px;
-  }
-
   .js .js-facts {
     margin-top: 16px;
   }
@@ -2555,18 +2674,9 @@ button.js-band:hover .js-disc {
     margin-top: 18px;
   }
 
-  .js-act .js-apply {
-    flex: 1;
-  }
-
   .js .js-act__row .pill {
     padding-right: 16px;
     padding-left: 16px;
-  }
-
-  .js-menu {
-    right: 0;
-    left: auto;
   }
 
   .js-role__body {
@@ -2577,20 +2687,20 @@ button.js-band:hover .js-disc {
     margin-top: 28px;
   }
 
-  /* The foot carries Apply only once the button above has scrolled away. */
+  /* Apply is pinned to the foot of the role from the moment it opens; the text ends clear of it. */
   .js-stick {
-    position: sticky;
+    position: fixed;
+    right: 0;
     bottom: 0;
-    display: block;
-    visibility: hidden;
-    margin: 28px -16px 0;
+    left: 0;
+    z-index: 5;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--sheet);
   }
 
-  .js-stick.is-shown {
-    visibility: visible;
+  .js-role:has(.js-stick) {
+    padding-bottom: 72px;
   }
 
   .js-page {
@@ -2629,35 +2739,6 @@ button.js-band:hover .js-disc {
   .js[data-screen='posted'] .js-listwrap,
   .js[data-screen='applied'] .js-listwrap {
     padding-bottom: 20px;
-  }
-
-  /* On a phone the paste box comes before the explanation. */
-  .js[data-screen='post'][data-step='start'] {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .js[data-screen='post'][data-step='start'] .js-left {
-    display: contents;
-  }
-
-  .js[data-screen='post'][data-step='start'] .js-head {
-    order: 1;
-    padding-bottom: 12px;
-  }
-
-  .js[data-screen='post'][data-step='start'] .js-right {
-    order: 2;
-  }
-
-  .js[data-screen='post'][data-step='start'] .js-listwrap {
-    order: 3;
-    flex: 1;
-    border-top: 1px solid var(--line);
-  }
-
-  .js[data-screen='post'][data-step='start'] .js-page {
-    padding-bottom: 28px;
   }
 
   .js[data-screen='post'][data-step='published'] .js-left,
@@ -2786,25 +2867,6 @@ button.js-band:hover .js-disc {
   margin-top: 14px;
 }
 
-/* The account, at the foot of the two lists that belong to one (ui/accountPanel.js). */
-.js-account {
-  margin: 8px var(--gutter) 24px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-.js .js-account__who {
-  font-size: 14px;
-  color: var(--ink-soft);
-}
-
-.js-account__acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-left: -12px;
-}
-
 .js-scrim {
   position: absolute;
   inset: 0;
@@ -2866,13 +2928,20 @@ button.js-band:hover .js-disc {
   min-width: 11rem;
 }
 
-.js-input--hours {
-  flex: 1 1 14rem;
-  width: auto;
-}
-
 .js-pair--state {
   grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+}
+
+/* Kind and tradition share a row on desktop, so the step ends in view with Website and About shown. */
+.js-pair--org {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 860px) {
+  .js-pair--org {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 .js-check--plain {
@@ -2901,18 +2970,22 @@ button.js-band:hover .js-disc {
   margin-bottom: 22px;
 }
 
-.js-link__url {
-  min-width: 0;
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-.js .js-published .js-label {
-  margin-top: 22px;
-}
-
-.js-botcheck:not(:empty) {
+/* Turnstile's frame is 65px tall once Cloudflare answers; holding that height from the
+   start keeps the button under it from moving. A line height of 0 drops the gap left
+   under an inline frame. */
+.js-botcheck {
+  min-height: 65px;
   margin: 14px 0 4px;
+  line-height: 0;
+}
+
+.js-signin__check > .js-botcheck {
+  margin: 0;
+}
+
+.js-botcheck.is-quiet {
+  min-height: 0;
+  margin: 0;
 }
 
 /* A posted role and its applications (ui/posted.js). */
@@ -2920,12 +2993,27 @@ button.js-band:hover .js-disc {
   margin-top: 16px;
 }
 
-.js-inbox .js-q {
-  margin-top: 18px;
+.js-inbox__acts .js-inbox__shut {
+  margin-left: 4px;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-faint);
+  text-underline-offset: 3px;
 }
 
-.js .js-inbox__after {
-  margin-top: 16px;
+@media (max-width: 860px) {
+  .js-app__act.js-inbox__acts {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+  }
+
+  .js-inbox__acts .js-inbox__shut {
+    justify-self: start;
+    margin-left: -12px;
+  }
+}
+
+.js-inbox .js-q {
+  margin-top: 18px;
 }
 
 .js .js-app__note {
@@ -2936,14 +3024,6 @@ button.js-band:hover .js-disc {
   display: block;
   font-size: 14px;
   font-weight: 600;
-}
-
-.js-app.is-current {
-  margin: 0 -14px;
-  padding-right: 14px;
-  padding-left: 14px;
-  border-radius: var(--radius-input);
-  background: var(--terracotta-tint);
 }
 
 .js .js-app__problem {
@@ -2992,12 +3072,6 @@ a.js-viewer__save {
     padding: 20px 16px;
   }
 
-  .js-app.is-current {
-    margin: 0 -10px;
-    padding-right: 10px;
-    padding-left: 10px;
-  }
-
   .js-fact--edit:has(> .js-fact__fields) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3025,8 +3099,8 @@ a.js-viewer__save {
   .js .js-mapwrap,
   .js .js-layer,
   .js .js-act,
+  .js .js-role__acts,
   .js .js-stick,
-  .js .js-role__side,
   .js .js-backrow {
     display: none;
   }
@@ -3064,6 +3138,7 @@ a.js-viewer__save {
 
 .js-step__go {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
   margin-top: 28px;
@@ -3073,16 +3148,21 @@ a.js-viewer__save {
   min-width: 9rem;
 }
 
+.js .js-step__problem {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.js .js-step__problem:focus {
+  outline: none;
+}
+
 .js-step__quiet {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
   margin: 28px 0 0 -12px;
-}
-
-.js-step__quiet .js-note {
-  margin: 0 0 0 12px;
 }
 
 .js .js-field__note {
@@ -3223,6 +3303,22 @@ button.js-steps__row:hover .js-steps__name {
   color: #fff;
 }
 
+/* The searchable lists carry the selects' chevron, so they read as lists before they open. */
+.js-step .js-select,
+.js-combo__input {
+  padding-right: 40px;
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 0.8px), var(--ink-soft) calc(50% - 0.8px), var(--ink-soft) calc(50% + 0.8px), transparent calc(50% + 0.8px)),
+    linear-gradient(135deg, transparent calc(50% - 0.8px), var(--ink-soft) calc(50% - 0.8px), var(--ink-soft) calc(50% + 0.8px), transparent calc(50% + 0.8px));
+  background-position: calc(100% - 22px) 52%, calc(100% - 16px) 52%;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+
+.js-step .js-select {
+  appearance: none;
+}
+
 .js-combo__list {
   max-height: calc(6 * 44px + 2px);
   margin-top: 4px;
@@ -3232,6 +3328,22 @@ button.js-steps__row:hover .js-steps__name {
   background: var(--card);
   list-style: none;
   overscroll-behavior: contain;
+}
+
+/* A list in the page flow shifts the page when the box loses focus, so a press on Next would land where Next used to be. Phones keep it in flow, above the keyboard. */
+@media (min-width: 861px) {
+  .js-combo {
+    position: relative;
+  }
+
+  .js-combo__list {
+    position: absolute;
+    z-index: 5;
+    top: 100%;
+    right: 0;
+    left: 0;
+    box-shadow: var(--shadow-sheet);
+  }
 }
 
 .js-combo__opt,
@@ -3271,6 +3383,27 @@ button.js-steps__row:hover .js-steps__name {
   width: 100%;
 }
 
+.js-money {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.js-money__sign {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.js-payrow .js-money .js-input--num {
+  padding-left: 27px;
+}
+
 .js-input--desc {
   min-height: 18rem;
   resize: vertical;
@@ -3280,17 +3413,39 @@ button.js-steps__row:hover .js-steps__name {
   width: 12rem;
 }
 
+.js-step .js-closes__date {
+  margin-top: 10px;
+}
+
 .js-review__block {
-  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  margin-top: 22px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
 }
 
-.js-review__block > :first-child {
-  flex: 1;
-  min-width: 0;
+.js-review__block > .js-edit {
+  align-self: flex-end;
+  margin-right: -10px;
 }
 
-.js-review__block + .js-review__block {
-  margin-top: 4px;
+.js-review__block--head {
+  margin-top: 0;
+  border-top-color: transparent;
+}
+
+.js .js-review__block .js-facts {
+  border-top: 0;
+}
+
+.js-review__block .js-fact:last-child {
+  border-bottom: 0;
+}
+
+.js-review__block .js-facts,
+.js-role--preview .js-review__block .js-role__body {
+  margin-top: 2px;
 }
 
 .js-role--preview .js-role__body {
@@ -3336,7 +3491,7 @@ button.js-steps__row:hover .js-steps__name {
     flex: 1;
   }
 
-  .js[data-screen='post']:has(.js-step :is(input, textarea):focus) .js-step__go {
+  .js-root[data-keyboard] .js[data-screen='post'] .js-step__go {
     display: none;
   }
 
@@ -3379,22 +3534,107 @@ button.js-steps__row:hover .js-steps__name {
   color: var(--ink);
 }
 
-.js-step__more {
-  margin: 14px 0 0 -12px;
-}
-
-.js-review__block--about {
-  margin-top: 28px;
-}
-
 .js .js-review__block--about .js-h2 {
   margin-top: 0;
 }
 
-.js-step__more .js-textbtn {
+/* "Fill in from a link" at the top of the first step, and the link box it opens in place. */
+.js-fill {
+  margin: 2px 0 0 -12px;
+}
+
+.js-fill__open {
   color: var(--sage-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* On the posting form and Review the control that opens the statement is drawn as the form's other text links. */
+.js-step .js-statement > summary {
+  color: var(--sage-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.js-step .js-statement > summary:hover {
+  color: var(--ink);
+}
+
+.js-fill.is-open {
+  margin: 6px 0 4px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.js-fill__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 12px;
+}
+
+.js .js-fill__say {
+  margin-top: 14px;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.js .js-step__said {
+  color: var(--sage-deep);
+  font-weight: 550;
+}
+
+/* "Listed under {kind}." when the title settles the kind of role. */
+.js .js-kindline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 2px;
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.js-kindline .js-textbtn {
+  color: var(--sage-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.js .js-app__email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 2px;
+  margin: -6px 0;
+}
+
+.js-app__address {
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.js .js-app__name[tabindex='-1']:focus {
+  outline: none;
+}
+
+.js-app__copy {
+  color: var(--sage-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.js-published .js-link {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
+
+.js-step[data-step='review'] .js-post__mail {
+  margin-top: 20px;
 }
 
 .js-step__for {
@@ -3415,12 +3655,20 @@ button.js-steps__row:hover .js-steps__name {
   text-underline-offset: 3px;
 }
 
-.js .js-field__note--check {
-  margin-top: 6px;
+/* A long organization's name is one line in the back link, cut with "…". */
+.js[data-screen='posted'] .js-backrow .js-back {
+  max-width: 100%;
 }
 
-.js-step__quiet .js-step__ask {
-  flex-basis: 100%;
+.js[data-screen='posted'] .js-backrow :is(.js-back__phone, .js-back__desk) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.js[data-screen='posted'] .js-backrow :is(.js-back__phone, .js-back__desk) > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .js .js-posted__said {
@@ -3440,12 +3688,33 @@ button.js-steps__row:hover .js-steps__name {
     z-index: 2;
     margin-top: 20px;
     padding: 14px 0 18px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--line-strong);
     background: var(--sheet);
   }
 
-  .js-edit__what {
-    display: none;
+  /* Text passing under the bar shows no cut-off sliver, as under the role's pinned head. */
+  .js-step[data-step='review'] .js-step__go::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 1px);
+    left: 0;
+    height: 18px;
+    background: linear-gradient(transparent, var(--sheet) 10px);
+    pointer-events: none;
+  }
+
+  /* Nor is text cut where it passes under the site's header at the top of the pane. */
+  .js-step::before {
+    content: '';
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    display: block;
+    height: 18px;
+    margin: -18px 0 0;
+    background: linear-gradient(var(--sheet) 8px, transparent);
+    pointer-events: none;
   }
 }
 
@@ -3454,15 +3723,555 @@ button.js-steps__row:hover .js-steps__name {
     scroll-margin-bottom: 96px;
   }
 
-  /* On a phone the role keeps the full width, and each block's Edit sits under it, named. */
-  .js-review__block {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
+  .js-step__go {
+    border-top-color: var(--line-strong);
   }
 
-  .js-review__block > .js-edit {
-    align-self: flex-start;
-    margin: -6px 0 6px -10px;
+  .js-step[data-step='review'] .js-step__go::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 1px);
+    left: 0;
+    height: 18px;
+    background: linear-gradient(transparent, var(--paper) 10px);
+    pointer-events: none;
+  }
+}
+
+/* The header's account items (ui/header.js) and what opens from them (ui/accountPanel.js). */
+.js-nav__items {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Until the page knows whether a session exists, the items keep their room and show nothing. */
+.js-nav__items[data-standing='wait'] {
+  visibility: hidden;
+}
+
+/* The desktop's header items sit over the map's column but come before the
+   list in the page, so the keyboard meets them first (app.js, frame()). */
+.js-nav--pane {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: calc(var(--col) + 1px);
+  z-index: 5;
+  height: var(--bar);
+}
+
+.js-main {
+  display: contents;
+}
+
+.js .js-skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 50;
+  min-height: var(--touch-target);
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 550;
+  transform: translateY(-200%);
+}
+
+.js .js-skip:focus-visible {
+  transform: none;
+}
+
+.js .js-role__gone {
+  margin-bottom: 18px;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 860px) {
+  .js .js-role__gone {
+    margin-top: 16px;
+  }
+}
+
+.js-acct {
+  position: relative;
+  margin-left: 6px;
+}
+
+.js-acct__btn {
+  display: grid;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.js-acct__initial {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--sage-tint);
+  border-radius: 50%;
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1;
+}
+
+.js-acct__btn:hover .js-acct__initial,
+.js-acct__btn.is-open .js-acct__initial {
+  border-color: var(--sage);
+}
+
+.js-acct__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  width: max-content;
+  min-width: 15rem;
+  max-width: min(21rem, calc(100vw - 24px));
+  padding: 6px 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  box-shadow: var(--shadow-sheet);
+}
+
+/* Its right edge passes the map's zoom buttons below it, so none of them shows beside it. */
+.js-nav--pane .js-acct__menu {
+  right: -10px;
+}
+
+.js-acct__who {
+  margin-bottom: 6px;
+  padding: 10px 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.js .js-acct__name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.js .js-acct__email {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.js-acct__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-acct__item:hover,
+.js-acct__item:focus-visible {
+  background: var(--paper-deep);
+}
+
+.js .js-acct__item:focus-visible {
+  outline-offset: -2px;
+}
+
+.js-acct__item[data-act='account-delete'] {
+  color: var(--ink-soft);
+}
+
+.js .js-acct__ask {
+  max-width: 17rem;
+  padding: 4px 16px 8px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.js-acct__rule {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--line);
+}
+
+.js-scrim--light {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.js-signpop {
+  position: absolute;
+  top: calc(var(--bar) + 6px);
+  right: 20px;
+  width: min(25rem, calc(100vw - 24px));
+  max-height: calc(100vh - var(--bar) - 20px);
+  padding: 14px 22px 22px;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  box-shadow: var(--shadow-sheet);
+}
+
+.js-signpop:focus {
+  outline: none;
+}
+
+.js-signpop__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -12px;
+}
+
+.js .js-signpop__title {
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.js-signpop .js-sso {
+  margin-top: 10px;
+}
+
+.js .js-signin__terms {
+  max-width: 32rem;
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 860px) {
+  .js-top {
+    position: relative;
+    z-index: 6;
+  }
+
+  .js-acct {
+    margin-left: 4px;
+  }
+
+  .js-signpop {
+    top: 54px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: calc(100dvh - 66px);
+    padding: 12px 18px 20px;
+  }
+}
+
+/* What was sent (ui/sent.js, design §17.15): whether it has been opened, under the day it was sent, then two quiet text actions. */
+.js .js-applied__state {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.js-sent__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 4px 0 -12px -12px;
+}
+
+.js .js-sent__q {
+  max-width: 32rem;
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.js-sent__ask .js-act__row {
+  margin-top: 12px;
+}
+
+.js .js-sent__said,
+.js .js-role__said {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.45;
+  color: var(--sage-deep);
+}
+
+.js .js-sent__said {
+  margin-top: 10px;
+}
+
+.js .js-role__said {
+  margin-top: 14px;
+}
+
+.js-role__said + .js-role__acts {
+  margin-top: 12px;
+}
+
+.js-applied.is-editing {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.js-role__what.is-editing > .js-label:first-child {
+  margin-top: 4px;
+}
+
+.js-change__go {
+  margin-top: 16px;
+}
+
+/* While a reload may be restoring someone who applied, Apply keeps its place, unseen and unpressable (ui/role.js applyHeld). */
+.js[data-hold] .js-role .pill.js-apply,
+.js[data-hold] .js-role .js-stick .pill {
+  visibility: hidden;
+}
+
+/* The API's printed page marks the root before its first paint (RoleDocumentRenderer.HoldScript) and holds its Apply
+   until the app draws, which then holds by its own rule. With no app it shows again at the app's own 8 s, with no script. */
+.js-root[data-hold-printed] .js:not([data-account]) .js-role .pill.js-apply,
+.js-root[data-hold-printed] .js:not([data-account]) .js-role .js-stick .pill {
+  animation: js-printed-hold 8s steps(1, end) both;
+}
+
+@keyframes js-printed-hold {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
+}
+
+.js-row__under {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 860px) {
+  .js-change__go {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .js-change__go .js-textbtn {
+    text-align: center;
+  }
+}
+
+/* A role's applications, one row each; one application at a time with the way back and the
+   previous and next above it; the owner's three marks under its buttons (ui/posted.js, design §17.15). */
+.js-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.js-apps > li {
+  border-bottom: 1px solid var(--line);
+}
+
+.js-arow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  align-items: baseline;
+  width: calc(100% + 24px);
+  min-height: 56px;
+  margin: 0 -12px;
+  padding: 13px 12px 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.js-arow:hover {
+  background: color-mix(in srgb, var(--paper-deep) 50%, transparent);
+}
+
+.js .js-arow:focus-visible {
+  outline-offset: -3px;
+}
+
+.js-arow__name {
+  min-width: 0;
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.js-arow__when {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js-arow.is-unopened .js-arow__name {
+  font-weight: 700;
+}
+
+.js-arow.is-unopened .js-arow__when {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.js-arow__tags {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js-appbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 -12px 6px;
+}
+
+.js-appbar .js-back {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 10px;
+}
+
+.js-appbar .js-back > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.js-appstep {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js-appstep__at {
+  min-width: 4.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.js-appstep__go {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.js-appstep__go:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.js-appstep__go:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.js-appstep__go--next svg {
+  transform: scaleX(-1);
+}
+
+.js .js-app__updated {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.js-app__head + .js-app__email,
+.js-app__updated + .js-app__email {
+  padding-top: 8px;
+}
+
+.js-marks {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 18px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+}
+
+.js-marks__opt {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.js-marks__opt:hover {
+  color: var(--ink);
+}
+
+.js-marks__opt[aria-checked='true'] {
+  background: var(--sage-tint);
+  color: var(--sage-deep);
+}
+
+.js .js-marks__opt:focus-visible {
+  outline-offset: 0;
+}
+
+.js-marks + .js-q__error {
+  margin-top: 8px;
+}
+
+.js-input--hours {
+  width: 7.5rem;
+}
+
+@media (max-width: 860px) {
+  .js-marks__opt {
+    min-height: 44px;
+  }
+
+  .js-appbar {
+    margin-top: 4px;
   }
 }

@@ -4,7 +4,7 @@ using Testcontainers.PostgreSql;
 namespace Steeple.Integration.Tests.Fixtures;
 /// <summary>
 /// Starts a single <c>postgres:18-alpine</c> Testcontainer for the whole collection, then applies
-/// every Liquibase-owned changelog file (<c>db/changelog/001…029</c>, in master-changelog order)
+/// every Liquibase-owned changelog file (<c>db/changelog/001…032</c>, in master-changelog order)
 /// by executing each file's full contents as a raw script. All files are Liquibase *formatted SQL* — every Liquibase directive is a
 /// <c>--</c> line comment — so running them verbatim through Npgsql is valid and keeps this
 /// project from having to depend on Liquibase itself.
@@ -49,6 +49,8 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
                      "022-notification-stream.sql", "023-stripe-onboarding.sql",
                      "024-offline-booking-prices.sql", "025-availability-configured.sql",
                      "026-application-quotes.sql", "027-jobs.sql", "028-jobs-dev-seed.sql", "029-jobs-one-description.sql",
+                     "030-jobs-application-statement.sql", "031-jobs-hours-and-application-state.sql",
+                     "032-notifications-named-user.sql",
                  })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(changelogDir, file));

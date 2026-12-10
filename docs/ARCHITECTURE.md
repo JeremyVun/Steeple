@@ -87,6 +87,7 @@ JwtBearer auth (`MapInboundClaims=false`) → rate limiting → ProblemDetails e
 | `IApplicationRepository` | `EfApplicationRepository` (full display-graph loads) |
 | `INotificationRepository` | `EfNotificationRepository` (atomic inbox/outbox writes, lease-based bounded outbox claims, cursor paging, caller-scoped mark-read) |
 | `INotificationDispatcher` | `NotificationDispatcher` (inbox + durable email/FCM work in one transaction; no provider call on request paths) |
+| `IEmailOutbox` | `NotificationDispatcher` (one email-only outbox row in the caller's transaction, no inbox row or push; the job applicant's confirmation) |
 | `IEmailGateway` | `ResendEmailGateway` (HTTP API; required `resend` mode in Production, disabled/no-send in Development) |
 | `IPushGateway` | Explicit `Push:Mode`: `fcm` selects `FcmPushGateway` (FirebaseAdmin, data messages, dead-token cleanup); `disabled` selects `LoggingPushGateway` |
 | `IDeviceRegistry` | `EfDeviceRegistry` (token upsert, ownership-scoped unregister) |
@@ -432,11 +433,25 @@ agreements-gated, Turnstile, `jobs-apply` rate policy), `GET /me/job-application
 `GET /me/jobs/{id}/applications` and `GET /me/job-applications/{id}/resume`. A résumé is
 accepted on its bytes (`ResumeFileRule`: PDF, `.docx` or `.doc`, at most 5 MB), written to
 `IPrivateDocumentStore` before the row, and removed again if the transaction fails; the row,
-the owner's `jobApplicationReceived` inbox row and its email work commit together. One
-application per person per role is the database's unique index, answered as
-`409 already_applied`. Anyone who is neither the sender nor the role's owner gets 404.
+the owner's `jobApplicationReceived` inbox row and its email work, and the applicant's
+confirmation email (`IEmailOutbox`, to the account's address; none without one) commit
+together. A role that asks applicants to agree with Steeple's statement of faith
+(`JobStatement`, the one statement and its version) requires the current `statementVersion`,
+stored on the application (030). One
+application per person per role at a time is the database's unique index, answered as
+`409 already_applied`. Its sender changes it (`PUT /me/job-applications/{id}`: a new file is
+stored first and the old one deleted after the save; `OpenedAtUtc` cleared) or withdraws it
+(`DELETE`: removed through `JobApplicationRemoval`, with one `jobApplicationWithdrawn`
+notification and email to the owner in the same transaction), and the owner marks it opened
+and sets their own status (`PATCH /me/jobs/{id}/applications/{applicationId}`, 031); those three
+take a row lock on the application. Anyone who is neither the sender nor the role's owner gets
+404. `PATCH /jobs/{id}` may give a role a new employer name (C2): it moves to the owner's employer
+of that name, or renames the role's own employer when no other role uses it
+(`docs/contracts/jobs.md`).
 `DELETE /me` first runs `JobAccountCleanup`: the account's open roles are closed, and every
-application it sent or its roles received is deleted, file first. Résumés are the first
+application it sent or its roles received is deleted, file first, with every withdrawal notice
+naming the account or sent to it (`notifications."NamedUserId"`, changelog 032). A withdrawal
+deletes its file only after its rows' deletion commits. Résumés are the first
 personal documents Steeple holds; `docs/contracts/jobs.md` → Résumés says who reads them,
 where they are kept and when they go.
 Import from a link is `POST /jobs/import` (anonymous, Turnstile, `jobs-import` rate policy):

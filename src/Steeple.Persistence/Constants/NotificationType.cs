@@ -55,6 +55,15 @@ public enum NotificationType
     JobApplicationReceived = 15,
 
     /// <summary>
+    /// The applicant's confirmation that their job-board application went in. Email only: it
+    /// never becomes an inbox row or a push, so it is not a wire token (docs/contracts/jobs.md).
+    /// </summary>
+    JobApplicationSent = 16,
+
+    /// <summary>An applicant withdrew their application to a job-board role the recipient posted.</summary>
+    JobApplicationWithdrawn = 17,
+
+    /// <summary>
     /// An upcoming booking occurrence is close (the reminder worker's "coming up" / "tomorrow"
     /// nudges; the payload's <c>reminderKind</c> says which). Deliberately numbered well clear of
     /// the run of values above so parallel additions can land in that run without renumbering.

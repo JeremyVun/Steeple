@@ -15,6 +15,9 @@ public interface INotificationRepository
         IReadOnlyList<NotificationOutbox> deliveries,
         CancellationToken ct = default);
 
+    /// <summary>Deletes the email-only outbox work of <paramref name="kind"/> about any of <paramref name="aboutIds"/>.</summary>
+    Task DeleteEmailsAboutAsync(NotificationType kind, IReadOnlyCollection<Guid> aboutIds, CancellationToken ct = default);
+
     /// <summary>
     /// Leases a bounded due batch using row locks that skip work claimed by another API replica.
     /// Claiming increments <see cref="NotificationOutbox.Attempts"/> and moves the next-attempt
@@ -54,6 +57,13 @@ public interface INotificationRepository
     /// </summary>
     Task DeleteAboutAsync(
         NotificationType type, string payloadProperty, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>
+    /// Deletes the inbox rows of <paramref name="type"/> sent to or naming
+    /// <paramref name="userId"/> (<see cref="Notification.NamedUserId"/>), and every delivery queued
+    /// or made for those rows. For when that account is deleted.
+    /// </summary>
+    Task DeleteInvolvingAsync(NotificationType type, Guid userId, CancellationToken ct = default);
 
     /// <summary>Sets ReadAtUtc on the user's unread rows among <paramref name="ids"/>.</summary>
     Task MarkReadAsync(Guid userId, IReadOnlyList<Guid> ids, CancellationToken ct = default);

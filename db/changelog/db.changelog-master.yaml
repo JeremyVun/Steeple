@@ -89,3 +89,12 @@ databaseChangeLog:
   - include:
       file: 029-jobs-one-description.sql
       relativeToChangelogFile: true
+  - include:
+      file: 030-jobs-application-statement.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 031-jobs-hours-and-application-state.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 032-notifications-named-user.sql
+      relativeToChangelogFile: true

@@ -18,7 +18,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { EXPECTED_401, FRAMES, ROOT, blockExternalProtocols, loadPuppeteer } from './driver.mjs';
+import { EXPECTED_401, FRAMES, ROOT, blockExternalProtocols, externalInBuild, frameOf, keepBoard, loadPuppeteer } from './driver.mjs';
+import { STEPS } from '../src/data/draft.js';
 
 const BASE = (process.env.STEEPLE_JOBS_BASE ?? 'http://localhost:5174').replace(/\/$/, '');
 const API = (process.env.STEEPLE_API_ORIGIN ?? 'http://localhost:5300').replace(/\/$/, '');
@@ -29,7 +30,6 @@ const SHOTS = path.join(ROOT, 'runs/browse-test');
 const REGION = ['VA', 'DC', 'MD'];
 const NEAR_KM = 50;
 const MIN_TAP = 44;
-const EXTERNAL = /\b(mailto|tel|sms):/i;
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -116,6 +116,10 @@ class Group {
     return this.ok(a === e, label, `got ${a}, wanted ${e}`);
   }
 
+  match(actual, pattern, label) {
+    return this.ok(pattern.test(String(actual ?? '')), label, `got ${JSON.stringify(actual)}, wanted ${pattern}`);
+  }
+
   near(actual, expected, tolerance, label) {
     return this.ok(Math.abs(actual - expected) <= tolerance, label, `got ${actual}, wanted ${expected} within ${tolerance}`);
   }
@@ -166,7 +170,7 @@ class Screen {
   constructor(page, frameName, group) {
     this.page = page;
     this.frameName = frameName;
-    this.frame = FRAMES[frameName];
+    this.frame = frameOf(frameName);
     this.t = group;
     this.consoleErrors = [];
     this.failedRequests = [];
@@ -381,7 +385,7 @@ class Screen {
 }
 
 async function open(frameName, address, group, options = {}) {
-  const frame = FRAMES[frameName];
+  const frame = frameOf(frameName);
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   const screen = new Screen(page, frameName, group);
@@ -405,7 +409,13 @@ async function open(frameName, address, group, options = {}) {
     const rule = screen.rules.filter((one) => one.match(url, req))[0];
     if (rule) {
       if (rule.once) screen.rules.splice(screen.rules.indexOf(rule), 1);
-      if (rule.abort) req.abort('failed'); else req.respond(rule.answer);
+      const settle = () => {
+        if (rule.abort) req.abort('failed');
+        else if (rule.answer) req.respond(rule.answer);
+        else req.continue({ headers: { ...req.headers(), 'x-forwarded-for': screen.client } });
+      };
+      // `delay` holds the request back; with no `answer` it then goes on to the API.
+      if (rule.delay) setTimeout(settle, rule.delay); else settle();
       return;
     }
     if (/^https?:\/\/localhost[:/]/.test(url) && /\/api\//.test(url)) req.continue({ headers: { ...req.headers(), 'x-forwarded-for': screen.client } });
@@ -456,6 +466,90 @@ GROUPS.fold = async (t) => {
   }
 };
 
+/* Design §17.13: the list is 30% of the window, 360 to 460px; an open role keeps 400 to 660px and the map takes the rest.
+   The narrower list holds its rows, the Where box, the count and Filters as a phone's list does. */
+GROUPS.column = async (t) => {
+  const titleLines = (s) => s.page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#js-listwrap .js-row')].map((el) => {
+    const title = el.querySelector('.js-row__title');
+    return [el.getAttribute('data-role'), Math.round(title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight))];
+  })));
+  const oneLine = {};
+  for (const frame of ['phone', 'narrow']) {
+    const s = await open(frame, '/?at=us', t);
+    oneLine[frame] = Object.entries(await titleLines(s)).filter(([, n]) => n === 1).map(([slug]) => slug);
+    await s.close();
+  }
+  const role = wire.placed.filter(inRegion)[0];
+  const area = wire.areas.slice().sort((a, b) => b.name.length - a.name.length)[0];
+  for (const [frame, widths, like] of [['1280x800', [384, 606, 289], 'narrow'], ['1440x900', [432, 660, 347], 'phone'], ['1920x1080', [460, 660, 799], 'phone']]) {
+    const s = await open(frame, '/?at=us', t);
+    const lines = await titleLines(s);
+    const wrapped = oneLine[like].filter((slug) => lines[slug] !== 1);
+    t.eq(wrapped, [], `${frame}: every row whose title and pay share a line on a ${FRAMES[like].width}px phone shares it here`);
+    await s.goto('/');
+    t.eq(await s.page.evaluate(() => {
+      const label = document.querySelector('#js-where .js-where__label');
+      return [label.textContent, Math.round(label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight))];
+    }), ['Virginia, DC and Maryland', 1], `${frame}: the region's name is on one line in the Where box`);
+    await s.goto(`/?at=${area.key}`);
+    const head = await s.page.evaluate(() => {
+      const lineCount = (el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+      const list = document.getElementById('js-left').getBoundingClientRect();
+      const inside = (el) => { const r = el.getBoundingClientRect(); return r.left >= list.left && r.right <= list.right; };
+      const box = document.getElementById('js-where');
+      const label = box.querySelector('.js-where__label');
+      const count = document.getElementById('js-count');
+      const filters = document.getElementById('js-filters-open');
+      return {
+        where: lineCount(label) <= 2 && label.scrollWidth <= label.clientWidth && inside(box),
+        count: lineCount(count) <= 2 && inside(count),
+        filters: filters.getClientRects().length === 1 && filters.scrollWidth <= filters.clientWidth && Math.round(filters.getBoundingClientRect().height) <= 44 && inside(filters),
+      };
+    });
+    t.eq(head, { where: true, count: true, filters: true }, `${frame}: "${area.name}" in the Where box, its count and "Filters" fit the column in at most two lines each`);
+    await s.goto(`/role/${role.slug}`);
+    await s.page.waitForSelector('#js-role-body', { timeout: 10000 });
+    const got = await s.page.evaluate(() => {
+      const list = document.getElementById('js-left').getBoundingClientRect();
+      const sheet = document.getElementById('js-sheet').getBoundingClientRect();
+      return [Math.round(list.width), Math.round(sheet.width), Math.round(window.innerWidth - sheet.right)];
+    });
+    t.eq(got, widths, `${frame}: with a role open, the list, the role and the map are ${widths.join(', ')}px`);
+    t.note(`${frame}: list ${got[0]}, role ${got[1]}, map ${got[2]}`);
+    await s.save('column');
+    await s.close();
+  }
+
+  /* Phase 19g: from 1024 to 1440 wide, "of 38 in the United States" is never broken inside while it fits on a line of its own. */
+  const town = wire.placed.find((job) => job.place.areaKey === area.key);
+  for (const at of ['', area.key, `town:${townKeyOf(town)}`]) {
+    const s = await open('laptop', at ? `/?at=${at}` : '/', t);
+    const broken = [];
+    for (let width = 1024; width <= 1440; width += 8) {
+      await s.page.setViewport({ width, height: 768 });
+      await s.settle(40);
+      const line = await s.page.evaluate(() => {
+        const count = document.getElementById('js-count');
+        const link = count.querySelector('a');
+        if (!link) return { none: true };
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+        const whole = document.createElement('span');
+        whole.style.cssText = 'position: absolute; visibility: hidden; white-space: nowrap';
+        whole.textContent = 'of ' + link.textContent;
+        count.append(whole);
+        const fits = whole.getBoundingClientRect().width <= count.getBoundingClientRect().width;
+        whole.remove();
+        return { text: count.innerText.replace(/\s+/g, ' '), lines, fits, inside: count.scrollWidth <= count.clientWidth + 1 };
+      });
+      if (line.none || (line.lines > 1 && line.fits) || !line.inside) broken.push(`${width}: ${line.text ?? 'no count link'}`);
+    }
+    t.eq(broken, [], `1024 to 1440 wide, ${at || 'the region'}: the count's "of {n} in {place}" moves to a line of its own whole rather than break inside, and stays inside the column`);
+    await s.close();
+  }
+};
+
 function pickTownMark(map, clear) {
   return map.marks.filter((m) => /^town:/.test(m.key) && !m.pinned
     && m.x > clear.left && m.x < map.width - 30 && m.y > clear.top && m.y < map.height - clear.bottom)[0];
@@ -498,29 +592,33 @@ GROUPS.still = async (t) => {
       still(t, 'desktop, pill out of a town', base, await s.map());
     }
 
-    const sheetWidth = Math.min(440, Math.max(360, 0.3 * s.frame.width));
+    // --rolew in app.css: the width beside the list, less 290px left to the map.
+    const sheetWidth = Math.min(660, Math.max(400, s.frame.width - 432 - 290));
     const visible = wire.placed.filter(inRegion).filter((job) => {
       const at = pointOn(base, job.place);
-      return at.x > sheetWidth + 60 && at.x < base.width - 60 && at.y > 80 && at.y < base.height - 100;
+      return at.x > sheetWidth + 50 && at.x < base.width - 40 && at.y > 80 && at.y < base.height - 100;
     });
-    if (t.ok(visible.length >= 2, 'desktop: two roles whose towns the open role leaves in view', visible.length)) {
-      const [one, two] = visible;
-      await s.press(row(one.slug), { scroll: true });
+    /* With the role's reading column beside the list, few towns stay in view at 1440: the first row
+       pressed is a remote role, which has no pin, and the second the role whose town is in view. */
+    const remote = wire.items.find((job) => job.isRemote);
+    if (t.ok(visible.length >= 1 && !!remote, 'desktop: a remote role, and a role whose town the open role leaves in view', visible.length)) {
+      const [one] = visible;
+      await s.press(row(remote.slug), { scroll: true });
       const opened = await s.map();
-      still(t, 'desktop, row', base, opened, `town:${townKeyOf(one)}`);
-      t.eq(opened.probe.openId, one.slug, 'desktop, row: the role opens');
-      await s.press(row(two.slug), { scroll: true });
-      still(t, 'desktop, second row', base, await s.map(), `town:${townKeyOf(two)}`);
+      still(t, 'desktop, row', base, opened);
+      t.eq(opened.probe.openId, remote.slug, 'desktop, row: the role opens');
+      await s.press(row(one.slug), { scroll: true });
+      still(t, 'desktop, second row', base, await s.map(), `town:${townKeyOf(one)}`);
       await s.press('#js-back');
       const closed = await s.map();
-      still(t, 'desktop, Close', base, closed, `town:${townKeyOf(two)}`);
+      still(t, 'desktop, Close', base, closed, `town:${townKeyOf(one)}`);
       t.eq(closed.probe.openId, null, 'desktop, Close: the role closes');
       await s.press('.js-mk.is-pinned .js-mk__hit');
       const again = await s.map();
-      still(t, 'desktop, the role\'s pin', base, again, `town:${townKeyOf(two)}`);
-      t.eq(again.probe.openId, two.slug, 'desktop, pin: the role opens');
+      still(t, 'desktop, the role\'s pin', base, again, `town:${townKeyOf(one)}`);
+      t.eq(again.probe.openId, one.slug, 'desktop, pin: the role opens');
       await s.key('Escape');
-      still(t, 'desktop, Escape', base, await s.map(), `town:${townKeyOf(two)}`);
+      still(t, 'desktop, Escape', base, await s.map(), `town:${townKeyOf(one)}`);
     }
 
     await s.press('#js-filters-open');
@@ -648,7 +746,7 @@ function roleLayout(s) {
     const note = document.querySelector('#js-mapover .js-mapfoot > *');
     return {
       noteTop: note && note.getBoundingClientRect().height ? Math.round(note.getBoundingClientRect().top) : null,
-      left: box('js-left'), sheet: box('js-sheet'), map: box('js-map'),
+      left: box('js-left'), sheet: box('js-sheet'), map: box('js-map'), text: Math.round(document.getElementById('js-role-body')?.getBoundingClientRect().width ?? 0),
       pin, anchor: anchor ? { x: anchor.left, y: anchor.top } : null,
       pinOnTop: !!onTop && !!onTop.closest('.js-mk.is-pinned'),
       tag: tag && !pinned.classList.contains('is-bare') ? rectOf(tag) : null,
@@ -715,7 +813,7 @@ GROUPS.role = async (t) => {
     const s = await open('desktop', '/', t);
     const width = s.frame.width;
     const left0 = await s.rect('#js-left');
-    t.eq([left0.x, left0.w], [0, 544], 'desktop: the list is the left 544px on arrival');
+    t.eq([left0.x, left0.w], [0, 432], 'desktop: the list is the left 432px on arrival (design §17.13: 30% of the window, 360 to 460)');
     const base = await s.map();
 
     const sample = base.marks.filter((m) => /^town:/.test(m.key))[0];
@@ -725,7 +823,8 @@ GROUPS.role = async (t) => {
       t.ok(Math.abs(at.x - sample.x) <= 1.5 && Math.abs(at.y - sample.y) <= 1.5, 'desktop: the suite places a town where the page draws it', { at, sample });
     }
 
-    const panel = 432;
+    // Design §17.10 and §17.13: the role reads in a column of at least 540px; the map gives up the width and the list keeps its own.
+    const panel = 660;
     const clear = { left: panel, top: 0, bottom: 0 };
     const order = (await s.rows()).map((slug) => wire.bySlug[slug]).filter((job) => !job.isRemote && job.place);
     t.ok(order.length === wire.placed.length, 'desktop: every placed role has a row on the region list', `${order.length} of ${wire.placed.length}`);
@@ -736,9 +835,10 @@ GROUPS.role = async (t) => {
       if (!seen) continue;
       if (seen.moved.x || seen.moved.y) shifts += 1;
       if (seen.now.brief) brief += 1;
-      t.eq([seen.now.left.left, seen.now.left.width], [0, 544], `desktop, ${job.place.town}: the list keeps the left 544px`);
-      t.eq([seen.now.sheet.left, seen.now.sheet.width], [545, panel], `desktop, ${job.place.town}: the role is a 432px panel beside the list`);
-      t.eq(width - seen.now.sheet.right, 463, `desktop, ${job.place.town}: 463px of map stay in view`);
+      t.eq([seen.now.left.left, seen.now.left.width], [0, 432], `desktop, ${job.place.town}: the list keeps the left 432px`);
+      t.eq([seen.now.sheet.left, seen.now.sheet.width], [433, panel], `desktop, ${job.place.town}: the role is a ${panel}px panel beside the list`);
+      t.eq(width - seen.now.sheet.right, 347, `desktop, ${job.place.town}: 347px of map stay in view`);
+      t.ok(seen.now.text >= 540, `desktop, ${job.place.town}: the role's text column is at least 540px wide`, seen.now.text);
     }
     t.note(`desktop: ${order.length} roles opened from their rows; the map shifted for ${shifts}; ${brief} pins carry the town only`);
     t.ok(brief <= order.length / 4, 'desktop: most pins carry the employer as well as the town', brief);
@@ -772,10 +872,10 @@ GROUPS.role = async (t) => {
     }
 
     await s.press('#js-filters-open');
-    t.eq((await s.rect('#js-left')).w, 544, 'desktop: the list keeps its width with Filters open');
+    t.eq((await s.rect('#js-left')).w, 432, 'desktop: the list keeps its width with Filters open');
     await s.key('Escape');
     await s.press('#js-where');
-    t.eq((await s.rect('#js-left')).w, 544, 'desktop: the list keeps its width with the Where box open');
+    t.eq((await s.rect('#js-left')).w, 432, 'desktop: the list keeps its width with the Where box open');
     await s.key('Escape');
     await s.close();
   }
@@ -827,7 +927,7 @@ GROUPS.role = async (t) => {
       const shown = (el) => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
       return {
         role: [...document.querySelectorAll('.js-role__title, #js-role-body')].every(shown),
-        rest: [...document.querySelectorAll('#js-top, #js-brand, #js-head, #js-listwrap, .dm-map, #js-back, .js-act, .js-stick')].filter(shown).map((el) => el.id || el.className),
+        rest: [...document.querySelectorAll('#js-top, #js-brand, #js-head, #js-listwrap, .dm-map, #js-back, .js-act, .js-role__acts, .js-stick')].filter(shown).map((el) => el.id || el.className),
       };
     });
     t.ok(paper.role, 'printed, a role is its title, facts and text');
@@ -1118,6 +1218,15 @@ GROUPS.filters = async (t) => {
     await judgeBoard(s, t, 'desktop, no filter', everything);
     await s.press('#js-filters-open');
     t.ok(await s.exists('#js-filters'), 'desktop: Filters opens the panel');
+    const label = (group, key) => s.page.evaluate((g, k) => document.querySelector(`#js-filters [data-group="${g}"][data-key="${k}"]`)?.innerText.trim(), group, key);
+    t.eq([await label('role', 'teacher'), await label('role', 'faculty'), await label('employer', 'denomination')],
+      ['K–12 teacher', 'Seminary and college faculty', 'Denominational offices'], 'desktop: the teaching roles and the denominational employer by their names');
+    const clearDrawn = () => s.exists('#js-filters [data-act="filters-clear"]');
+    t.ok(!await clearDrawn(), 'desktop: with no filter set, "Clear filters" is not drawn');
+    await s.press(chip('role', 'teacher'), { scroll: true });
+    t.ok(await clearDrawn(), 'desktop: with a filter set, "Clear filters" is drawn');
+    await s.press(chip('role', 'teacher'), { scroll: true });
+    t.ok(!await clearDrawn(), 'desktop: and goes again when the filter is taken off');
 
     for (const key of present((job) => job.roleType)) {
       await s.press(chip('role', key), { scroll: true });
@@ -1224,7 +1333,7 @@ GROUPS.filters = async (t) => {
       await s.press('#js-filters [data-act="filter-flag"][data-key="housing"]', { scroll: true });
       t.eq((await s.rows()).length, 0, 'desktop, filters nothing matches: no rows');
       t.eq(await s.text('#js-count'), 'No roles', 'desktop, filters nothing matches: the count says so');
-      t.eq(await s.text('.js-empty__say'), 'No roles match these filters anywhere.', 'desktop, filters nothing matches: the list says so');
+      t.eq(await s.text('.js-empty__say'), 'No roles match your filters.', 'desktop, filters nothing matches: the list says so');
       t.eq(await s.text('#js-filters-done'), 'No roles match', 'desktop, filters nothing matches: the panel\'s button says so');
       await s.press('#js-filters [data-act="filters-close"]');
       await s.press('.js-empty [data-act="filters-clear"]');
@@ -1288,6 +1397,72 @@ GROUPS.filters = async (t) => {
         .map((el) => el.innerText || el.id);
     });
     t.eq(cut, [], `${frame}: no filter runs past the side of its panel`);
+    if (s.phone) {
+      const fade = await s.page.evaluate(() => {
+        const foot = document.querySelector('.js-filters__foot');
+        const veil = getComputedStyle(foot, '::before');
+        const chip = document.querySelector('#js-filters .js-chip').getBoundingClientRect().height;
+        const panel = document.getElementById('js-filters');
+        panel.scrollTop = panel.scrollHeight;
+        const last = [...document.querySelectorAll('#js-filters .js-filters__body > *')].pop().getBoundingClientRect();
+        return { drawn: veil.content !== 'none', row: parseFloat(veil.height) >= chip, clearAtEnd: last.bottom <= foot.getBoundingClientRect().top - parseFloat(veil.height) + 0.5 };
+      });
+      t.eq(fade, { drawn: true, row: true, clearAtEnd: true },
+        `${frame}: chips passing under the pinned foot fade out over a row's height (design §17.13), and scrolled to the end none is faded`);
+
+      // Phase 19g: under the pinned head too, a chip the rule cuts through shows nothing in the 8px under the rule.
+      const top = await s.page.evaluate(() => {
+        const panel = document.getElementById('js-filters');
+        panel.scrollTop = 0;
+        const rule = document.querySelector('.js-filters__head').getBoundingClientRect().bottom;
+        const first = document.querySelector('#js-filters .js-filters__body > *').getBoundingClientRect().top;
+        const veil = parseFloat(getComputedStyle(document.querySelector('.js-filters__head'), '::after').height) || 0;
+        return { rule, clearAtTop: first >= rule + veil - 0.5 };
+      });
+      t.ok(top.clearAtTop, `${frame}: at the top of Filters nothing is under the head's fade`, top);
+      const cuts = await s.page.evaluate(() => {
+        const panel = document.getElementById('js-filters');
+        const found = [];
+        for (let y = 2; y < panel.scrollHeight - panel.clientHeight && found.length < 3; y += 3) {
+          panel.scrollTop = y;
+          const rule = document.querySelector('.js-filters__head').getBoundingClientRect().bottom;
+          const chip = [...document.querySelectorAll('#js-filters .js-chip')].map((el) => el.getBoundingClientRect())
+            .find((r) => r.top < rule - 4 && r.bottom > rule + 10);
+          if (chip) { found.push({ y, left: Math.round(chip.left), right: Math.round(chip.right) }); y += 60; }
+        }
+        return found;
+      });
+      t.ok(cuts.length > 0, `${frame}: the suite finds scroll positions where the head's rule cuts through a chip`, cuts);
+      for (const cut of cuts) {
+        const band = await s.page.evaluate((y) => {
+          document.getElementById('js-filters').scrollTop = y;
+          const r = document.querySelector('.js-filters__head').getBoundingClientRect();
+          return { x: 0, y: Math.round(r.bottom) + 1, width: Math.round(window.innerWidth), height: 8 };
+        }, cut.y);
+        await s.settle(60);
+        const png = await s.page.screenshot({ clip: band, encoding: 'base64' });
+        const marks = await s.page.evaluate(async (b64, at) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${b64}`;
+          await img.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width; canvas.height = img.height;
+          const g = canvas.getContext('2d');
+          g.drawImage(img, 0, 0);
+          const { data, width } = g.getImageData(0, 0, img.width, img.height);
+          const px = (x, y) => data.slice((y * width + x) * 4, (y * width + x) * 4 + 3);
+          const paper = px(2, 0);
+          let n = 0;
+          for (let y = 0; y < img.height; y += 1) {
+            for (let x = at.left; x < Math.min(width, at.right); x += 1) {
+              if (Math.max(...px(x, y).map((v, i) => Math.abs(v - paper[i]))) > 12) n += 1;
+            }
+          }
+          return n;
+        }, png, cut);
+        t.eq(marks, 0, `${frame}: Filters scrolled to ${cut.y}px, with the head's rule through a chip, nothing shows in the 8px under the rule`);
+      }
+    }
     await s.close();
   }
 };
@@ -1343,6 +1518,20 @@ GROUPS.where = async (t) => {
     await s.press(`#js-suggest .js-suggest__item:nth-of-type(1)`, { nth: areaOffers.findIndex((o) => o[0] === area.name), wait: 400 });
     const inArea = await s.probe();
     t.eq(inArea.placeId, area.key, `${frame}: choosing it makes it the place`);
+    t.ok(!await s.page.evaluate(() => !!document.activeElement?.closest('.js-where')), `${frame}: choosing a place takes the focus out of the box`);
+
+    /* A town whose area is named from it, and holds every role near it, is offered as the area alone. */
+    const covered = wire.areas.map((a) => {
+      const town = wire.placed.find((job) => a.name.toLowerCase().startsWith(job.place.town.toLowerCase())
+        && wire.placed.filter((one) => km(job.place, one.place) <= NEAR_KM).every((one) => one.place.areaKey === a.key));
+      return town ? { area: a, town: town.place } : null;
+    }).filter(Boolean)[0];
+    if (t.ok(!!covered, `${frame}: the seed has an area named from a town that holds every role near it`)) {
+      const offers = (await typeWhere(s, covered.town.town.toLowerCase())).map((o) => o[0]);
+      t.ok(offers.includes(covered.area.name), `${frame}: typing "${covered.town.town}" offers ${covered.area.name}`, offers);
+      t.ok(!offers.includes(`${covered.town.town}, ${covered.town.state}`), `${frame}: and not ${covered.town.town}, ${covered.town.state} beside it`, offers);
+      await s.key('Escape');
+    }
     t.eq((await s.rows()).sort(), slugs(wire.placed.filter((job) => job.place.areaKey === area.key)), `${frame}: the list is that area's roles`);
     t.eq(await s.text('#js-where'), area.name, `${frame}: the heading is the area`);
     if (base) {
@@ -1394,7 +1583,7 @@ GROUPS.where = async (t) => {
 
     /* Remote, from a focused place: back to the region, at the Remote group */
     const remoteOffers = await typeWhere(s, 'remote');
-    t.eq(remoteOffers[0], ['Remote roles', `${rolesWord(wire.remote.length)}, at the end of the list`], `${frame}: typing "remote" offers the remote roles`);
+    t.eq(remoteOffers[0], ['Remote roles', rolesWord(wire.remote.length)], `${frame}: typing "remote" offers the remote roles, counted like every other offer`);
     await s.key('Enter', 400);
     const remote = await s.probe();
     t.eq(remote.placeId, 'va-dc-md', `${frame}: Remote leads to the region's list`);
@@ -1409,7 +1598,7 @@ GROUPS.where = async (t) => {
       return { text: el.innerText.replace(/\s+/g, ' ').trim(), fromTop: Math.round(r.top - top), inView: r.top >= top - 1 && r.bottom <= window.innerHeight, rows };
     }, s.phone);
     if (t.ok(!!band, `${frame}: the list has a Remote group`)) {
-      t.eq(band.text, `Remote, with no fixed workplace ${wire.remote.length}`, `${frame}: the Remote group's band`);
+      t.eq(band.text, `Remote ${wire.remote.length}`, `${frame}: the Remote group's band`);
       t.ok(band.inView, `${frame}: the list is scrolled to the Remote group`, band);
       t.eq(band.rows.sort(), slugs(wire.remote), `${frame}: the Remote group holds the remote roles`);
     }
@@ -1447,7 +1636,7 @@ GROUPS.where = async (t) => {
     s.rules.push({ once: true, match: (url) => /\/api\/v1\/jobs\/where\?/.test(url), answer: { status: 404, contentType: 'application/problem+json', body: '{"status":404,"code":"not_found"}' } });
     s.allow.push(/jobs\/where/, /404/);
     await s.key('Enter', 500);
-    t.eq(await s.text('#js-suggest'), 'We couldn’t find that town. Check the spelling, or try a state.', `${frame}: a town that cannot be found says so in the box`);
+    t.eq(await s.text('#js-suggest'), 'Couldn’t find that town. Check the spelling, or try a state.', `${frame}: a town that cannot be found says so in the box`);
     t.ok(await s.exists('#js-where-input') && (await s.probe()).placeId === 'va-dc-md', `${frame}: the box stays open and the place is unchanged`);
     await s.page.keyboard.press('Backspace');
     await s.settle(80);
@@ -1476,6 +1665,32 @@ GROUPS.where = async (t) => {
     t.ok(hint.text <= hint.room, `${frame}: the hint in the Where box is read whole`, hint);
     await s.close();
   }
+
+  /* Phase 19g: with a phone's keyboard up the screen is about 450px tall, and the list rides in the pinned head. */
+  for (const frame of ['390x450', '360x420', 'laptop']) {
+    const s = await open(frame, '/', t);
+    await s.press('#js-where');
+    const n = await s.page.evaluate(() => document.querySelectorAll('#js-suggest .js-suggest__item').length);
+    const hidden = [];
+    for (const [key, presses] of [['ArrowDown', n], ['ArrowUp', n]]) {
+      for (let i = 0; i < presses; i += 1) {
+        await s.page.keyboard.press(key);
+        const seen = await s.page.evaluate(() => {
+          const row = document.querySelector('#js-suggest .js-suggest__item.is-active');
+          const r = row.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const clear = [r.top + 2, r.top + r.height / 2, r.bottom - 2].every((y) => { const top = document.elementFromPoint(x, y); return !!top && row.contains(top); });
+          return { id: row.id, clear: clear && r.top >= 0 && r.bottom <= window.innerHeight };
+        });
+        if (!seen.clear) hidden.push(`${key} to ${seen.id}`);
+      }
+    }
+    t.ok(n > 6, `${frame}: the open Where box offers more places than a short screen holds`, n);
+    t.eq(hidden, [], `${frame}: every place reached with the arrow keys is wholly in view and pressable`);
+    t.eq(await s.page.evaluate(() => window.scrollY), 0, `${frame}: the list scrolls itself, not the page`);
+    await s.save('where-arrows');
+    await s.close();
+  }
 };
 
 function addressCases() {
@@ -1489,8 +1704,8 @@ function addressCases() {
     { address: '/?view=map', want: (p) => (p.layout === 'phone' ? see({ view: 'map', mapShown: true })(p) : see({ mapShown: true })(p)) },
     { address: `/role/${job.slug}`, want: see({ screen: 'browse', openId: job.slug }), title: job.title },
     { address: `/role/${job.slug}?at=${big.key}&h=fullTime`, want: see({ openId: job.slug, placeId: big.key, filters: ['Full-time'] }), title: job.title },
-    { address: `/role/${job.slug}/apply`, want: see({ screen: 'apply' }), text: ['.js-h1', 'Apply on Steeple'] },
-    { address: '/post', want: see({ screen: 'post' }), text: ['.js-office__title', 'Post a role'] },
+    { address: `/role/${job.slug}/apply`, want: see({ screen: 'apply' }), text: ['.js-h1', 'Sign in to apply'] },
+    { address: '/post', want: see({ screen: 'post' }), text: ['.js-office__title', 'Post a role for free'] },
     { address: '/applied', want: see({ screen: 'applied', step: 'signin' }), text: ['.js-office__title', 'Roles you applied for'] },
     { address: '/posted', want: see({ screen: 'posted', step: 'signin' }), text: ['.js-office__title', 'Roles you posted'] },
     { address: '/posted/4f5d1c1e-0000-4000-8000-000000000001', want: see({ screen: 'posted' }), text: ['.js-office__title', 'Roles you posted'] },
@@ -1561,7 +1776,7 @@ GROUPS.states = async (t) => {
       s.rules.push({ once: true, match: isBoard, answer: fail });
       await s.goto('/');
       t.eq((await s.probe()).board, 'failed', `${frame}: a failed read is known as one`);
-      t.eq(await s.text('.js-empty__say'), 'The roles could not be loaded.', `${frame}: the list says the roles could not be loaded`);
+      t.eq(await s.text('.js-empty__say'), 'Couldn’t load roles.', `${frame}: the list says the roles could not be loaded`);
       t.eq(await s.text('#js-count'), '', `${frame}: no count is claimed`);
       t.ok(!await s.exists('#js-mapnote'), `${frame}: the map makes no claim either`);
       await s.save('load-failed');
@@ -1576,12 +1791,12 @@ GROUPS.states = async (t) => {
       s.allow.push(/503/, /api\/v1\/jobs/);
       s.rules.push({ once: true, match: isDetail, answer: fail });
       await s.press(row(job.slug), { scroll: true, wait: 500 });
-      t.eq(await s.text('#js-role-body'), 'The rest of this role could not be loaded. Try again', `${frame}: the role says its text could not be loaded`);
+      t.eq(await s.text('#js-role-body'), 'Couldn’t load the rest of this role. Try again', `${frame}: the role says its text could not be loaded`);
       t.eq(await s.text('.js-role__title'), job.title, `${frame}: the role still shows what the list knew`);
       await s.save('role-failed');
       await s.press('#js-role-body [data-act="role-retry"]', { wait: 600 });
       const body = await s.text('#js-role-body');
-      t.ok(body.length > 80 && /Posted /.test(body), `${frame}: "Try again" brings the role's text`, body.slice(0, 60));
+      t.ok(body.length > 80 && !/Couldn’t load/.test(body), `${frame}: "Try again" brings the role's text`, body.slice(0, 60));
       await s.close();
     }
 
@@ -1611,29 +1826,91 @@ GROUPS.states = async (t) => {
   }
 };
 
-const HEADER = ['.js-wordmark', '[data-act="applied"].js-navlink', '[data-act="posted"].js-navlink', '[data-act="post"].js-navpost'];
+/* The header's items in each sign-in state (design §17.1), in the order drawn. */
+const HEADER_OUT = ['.js-wordmark', '.js-acct__signin', '.js-navpost'];
+const HEADER_IN = ['.js-wordmark', '.js-navpost', '.js-acct__btn'];
+const SUITE_PERSON = ['browse-suite@example.org', 'Browse Suite'];
 
-function headerSpots(s) {
-  return s.page.evaluate((selectors) => selectors.map((sel) => {
-    const shown = [...document.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().width > 0);
+function headerSpots(s, selectors) {
+  return s.page.evaluate((list) => list.map((sel) => {
+    const shown = [...document.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility({ visibilityProperty: true }));
     if (shown.length !== 1) return `${shown.length} drawn`;
     const r = shown[0].getBoundingClientRect();
     return [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(',');
-  }), HEADER);
+  }), selectors);
 }
 
+const accountIs = (s, standing) => s.page.waitForFunction((want) => document.getElementById('js').dataset.account === want, { timeout: 10000 }, standing)
+  .then(() => true, () => false);
+
+/* Sign in through the dev form: the one on the screen, or the header's panel. */
+async function signInHere(s, email, name) {
+  if (!await s.exists('#js-devsign-email')) await s.press('.js-acct__signin', { wait: 200 });
+  for (const [sel, text] of [['#js-devsign-email', email], ['#js-devsign-name', name]]) {
+    await s.press(sel, { scroll: true, wait: 60 });
+    await s.page.evaluate((one) => { document.querySelector(one).value = ''; }, sel);
+    await s.page.keyboard.type(text);
+  }
+  await s.press('#js-devsign-go', { scroll: true, wait: 300 });
+  if (await accountIs(s, 'in')) await s.settle(300);
+  else s.t.ok(false, `${s.frameName}: signing in as ${email} through the panel`, await s.page.evaluate(() => document.getElementById('js').dataset.account));
+}
+
+/* People a group signs in as new accounts; deleted at the group's end. */
+async function forget(emails) {
+  for (const [email, name] of emails) {
+    const made = await fetch(`${API}/api/v1/auth/sessions`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': clientAddress() },
+      body: JSON.stringify({ provider: 'dev', idToken: `${email}|${name}` }),
+    }).then((r) => r.json()).catch(() => null);
+    if (made?.accessToken) await fetch(`${API}/api/v1/me`, { method: 'DELETE', headers: { authorization: `Bearer ${made.accessToken}`, 'x-forwarded-for': clientAddress() } });
+  }
+}
+
+/** The current documents `GET /me` says a dev person has accepted. */
+async function agreementsOf(email, name) {
+  const made = await fetch(`${API}/api/v1/auth/sessions`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': clientAddress() },
+    body: JSON.stringify({ provider: 'dev', idToken: `${email}|${name}` }),
+  }).then((r) => r.json());
+  const me = await fetch(`${API}/api/v1/me`, { headers: { authorization: `Bearer ${made.accessToken}`, 'x-forwarded-for': clientAddress() } }).then((r) => r.json());
+  return (me.agreements ?? []).filter((one) => one.version === '2026-11-21').map((one) => one.docType).sort();
+}
+
+const fresh = (prefix) => [`${prefix}-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}@example.org`, 'Suite Newcomer'];
+
+/* Every value the root's data-account takes from now on, in window.__accountSeen. */
+const watchAccount = (s) => s.page.evaluate(() => {
+  const root = document.getElementById('js');
+  window.__accountSeen = [root.dataset.account];
+  new MutationObserver(() => {
+    if (window.__accountSeen.at(-1) !== root.dataset.account) window.__accountSeen.push(root.dataset.account);
+  }).observe(root, { attributes: true, attributeFilter: ['data-account'] });
+});
+
 GROUPS.header = async (t) => {
+  const made = [];
   const job = wire.placed.filter(inRegion)[2];
+  const addresses = ['/?at=us', `/role/${job.slug}`, `/role/${job.slug}/apply`, '/post', '/applied', '/posted', '/role/no-such-role-000000', '/?debug=empty'];
   for (const frame of ['desktop', 'laptop', 'phone', 'narrow']) {
     const s = await open(frame, '/', t);
     s.allow.push(/404/);
-    const first = await headerSpots(s);
-    t.ok(first.every((spot) => /,/.test(spot)), `${frame}: the wordmark and the three header items are each drawn once`, first);
+    let state = 'signed out';
+    let items = HEADER_OUT;
+    let first = await headerSpots(s, items);
+    t.ok(first.every((spot) => /,/.test(spot)), `${frame}: signed out, the wordmark, "Sign in" and "Post a role" are each drawn once`, first);
+    t.ok(!await s.exists('.js-acct__btn') && !await s.exists('#js-top [data-act="applied"], #js-top [data-act="posted"], #js-nav [data-act="applied"], #js-nav [data-act="posted"]'),
+      `${frame}: signed out, no account button and no lists in the header`);
     const check = async (label) => {
       await s.page.evaluate(() => window.scrollTo(0, 0));
-      t.eq(await headerSpots(s), first, `${frame}, ${label}: the header items are where they were`);
+      const screen = (await s.probe()).screen;
+      const posting = screen === 'post';
+      // Audit U18: signed out, every screen but the board is the sign-in panel itself, so "Sign in" keeps its room but is not shown.
+      const panel = state === 'signed out' && screen !== 'browse';
+      const want = first.map((spot, i) => ((posting && items[i] === '.js-navpost') || (panel && items[i] === '.js-acct__signin') ? '0 drawn' : spot));
+      t.eq(await headerSpots(s, items), want, `${frame}, ${state}, ${label}: the header items are where they were${posting ? ', and "Post a role" is not shown while posting' : ''}${panel ? ', with no "Sign in" above the sign-in panel' : ''}`);
     };
-    for (const address of ['/?at=us', `/role/${job.slug}`, `/role/${job.slug}/apply`, '/post', '/applied', '/posted', '/role/no-such-role-000000', '/?debug=empty']) {
+    for (const address of addresses) {
       await s.goto(address);
       await check(address);
     }
@@ -1648,19 +1925,67 @@ GROUPS.header = async (t) => {
       await s.press('#js-view-map');
       await check('the map');
     }
-    await s.press(HEADER[1]);
-    await check('after pressing "Roles you applied for"');
-    t.eq(await s.page.evaluate((sel) => document.querySelector(sel + ':not([hidden])') && [...document.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().width > 0)[0].getAttribute('aria-current'), HEADER[1]), 'page',
-      `${frame}: the current header item is marked, not removed`);
-    await s.press(HEADER[2]);
-    await check('after pressing "Roles you posted"');
-    await s.press(HEADER[3]);
+    await s.press('.js-acct__signin');
+    t.ok(await s.exists('#js-signpop'), `${frame}: "Sign in" opens the sign-in panel`);
+    await check('the sign-in panel open');
+    await s.key('Escape');
+    await s.press('.js-navpost');
     await check('after pressing "Post a role"');
-    await s.press(HEADER[0]);
+    await s.press('.js-wordmark');
     await check('after pressing the wordmark');
     t.eq((await s.probe()).screen, 'browse', `${frame}: the wordmark leads to the board`);
+
+    // The account reads are limited per account, and this frame loads many pages.
+    const newcomer = fresh('header');
+    made.push(newcomer);
+    await signInHere(s, ...newcomer);
+    state = 'signed in';
+    items = HEADER_IN;
+    first = await headerSpots(s, items);
+    t.ok(first.every((spot) => /,/.test(spot)), `${frame}: signed in, the wordmark, "Post a role" and the account button are each drawn once`, first);
+    t.ok(!await s.exists('.js-acct__signin'), `${frame}: signed in, no "Sign in"`);
+    for (const address of addresses) {
+      await s.goto(address);
+      await check(address);
+    }
+    await s.goto('/');
+    await s.press('.js-acct__btn');
+    t.ok(await s.exists('#js-acct-menu'), `${frame}: the account button opens the menu`);
+    await check('the menu open');
+    const menu = await s.rect('#js-acct-menu');
+    const width = await s.page.evaluate(() => window.innerWidth);
+    t.ok(menu && menu.x >= 8 && menu.x + menu.w <= width - 8, `${frame}: the menu lies inside the viewport`, { menu, width });
+    await s.save('header-menu');
+    await s.key('Escape');
+    await s.press('.js-navpost');
+    await check('after pressing "Post a role"');
+    await s.press('.js-wordmark');
+    await check('after pressing the wordmark');
+
+    /* A signed-in reload: until the session is known the header shows neither
+       state's items, so "Sign in" never shows and then gives way. */
+    await s.page.evaluateOnNewDocument(() => {
+      window.__headerSeen = { signIn: false, waiting: false, frames: 0 };
+      const look = () => {
+        const shown = (sel) => [...document.querySelectorAll(sel)].some((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility({ visibilityProperty: true }));
+        window.__headerSeen.frames += 1;
+        if (shown('.js-acct__signin')) window.__headerSeen.signIn = true;
+        if (document.querySelector('.js-nav__items[data-standing="wait"]')) window.__headerSeen.waiting = true;
+        if (!shown('.js-acct__btn')) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    s.rules.push({ match: (url) => /\/api\/v1\/auth\/refresh$/.test(url), delay: 1200, once: true });
+    await s.reload();
+    await accountIs(s, 'in');
+    await s.settle(200);
+    const seen = await s.page.evaluate(() => window.__headerSeen);
+    t.ok(seen.waiting, `${frame}: a signed-in reload paints the header before the session is known`, seen);
+    t.ok(!seen.signIn, `${frame}: and "Sign in" is never shown while the session is restored`, seen);
+    await check('after a reload');
     await s.close();
   }
+  await forget(made);
 };
 
 /* A mark that can be pressed where it is drawn, and is not the place already chosen. */
@@ -1737,30 +2062,38 @@ GROUPS.responds = async (t) => {
       const other = (await s.rows())[4];
       await r('another row', row(other), { scroll: true, wait: 400 });
     }
-    await r('"Send to someone"', '#js-send', { scroll: true });
-    await r('"Copy link"', '#js-send-copy');
-    t.eq(await s.text('#js-send-copy'), 'Link copied', `${frame}: "Copy link" says the link was copied`);
-    await r('"Print"', '#js-send-print');
-    t.eq(await s.text('#js-send-print'), 'Print window opened', `${frame}: "Print" says what it did`);
-    await r('"Email it"', '#js-send-email');
-    const draft = await s.text('#js-send-draft');
-    t.ok(/Paste this into an email/.test(draft) && draft.includes('/role/'), `${frame}: "Email it" lays out the message on the page`, draft);
-    t.ok((await s.probe()).sendInView, `${frame}: the message is wholly in view`);
-    await r('"Copy message"', '#js-send-draft-copy');
-    t.eq(await s.text('#js-send-draft-copy'), 'Message copied', `${frame}: "Copy message" says it was copied`);
-    await r('"Other ways to send"', '#js-send-draft-back');
-    await r('"Send to someone" again closes the menu', '#js-send');
-    await r('"Apply on Steeple"', '#js-apply', { scroll: true, wait: 300 });
+    if (s.phone) {
+      // The system's share sheet is outside the page; what the page hands it is recorded instead.
+      await s.page.evaluate(() => { navigator.share = (data) => { window.__shared = data; return Promise.resolve(); }; });
+      await s.press('#js-share', { scroll: true });
+      const shared = await s.page.evaluate(() => window.__shared ?? null);
+      t.ok(!!shared && /\/role\//.test(shared.url) && !!shared.title, `${frame}: "Share" hands the role's title and address to the share sheet`, shared);
+    } else {
+      await r('"Copy link"', '#js-share', { scroll: true });
+      t.eq(await s.text('#js-share'), 'Link copied', `${frame}: "Copy link" says the link was copied`);
+    }
+    t.ok(!await s.exists('#js-send') && !await s.exists('#js-send-menu'), `${frame}: there is no "Send to someone" menu`);
+    await r('"Apply"', s.phone ? '#js-apply-foot' : '#js-apply', { scroll: true, wait: 300 });
     t.eq((await s.probe()).screen, 'apply', `${frame}: Apply leads to applying`);
     await r('"Back to the role"', '#js-back', { wait: 300 });
     t.ok(!!(await s.probe()).openId, `${frame}: back from applying is the role`);
     await r('Close', '#js-back', { scroll: true, wait: 300 });
     await s.goto('/');
-    await r('the list\'s "Post a role for free"', '.js-foot [data-act="post"]', { scroll: true });
-    await r('"Already posted?"', '.js-office__go [data-act="posted"]');
-    await r('"Roles you applied for"', HEADER[1]);
-    await r('"Post a role"', HEADER[3]);
-    await r('the wordmark', HEADER[0]);
+    t.ok(!await s.exists('.js-foot'), `${frame}: the list ends with its roles, with no "Hiring?" line under them`);
+    await s.goto('/post');
+    if (await s.exists('.js-office__go [data-act="posted"]')) await r('"Already posted?"', '.js-office__go [data-act="posted"]');
+    else await s.goto('/posted');
+    t.ok(await s.exists('#js-sheet #js-devsign') && (await headerSpots(s, ['.js-acct__signin']))[0] === '0 drawn',
+      `${frame}: a screen that is itself the sign-in has no "Sign in" above it`);
+    await r('"Post a role"', '.js-navpost');
+    await r('the wordmark', '.js-wordmark');
+    await r('"Sign in"', '.js-acct__signin');
+    await r('the sign-in panel\'s Close', '#js-signpop-close');
+    await signInHere(s, ...SUITE_PERSON);
+    await r('the account button', '.js-acct__btn');
+    await r('the account button again closes the menu', '.js-acct__btn');
+    await s.press('.js-acct__btn');
+    await r('"Sign out"', '#js-acct-signout', { wait: 500 });
     await s.close();
   }
 };
@@ -1793,6 +2126,147 @@ const focused = (s) => s.page.evaluate(() => {
   };
 });
 
+/* Design §17.3: one Apply, always in one place; on desktop the role's head
+   stays at the top of the panel; one share button, in two forms. */
+GROUPS.rolepage = async (t) => {
+  const job = wire.placed.filter(inRegion)[0];
+  const foot = (s) => s.page.evaluate(() => {
+    const bar = document.getElementById('js-apply-foot');
+    if (!bar) return null;
+    const r = bar.getBoundingClientRect();
+    const last = [...document.querySelectorAll('#js-role-body > *')].at(-1)?.getBoundingClientRect();
+    return {
+      text: bar.innerText.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom), height: window.innerHeight,
+      atFoot: r.bottom <= window.innerHeight + 1 && r.bottom >= window.innerHeight - 40,
+      inText: document.querySelectorAll('#js-apply').length, lastBottom: last ? Math.round(last.bottom) : null, scrolled: Math.round(window.scrollY),
+    };
+  });
+
+  for (const frame of ['phone', 'narrow']) {
+    // The role's text is held back, as on a slow line: the page is not long enough to scroll until it arrives.
+    const s = await open(frame, '/', t, { before: (page, screen) => screen.rules.push({ match: (url) => url.endsWith(`/api/v1/jobs/${job.slug}`), delay: 800 }) });
+    const meta = await s.page.evaluate((one) => document.querySelector(`.js-row[data-role="${one}"] .js-row__meta`).textContent, job.slug);
+    t.ok(/,\u00a0[A-Z]{2}$/.test(meta), `${frame}: a row's town and state are held together by a no-break space`, meta);
+    await s.press(row(job.slug), { scroll: true, wait: 0 });
+    const first = await foot(s);
+    t.ok(!!first && first.atFoot, `${frame}: Apply is pinned to the foot of the role as soon as it opens`, first);
+    t.eq(first?.text, 'Apply', `${frame}: the pinned button says "Apply"`);
+    t.eq(first?.inText, 0, `${frame}: no second Apply is drawn in the text`);
+    t.eq(await s.text('#js-share'), 'Share', `${frame}: where the phone can share, the button in the text says "Share"`);
+    t.ok(!await s.exists('.js-act__next'), `${frame}: there is no sentence under Apply`);
+    await s.save('role-pinned');
+    await s.page.waitForFunction(() => document.getElementById('js-role-body')?.childElementCount > 0, { timeout: 10000 });
+    await s.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await s.settle(200);
+    const end = await foot(s);
+    t.ok(!!end && end.atFoot && end.scrolled > 0, `${frame}: at the end of the text Apply is still at the foot`, end);
+    t.ok(!!end && end.lastBottom <= end.top, `${frame}: the last line of the text ends above the pinned bar`, end);
+    await s.save('role-pinned-end');
+
+    await s.goto(`/role/${job.slug}`);
+    const direct = await foot(s);
+    t.ok(!!direct && direct.atFoot && direct.inText === 0, `${frame}: the role's own address opens with Apply pinned and none in the text`, direct);
+    await s.close();
+
+    const plain = await open(frame, `/role/${job.slug}`, t, { before: (page) => page.evaluateOnNewDocument(() => { delete Navigator.prototype.share; }) });
+    t.eq(await plain.text('#js-share'), 'Copy link', `${frame}: a phone that cannot share is offered "Copy link"`);
+    await plain.press('#js-share', { scroll: true });
+    t.eq(await plain.text('#js-share'), 'Link copied', `${frame}: "Copy link" reads "Link copied" once pressed`);
+    await sleep(2200);
+    t.eq(await plain.text('#js-share'), 'Copy link', `${frame}: and "Copy link" again two seconds later`);
+    await plain.close();
+  }
+
+  const s = await open('desktop', `/role/${job.slug}`, t);
+  const head = () => s.page.evaluate(() => {
+    const sheet = document.getElementById('js-sheet');
+    const top = document.querySelector('.js-role__top');
+    if (!top) return null;
+    const box = sheet.getBoundingClientRect();
+    const seen = (sel) => {
+      const el = top.querySelector(sel);
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return r.top >= box.top - 1 && r.bottom <= box.bottom && !!hit && (hit === el || el.contains(hit));
+    };
+    return {
+      scrolled: Math.round(sheet.scrollTop), room: sheet.scrollHeight - sheet.clientHeight,
+      pinned: Math.abs(top.getBoundingClientRect().top - box.top) <= 1, line: top.classList.contains('is-under'),
+      shown: ['#js-back', '.js-role__title', '.js-role__who', '#js-apply', '#js-share'].filter(seen),
+    };
+  });
+  t.eq(await s.text('#js-apply'), 'Apply', 'desktop: the button says "Apply"');
+  t.eq(await s.text('#js-share'), 'Copy link', 'desktop: the share button says "Copy link"');
+  t.ok(!await s.exists('.js-stick') && !await s.exists('.js-act__next'), 'desktop: no pinned bar and no sentence under Apply');
+  const before = await head();
+  t.ok(!!before && !before.line, 'desktop: before any scroll there is no line under the head', before);
+  t.ok(!!before && before.room > 300, 'desktop: the role\'s text is longer than the panel', before);
+  await s.page.evaluate(() => { const sheet = document.getElementById('js-sheet'); sheet.scrollTop = sheet.scrollHeight; });
+  await s.settle(200);
+  const after = await head();
+  t.ok(!!after && after.scrolled > 300 && after.pinned, 'desktop: scrolled to the end, the head is still at the top of the panel', after);
+  t.eq(after?.shown, ['#js-back', '.js-role__title', '.js-role__who', '#js-apply', '#js-share'], 'desktop: Close, the title, the employer line, Apply and the share button stay in view');
+  t.ok(!!after && after.line, 'desktop: with text beneath it the head has a line under it', after);
+  t.eq(await s.page.evaluate(() => getComputedStyle(document.querySelector('.js-role__top'), '::after').height), '18px',
+    'desktop: the fade under the head is 18px (design §17.14), not a row\'s height');
+  await s.save('role-head-scrolled');
+
+  // Design §17.10: where the rule cuts through a line of text, nothing of that line shows just under the rule.
+  const cuts = await s.page.evaluate(() => {
+    const sheet = document.getElementById('js-sheet');
+    const found = [];
+    for (let y = 0; y <= sheet.scrollHeight - sheet.clientHeight && found.length < 3; y += 2) {
+      sheet.scrollTop = y;
+      const rule = document.querySelector('.js-role__top').getBoundingClientRect().bottom;
+      const walker = document.createTreeWalker(document.querySelector('.js-role__cols'), NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const cut = [...range.getClientRects()].find((r) => r.height > 12 && Math.abs(r.top + r.height / 2 - rule) < 3);
+        if (cut) { found.push({ y, left: Math.round(cut.left), right: Math.round(cut.right) }); y += 40; break; }
+      }
+    }
+    return found;
+  });
+  t.ok(cuts.length > 0, 'desktop: the suite finds scroll positions where the rule cuts through a line of text', cuts);
+  for (const cut of cuts) {
+    const band = await s.page.evaluate((y) => {
+      document.getElementById('js-sheet').scrollTop = y;
+      const r = document.querySelector('.js-role__top').getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.bottom) - 4, width: Math.round(r.width), height: 24 };
+    }, cut.y);
+    await s.settle(60);
+    const png = await s.page.screenshot({ clip: band, encoding: 'base64' });
+    const marks = await s.page.evaluate(async (b64, at) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width; canvas.height = img.height;
+      const g = canvas.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const { data, width } = g.getImageData(0, 0, img.width, img.height);
+      const px = (x, y) => data.slice((y * width + x) * 4, (y * width + x) * 4 + 3);
+      const paper = px(width - 6, 1);
+      const off = (x, y) => Math.max(...px(x, y).map((v, i) => Math.abs(v - paper[i])));
+      let n = 0;
+      for (let y = 4; y < 12; y += 1) {
+        for (let x = Math.max(0, at.left); x < Math.min(width, at.right); x += 1) {
+          if (off(x, y) > 12) n += 1;
+        }
+      }
+      return n;
+    }, png, { left: cut.left - band.x, right: cut.right - band.x });
+    t.eq(marks, 0, `desktop: scrolled to ${cut.y}px, with the rule through a line, nothing shows in the 8px under the rule`);
+  }
+  await s.press('#js-share');
+  t.eq(await s.text('#js-share'), 'Link copied', 'desktop: "Copy link" reads "Link copied" once pressed');
+  await sleep(2200);
+  t.eq(await s.text('#js-share'), 'Copy link', 'desktop: and "Copy link" again two seconds later');
+  await s.close();
+};
+
 async function tabTo(s, test, limit = 90) {
   for (let i = 0; i < limit; i += 1) {
     await s.page.keyboard.press('Tab');
@@ -1808,9 +2282,10 @@ async function tabThrough(s, t, label) {
   const total = await s.page.evaluate(() => {
     let n = 0;
     for (const el of document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea')) {
+      if (el.matches('.js-mk__hit[tabindex="-1"]')) continue;
       const r = el.getBoundingClientRect();
       const style = getComputedStyle(el);
-      if (!r.width || !r.height || style.visibility === 'hidden' || el.disabled || el.closest('.leaflet-control-attribution')) continue;
+      if (!r.width || !r.height || style.visibility === 'hidden' || el.disabled || el.closest('.leaflet-control-attribution, [inert]')) continue;
       n += 1;
       el.setAttribute('data-suite', String(n));
     }
@@ -1838,6 +2313,104 @@ async function tabThrough(s, t, label) {
   t.ok(lost.length === 0, `${label}: the focused control is on screen`, [...new Set(lost)].slice(0, 6));
 }
 
+/* The API's printed role and the app's panel put the head, Apply, the share button, "Show on the map", the facts
+   and the statement's control in the same places, so nothing above the fold moves when the app takes over (web-jobs.md, Serving). */
+GROUPS.handoff = async (t) => {
+  const job = wire.placed.filter(inRegion).find((one) => one.statementOfFaith === true);
+  if (!t.ok(!!job, 'the seed has a placed role in the region that asks applicants to agree with the statement')) return;
+  const PARTS = ['.js-back', '.js-role__title', '.js-role__who', '.js-role__acts .js-apply', '.js-role__acts .js-share', '.js-stick .pill--primary',
+    '.js-role__main > .js-act .js-share', '.js-role__main > .js-act .js-near', '.js-facts', '.js-statement > summary', '#js-role-body'];
+  const spots = (s) => s.page.evaluate((parts) => {
+    const out = {};
+    const take = (name, el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.top < window.innerHeight) out[name] = [Math.round(r.left), Math.round(r.top), Math.round(r.height)];
+    };
+    parts.forEach((sel) => {
+      const el = [...document.querySelectorAll(`#js-sheet ${sel}`)].find((one) => one.getBoundingClientRect().width > 0);
+      if (el) take(sel, el);
+    });
+    document.querySelectorAll('#js-sheet .js-fact').forEach((el) => take(`fact: ${el.querySelector('dt').textContent}`, el));
+    const words = {};
+    ['.js-back', '.js-role__who', '.js-facts'].forEach((sel) => {
+      const el = [...document.querySelectorAll(`#js-sheet ${sel}`)].find((one) => one.getBoundingClientRect().width > 0);
+      if (el) words[sel] = el.innerText.trim();
+    });
+    return { key: document.getElementById('js-sheet').dataset.key ?? null, out, words, open: !!document.querySelector('#js-sheet details.js-statement[open]') };
+  }, PARTS);
+  for (const frame of ['desktop', 'phone']) {
+    // The printed page alone: the app's entry file answers with nothing.
+    const printed = await open(frame, null, t, {
+      before: (page, screen) => { screen.rules.push({ match: (url) => /\/app\.js$/.test(url.split('?')[0]), answer: { status: 200, contentType: 'text/javascript', body: '' } }); },
+    });
+    await printed.goto(`/role/${job.slug}`, { wait: false });
+    await printed.page.evaluate(() => document.fonts.ready);
+    const before = await spots(printed);
+    await printed.close();
+    const s = await open(frame, `/role/${job.slug}`, t);
+    await s.page.waitForFunction(() => document.getElementById('js-sheet').dataset.key !== 'printed-role', { timeout: 10000 });
+    const after = await spots(s);
+    t.eq([before.key, after.key], ['printed-role', null], `${frame}: measured on the API's printed role, then on the app's own panel`);
+    t.ok(Object.keys(after.out).length >= 8, `${frame}: the head, Apply and the facts are above the fold`, Object.keys(after.out));
+    t.ok(!!after.out['.js-statement > summary'] && !after.open, `${frame}: the statement's control is above the fold, closed`, after.open);
+    if (frame === 'phone') t.ok(!!after.out['.js-role__main > .js-act .js-near'], 'phone: "Show on the map" is above the fold');
+    t.eq(before.out, after.out, `${frame}: nothing above the fold moves when the app takes over ([left, top, height] of each)`);
+    t.eq(before.words, after.words, `${frame}: the back link, the employer line and the facts read the same before and after`);
+    t.ok(/,\u00a0[A-Z]{2}$/.test(after.words['.js-role__who']), `${frame}: the town's state is held to it by a no-break space`, after.words);
+    if (frame === 'phone') t.eq(before.words['.js-back'], 'Virginia, DC and Maryland', 'phone: the printed back link names the region, as the app will');
+    t.note(`${frame}, app's panel: ${JSON.stringify(after.out)}`);
+    await s.close();
+  }
+};
+
+/* Design §17.14: a row the keyboard or a script scrolls to stops clear of its place's pinned heading, never under it. */
+GROUPS.bandclear = async (t) => {
+  const s = await open('desktop', '/', t);
+  const pick = await s.page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#js-listwrap .js-row')];
+    const at = rows.findIndex((row, i) => i >= 3 && row.closest('li').previousElementSibling && rows[i + 1]?.closest('ul') === row.closest('ul'));
+    return at === -1 ? null : { row: rows[at].getAttribute('data-role'), next: rows[at + 1].getAttribute('data-role') };
+  });
+  if (!t.ok(!!pick, 'the board has a place with a row that has rows before and after it', pick)) { await s.close(); return; }
+  /* Scrolls the list so the row's top is `offset` px below the list's top edge, where its place's heading is pinned. */
+  const put = (offset) => s.page.evaluate((one, by) => {
+    const wrap = document.getElementById('js-listwrap');
+    const row = wrap.querySelector(`.js-row[data-role="${one}"]`);
+    wrap.scrollTop += row.getBoundingClientRect().top - wrap.getBoundingClientRect().top - by;
+  }, pick.row, offset);
+  const clear = () => s.page.evaluate((one) => {
+    const wrap = document.getElementById('js-listwrap');
+    const row = wrap.querySelector(`.js-row[data-role="${one}"]`);
+    const r = row.getBoundingClientRect();
+    const top = wrap.getBoundingClientRect().top;
+    const pinned = [...wrap.querySelectorAll('.js-bandwrap')].map((el) => el.getBoundingClientRect()).filter((b) => b.top <= top + 1 && b.bottom > top);
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return {
+      under: pinned.length === 1 && r.top < pinned[0].bottom - 0.5, hit: !!hit && (hit === row || row.contains(hit)),
+      focused: document.activeElement === row, gap: pinned.length ? Math.round(r.top - pinned[0].bottom) : null,
+    };
+  }, pick.row);
+
+  await put(2);
+  t.eq((await clear()).under, true, 'set up: scrolled 2px down the list, the row is under the pinned heading');
+  await s.page.evaluate((one) => document.querySelector(`#js-listwrap .js-row[data-role="${one}"]`).focus({ preventScroll: true }), pick.next);
+  await s.page.keyboard.down('Shift');
+  await s.key('Tab', 200);
+  await s.page.keyboard.up('Shift');
+  let got = await clear();
+  t.eq([got.focused, got.under, got.hit], [true, false, true], 'Shift+Tab to that row brings it clear below the pinned heading, its middle pressable', got);
+  t.note(`by keyboard, the row's top ${got.gap}px below the heading`);
+
+  await s.page.evaluate(() => document.activeElement?.blur());
+  await put(-10);
+  await s.page.evaluate((one) => document.querySelector(`#js-listwrap .js-row[data-role="${one}"]`).scrollIntoView({ block: 'nearest' }), pick.row);
+  await s.settle(100);
+  got = await clear();
+  t.eq([got.under, got.hit], [false, true], 'a script scrolling the row into view stops it clear of the pinned heading, as the suites\' presses need', got);
+  await s.save('band-clear');
+  await s.close();
+};
+
 GROUPS.keys = async (t) => {
   const s = await open('desktop', '/', t);
   await tabThrough(s, t, 'the board');
@@ -1852,19 +2425,11 @@ GROUPS.keys = async (t) => {
     t.eq(inRole && inRole.within, 'js-sheet', 'opening a role moves the focus into it');
     await tabThrough(s, t, 'a role open');
     await s.page.evaluate(() => document.getElementById('js-back').focus());
-    const toSend = await tabTo(s, (at) => at.id === 'js-send', 20);
-    t.ok(!!toSend, 'Tab reaches "Send to someone" inside the role');
+    const toShare = await tabTo(s, (at) => at.id === 'js-share', 20);
+    t.ok(!!toShare, 'Tab reaches "Copy link" inside the role');
     await s.key('Enter');
-    t.ok(await s.exists('#js-send-menu'), 'Enter opens the Send menu');
-    t.eq((await focused(s))?.id, 'js-send', 'the focus stays on "Send to someone"');
-    await s.key('Tab', 60);
-    t.eq((await focused(s))?.id, 'js-send-copy', 'the next Tab is the menu\'s first choice');
-    await s.key('Enter');
-    t.eq(await s.text('#js-send-copy'), 'Link copied', 'Enter on "Copy link" copies it');
-    t.eq((await focused(s))?.id, 'js-send-copy', 'the focus stays on the choice just pressed');
-    await s.key('Escape');
-    t.ok(!await s.exists('#js-send-menu') && !!(await s.probe()).openId, 'Escape closes the Send menu and leaves the role open');
-    t.eq((await focused(s))?.id, 'js-send', 'the focus returns to "Send to someone"');
+    t.eq(await s.text('#js-share'), 'Link copied', 'Enter on "Copy link" copies it');
+    t.eq((await focused(s))?.id, 'js-share', 'the focus stays on the button just pressed');
     await s.key('Escape', 400);
     t.eq((await s.probe()).openId, null, 'Escape closes the role');
     const backOnRow = await focused(s);
@@ -1906,7 +2471,17 @@ GROUPS.keys = async (t) => {
   await s.page.keyboard.type('balt');
   await s.key('Enter', 400);
   t.eq((await s.probe()).placeId, 'baltimore', 'typing and Enter chooses a place');
-  t.eq((await focused(s))?.id, 'js-where', 'after choosing, the focus is on the Where box');
+  t.ok(!await s.page.evaluate(() => !!document.activeElement?.closest('.js-where')), 'after choosing, the focus has left the Where box');
+  const landed = await focused(s);
+  t.eq([landed?.id, landed?.ring], ['js-count', false], 'design §17.13: it is on the count, for a screen reader, which draws no ring');
+  await s.key('Tab', 60);
+  const afterWhere = await s.page.evaluate(() => {
+    const el = document.activeElement;
+    const box = document.getElementById('js-where').getBoundingClientRect();
+    return el && el !== document.body ? { past: el.getBoundingClientRect().top >= box.bottom - 1, id: el.id } : null;
+  });
+  t.ok(!!afterWhere && afterWhere.past, 'and the next Tab goes on from under the box', afterWhere);
+  t.ok((await focused(s))?.ring, 'where the control it reaches shows its ring', await focused(s));
 
   await s.goto('/');
   const onMark = await tabTo(s, (at) => !!at.mark && /^place:/.test(at.mark));
@@ -1918,6 +2493,49 @@ GROUPS.keys = async (t) => {
     const after = await focused(s);
     t.eq(after && after.mark, onMark.mark, 'the focus stays on that mark');
   }
+
+  /* The header's sign-in panel and the account menu, by keyboard */
+  await s.goto('/');
+  t.ok(!!await tabTo(s, (at) => at.id === 'js-nav-signin'), 'Tab reaches "Sign in"');
+  await s.key('Enter', 300);
+  t.ok(await s.exists('#js-signpop'), 'Enter opens the sign-in panel');
+  t.eq(await s.page.evaluate(() => !!document.activeElement.closest('#js-signpop')), true, 'the focus moves into the panel');
+  await tabThrough(s, t, 'the sign-in panel');
+  await s.save('focus-signin');
+  await s.key('Escape');
+  t.ok(!await s.exists('#js-signpop'), 'Escape closes the sign-in panel');
+  t.eq((await focused(s))?.id, 'js-nav-signin', 'the focus returns to "Sign in"');
+
+  await signInHere(s, ...SUITE_PERSON);
+  await s.goto('/');
+  t.ok(!!await tabTo(s, (at) => at.id === 'js-nav-account'), 'Tab reaches the account button');
+  await s.key('Enter');
+  const menuItems = await s.page.evaluate(() => [...document.querySelectorAll('#js-acct-menu [role="menuitem"]')].map((el) => el.id));
+  t.ok(menuItems.length >= 2, 'Enter opens the account menu', menuItems);
+  t.eq(await s.page.evaluate(() => document.getElementById('js-nav-account').getAttribute('aria-expanded')), 'true', 'the button says the menu is open');
+  t.eq((await focused(s))?.id, menuItems[0], 'the focus is on the first item');
+  await s.save('focus-menu');
+  await s.key('ArrowDown', 60);
+  t.eq((await focused(s))?.id, menuItems[1], 'ArrowDown moves to the next item');
+  await s.key('End', 60);
+  t.eq((await focused(s))?.id, menuItems.at(-1), 'End moves to the last item');
+  await s.key('ArrowDown', 60);
+  t.eq((await focused(s))?.id, menuItems[0], 'ArrowDown from the last item wraps to the first');
+  await s.key('ArrowUp', 60);
+  t.eq((await focused(s))?.id, menuItems.at(-1), 'ArrowUp from the first wraps to the last');
+  t.ok((await focused(s))?.ring, 'a menu item shows a focus ring');
+  t.ok(!(await focused(s))?.cut, 'and it is not cut off');
+  await s.key('Escape');
+  t.ok(!await s.exists('#js-acct-menu'), 'Escape closes the menu');
+  t.eq((await focused(s))?.id, 'js-nav-account', 'the focus returns to the account button');
+  await s.key('ArrowDown');
+  t.eq((await focused(s))?.id, menuItems[0], 'ArrowDown on the button opens the menu at its first item');
+  await s.key('Tab');
+  t.ok(!await s.exists('#js-acct-menu'), 'Tab closes the menu');
+  t.ok(!['js-nav-account', ...menuItems].includes((await focused(s))?.id), 'and moves on past the button', await focused(s));
+  await s.press('.js-acct__btn');
+  await s.press('#js-acct-signout', { wait: 500 });
+  t.eq((await focused(s))?.id, 'js-nav-signin', 'after signing out the focus is on "Sign in"');
   await s.close();
 
   const p = await open('phone', '/', t);
@@ -1931,51 +2549,362 @@ GROUPS.keys = async (t) => {
 };
 
 GROUPS.signin = async (t) => {
+  const made = [];
   for (const frame of ['desktop', 'phone']) {
     const s = await open(frame, '/', t);
-    await s.press(HEADER[1]);
-    t.eq((await s.probe()).step, 'signin', `${frame}: "Roles you applied for" asks for sign-in`);
-    t.eq(await s.text('#js-sheet .js-h1'), 'Sign in to see them', `${frame}: the panel's heading`);
+    await watchAccount(s);
+    await s.press('.js-acct__signin', { wait: 200 });
+    t.ok(await s.exists('#js-signpop'), `${frame}: "Sign in" in the header opens the sign-in panel`);
+    t.eq(await s.text('#js-signpop-title'), 'Sign in', `${frame}: headed "Sign in"`);
+    t.eq((await s.probe()).address, '/', `${frame}: without changing the address`);
+    t.ok(await s.page.evaluate(() => !!document.activeElement?.closest('#js-signpop')), `${frame}: the focus is in the panel`);
+    t.eq(await s.text('#js-signin-terms'), 'By continuing you agree to Steeple’s Terms and Privacy policy.', `${frame}: one line says what continuing agrees to`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('#js-signin-terms a')].map((a) => [a.textContent, a.getAttribute('href'), a.target])),
+      [['Terms', 'terms.html', '_blank'], ['Privacy policy', 'privacy.html', '_blank']], `${frame}: "Terms" and "Privacy policy" open the documents in a new tab`);
+    t.ok(!/nothing more to set up|takes your name/.test(await s.text('#js-signin')), `${frame}: the sentence about what Google and Apple give is gone`);
     if (!t.ok(await s.exists('#js-devsign'), `${frame}: the dev server shows its sign-in form`)) { await s.close(); continue; }
+    await s.save('signin-panel');
 
+    await s.key('Escape');
+    t.ok(!await s.exists('#js-signpop'), `${frame}: Escape closes it`);
+    t.eq(await s.page.evaluate(() => document.activeElement?.id), frame === 'desktop' ? 'js-nav-signin' : 'js-top-signin', `${frame}: and the focus returns to "Sign in"`);
+    await s.press('.js-acct__signin', { wait: 200 });
+    const corner = await s.page.evaluate(() => ({ x: 6, y: window.innerHeight - 6 }));
+    if (s.phone) await s.page.touchscreen.tap(corner.x, corner.y); else await s.page.mouse.click(corner.x, corner.y);
+    await s.settle(200);
+    t.ok(!await s.exists('#js-signpop'), `${frame}: a press outside closes it`);
+
+    await s.press('.js-acct__signin', { wait: 200 });
     await s.press('#js-devsign-go', { scroll: true });
     t.eq(await s.text('#js-signin .js-q__error'), 'Enter an email address.', `${frame}: an empty address is refused in words`);
 
-    await s.press('#js-devsign-email', { scroll: true });
-    await s.page.keyboard.type('browse-suite@example.org');
-    await s.press('#js-devsign-name', { scroll: true });
-    await s.page.keyboard.type('Browse Suite');
-    await s.press('#js-devsign-go', { scroll: true, wait: 900 });
-    if (await s.exists('#js-agree')) {
-      t.ok(/Terms/.test(await s.text('#js-signin')), `${frame}: a new account is asked to accept the terms`);
-      await s.press('#js-agree', { wait: 900 });
-    }
-    await s.page.waitForSelector('#js-account', { timeout: 8000 }).catch(() => {});
-    t.eq(await s.text('#js-account .js-account__who'), 'Signed in as Browse Suite', `${frame}: signed in through the panel`);
-    t.eq((await s.probe()).step, 'list', `${frame}: the screen that needed an account is shown`);
+    const newcomer = fresh('signin');
+    made.push(newcomer);
+    await signInHere(s, ...newcomer);
+    t.ok(!await s.exists('#js-signpop'), `${frame}: signing in closes the panel`);
+    t.eq((await s.probe()).address, '/', `${frame}: and the person is where they were`);
+    t.ok(!(await s.page.evaluate(() => window.__accountSeen)).includes('agree'), `${frame}: a new person is not shown "Agree and continue"`, await s.page.evaluate(() => window.__accountSeen));
+    t.eq(await agreementsOf(...newcomer), ['privacy', 'tos'], `${frame}: GET /me holds both documents accepted`);
+    t.eq(await s.page.evaluate(() => document.activeElement?.id), frame === 'desktop' ? 'js-nav-account' : 'js-top-account', `${frame}: the focus is on the account button`);
     const stored = await s.page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
-    t.ok(!/token|eyJ|browse-suite|Browse Suite/i.test(stored), `${frame}: no token or profile is in browser storage`, stored.slice(0, 120));
+    t.ok(!/token|eyJ|signin-|Newcomer/i.test(stored), `${frame}: no token or profile is in browser storage`, stored.slice(0, 120));
 
     await s.reload();
-    await s.page.waitForSelector('#js-account', { timeout: 8000 }).catch(() => {});
-    t.eq(await s.text('#js-account .js-account__who'), 'Signed in as Browse Suite', `${frame}: a reload keeps the session`);
-    await s.press(HEADER[2]);
-    await s.page.waitForSelector('#js-account', { timeout: 8000 }).catch(() => {});
-    t.eq(await s.text('#js-account .js-account__who'), 'Signed in as Browse Suite', `${frame}: "Roles you posted" needs no second sign-in`);
+    t.ok(await accountIs(s, 'in') && await s.exists('.js-acct__btn'), `${frame}: a reload keeps the session`);
+    await s.goto('/posted');
+    t.eq((await s.probe()).step, 'list', `${frame}: "Roles you posted" needs no second sign-in`);
 
-    await s.press('#js-sign-out', { scroll: true, wait: 700 });
-    await s.page.waitForSelector('#js-devsign', { timeout: 8000 }).catch(() => {});
-    t.eq(await s.text('#js-sheet .js-h1'), 'Sign in to see them', `${frame}: signing out brings the panel back`);
+    await s.press('.js-acct__btn');
+    await s.press('#js-acct-signout', { wait: 700 });
+    t.ok(await accountIs(s, 'out') && await s.exists('.js-acct__signin'), `${frame}: "Sign out" in the menu signs out`);
+    t.eq((await s.probe()).step, 'signin', `${frame}: and the screen that needed an account asks for sign-in`);
     await s.reload();
-    t.eq((await s.probe()).step, 'signin', `${frame}: signed out stays signed out after a reload`);
+    t.ok(await s.exists('.js-acct__signin') && (await s.probe()).step === 'signin', `${frame}: signed out stays signed out after a reload`);
+
+    /* The first posting screen, for a person new to Steeple */
+    await s.goto('/');
+    await watchAccount(s);
+    await s.press('.js-navpost', { wait: 300 });
+    t.eq((await s.probe()).step, 'signin', `${frame}: "Post a role" asks a signed-out person to sign in`);
+    const poster = fresh('poster');
+    made.push(poster);
+    await signInHere(s, ...poster);
+    // Design §17.5: no start step; a new person's first step is the organization.
+    await s.page.waitForFunction(() => window.__probe().step === 'organization', { timeout: 8000 }).catch(() => {});
+    t.eq((await s.probe()).step, 'organization', `${frame}: a new person signing in to post reaches the first step`);
+    t.ok(!(await s.page.evaluate(() => window.__accountSeen)).includes('agree'), `${frame}: with no agreements screen on the way`, await s.page.evaluate(() => window.__accountSeen));
+    t.eq(await agreementsOf(...poster), ['privacy', 'tos'], `${frame}: and GET /me holds both documents accepted`);
     await s.close();
   }
+  await forget(made);
 };
 
 function filesUnder(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory()
     ? filesUnder(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
 }
+
+/* Audit U10 and U22: a field's edge and its hint, measured as drawn, against what lies under them. */
+const contrastOf = (s, selector) => s.page.evaluate((sel) => {
+  const parse = (css) => {
+    const n = (css.match(/-?[\d.]+/g) ?? []).map(Number);
+    const unit = css.startsWith('color(') ? 255 : 1;
+    return { r: n[0] * unit, g: n[1] * unit, b: n[2] * unit, a: n[3] ?? 1 };
+  };
+  const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const backdrop = (el) => {
+    const layers = [];
+    for (let up = el; up; up = up.parentElement) {
+      const c = parse(getComputedStyle(up).backgroundColor);
+      if (c.a > 0) layers.push(c);
+      if (c.a >= 1) break;
+    }
+    return layers.reduceRight((under, c) => over(c, under), { r: 255, g: 255, b: 255, a: 1 });
+  };
+  const lum = (c) => {
+    const lin = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+  };
+  const ratio = (x, y) => { const [hi, lo] = [lum(x), lum(y)].sort((a, b) => b - a); return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100; };
+  const el = document.querySelector(sel);
+  const field = backdrop(el);
+  const around = backdrop(el.parentElement);
+  const edge = parse(getComputedStyle(el).borderTopColor);
+  const hint = getComputedStyle(el, '::placeholder');
+  const ink = parse(hint.color);
+  ink.a *= Number(hint.opacity);
+  return { edgeOnField: ratio(over(edge, field), field), edgeOnPage: ratio(over(edge, around), around), hint: el.placeholder ? ratio(over(ink, field), field) : null };
+}, selector);
+
+const SKIP_TO = { skip: '.js-skip', wordmark: '.js-wordmark', signin: '.js-acct__signin', post: '.js-navpost', where: '#js-where' };
+const focusName = (s) => s.page.evaluate((names) => {
+  const el = document.activeElement;
+  if (!el || el === document.body) return null;
+  return Object.keys(names).find((name) => el.matches(names[name])) ?? (el.id ? `#${el.id}` : el.tagName.toLowerCase());
+}, SKIP_TO);
+const seenFocus = (s) => s.page.evaluate(() => {
+  const el = document.activeElement;
+  if (!el || el === document.body) return null;
+  const r = el.getBoundingClientRect();
+  return { tag: el.tagName.toLowerCase(), id: el.id, inView: r.width > 0 && r.bottom > 0 && r.top < window.innerHeight, inert: !!el.closest('[inert]') };
+});
+const inert = (s, selector) => s.page.evaluate((sel) => !!document.querySelector(sel)?.closest('[inert]'), selector);
+
+/* A posting step reached as post-test does: the draft where the page keeps it, and the step in history. */
+async function onPostStep(s, step) {
+  await s.page.evaluate((one) => {
+    window.addEventListener('pagehide', () => window.sessionStorage.setItem('steeple-jobs-draft-2', JSON.stringify(one)));
+    window.history.replaceState(Object.assign({}, window.history.state, { post: one.step }), '');
+  }, {
+    mode: 'blank', step, url: '', editId: null, attempt: null, seen: STEPS.map(([id]) => id),
+    draft: { pick: '', employer: 'Shell Church', kind: 'church', confirmed: true, title: 'Verger', roleType: 'other', employment: 'fullTime', city: 'Leesburg', state: 'VA', summary: 'A role the shell group writes.' },
+  });
+  await s.reload();
+  await s.page.waitForFunction((want) => window.__probe().step === want, { timeout: 10000 }, step);
+  await s.settle(200);
+}
+
+/* Audit U3, U4, U5, U6, U10, U15, U18 and U22: the page's frame, for the keyboard and for assistive technology. */
+GROUPS.shell = async (t) => {
+  const made = [];
+  const job = wire.placed.filter(inRegion)[0];
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, '/', t);
+    s.allow.push(/404/);
+    const box = await contrastOf(s, '#js-where');
+    const order = [];
+    for (let i = 0; i < 5; i += 1) { await s.page.keyboard.press('Tab'); order.push(await focusName(s)); if (i === 0) await s.save('shell-skip'); }
+    t.eq(order, ['skip', 'wordmark', 'signin', 'post', 'where'], `${frame}: Tab from the address bar: "Skip to content", the wordmark, "Sign in", "Post a role", then the Where box`);
+    await s.page.keyboard.down('Shift'); for (let i = 0; i < 4; i += 1) await s.page.keyboard.press('Tab'); await s.page.keyboard.up('Shift');
+    const skip = await s.page.evaluate(() => { const el = document.activeElement; const r = el.getBoundingClientRect(); return { text: el.innerText, shown: r.top >= 0 && r.bottom <= window.innerHeight && r.width > 0 }; });
+    t.eq(skip, { text: 'Skip to content', shown: true }, `${frame}: the first stop is "Skip to content", drawn in view while it has the keyboard`);
+    await s.key('Enter', 200);
+    t.eq(await focusName(s), 'where', `${frame}: "Skip to content" puts the keyboard on the Where box`);
+    t.ok(await s.page.evaluate(() => document.querySelector('.js-skip').getBoundingClientRect().bottom <= 0), `${frame}: and is out of sight once the keyboard has left it`);
+    const landmark = await s.page.evaluate(() => {
+      const mains = document.querySelectorAll('main');
+      return { count: mains.length, holds: ['js-head', 'js-listwrap', 'js-sheet'].every((id) => mains[0]?.contains(document.getElementById(id))) };
+    });
+    t.eq(landmark, { count: 1, holds: true }, `${frame}: one <main>, holding the list and the panel`);
+    const tree = await s.page.accessibility.snapshot();
+    const roles = [];
+    const walk = (node) => { roles.push(node.role); (node.children ?? []).forEach(walk); };
+    walk(tree);
+    t.ok(roles.includes('main'), `${frame}: the accessibility tree has the main landmark`);
+
+    await s.press('#js-filters-open');
+    t.eq([await inert(s, '#js-listwrap'), await inert(s, '#js-where'), await inert(s, '#js-map'), await inert(s, '#js-filters')], [true, true, true, false],
+      `${frame}: with Filters open the page behind them is inert, and the panel is not`);
+    if (!s.phone) {
+      await s.page.mouse.click(200, 700);
+      await s.settle(200);
+      t.eq([await s.exists('#js-filters'), await focusName(s)], [false, '#js-filters-open'], `${frame}: a press outside Filters closes them and gives the keyboard back to "Filters"`);
+    } else {
+      await s.press('#js-filters-done', { scroll: true });
+    }
+    t.eq(await inert(s, '#js-listwrap'), false, `${frame}: with Filters shut nothing is inert`);
+
+    t.match(await s.page.title(), /^Steeple: ministry roles in /, `${frame}: the board's title names the place`);
+    await s.press(row(job.slug), { scroll: true, wait: 400 });
+    t.eq(await focusName(s), '#js-back', `${frame}: a role opened from its row puts the keyboard on its Close`);
+    t.eq(await s.page.title(), `${job.title} at ${job.employer.name} | Steeple`, `${frame}: the role's title`);
+    await s.goto('/role/no-such-role-000000');
+    t.eq(await s.page.title(), 'Role no longer listed | Steeple', `${frame}: a role that has gone has its own title`);
+    await s.goto('/');
+    await s.press('.js-navpost', { wait: 400 });
+    t.eq(await s.page.title(), 'Sign in to post a role | Steeple', `${frame}: signed out, posting is titled "Sign in to post a role"`);
+    const landed = await seenFocus(s);
+    t.ok(!!landed && landed.inView && !landed.inert && /^(h1|h2|input|textarea|select|button)$/.test(landed.tag), `${frame}: the keyboard lands on the new screen`, landed);
+    t.eq(await inert(s, '#js-map'), true, `${frame}: the map behind the posting screen is inert`);
+    t.eq((await headerSpots(s, ['.js-acct__signin']))[0], '0 drawn', `${frame}: no "Sign in" above a screen that is itself the sign-in`);
+
+    const newcomer = fresh('shell');
+    made.push(newcomer);
+    await signInHere(s, ...newcomer);
+    await s.page.waitForFunction(() => !!window.__probe().step && window.__probe().step !== 'signin', { timeout: 10000 });
+    for (const [i, [step, name]] of STEPS.entries()) {
+      await onPostStep(s, step);
+      t.eq(await s.page.title(), `${name}, step ${i + 1} of ${STEPS.length} | Steeple`, `${frame}: posting, step ${i + 1} is titled "${name}, step ${i + 1} of ${STEPS.length}"`);
+    }
+    t.eq(await inert(s, '#js-map'), true, `${frame}: signed in, the map behind the posting form is inert`);
+    await s.press('.js-wordmark', { wait: 400 });
+    if (s.phone) await s.press('#js-view-map');
+    t.eq(await inert(s, '#js-map'), false, `${frame}: and back on the board's map it is not`);
+    if (s.phone) await s.press('#js-view-list');
+
+    await s.press('#js-where');
+    const where = await contrastOf(s, '#js-where-input');
+    await s.key('Escape');
+    await s.goto(`/role/${job.slug}/apply`);
+    await s.page.waitForSelector('#js-q-note', { timeout: 10000 });
+    const note = await contrastOf(s, '#js-q-note');
+    t.note(`${frame}: Where box edge ${box.edgeOnField}:1 on its card, ${box.edgeOnPage}:1 on the page; its hint ${where.hint}:1; the note's edge ${note.edgeOnField}:1 and ${note.edgeOnPage}:1; its hint ${note.hint}:1`);
+    t.ok([box.edgeOnField, box.edgeOnPage, note.edgeOnField, note.edgeOnPage].every((n) => n >= 3), `${frame}: field edges reach 3:1 against the field and the page`, { box, note });
+    t.ok(where.hint >= 4.5 && note.hint >= 4.5, `${frame}: placeholders reach 4.5:1`, { where: where.hint, note: note.hint });
+    await s.close();
+  }
+  await forget(made);
+};
+
+/* Design §17.1, audit P2: on a phone a pressed mark shows its roles in a sheet at the map's foot, and the map stays where it is. */
+GROUPS.pinsheet = async (t) => {
+  const towns = {};
+  wire.placed.filter(inRegion).forEach((job) => { (towns[`town:${townKeyOf(job)}`] ??= []).push(job); });
+  const area = wire.areas.map((a) => ({ a, jobs: wire.placed.filter((job) => job.place.areaKey === a.key) })).sort((x, y) => y.jobs.length - x.jobs.length)[0];
+  const sheet = (s) => s.page.evaluate(() => {
+    const card = document.getElementById('js-mapcard');
+    if (!card) return null;
+    const map = document.getElementById('js-map').getBoundingClientRect();
+    const r = card.getBoundingClientRect();
+    const close = card.querySelector('#js-mapcard-close');
+    return {
+      head: card.querySelector('.js-mapcard__name')?.innerText ?? null, one: card.classList.contains('js-mapcard--one'),
+      rows: [...card.querySelectorAll('.js-row')].map((el) => el.getAttribute('data-role')).sort(),
+      close: close ? close.getAttribute('aria-label') : null, atFoot: r.bottom <= map.bottom + 1 && r.bottom >= map.bottom - 96 && r.top > map.top + map.height / 3,
+    };
+  });
+  /* Design §17.13: whole rows, up to two fifths of the map, and the rest scrolled to. */
+  const fit = (s) => s.page.evaluate(() => {
+    const rows = document.querySelector('#js-mapcard .js-mapcard__rows');
+    const box = rows.getBoundingClientRect();
+    const cut = [...rows.children].filter((el) => { const r = el.getBoundingClientRect(); return r.top < box.bottom - 0.5 && r.bottom > box.bottom + 0.5; });
+    return {
+      share: document.getElementById('js-mapcard').getBoundingClientRect().height / document.getElementById('js-map').getBoundingClientRect().height,
+      cut: cut.length, shown: [...rows.children].filter((el) => el.getBoundingClientRect().bottom <= box.bottom + 0.5).length,
+      scrolls: rows.scrollHeight > rows.clientHeight + 1,
+    };
+  });
+  for (const frame of ['phone', 'narrow']) {
+    {
+      const s = await open(frame, `/?at=${area.a.key}`, t);
+      await s.press('#js-view-map');
+      t.ok(!await s.exists('#js-mapcard') && (await s.probe()).view === 'map', `${frame}: a place chosen, then Map, shows the map with no sheet over it`);
+      await s.save('pinsheet-none');
+      await s.close();
+    }
+    const s = await open(frame, '/?view=map', t);
+    t.ok(!await s.exists('#js-mapcard'), `${frame}: the region's map has no sheet`);
+    const base = await s.map();
+    await s.press(mark(`place:${area.a.key}`));
+    still(t, `${frame}, area mark`, base, await s.map());
+    const shown = await sheet(s);
+    t.match(shown?.head, new RegExp(`^${area.jobs.length} roles in `), `${frame}: an area's mark shows "{n} roles in" the area`);
+    t.eq(shown && [shown.rows, shown.close, shown.atFoot], [slugs(area.jobs), 'Close', true], `${frame}: with its roles, and "Close", in a sheet at the map's foot`);
+    const fitted = await fit(s);
+    t.ok(fitted.share <= 0.41 && fitted.cut === 0 && fitted.shown >= 1, `${frame}: the sheet is at most two fifths of the map and no row is cut by its edge`, fitted);
+    t.eq(fitted.scrolls, fitted.shown < area.jobs.length, `${frame}: the rows it cannot show are scrolled to in the sheet`);
+    await s.save('pinsheet-area');
+    await s.press('#js-mapcard-close');
+    t.eq([await s.exists('#js-mapcard'), (await s.probe()).placeId], [false, 'va-dc-md'], `${frame}: "Close" puts the sheet away and the place back`);
+    still(t, `${frame}, Close`, base, await s.map());
+
+    // "+" zooms toward the place chosen, so the area's towns come apart above its sheet.
+    await s.press(mark(`place:${area.a.key}`));
+    for (let i = 0; i < 3; i += 1) await s.press('.leaflet-control-zoom-in', { wait: 500 });
+    const zoomed = await s.map();
+    const above = await s.page.evaluate(() => document.getElementById('js-mapcard').getBoundingClientRect().top - document.getElementById('js-map').getBoundingClientRect().top);
+    const free = zoomed.marks.filter((m) => /^town:/.test(m.key) && towns[m.key] && m.x > 30 && m.x < zoomed.width - 30 && m.y > 70 && m.y < above - 40);
+    t.note(`${frame}: towns clear above the sheet at zoom ${zoomed.zoom}: ${free.map((m) => `${m.key} (${towns[m.key].length})`).join(', ')}`);
+    const many = free.find((m) => towns[m.key].length > 1);
+    const single = free.find((m) => towns[m.key].length === 1);
+    for (const [pick, label] of [[many, 'a town with several roles'], [single, 'a town with one role']]) {
+      if (!t.ok(!!pick, `${frame}: ${label} stands clear on the map`)) continue;
+      const jobs = towns[pick.key];
+      await s.press(mark(pick.key));
+      still(t, `${frame}, ${label}`, zoomed, await s.map());
+      const got = await sheet(s);
+      const { town, state } = jobs[0].place;
+      t.eq(got && { head: got.head, one: got.one, rows: got.rows, close: got.close, atFoot: got.atFoot },
+        { head: jobs.length > 1 ? `${jobs.length} roles in ${town}, ${state}` : null, one: jobs.length === 1, rows: slugs(jobs), close: 'Close', atFoot: true },
+        jobs.length > 1 ? `${frame}: ${label} shows "{n} roles in {town}, {state}" and its rows at the map's foot` : `${frame}: ${label} shows its row with no heading`);
+      await s.save(jobs.length > 1 ? 'pinsheet-town' : 'pinsheet-one');
+      await s.press('#js-mapcard-close');
+      still(t, `${frame}, Close after ${label}`, zoomed, await s.map());
+    }
+    await s.close();
+  }
+};
+
+/* Audit U9 and P3: the Where box is a combobox, and what it offers follows the filters that are on. */
+GROUPS.combo = async (t) => {
+  const offers = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-suggest .js-suggest__item')].map((el) => [el.children[0].innerText, el.children[1].innerText]));
+  const typeWhere = async (s, text) => {
+    if (!await s.exists('#js-where-input')) await s.press('#js-where');
+    await s.page.evaluate(() => { const el = document.getElementById('js-where-input'); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await s.page.keyboard.type(text);
+    await s.settle(120);
+    return offers(s);
+  };
+  const towns = [...new Map(wire.placed.filter(inRegion).map((job) => [job.place.town, job.place])).values()];
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, '/', t);
+    await s.press('#js-where');
+    const box = await s.page.evaluate(() => {
+      const input = document.getElementById('js-where-input');
+      const list = document.getElementById(input.getAttribute('aria-controls'));
+      const active = document.getElementById(input.getAttribute('aria-activedescendant'));
+      return {
+        role: input.getAttribute('role'), auto: input.getAttribute('aria-autocomplete'), expanded: input.getAttribute('aria-expanded'), list: list?.getAttribute('role'),
+        options: [...list.children].every((el) => el.getAttribute('role') === 'option'), active: active?.classList.contains('is-active') && active.getAttribute('aria-selected'),
+        others: [...list.children].filter((el) => el !== active).every((el) => el.getAttribute('aria-selected') === 'false'),
+      };
+    });
+    t.eq(box, { role: 'combobox', auto: 'list', expanded: 'true', list: 'listbox', options: true, active: 'true', others: true },
+      `${frame}: the open Where box is a combobox that owns a listbox, its highlighted option named as the active one`);
+    await s.key('ArrowDown');
+    t.eq(await s.page.evaluate(() => document.getElementById('js-where-input').getAttribute('aria-activedescendant')), 'js-suggest-1', `${frame}: the arrow keys move the active option`);
+    const tree = await s.page.accessibility.snapshot({ interestingOnly: true });
+    const find = (node) => (node.role === 'combobox' ? node : (node.children ?? []).map(find).find(Boolean));
+    const combo = find(tree);
+    t.eq(combo && [combo.name, combo.expanded], ['Where', true], `${frame}: the accessibility tree has the combobox "Where", expanded`);
+    await s.key('Escape');
+
+    const plainOffers = await typeWhere(s, '');
+    await s.key('Escape');
+    await s.goto('/?h=partTime');
+    const narrowed = await typeWhere(s, '');
+    t.ok(JSON.stringify(narrowed) !== JSON.stringify(plainOffers), `${frame}: with a filter on, the offers' counts change`, { plainOffers, narrowed });
+    t.ok(narrowed.every(([, note]) => /^[1-9]\d* roles?\b/.test(note)), `${frame}: every offer has at least one role that matches`, narrowed);
+    const [name, note] = narrowed.find(([one]) => !/^Anywhere/.test(one)) ?? [];
+    if (t.ok(!!name, `${frame}: a place is offered with the filter on`)) {
+      await s.page.evaluate((want) => [...document.querySelectorAll('#js-suggest .js-suggest__item')].find((el) => el.children[0].innerText === want)?.scrollIntoView({ block: 'center' }), name);
+      const at = await s.page.evaluate((want) => [...document.querySelectorAll('#js-suggest .js-suggest__item')].findIndex((el) => el.children[0].innerText === want), name);
+      await s.press(`#js-suggest-${at}`, { wait: 400 });
+      t.eq((await s.count()).n, Number(/^\d+/.exec(note)[0]), `${frame}: "${name}" offered with ${note} shows that many roles once chosen`);
+    }
+    let dropped = null;
+    for (const place of towns) {
+      await s.goto('/');
+      const plain = (await typeWhere(s, place.town)).map(([one]) => one);
+      if (!plain.includes(`${place.town}, ${place.state}`)) continue;
+      await s.goto('/?h=partTime');
+      const now = (await typeWhere(s, place.town)).map(([one]) => one);
+      if (!now.includes(`${place.town}, ${place.state}`)) { dropped = { place: `${place.town}, ${place.state}`, now, say: await s.text('#js-suggest-say') }; break; }
+    }
+    t.ok(!!dropped, `${frame}: a town with no matching role nearby is not offered while the filter is on`, dropped);
+    await s.close();
+  }
+};
 
 GROUPS.bundle = async (t) => {
   const { spawnSync } = await import('node:child_process');
@@ -1985,8 +2914,8 @@ GROUPS.bundle = async (t) => {
   t.ok(['app.js', 'app.css', 'index.html', '404.html', 'terms.html', 'privacy.html'].every((name) => files.includes(path.join(ROOT, 'dist', name))),
     'the build holds the entry files, the 404 page and the legal pages', files.map((file) => path.relative(ROOT, file)));
   for (const file of files) {
-    const found = EXTERNAL.exec(fs.readFileSync(file, 'utf8'));
-    t.ok(!found, `no mailto:, tel: or sms: in ${path.relative(ROOT, file)}`, found && found[0]);
+    const found = externalInBuild(fs.readFileSync(file, 'utf8'), file === path.join(ROOT, 'dist/app.js'));
+    t.ok(!found, `no mailto:, tel: or sms: in ${path.relative(ROOT, file)} but the applicant's reply link`, found && found[0]);
   }
   const app = fs.readFileSync(path.join(ROOT, 'dist/app.js'), 'utf8');
   t.ok(!/__probe|js-devsign|debug=empty/.test(app), 'the production bundle has no probe, no dev sign-in form and no debug switch');
@@ -1998,7 +2927,7 @@ GROUPS.image = async (t) => {
   if (!t.ok(up, `the built image answers at ${IMAGE} (tools/HARNESS.md says how to run it)`)) return;
 
   const app = await (await fetch(`${IMAGE}/app.js`)).text();
-  t.ok(app.length > 50000 && !EXTERNAL.test(app), 'the image\'s app.js has no mailto:, tel: or sms:');
+  t.ok(app.length > 50000 && !externalInBuild(app, true), 'the image\'s app.js has no mailto:, tel: or sms: but the applicant\'s reply link');
   t.ok(!/__probe|js-devsign/.test(app), 'the image serves the production bundle');
 
   for (const frame of ['desktop', 'phone']) {
@@ -2028,7 +2957,8 @@ GROUPS.image = async (t) => {
     const slug = (await s.rows())[2];
     await s.press(row(slug), { wait: 700 });
     t.eq(await s.page.evaluate(() => window.location.pathname), `/role/${slug}`, `image, ${frame}: a row opens the role at its address`);
-    t.ok(/Posted /.test(await s.text('#js-role-body') || ''), `image, ${frame}: the role's text arrives through nginx`);
+    await s.page.waitForFunction(() => (document.querySelector('#js-role-body p')?.textContent ?? '').trim().length > 40, { timeout: 10000 }).catch(() => {});
+    t.ok(await s.exists('#js-role-body p'), `image, ${frame}: the role's text arrives through nginx`);
     // Leaflet gives a mark's own box no size; the pin drawn inside it is what a person sees.
     if (!s.phone) t.ok(await s.exists('.js-mk.is-pinned .js-mk__hit'), `image, ${frame}: the role's pin is on the map`);
     await s.goto('/?debug=empty', { base: IMAGE });
@@ -2036,6 +2966,9 @@ GROUPS.image = async (t) => {
 
     const account = await s.goto('/applied', { base: IMAGE });
     t.eq(account.headers()['cache-control'], 'no-store', `image, ${frame}: /applied is not cached`);
+    // "private" keeps a proxy in front from giving the entry files a browser lifetime of its own (nginx.conf).
+    const entries = await Promise.all(['/app.js', '/app.css'].map(async (file) => (await fetch(IMAGE + file, { method: 'HEAD' })).headers.get('cache-control')));
+    t.eq(entries, ['private, no-cache', 'private, no-cache'], `image, ${frame}: the entry files are revalidated on every visit and never held by a shared cache`);
     t.ok(/noindex/.test(account.headers()['x-robots-tag'] || ''), `image, ${frame}: /applied is not indexed`);
     t.ok(/default-src 'self'/.test(account.headers()['content-security-policy'] || ''), `image, ${frame}: the content policy is sent`);
     await s.page.waitForSelector('#js-signin', { timeout: 8000 }).catch(() => {});
@@ -2056,8 +2989,10 @@ async function main() {
   if (unknown.length) { console.error(`unknown group: ${unknown.join(', ')}`); return 1; }
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'steeple-jobs-suite-'));
+  let restore = null;
   try {
     await ensureServers();
+    restore = keepBoard(API);
     await readWire();
     browser = await loadPuppeteer().launch({ headless: true, userDataDir: profile, args: ['--hide-scrollbars'] });
     for (const name of names) {
@@ -2076,6 +3011,13 @@ async function main() {
     }
   } finally {
     if (browser) await browser.close().catch(() => {});
+    if (restore) {
+      const board = restore();
+      const group = new Group('board');
+      group.ok(board.same, 'the run removes the roles and applications it made', board.said);
+      console.log(`board\n  ${board.said}`);
+      tally.push(group);
+    }
     fs.rmSync(profile, { recursive: true, force: true });
     stopStarted();
   }

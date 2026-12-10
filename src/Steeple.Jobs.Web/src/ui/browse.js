@@ -2,12 +2,13 @@
 // the list. Markup, class names and wording are the prototype's
 // (docs/backlog/job-board/comps/s/js-app.js).
 
+import { appliedTo } from '../data/account.js';
 import { REGION_ID, board, inPhrase, parentOf, theName } from '../data/board.js';
 import {
   activeFilters, countIn, emptyFilters, filterCount, nearestPlaces, suggestions, traditions,
 } from '../data/listing.js';
 import {
-  EMPLOYER_LABELS, GRADE_LABELS, HOURS_LABELS, ROLE_LABELS, cap, esc, hoursLabel, payShort, plural,
+  EMPLOYER_LABELS, GRADE_LABELS, HOURS_LABELS, ROLE_LABELS, cap, esc, hoursLabel, payShort, plural, townState,
 } from '../data/vocab.js';
 import * as router from '../core/router.js';
 import { S, boardEmpty, isFocused, isHome } from '../state.js';
@@ -19,12 +20,12 @@ const SPARSE = 8;
    own name already carries it. */
 export function placeTail(j) {
   const name = j.employer.toLowerCase();
-  if (name.indexOf(j.city.toLowerCase()) === -1) return ', ' + j.city + ', ' + j.state;
-  return new RegExp('\\b' + j.state + '$').test(j.employer) ? '' : ', ' + j.state;
+  if (name.indexOf(j.city.toLowerCase()) === -1) return ', ' + townState(j.city, j.state);
+  return new RegExp('\\b' + j.state + '$').test(j.employer) ? '' : ',\u00a0' + j.state;
 }
 
 export function whoLine(j) {
-  if (j.noFixedPlace) return j.employer + (j.city ? '. Remote; head office in ' + j.city + ', ' + j.state + '.' : '. Remote.');
+  if (j.noFixedPlace) return j.employer + (j.city ? '. Remote, head office in ' + townState(j.city, j.state) + '.' : '. Remote.');
   return j.employer + placeTail(j);
 }
 
@@ -39,36 +40,34 @@ export function wordmarkHTML() {
     + ICON.steeple + '<span>Steeple</span></button>';
 }
 
-/* The same three items in the same place on every screen. */
-export function navHTML(prefix) {
-  const link = (act, long, short, extra) => {
-    const on = S.screen === act;
-    return '<button type="button" class="js-navlink' + (extra || '') + (on ? ' is-current' : '') + '" id="' + prefix + '-' + act
-      + '" data-act="' + act + '"' + (on ? ' aria-current="page"' : '') + '><span class="js-long">' + long + '</span>'
-      + '<span class="js-short">' + short + '</span></button>';
-  };
-  return link('applied', 'Roles you applied for', 'Applied')
-    + link('posted', 'Roles you posted', 'Posted', ' js-navlink--posted')
-    + '<button type="button" class="pill js-pill js-navpost' + (S.screen === 'post' ? ' is-current' : '') + '" id="' + prefix
-    + '-post" data-act="post"><span class="js-long">Post a role for free</span><span class="js-short">Post a role</span></button>';
+/* What the open Where box offers for the text typed, and what it says when it offers nothing. */
+function offered() {
+  const q = S.whereQuery.trim();
+  if (q && S.whereMiss === q) return { items: [], say: 'Couldn’t find that town. Check the spelling, or try a state.' };
+  const items = suggestions(S.whereQuery, S.filters);
+  return { items, say: items.length ? '' : 'No matching place. Keep typing a town or state.' };
 }
 
-export function suggestHTML() {
-  const q = S.whereQuery.trim();
-  if (q && S.whereMiss === q) {
-    return '<li class="js-suggest__none">We couldn’t find that town. Check the spelling, or try a state.</li>';
-  }
-  const items = suggestions(S.whereQuery);
-  if (!items.length) {
-    return '<li class="js-suggest__none">No place, seminary or college by that name has roles nearby. '
-      + 'Try a town or a state.</li>';
-  }
+function optionsHTML(items) {
   return items.map((item, i) => {
     const busy = item.lookup && S.whereBusy === item.lookup;
-    return '<li><button type="button" class="js-suggest__item' + (i === S.whereActive ? ' is-active' : '')
-      + '" data-act="where-pick" data-i="' + i + '"' + (busy ? ' disabled' : '') + '><span>' + esc(item.name) + '</span>'
-      + '<span class="js-suggest__note">' + esc(busy ? 'Looking' : item.note) + '</span></button></li>';
+    return '<li class="js-suggest__item' + (i === S.whereActive ? ' is-active' : '') + '" id="js-suggest-' + i + '" role="option" aria-selected="'
+      + (i === S.whereActive) + '"' + (busy ? ' aria-disabled="true"' : '') + ' data-act="where-pick" data-i="' + i + '"><span>' + esc(item.name) + '</span>'
+      + '<span class="js-suggest__note">' + esc(busy ? 'Searching' : item.note) + '</span></li>';
   }).join('');
+}
+
+/** Write the open Where box's offers in place, with what the box tells a screen reader about them. */
+export function syncSuggest(box) {
+  const { items, say } = offered();
+  const list = box.querySelector('#js-suggest-list');
+  list.innerHTML = optionsHTML(items);
+  list.hidden = !items.length;
+  box.querySelector('#js-suggest-say').textContent = say;
+  const input = box.querySelector('#js-where-input');
+  input.setAttribute('aria-expanded', String(items.length > 0));
+  if (items[S.whereActive]) input.setAttribute('aria-activedescendant', 'js-suggest-' + S.whereActive);
+  else input.removeAttribute('aria-activedescendant');
 }
 
 function whereHTML() {
@@ -77,10 +76,15 @@ function whereHTML() {
       + 'data-act="where-open" aria-label="Ministry roles ' + esc(inPhrase(S.where)) + '. Change place">'
       + ICON.pin + '<span class="js-where__label">' + esc(S.where.label) + '</span></button></h1></div>';
   }
+  const { items, say } = offered();
+  const active = items[S.whereActive] ? ' aria-activedescendant="js-suggest-' + S.whereActive + '"' : '';
   return '<div class="js-where is-open"><div class="js-where__box">' + ICON.pin
-    + '<input class="js-where__input" id="js-where-input" type="text" autocomplete="off" spellcheck="false" '
+    + '<input class="js-where__input" id="js-where-input" type="text" role="combobox" aria-autocomplete="list" aria-controls="js-suggest-list"'
+    + ' aria-expanded="' + (items.length > 0) + '"' + active + ' autocomplete="off" spellcheck="false" '
     + 'aria-label="Where" placeholder="Town, state, seminary or college" value="' + esc(S.whereQuery) + '"></div>'
-    + '<ul class="js-suggest" id="js-suggest">' + suggestHTML() + '</ul></div>';
+    + '<div class="js-suggest" id="js-suggest"><ul class="js-suggest__list" id="js-suggest-list" role="listbox" aria-label="Where"'
+    + (items.length ? '' : ' hidden') + '>' + optionsHTML(items) + '</ul>'
+    + '<p class="js-suggest__none" id="js-suggest-say" role="status">' + esc(say) + '</p></div></div>';
 }
 
 function countHTML(m) {
@@ -94,8 +98,8 @@ function countHTML(m) {
   if (!parent) return lead;
   const beyond = countIn(parent, S.filters);
   if (!n && !beyond) return lead;
-  return lead + '<span class="js-count__of">' + (n ? ', of ' : ' here, but ') + '<a href="' + esc(boardAddress(parent.id))
-    + '" id="js-out" data-act="where-out">' + beyond + ' in ' + esc(theName(parent)) + '</a></span>';
+  return lead + '<span class="js-count__of">' + (n ? ', ' : ' here, ') + '<span class="js-count__to">' + (n ? 'of ' : 'but ')
+    + '<a href="' + esc(boardAddress(parent.id)) + '" id="js-out" data-act="where-out">' + beyond + ' in ' + esc(theName(parent)) + '</a></span></span>';
 }
 
 export function headHTML(m) {
@@ -144,7 +148,7 @@ export function filtersHTML(m) {
     + key + '" aria-pressed="' + f[key] + '">' + label + '</button>';
   const chips = (group, pairs) => pairs.map((p) => chipHTML(group, p[0], p[1])).join('');
   const done = m.here.length ? 'Show ' + plural(m.here.length, 'role')
-    : m.total ? 'Show ' + plural(m.total, 'role') + ' elsewhere' : 'No roles match';
+    : m.total ? 'Show ' + m.total + ' elsewhere' : 'No roles match';
   return '<div class="js-filters" id="js-filters" role="dialog" aria-label="Filters">'
     + '<div class="js-filters__head"><h2 class="js-filters__title">Filters</h2>'
     + '<button type="button" class="js-iconbtn" data-act="filters-close" aria-label="Close filters">' + ICON.x + '</button></div>'
@@ -152,8 +156,8 @@ export function filtersHTML(m) {
     + '<fieldset class="js-fg js-fg--wide"><legend>Role</legend><div class="js-chips">' + chips('role', ROLE_LABELS) + '</div></fieldset>'
     + '<fieldset class="js-fg"><legend>Employment</legend><div class="js-chips">' + chips('hours', HOURS_LABELS) + '</div></fieldset>'
     + '<fieldset class="js-fg"><legend>Pay and housing</legend><div class="js-chips">'
-    + flag('pay', 'Pay stated') + flag('housing', 'Housing offered') + '</div></fieldset>'
-    + '<fieldset class="js-fg js-fg--wide"><legend>Employer</legend><div class="js-chips">'
+    + flag('pay', 'Pay stated') + flag('housing', 'Housing provided') + '</div></fieldset>'
+    + '<fieldset class="js-fg js-fg--wide"><legend>Organization</legend><div class="js-chips">'
     + EMPLOYER_LABELS.map((p) => (p[0] === 'school' ? schoolHTML() : chipHTML('employer', p[0], p[1]))).join('')
     + '</div></fieldset>'
     + '<div class="js-fg js-fg--wide"><label class="js-fg__label" for="js-tradition">Tradition</label>'
@@ -161,8 +165,8 @@ export function filtersHTML(m) {
     + traditions().map((t) => '<option' + (t === f.tradition ? ' selected' : '') + '>' + esc(t) + '</option>').join('')
     + '</select></div>'
     + '</div>'
-    + '<div class="js-filters__foot"><button type="button" class="js-textbtn" data-act="filters-clear"'
-    + (filterCount(f) ? '' : ' disabled') + '>Clear filters</button>'
+    + '<div class="js-filters__foot">'
+    + (filterCount(f) ? '<button type="button" class="js-textbtn" data-act="filters-clear">Clear filters</button>' : '')
     + '<button type="button" class="pill pill--primary" id="js-filters-done" data-act="filters-close"'
     + (m.total ? '' : ' disabled') + '>' + done + '</button></div></div>';
 }
@@ -179,10 +183,14 @@ export function rowHTML(j, opts) {
   else meta = (hours ? hours + ' at ' : '') + j.employer + placeTail(j);
   const right = opts.right ? '<span class="js-row__pay is-none">' + esc(opts.right) + '</span>'
     : '<span class="js-row__pay' + (pay ? '' : ' is-none') + '">' + (pay || 'Pay not stated') + '</span>';
-  return '<button type="button" class="js-row' + (opts.quiet ? ' js-row--quiet' : '')
+  /* A role applied for says so under its pay; its second line wraps beside that. */
+  const applied = !opts.right && appliedTo(j.id);
+  return '<button type="button" class="js-row' + (opts.quiet ? ' js-row--quiet' : '') + (applied ? ' is-applied' : '')
     + (current ? ' is-current' : '') + '" data-act="row" data-role="' + esc(j.id) + '"' + (current ? ' aria-current="true"' : '') + '>'
     + '<span class="js-row__title">' + esc(j.title) + '</span>' + right
     + (meta ? '<span class="js-row__meta">' + esc(meta) + '</span>' : '')
+    + (applied ? '<span class="js-row__tag">Applied</span>' : '')
+    + (opts.under ? '<span class="js-row__under">' + esc(opts.under) + '</span>' : '')
     + '</button>';
 }
 
@@ -216,12 +224,12 @@ function emptyHTML(m) {
   let say;
   let act = '';
   if (!m.total) {
-    say = 'No roles match these filters anywhere.';
+    say = 'No roles match your filters.';
     act = '<button type="button" class="pill js-pill" data-act="filters-clear">Clear filters</button>';
   } else if (filtered && total) {
-    say = 'No roles ' + inPhrase(S.where) + ' match your filters.';
-    act = '<button type="button" class="pill js-pill" data-act="filters-clear">Clear filters and show '
-      + plural(total, 'role') + '</button>';
+    say = total === 1 ? '1 role ' + inPhrase(S.where) + ' doesn’t match your filters.'
+      : 'None of the ' + total + ' roles ' + inPhrase(S.where) + ' match your filters.';
+    act = '<button type="button" class="pill js-pill" data-act="filters-clear">Clear filters</button>';
   } else {
     say = 'No roles ' + inPhrase(S.where) + ' yet.';
   }
@@ -239,14 +247,14 @@ function waitingHTML() {
   if (board.status === 'loading') {
     return '<div class="js-empty" role="status"><p class="js-empty__say">Loading roles</p></div>';
   }
-  return '<div class="js-empty" role="alert"><p class="js-empty__say">The roles could not be loaded.</p>'
+  return '<div class="js-empty" role="alert"><p class="js-empty__say">Couldn’t load roles.</p>'
     + '<button type="button" class="pill js-pill" data-act="reload">Try again</button></div>';
 }
 
 /* Day one in production: no roles at all. The count line says so; this says
    what will be here and gives the one thing there is to do. */
 function emptyBoardHTML() {
-  return '<div class="js-empty" role="status"><p class="js-empty__say">When an employer posts a role, it is listed here.</p>'
+  return '<div class="js-empty" role="status"><p class="js-empty__say">When an organization posts a role, it appears here.</p>'
     + '<button type="button" class="pill js-pill" id="js-empty-post" data-act="post">Post a role for free</button></div>';
 }
 
@@ -278,8 +286,7 @@ export function listHTML(m) {
   }
   if (focused) return html;
   if (m.remote.length) {
-    html += plainBand('Remote, with no fixed workplace', m.remote.length, 'js-remote') + rowsHTML(m.remote);
+    html += plainBand('Remote', m.remote.length, 'js-remote') + rowsHTML(m.remote);
   }
-  return html + '<p class="js-foot">Hiring? <a href="/post" data-act="post">Post a role for free</a>, or see '
-    + '<a href="/posted" data-act="posted">the roles you posted</a>.</p>';
+  return html;
 }

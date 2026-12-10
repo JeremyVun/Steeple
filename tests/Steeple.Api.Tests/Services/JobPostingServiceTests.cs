@@ -55,7 +55,7 @@ public class JobPostingServiceTests
 
         var json = JsonSerializer.SerializeToElement(role, Web);
         Assert.Equal(
-            ["id", "slug", "status", "applicationCount", "title", "employer", "roleType", "employment", "hoursNote",
+            ["id", "slug", "status", "applicationCount", "title", "employer", "roleType", "employment", "hoursNote", "hoursPerWeek",
                 "place", "isRemote", "pay", "housing", "statementOfFaith", "closingDate", "noClosingDate",
                 "publishedAtUtc", "summary", "extra",
                 "sourceUrl", "expiresAtUtc", "closedAtUtc", "updatedAtUtc"],
@@ -159,7 +159,7 @@ public class JobPostingServiceTests
         var result = await scenario.PublishAsync(Role() with { Place = new JobPlaceRequest("Atlantis", "VA") });
 
         Assert.Equal(JobPostingErrorCodes.PlaceNotFound, result.Error!.Code);
-        Assert.Equal("We couldn't find that town. Check the spelling.", result.Error.Detail);
+        Assert.Equal("Couldn’t find that town. Check the spelling and state.", result.Error.Detail);
         Assert.Equal(["place.town"], Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(result.Error.Extensions!["errors"]).Keys);
         scenario.AssertNothingHappened();
     }
@@ -196,7 +196,9 @@ public class JobPostingServiceTests
 
         var result = await scenario.PublishAsync(Role() with { StatementVersion = null });
 
-        Assert.Equal(JobPostingErrorCodes.AffirmationRequired, result.Error!.Code);
+        Assert.Equal(
+            (JobPostingErrorCodes.AffirmationRequired, "Confirm the statement of faith to continue."),
+            (result.Error!.Code, result.Error.Detail));
         Assert.Equal(JobStatement.CurrentVersion, result.Error.Extensions!["statementVersion"]);
         scenario.AssertNothingHappened();
     }
@@ -209,7 +211,9 @@ public class JobPostingServiceTests
 
         var result = await scenario.PublishAsync(Role() with { StatementVersion = "2025-01-01" });
 
-        Assert.Equal(JobPostingErrorCodes.InvalidStatement, result.Error!.Code);
+        Assert.Equal(
+            (JobPostingErrorCodes.InvalidStatement, "The statement of faith has changed. Reload the page and read it again."),
+            (result.Error!.Code, result.Error.Detail));
         Assert.Equal(JobStatement.CurrentVersion, result.Error.Extensions!["statementVersion"]);
         scenario.AssertNothingHappened();
     }
@@ -524,25 +528,114 @@ public class JobPostingServiceTests
     }
 
     [Fact]
-    public async Task Edit_EmployerDetailsChangeForTheOrganization_ButAnotherNameIsRefused()
+    public async Task Edit_EmployerDetailsAndCapitals_ChangeForTheOrganization()
     {
         var scenario = new Scenario();
         var organization = scenario.SeedOrganization("Round Chapel");
         var job = scenario.SeedJob(organization);
 
-        var renamed = await scenario.EditAsync(job.Id, """
-            { "organization": { "name": "Square Chapel", "kind": "church" } }
-            """);
         var described = await scenario.EditAsync(job.Id, """
             { "organization": { "name": "Round chapel", "kind": "schoolK12", "tradition": "Anglican",
                                 "website": "roundchapel.example.org", "about": null } }
             """);
 
-        Assert.Equal(["organization.name"], ErrorFields(renamed.Error));
         Assert.Null(described.Error);
         Assert.Equal(("Round chapel", JobEmployerKind.SchoolK12, "Anglican", "https://roundchapel.example.org", null),
             (organization.Name, organization.Kind, organization.Tradition, organization.Website, organization.About));
         Assert.Equal("schoolK12", described.Value!.Employer.Kind);
+    }
+
+    [Fact]
+    public async Task Edit_ACorrectedNameForTheOnlyRoleOfAnOrganization_RenamesIt_AndKeepsItsConfirmation()
+    {
+        var scenario = new Scenario();
+        var misspelt = scenario.SeedOrganization("Grcae Chapel");
+        var job = scenario.SeedJob(misspelt);
+        var slug = job.Slug;
+
+        var corrected = await scenario.EditAsync(job.Id, """
+            { "organization": { "name": "Grace Chapel", "kind": "church" } }
+            """);
+
+        Assert.Null(corrected.Error);
+        Assert.Equal("Grace Chapel", corrected.Value!.Employer.Name);
+        Assert.Equal((misspelt.Id, "Grace Chapel"), (job.OrganizationId, misspelt.Name));
+        Assert.True(JobStatement.HasConfirmed(misspelt));
+        Assert.Equal([misspelt], scenario.Jobs.Organizations);
+        Assert.Equal(slug, corrected.Value.Slug);
+        Assert.DoesNotContain(scenario.Analytics.Events, e => e.Name == "organization_affirmed");
+    }
+
+    [Fact]
+    public async Task Edit_ANameTheCallerAlreadyPostsUnder_MovesTheRoleThere_AndDeletesTheEmptiedOrganization()
+    {
+        var scenario = new Scenario();
+        var grace = scenario.SeedOrganization("Grace Chapel");
+        scenario.SeedJob(grace);
+        var misspelt = scenario.SeedOrganization("Grcae Chapel");
+        var job = scenario.SeedJob(misspelt);
+
+        var moved = await scenario.EditAsync(job.Id, """
+            { "organization": { "name": "grace chapel", "kind": "church", "tradition": "PCA" } }
+            """);
+
+        Assert.Null(moved.Error);
+        Assert.Equal((grace.Id, "grace chapel", "PCA"), (job.OrganizationId, grace.Name, grace.Tradition));
+        Assert.Equal([grace], scenario.Jobs.Organizations);
+    }
+
+    [Fact]
+    public async Task Edit_MovingToAnOrganizationThatHasNotConfirmed_AsksForTheStatementAsPublishingDoes()
+    {
+        var scenario = new Scenario();
+        var grace = scenario.SeedOrganization("Grace Chapel");
+        grace.StatementVersion = "2020-01-01";
+        scenario.SeedJob(grace);
+        var job = scenario.SeedJob(scenario.SeedOrganization("Grcae Chapel"));
+        const string Move = """{ "organization": { "name": "Grace Chapel", "kind": "church" } """;
+
+        var unconfirmed = await scenario.EditAsync(job.Id, Move + "}");
+        var confirmed = await scenario.EditAsync(job.Id, Move + $$""", "statementVersion": "{{JobStatement.CurrentVersion}}" }""");
+
+        Assert.Equal(JobPostingErrorCodes.AffirmationRequired, unconfirmed.Error?.Code);
+        Assert.Null(confirmed.Error);
+        Assert.Equal(grace.Id, job.OrganizationId);
+        Assert.True(JobStatement.HasConfirmed(grace));
+        Assert.Single(scenario.Analytics.Events, e => e.Name == "organization_affirmed");
+    }
+
+    [Fact]
+    public async Task Edit_ANewNameForAnOrganizationWithOtherRoles_IsRefused_AndChangesNothing()
+    {
+        var scenario = new Scenario();
+        var organization = scenario.SeedOrganization("Round Chapel");
+        scenario.SeedJob(organization);
+        var job = scenario.SeedJob(organization);
+
+        var renamed = await scenario.EditAsync(job.Id, """
+            { "organization": { "name": "Square Chapel", "kind": "church" } }
+            """);
+
+        Assert.Equal(["organization.name"], ErrorFields(renamed.Error));
+        Assert.Equal(("Round Chapel", organization.Id), (organization.Name, job.OrganizationId));
+        Assert.Equal(0, scenario.Jobs.Saves);
+    }
+
+    [Fact]
+    public async Task Edit_ANameAnotherAccountPostsUnder_NeverTouchesThatAccountsOrganization()
+    {
+        var scenario = new Scenario();
+        var theirs = scenario.SeedOrganization("Grace Chapel", owner: Sam);
+        var mine = scenario.SeedOrganization("Grcae Chapel");
+        var job = scenario.SeedJob(mine);
+
+        var corrected = await scenario.EditAsync(job.Id, """
+            { "organization": { "name": "Grace Chapel", "kind": "school712" } }
+            """);
+
+        Assert.Null(corrected.Error);
+        Assert.Equal((mine.Id, "Grace Chapel"), (job.OrganizationId, mine.Name));
+        Assert.Equal(("Grace Chapel", JobEmployerKind.Church, Sam), (theirs.Name, theirs.Kind, theirs.OwnerUserId));
     }
 
     [Fact]
@@ -578,18 +671,68 @@ public class JobPostingServiceTests
     }
 
     [Fact]
-    public async Task Edit_NewClosingDateOnAnExpiredRole_IsKeptForReopening_AndDoesNotListIt()
+    public async Task Edit_NewClosingDateOnAnExpiredRole_ListsItAgain_AsReopeningWithThatDateWould()
     {
         var scenario = new Scenario();
         var job = scenario.SeedJob(scenario.SeedOrganization("Round Chapel"));
-        var expired = Now.AddDays(-2);
-        job.ExpiresAtUtc = expired;
+        job.ClosingDate = new DateOnly(2026, 11, 1);
+        job.ExpiresAtUtc = JobListingRule.ExpiresAt(job.ClosingDate, Now.AddDays(-30));
 
         var result = await scenario.EditAsync(job.Id, """{ "closingDate": "2026-12-20" }""");
 
         Assert.Equal(new DateOnly(2026, 12, 20), job.ClosingDate);
-        Assert.Equal(expired, job.ExpiresAtUtc);
-        Assert.Equal("expired", result.Value!.Status);
+        Assert.Equal(JobListingRule.ExpiresAt(new DateOnly(2026, 12, 20), Now), job.ExpiresAtUtc);
+        Assert.Equal(("open", job.ExpiresAtUtc), (result.Value!.Status, result.Value.ExpiresAtUtc));
+        Assert.True(JobListingRule.IsListed(job, Now));
+    }
+
+    [Fact]
+    public async Task Edit_RemovingTheDateOfAnExpiredRole_ListsItForSixtyDaysFromNow()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob(scenario.SeedOrganization("Round Chapel"));
+        job.ClosingDate = new DateOnly(2026, 11, 1);
+        job.ExpiresAtUtc = JobListingRule.ExpiresAt(job.ClosingDate, Now.AddDays(-30));
+
+        var result = await scenario.EditAsync(job.Id, """{ "closingDate": null, "noClosingDate": true }""");
+
+        Assert.Equal(("open", Now + JobListingRule.OpenFor), (result.Value!.Status, job.ExpiresAtUtc));
+    }
+
+    [Fact]
+    public async Task Edit_NewClosingDateOnAnExpiredRole_WithTwentyListed_Is422TooManyRoles_AndChangesNothing()
+    {
+        var scenario = new Scenario();
+        var organization = scenario.SeedOrganization("Round Chapel");
+        var job = scenario.SeedJob(organization);
+        job.ClosingDate = new DateOnly(2026, 11, 1);
+        var expired = JobListingRule.ExpiresAt(job.ClosingDate, Now.AddDays(-30));
+        job.ExpiresAtUtc = expired;
+        for (var i = 0; i < JobPostingService.MaxListedRoles; i++)
+        {
+            scenario.SeedJob(organization);
+        }
+
+        var result = await scenario.EditAsync(job.Id, """{ "title": "Youth Pastor", "closingDate": "2026-12-20" }""");
+
+        Assert.Equal(JobPostingErrorCodes.TooManyRoles, result.Error!.Code);
+        Assert.Equal((new DateOnly(2026, 11, 1), expired, "Youth Minister"), (job.ClosingDate, job.ExpiresAtUtc, job.Title));
+        Assert.Equal(0, scenario.Jobs.Saves);
+        Assert.Equal(1, scenario.Jobs.Locks);
+    }
+
+    [Fact]
+    public async Task Edit_NewClosingDateOnAClosedRole_LeavesItClosed()
+    {
+        var scenario = new Scenario();
+        var job = scenario.SeedJob(scenario.SeedOrganization("Round Chapel"));
+        job.Status = JobStatus.Closed;
+        job.ClosedAtUtc = Now.AddDays(-1);
+
+        var result = await scenario.EditAsync(job.Id, """{ "closingDate": "2026-12-20" }""");
+
+        Assert.Equal("closed", result.Value!.Status);
+        Assert.Equal(0, scenario.Jobs.Locks);
     }
 
     [Fact]
@@ -865,6 +1008,19 @@ public class JobPostingServiceTests
         public Task<JobOrganization?> FindOrganizationAsync(Guid ownerUserId, string name, CancellationToken ct = default) =>
             Task.FromResult(Organizations.FirstOrDefault(organization =>
                 organization.OwnerUserId == ownerUserId && string.Equals(organization.Name, name, StringComparison.OrdinalIgnoreCase)));
+
+        public Task<bool> HasOtherRolesAsync(Guid organizationId, Guid exceptJobId, CancellationToken ct = default) =>
+            Task.FromResult(Jobs.Any(job => job.OrganizationId == organizationId && job.Id != exceptJobId));
+
+        public Task DeleteOrganizationIfUnusedAsync(Guid organizationId, CancellationToken ct = default)
+        {
+            if (!Jobs.Any(job => job.OrganizationId == organizationId))
+            {
+                Organizations.RemoveAll(organization => organization.Id == organizationId);
+            }
+
+            return Task.CompletedTask;
+        }
 
         public Task<IReadOnlyList<JobOrganization>> GetOrganizationsAsync(Guid ownerUserId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<JobOrganization>>(

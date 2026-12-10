@@ -1,24 +1,100 @@
 #!/usr/bin/env node
 /*
- * The applying suite: Phase 7's gate in docs/backlog/job-board/build_plan.md,
- * asserted by real presses against the dev server and a Development API. Read
- * tools/HARNESS.md first.
+ * The applying suite: applying through sign-in to "Application sent", "Roles
+ * you applied for", the role page's facts and lists, a role of one's own and
+ * the account menu, asserted by real presses against the dev server and a
+ * Development API. Read tools/HARNESS.md first.
  *
  *   node tools/apply-test.mjs                 every group
  *   node tools/apply-test.mjs --group phone   one group
  *   node tools/apply-test.mjs --list          the group names
  *
  * Every run makes its own people (fresh @example.org addresses) and, where it
- * needs a role of its own, its own employer. It leaves them in the database.
+ * needs a role of its own, its own employer, and deletes them when it ends.
  */
 
+import { STATEMENT } from '../src/data/questions.js';
+
+/* The line under a role's quoted statement, wherever it is drawn (copy-deck.md §0, Round 4). */
+const WHO = (organization) => `Steeple’s statement of faith. Every organization on Steeple agrees with it, and ${organization} asks applicants to agree too.`;
 import {
-  api, applyOverApi, fixtures, main, open, pdfBytes, person, publish, roleBody, unique,
+  API, agreementsOf, api, applyOverApi, clientAddress, fixtures, mailbox, main, open as openPage, pdfBytes, person, publish, roleBody, sleep, unique,
 } from './suite.mjs';
 
 const REGION = ['VA', 'DC', 'MD'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const today = () => `${MONTHS[new Date().getMonth()]} ${new Date().getDate()}`;
+const KEPT = 'steeple-jobs-apply-1:';
+const NOTE = 'I have led a youth ministry for six years.\nI would be glad to talk.';
+const UNREADABLE = 'That file isn’t a PDF or Word document.';
+const TOO_LARGE = 'That file is over 5 MB. Choose a smaller one.';
+const UNREACHED = 'Couldn’t reach Steeple. Check your connection and try again.';
+const title = (s) => s.page.title();
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const applyButton = (s) => (s.phone ? '#js-apply-foot' : '#js-apply');
+const isSent = () => window.__probe().step === 'sent';
+const hidden = (s, selector) => s.page.evaluate((sel) => document.querySelector(sel)?.hidden ?? true, selector);
+const kept = (s) => s.page.evaluate((prefix) => Object.fromEntries(Object.keys(window.sessionStorage).filter((key) => key.startsWith(prefix))
+  .map((key) => [key.slice(prefix.length), JSON.parse(window.sessionStorage.getItem(key))])), KEPT);
+const posting = (url, req) => req.method() === 'POST' && /\/api\/v1\/jobs\/[^/]+\/applications$/.test(url);
+const OTHER_EMAIL = 'Use another email for this application';
+const MUST_AGREE = 'To apply, you need to agree with this statement.';
+const STATEMENT_CHANGED = 'The statement of faith has changed. Reload the page and read it again.';
+/* Where the role page says when the person applied: in the phone's head box, or the desktop's pinned head. */
+const ticked = (s) => s.page.evaluate(() => document.getElementById('js-q-statement')?.getAttribute('aria-checked') ?? null);
+const appliedSay = (s) => (s.phone ? '.js-applied__say' : '.js-role__day');
+const POSTED_TODAY = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
+
+/* How `text` lies in the element at `selector`, read from the text itself whatever its markup:
+   the lines it takes and how far the first of them reaches toward the element's right edge. */
+const lay = (s, selector, text) => s.page.evaluate((sel, want) => {
+  const root = [...document.querySelectorAll(sel)].find((el) => el.getBoundingClientRect().width > 0);
+  if (!root) return null;
+  const nodes = [];
+  let all = '';
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push({ n, at: all.length }); all += n.data; }
+  const at = all.indexOf(want);
+  if (at < 0) return null;
+  const rects = [];
+  nodes.forEach(({ n, at: from }) => {
+    const start = Math.max(at, from);
+    const end = Math.min(at + want.length, from + n.data.length);
+    if (start >= end) return;
+    const range = document.createRange();
+    range.setStart(n, start - from);
+    range.setEnd(n, end - from);
+    rects.push(...[...range.getClientRects()].filter((r) => r.width > 0));
+  });
+  const mids = [...new Set(rects.map((r) => Math.round(r.top + r.height / 2)))].sort((a, b) => a - b);
+  const lines = mids.filter((mid, i) => i === 0 || mid - mids[i - 1] > 4).length;
+  const first = rects.filter((r) => Math.abs(r.top + r.height / 2 - mids[0]) <= 4);
+  const box = root.getBoundingClientRect();
+  const inner = box.right - parseFloat(getComputedStyle(root).paddingRight);
+  return { lines, firstEndsShortBy: Math.round(inner - Math.max(...first.map((r) => r.right))) };
+}, selector, text);
+
+/* A row's own shape: its height, and where its pay sits inside it. */
+const rowShape = (s, slug) => s.page.evaluate((one) => {
+  const row = document.querySelector(`#js-listwrap .js-row[data-role="${one}"]`);
+  if (!row) return null;
+  const r = row.getBoundingClientRect();
+  const pay = row.querySelector('.js-row__pay').getBoundingClientRect();
+  return { height: Math.round(r.height), payTop: Math.round(pay.top - r.top), payRight: Math.round(r.right - pay.right) };
+}, slug);
+
+// The dev server reloads every open page whenever another session saves a file, which would empty a form mid-test.
+const VITE_CLIENT_STUB = 'export const createHotContext = () => ({ accept() {}, dispose() {}, prune() {}, invalidate() {}, on() {}, off() {}, send() {}, data: {} });'
+  + 'export const updateStyle = (id, css) => { const el = document.createElement("style"); el.textContent = css; document.head.append(el); };'
+  + 'export const removeStyle = () => {}; export const injectQuery = (url) => url;';
+const quiet = { match: (url) => url.endsWith('/@vite/client'), answer: { status: 200, contentType: 'text/javascript', body: VITE_CLIENT_STUB } };
+
+async function open(frame, address, t, options = {}) {
+  const s = await openPage(frame, null, t, options);
+  s.rules.push(quiet);
+  if (address != null) await s.goto(address, options);
+  return s;
+}
 
 async function seedRole(wantsFaith) {
   const jobs = (await api('GET', '/jobs')).body.items;
@@ -27,9 +103,125 @@ async function seedRole(wantsFaith) {
   return role;
 }
 
-/* The whole journey at one frame size: sign in at Apply, be refused twice
-   beside the résumé, send, find it under "Roles you applied for", and be told
-   "You applied" from then on. */
+async function meId(email, name) {
+  return (await api('GET', '/me', { token: (await person(email, name)).token })).body.id;
+}
+
+/* The applications the page sends, as they leave it. */
+function watchPosts(s) {
+  const posts = [];
+  s.page.on('request', (req) => { if (posting(req.url(), req)) posts.push(req.postData() ?? ''); });
+  return posts;
+}
+
+/* The parts of every form the page builds from now on, as [name, value], since a file upload's body cannot be read from the request. */
+function watchParts(s) {
+  return s.page.evaluate(() => {
+    window.__parts = [];
+    const append = FormData.prototype.append;
+    FormData.prototype.append = function track(name, value, ...rest) {
+      window.__parts.push([name, typeof value === 'string' ? value : value?.name ?? '']);
+      return append.call(this, name, value, ...rest);
+    };
+  });
+}
+const partsSent = (s) => s.page.evaluate(() => window.__parts ?? []);
+
+/* The statement block of the apply form, as drawn. */
+const statementShown = (s) => s.page.evaluate(() => {
+  const group = document.querySelector('#js-sheet .js-agree');
+  if (!group) return null;
+  const quote = group.querySelector('blockquote.js-quote');
+  const tick = document.getElementById('js-q-statement');
+  const resume = document.getElementById('js-q-resume-row').getBoundingClientRect();
+  const look = getComputedStyle(quote);
+  const who = group.querySelector('.js-statement__who');
+  const whoLook = who && getComputedStyle(who);
+  return {
+    quote: quote.textContent, tick: tick.innerText.trim(), checked: tick.getAttribute('aria-checked'),
+    who: who && {
+      text: who.textContent, small: parseFloat(whoLook.fontSize) < parseFloat(look.fontSize) && !/Iowan|Palatino|Georgia/.test(whoLook.fontFamily),
+      between: who.getBoundingClientRect().top >= quote.getBoundingClientRect().bottom && who.getBoundingClientRect().bottom <= tick.getBoundingClientRect().top,
+    },
+    afterResume: group.getBoundingClientRect().top >= resume.bottom,
+    beforeSentence: group.getBoundingClientRect().bottom <= document.querySelector('.js-sees').getBoundingClientRect().top,
+    serif: /Iowan|Palatino|Georgia|serif/.test(look.fontFamily) && !/-apple-system/.test(look.fontFamily), rule: look.borderLeftWidth,
+  };
+});
+
+/* Design §17.13: a heading the page focuses for a screen reader draws no ring. */
+const landing = (s) => s.page.evaluate(() => {
+  const el = document.activeElement;
+  return el && el !== document.body ? { heading: /^H[1-3]$/.test(el.tagName) && el.getAttribute('tabindex') === '-1', ring: getComputedStyle(el).outlineStyle !== 'none' } : null;
+});
+
+/* What "Application sent" shows of what was sent. */
+const sentShown = (s) => s.page.evaluate(() => {
+  const box = document.querySelector('#js-sheet .js-apply__sent');
+  return box && {
+    note: box.querySelector('.js-applied__note')?.innerText ?? null, file: box.querySelector('.js-applied__file')?.innerText ?? null,
+    inputs: box.querySelectorAll('input, textarea').length, box: box.matches('.js-applied'),
+  };
+});
+
+/* "Applied" on a board row: at the right of the second line, under the pay, the employer line whole beside it. */
+const appliedTag = (s, slug) => s.page.evaluate((one) => {
+  const row = document.querySelector(`#js-listwrap .js-row[data-role="${one}"]`);
+  const tag = row?.querySelector(':scope > .js-row__tag');
+  if (!tag) return null;
+  const box = (el) => el.getBoundingClientRect();
+  const pay = box(row.querySelector('.js-row__pay'));
+  const meta = row.querySelector('.js-row__meta');
+  return {
+    tag: tag.innerText, underPay: box(tag).top >= pay.bottom - 1, rightAligned: Math.abs(box(tag).right - pay.right) <= 1,
+    metaWhole: meta.scrollWidth <= meta.clientWidth && getComputedStyle(meta).textOverflow !== 'ellipsis' && !meta.textContent.includes('Applied'),
+  };
+}, slug);
+
+async function confirmation(to, subject) {
+  for (let i = 0; i < 20; i += 1) {
+    const mail = (await mailbox()).find((one) => one.to === to && one.subject === subject);
+    if (mail) return mail;
+    await sleep(500);
+  }
+  return null;
+}
+
+/* Desktop: the head of a role applied for stays pinned, saying when, with what was sent leading the text under it. */
+async function pinnedApplied(s, t, f) {
+  const head = await s.page.evaluate(() => {
+    const top = document.querySelector('#js-sheet .js-role__top');
+    const on = top.querySelector('.js-role__on');
+    const share = top.querySelector('#js-share');
+    const mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    const first = document.querySelector('#js-sheet .js-role__main').firstElementChild;
+    return {
+      parts: [...top.querySelectorAll('.js-back, .js-role__title, .js-role__who, .js-role__on, #js-share')].map((el) => el.className.split(' ')[0] || el.id),
+      beside: !!on && !!share && Math.abs(mid(on) - mid(share)) <= 6 && on.getBoundingClientRect().right <= share.getBoundingClientRect().left,
+      noBoxInHead: !top.querySelector('.js-applied'),
+      first: first.matches('.js-applied') && [first.querySelector('.js-applied__note')?.innerText, first.querySelector('.js-applied__file')?.innerText],
+    };
+  });
+  t.eq(head, { parts: ['js-back', 'js-role__title', 'js-role__who', 'js-role__on', 'pill'], beside: true, noBoxInHead: true, first: [NOTE, 'Suite Resume.pdf'] },
+    `${f}: the head holds Close, the title, the employer line and "You applied on" beside "Copy link"; the note and file lead the text`);
+  await s.save('applied');
+  await s.page.evaluate(() => { const sheet = document.getElementById('js-sheet'); sheet.scrollTop = sheet.scrollHeight; });
+  await s.settle(300);
+  const pinned = await s.page.evaluate(() => {
+    const sheet = document.getElementById('js-sheet');
+    const top = document.querySelector('#js-sheet .js-role__top');
+    return { scrolled: sheet.scrollTop > 0, atTop: Math.abs(top.getBoundingClientRect().top - sheet.getBoundingClientRect().top) <= 1, under: top.classList.contains('is-under'),
+      fade: getComputedStyle(top, '::after').content !== 'none' };
+  });
+  t.eq(pinned, { scrolled: true, atTop: true, under: true, fade: true }, `${f}: scrolled to the end, the head stays pinned with its rule and fade`);
+  await s.save('applied-scrolled');
+  await s.page.evaluate(() => { document.getElementById('js-sheet').scrollTop = 0; });
+}
+
+/* The whole journey at one frame size: sign in at Apply, send nothing and be
+   told what is missing, be refused twice beside the résumé, send, go back to
+   the board, find it under "Roles you applied for", and be told what was sent
+   from then on. */
 async function journey(t, frame, wantsFaith) {
   const role = await seedRole(wantsFaith);
   const files = fixtures();
@@ -38,13 +230,17 @@ async function journey(t, frame, wantsFaith) {
   const reply = `reply-${email}`;
   const f = frame;
   const s = await open(frame, `/role/${role.slug}`, t);
+  const posts = watchPosts(s);
   try {
-    t.ok(await s.exists('#js-apply'), `${f}: a signed-out visitor is offered "Apply on Steeple"`);
-    await s.press('#js-apply');
+    t.eq(await s.text(applyButton(s)), 'Apply', `${f}: a signed-out visitor is offered "Apply"`);
+    await s.press(applyButton(s));
     let p = await s.probe();
     t.eq([p.screen, p.step, p.address], ['apply', 'signin', `/role/${role.slug}/apply`], `${f}: Apply leads to the apply address, asking for sign-in`);
-    t.eq(await s.text('#js-sheet .js-h1'), 'Apply on Steeple', `${f}: the screen is headed "Apply on Steeple"`);
-    t.match(await s.text('#js-sheet .js-lead'), new RegExp(`^Sign in so ${role.employer.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} knows who is applying\\.$`), `${f}: it says why sign-in is asked`);
+    t.eq(await s.text('#js-sheet .js-h1'), 'Sign in to apply', `${f}: the screen is headed "Sign in to apply"`);
+    t.eq(await s.page.evaluate(() => document.activeElement?.matches('#js-sheet h1') ?? false), true, `${f}: and the heading has the keyboard`);
+    t.eq(await title(s), `Apply: ${role.title} at ${role.employer.name} | Steeple`, `${f}: the tab is titled "Apply: {role} at {organization}"`);
+    t.match(await s.text('#js-sheet .js-apply__for'), new RegExp(`^${escaped(role.title)} `), `${f}: under it, the role`);
+    t.ok(!await s.exists('#js-sheet .js-lead'), `${f}: and no sentence`);
     t.ok(!await s.exists('#js-q-note'), `${f}: the form is not shown before sign-in`);
     await s.save('apply-signin');
 
@@ -52,20 +248,54 @@ async function journey(t, frame, wantsFaith) {
     await s.until('#js-q-note', 'the form');
     p = await s.probe();
     t.eq([p.screen, p.step], ['apply', 'form'], `${f}: signing in shows the form in place`);
-    t.eq(await s.text('#js-sheet .js-lead'), `Applying as ${name}.`, `${f}: the form says who is applying`);
-    t.eq(await s.exists('.js-notice'), wantsFaith, `${f}: the statement-of-faith notice is shown ${wantsFaith ? 'for a role that asks for agreement' : 'only when the role asks for agreement'}`);
-    if (wantsFaith) t.match(await s.text('.js-notice__say'), /asks applicants to agree with its statement of faith\.$/, `${f}: the notice names what the employer asks`);
-    t.eq(await s.value('#js-q-replyEmail'), email, `${f}: the reply address is filled in from the account`);
-    t.eq(await s.text('.js-privacy'), `${role.employer.name} sees your name, email address, note and résumé. Nothing else.`, `${f}: the form says what the employer sees`);
-    t.eq(await s.page.evaluate(() => document.getElementById('js-send-application').disabled), true, `${f}: an empty form cannot be sent`);
-    t.eq(await s.text('#js-unready'), 'Add a note and a résumé to send.', `${f}: it says what is still needed`);
+    t.eq(await s.focused(), '#js-q-note', `${f}: with the keyboard in the note`);
+    t.eq(await s.text('#js-sheet .js-h1'), 'Apply', `${f}: the form is headed "Apply"`);
+    t.ok(!await s.exists('#js-sheet .js-lead'), `${f}: no "Applying as" line`);
+    t.ok(!await s.exists('.js-notice'), `${f}: no statement-of-faith notice`);
+    if (wantsFaith) {
+      t.eq(await s.texts('#js-sheet .js-label'), ['Your note', 'Résumé', 'Statement of faith'],
+        `${f}: the form asks for a note and a résumé, then shows the statement of faith under the plain label "Statement of faith"`);
+      t.eq(await statementShown(s), {
+        quote: STATEMENT.text, tick: 'I agree with this statement', checked: 'false', who: { text: WHO(role.employer.name), small: true, between: true },
+        afterResume: true, beforeSentence: true, serif: true, rule: '3px',
+      }, `${f}: the statement in full as a quotation, the role page's line under it in the small face, then one tick, unticked, between the résumé and the sentence above Send`);
+    } else {
+      t.eq(await s.texts('#js-sheet .js-label'), ['Your note', 'Résumé'], `${f}: the form asks for a note and a résumé`);
+      t.ok(!await s.exists('#js-sheet .js-agree') && !await s.exists('#js-q-statement') && !/statement/i.test(await s.text('#js-sheet')),
+        `${f}: a role that does not ask draws no statement and no tick`);
+    }
+    t.eq(await s.page.evaluate(() => document.getElementById('js-q-note').placeholder), 'A few lines on why this role and what you would bring.', `${f}: the note's placeholder says how much to write`);
+    t.eq([await s.text('#js-file'), await s.text('#js-file-kinds')], ['Choose a file', 'PDF or Word'], `${f}: "Choose a file" with "PDF or Word" beside it`);
+    t.ok(!await s.exists('#js-q-name'), `${f}: an account with a real name is not asked for one`);
+    t.eq(await s.text('.js-sees'), `${role.employer.name} sees your name, ${email}, your note and résumé. Nothing else.`, `${f}: one sentence says what the employer receives, with the address`);
+    t.ok(!await s.exists('#js-q-replyEmail'), `${f}: the reply address is not an input until asked for`);
+    t.eq((await lay(s, '.js-sees', email))?.lines, 1, `${f}: the address is on one line`);
+    t.eq(await s.text('#js-change-email'), OTHER_EMAIL, `${f}: "${OTHER_EMAIL}" sits under the sentence`);
+    t.ok(!await s.exists('.js-privacy') && !await s.exists('#js-unready'), `${f}: no second privacy line and no "still needed" sentence`);
+    t.eq(await s.page.evaluate(() => document.getElementById('js-send-application').disabled), false, `${f}: Send can always be pressed`);
     await s.save('apply-form');
 
-    await s.type('#js-q-note', 'I have led a youth ministry for six years.\nI would be glad to talk.');
+    await s.press('#js-send-application', { wait: 300 });
+    t.eq([await s.text('#js-err-note'), await s.text('#js-err-resume'), wantsFaith ? await s.text('#js-err-statement') : null],
+      ['Write a note.', 'Add your résumé.', wantsFaith ? MUST_AGREE : null], `${f}: Send with nothing filled in says what is missing beside each field`);
+    t.eq(await s.focused(), '#js-q-note', `${f}: and puts the keyboard in the first`);
+    t.eq([posts.length, (await s.probe()).step], [0, 'form'], `${f}: and sends nothing`);
+    await s.save('apply-missing');
+
+    await s.type('#js-q-note', NOTE);
     t.eq(await s.focused(), '#js-q-note', `${f}: typing the note keeps the keyboard in the note`);
-    t.eq(await s.text('#js-unready'), 'Add a résumé to send.', `${f}: what is needed follows what is typed`);
+    t.ok(await hidden(s, '#js-err-note'), `${f}: a note typed takes its sentence away`);
+    await s.press('#js-change-email', { wait: 200 });
+    t.eq(await s.focused(), '#js-q-replyEmail', `${f}: "${OTHER_EMAIL}" opens the address for typing`);
+    t.eq(await s.value('#js-q-replyEmail'), email, `${f}: filled in from the account`);
+    t.eq(await s.text('label[for="js-q-replyEmail"]'), 'Reply email', `${f}: under the label "Reply email"`);
+    t.eq(await s.text('.js-sees'), `${role.employer.name} sees your name, email address, note and résumé. Nothing else.`, `${f}: the sentence then names no address`);
     await s.type('#js-q-replyEmail', reply);
     t.eq(await s.value('#js-q-replyEmail'), reply, `${f}: the reply address can be changed`);
+    if (wantsFaith) {
+      await s.press('#js-q-statement', { wait: 200 });
+      t.eq([await ticked(s), await hidden(s, '#js-err-statement')], ['true', true], `${f}: the tick ticks, and takes its sentence away`);
+    }
 
     // A second tab on the same form, for the application the API must refuse later.
     const other = await open(frame, `/role/${role.slug}/apply`, t);
@@ -73,52 +303,98 @@ async function journey(t, frame, wantsFaith) {
     await other.until('#js-q-note', 'the form in a second tab');
     await other.type('#js-q-note', 'A second copy of the same application.');
     await other.choose('#js-file', files.pdf);
+    if (wantsFaith) await other.press('#js-q-statement', { wait: 200 });
 
-    s.expect(/status of 422/);
-    await s.choose('#js-file', files.picture);
-    t.eq(await s.text('.js-file__name'), 'picture.pdf', `${f}: the chosen file is named`);
-    t.eq(await s.text('#js-unready'), '', `${f}: nothing more is needed`);
-    await s.press('#js-send-application', { wait: 300 });
-    await s.until(() => !document.getElementById('js-err-resume')?.hidden, 'the wrong file to be refused');
-    const wrong = await s.text('#js-err-resume');
-    t.match(wrong, /PDF or a Word document/, `${f}: a picture named .pdf is refused in the API's words`);
-    t.eq(await s.page.evaluate(() => {
-      const error = document.getElementById('js-err-resume');
-      return error.previousElementSibling?.id === 'js-file-input' && error.closest('.js-apply').querySelector('#js-q-resume-row').compareDocumentPosition(error) === Node.DOCUMENT_POSITION_FOLLOWING;
-    }), true, `${f}: the refusal is beside the résumé`);
-    t.eq(await s.inView('#js-err-resume'), true, `${f}: the refusal is in view`);
-    t.eq(await s.value('#js-q-note'), 'I have led a youth ministry for six years.\nI would be glad to talk.', `${f}: the note typed is still there`);
-    t.eq(await s.value('#js-q-replyEmail'), reply, `${f}: the reply address typed is still there`);
-    t.eq((await s.probe()).step, 'form', `${f}: a refused application stays on the form`);
+    // Design §17.12: a file the API would refuse is refused as it is chosen, and is not kept.
+    for (const [file, said, kind] of [[files.picture, UNREADABLE, 'a picture named .pdf'], [files.large, TOO_LARGE, 'a file over 5 MB']]) {
+      const before = posts.length;
+      await s.choose('#js-file', file);
+      await s.until(() => !document.getElementById('js-err-resume')?.hidden, `${kind} to be refused`);
+      t.eq(await s.text('#js-err-resume'), said, `${f}: ${kind} is refused as it is chosen, in the deck's words`);
+      t.eq([await s.exists('#js-file'), await s.exists('.js-file__name')], [true, false], `${f}: ${kind} is not kept; "Choose a file" is back`);
+      t.eq(await s.focused(), '#js-file', `${f}: with the keyboard on it`);
+      t.eq(posts.length - before, 0, `${f}: ${kind} is not uploaded`);
+      t.eq(await s.page.evaluate(() => document.getElementById('js-err-resume').previousElementSibling?.id), 'js-file-input', `${f}: the refusal is beside the résumé`);
+      t.eq(await s.inView('#js-err-resume'), true, `${f}: the refusal is in view`);
+      t.eq([await s.value('#js-q-note'), await s.value('#js-q-replyEmail'), (await s.probe()).step], [NOTE, reply, 'form'], `${f}: the note and address are kept, on the form`);
+    }
+    t.eq(await s.page.evaluate(() => document.getElementById('js-file-input').accept), '.pdf,.doc,.docx', `${f}: the picker still offers only PDF and Word files`);
     await s.save('apply-refused');
 
-    await s.press('#js-file-remove');
-    t.ok(await s.exists('#js-file'), `${f}: "Remove" offers the file picker again`);
-    t.eq(await s.page.evaluate(() => document.getElementById('js-err-resume').hidden), true, `${f}: removing the file clears its refusal`);
-    await s.choose('#js-file', files.large);
-    await s.press('#js-send-application', { wait: 300 });
-    await s.until(() => !document.getElementById('js-err-resume')?.hidden, 'the large file to be refused', 30000);
-    t.match(await s.text('#js-err-resume'), /5 MB/, `${f}: a file over 5 MB is refused beside the résumé`);
-    t.ok(await s.text('#js-err-resume') !== wrong, `${f}: the two refusals say different things`);
-
-    await s.press('#js-file-remove');
     await s.choose('#js-file', files.pdf);
-    await s.press('#js-send-application', { wait: 300 });
-    await s.until(() => window.__probe().step === 'sent', 'the application to be sent');
+    t.eq(await s.text('.js-file__name'), 'Suite Resume.pdf', `${f}: the chosen file is named`);
+    t.eq(await s.page.evaluate(() => {
+      const shown = getComputedStyle(document.querySelector('.js-file__name'));
+      const typed = getComputedStyle(document.getElementById('js-q-note'));
+      return shown.fontSize === typed.fontSize && shown.fontFamily === typed.fontFamily;
+    }), true, `${f}: in the form's own text size and face`);
+    t.ok(await hidden(s, '#js-err-resume'), `${f}: a file accepted takes the refusal away`);
+    await watchParts(s);
+    if (wantsFaith) {
+      await s.press('#js-q-statement', { wait: 200 });
+      const before = posts.length;
+      await s.press('#js-send-application', { wait: 300 });
+      t.eq(await s.text('#js-err-statement'), MUST_AGREE, `${f}: Send with everything but the tick says "${MUST_AGREE}" under the tick`);
+      t.eq(await s.page.evaluate(() => document.getElementById('js-err-statement').previousElementSibling?.id), 'js-q-statement', `${f}: the sentence is under the tick`);
+      t.eq(await s.focused(), '#js-q-statement', `${f}: and puts the keyboard on the tick`);
+      t.eq([posts.length - before, (await s.probe()).step], [0, 'form'], `${f}: and sends nothing`);
+      await s.save('apply-unticked');
+      await s.press('#js-q-statement', { wait: 200 });
+    }
+    s.rules.push({ once: true, match: posting, delay: 1500 });
+    await s.press('#js-send-application', { wait: 200 });
+    t.eq(await s.text('#js-send-application'), 'Sending', `${f}: while it goes, Send reads "Sending"`);
+    await s.until(isSent, 'the application to be sent');
     t.eq(await s.text('#js-sheet .js-h1'), 'Application sent', `${f}: the confirmation is shown`);
-    t.match(await s.text('#js-sheet'), new RegExp(`they will email you at ${reply.replace(/[.+]/g, '\\$&')}\\.`), `${f}: the confirmation names the reply address given`);
+    t.eq(await s.focused(), '#js-sent-title', `${f}: and takes the focus, so it is announced`);
+    t.eq(await landing(s), { heading: true, ring: false }, `${f}: with no ring drawn around it`);
+    t.eq(await title(s), 'Application sent | Steeple', `${f}: the tab is titled "Application sent"`);
+    const versions = (await partsSent(s)).filter(([part]) => part === 'statementVersion').map(([, value]) => value);
+    t.eq(versions, wantsFaith ? [STATEMENT.version] : [], wantsFaith ? `${f}: the application carries statementVersion ${STATEMENT.version}` : `${f}: a role that does not ask is sent no statementVersion`);
+    const sentWords = `${role.employer.name} has your application and will email ${reply} if they want to talk. Steeple sent a confirmation to ${email}.`;
+    t.eq(await s.texts('#js-sheet .js-lead'), [sentWords], `${f}: "Application sent" names the reply address given and the account's address the confirmation went to`);
+    t.eq((await lay(s, '#js-sheet .js-lead', reply))?.lines, 1, `${f}: the address is on one line`);
+    t.eq(await sentShown(s), { note: NOTE, file: 'Suite Resume.pdf', inputs: 0, box: true }, `${f}: then what was sent, the note and the file's name, as plain text in the role page's box`);
+    t.eq(await s.texts('#js-sheet button'), ['Edit', 'Withdraw', 'Browse roles'], `${f}: Edit and Withdraw under what was sent (design §17.15), and one button, "Browse roles"`);
+    t.eq(await kept(s), {}, `${f}: nothing of the application is left in the tab's storage`);
     await s.save('apply-sent');
+
+    const mail = await confirmation(email, `Application sent: ${role.title} at ${role.employer.name}`);
+    if (t.ok(!!mail, `${f}: Steeple emails the account's address "Application sent: {role} at {organization}"`)) {
+      const links = mail.textBody.match(/https?:\/\/\S+/g) ?? [];
+      const leadsTo = (link) => { const url = new URL(link); return url.searchParams.get('goto') ?? url.pathname; };
+      t.eq(links.map(leadsTo), [`/role/${role.slug}`], `${f}: with one link, which leads to the role`);
+    }
 
     const events = await s.events();
     t.eq(events.filter((e) => e.name === 'job_apply_started').map((e) => e.slug), [role.slug], `${f}: job_apply_started is sent once, with the role`);
     t.eq(events.filter((e) => e.name === 'job_question_shown' && e.form === 'apply').map((e) => e.question),
-      [...(wantsFaith ? ['faith'] : []), 'note', 'replyEmail', 'resume'], `${f}: job_question_shown is sent for each question drawn`);
+      wantsFaith ? ['note', 'resume', 'statement', 'replyEmail'] : ['note', 'resume', 'replyEmail'], `${f}: job_question_shown for what the form asked, and the reply address once it was opened`);
 
-    await s.press('#js-see-applied', { wait: 500 });
+    await s.press('#js-apply-done', { wait: 500 });
+    p = await s.probe();
+    t.eq([p.screen, p.openId, p.address.split('?')[0]], ['browse', null, '/'], `${f}: "Browse roles" goes to the board`);
+    t.eq(await appliedTag(s, role.slug), { tag: 'Applied', underPay: true, rightAligned: true, metaWhole: true }, `${f}: the role's row says "Applied" at the right of its second line, under the pay`);
+    const plain = await open(frame, '/', t);
+    const shape = async (one) => {
+      const got = await rowShape(one, role.slug);
+      return got && { payTop: got.payTop, payRight: got.payRight };
+    };
+    t.eq(await shape(s), await shape(plain), `${f}: the applied row keeps its pay where it was`);
+    await plain.close();
+    await s.save('board-applied');
+
+    await s.accountMenu('applied');
     await s.until('#js-listwrap .js-row', 'the list of roles applied for');
     p = await s.probe();
-    t.eq([p.screen, p.step], ['applied', 'list'], `${f}: the confirmation leads to "Roles you applied for"`);
-    t.match(await s.text(`#js-listwrap .js-row[data-role="${role.slug}"]`), new RegExp(`^${role.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} Applied ${today()} `), `${f}: the role is listed with the day it was sent`);
+    t.eq([p.screen, p.step], ['applied', 'list'], `${f}: the account menu leads to "Roles you applied for"`);
+    const listLanding = await landing(s);
+    t.ok(!listLanding?.heading || !listLanding.ring, `${f}: its heading, if it takes the focus, draws no ring`, listLanding);
+    t.match(await s.text(`#js-listwrap .js-row[data-role="${role.slug}"]`), new RegExp(`^${escaped(role.title)} Applied ${today()} `), `${f}: the role is listed with the day it was sent`);
+    t.ok(!await s.exists('#js-listwrap .js-prose') && !await s.exists('#js-applied-browse'), `${f}: the list is its rows, with no paragraph and no "Browse roles"`);
+    t.eq(await s.text('#js-applied-back'), 'Browse roles', `${f}: the list begins with "Browse roles"`);
+    t.ok(await s.page.evaluate(() => document.getElementById('js-applied-back').getBoundingClientRect().bottom
+      <= document.querySelector('#js-head .js-office__title').getBoundingClientRect().top), `${f}: above the list's title`);
     if (s.phone) {
       t.eq(p.openId, null, `${f}: the list is shown before any role`);
       await s.save('applied-list');
@@ -127,24 +403,45 @@ async function journey(t, frame, wantsFaith) {
     await s.until('.js-applied', 'the role beside the list');
     p = await s.probe();
     t.eq([p.screen, p.openId, p.address], ['applied', role.slug, `/applied?role=${role.slug}`], `${f}: a row opens the role, and the address says so`);
-    t.eq(await s.text('.js-applied__say'), `You applied on ${today()}`, `${f}: the role says "You applied on" and the day`);
-    t.match(await s.text('.js-applied__more'), /has your note and Suite Resume\.pdf\./, `${f}: it names the résumé that was sent`);
+    t.eq(await s.text(appliedSay(s)), `You applied on ${today()}`, `${f}: the role says "You applied on" and the day`);
+    t.eq(await s.page.evaluate(() => document.querySelector('.js-applied__note')?.innerText), NOTE, `${f}: then the note as it was written, line breaks and all`);
+    t.eq(await s.text('.js-applied__file'), 'Suite Resume.pdf', `${f}: then the résumé's file name`);
+    t.ok(!await s.exists('.js-applied__more') && !await s.exists('#js-to-applied'), `${f}: no sentence about what the employer has, and no "Roles you applied for" button`);
     t.ok(!await s.exists('#js-apply') && !await s.exists('#js-apply-foot'), `${f}: an applied role offers no second apply`);
-    await s.save('applied');
+    if (s.phone) {
+      const placed = await s.page.evaluate(() => {
+        const box = (sel) => document.querySelector(`#js-sheet ${sel}`).getBoundingClientRect();
+        const who = box('.js-role__who');
+        const sent = box('.js-applied');
+        return { inHead: !!document.querySelector('#js-sheet .js-role__top .js-applied'), gap: Math.round(sent.top - who.bottom), aboveFacts: sent.bottom <= box('.js-facts').top };
+      });
+      t.ok(placed.inHead && placed.gap >= 0 && placed.gap <= 32 && placed.aboveFacts,
+        `${f}: "You applied on" is at the top of the role, under the title and employer line, where Apply would be`, placed);
+      await s.save('applied');
+    } else {
+      await pinnedApplied(s, t, f);
+    }
 
+    await s.goto('/');
+    // The board is drawn before the session and the applications are read again (slowAccount).
+    await s.until(() => !!document.querySelector('#js-listwrap .js-row .js-row__tag'), 'the board to mark the role applied for');
+    t.eq(await s.page.evaluate((slug) => document.querySelector(`#js-listwrap .js-row[data-role="${slug}"] .js-row__tag`)?.innerText, role.slug), 'Applied', `${f}: after a reload the board still says "Applied"`);
     await s.goto(`/role/${role.slug}`);
     await s.until('.js-applied', '"You applied" after a reload');
-    t.eq(await s.text('.js-applied__say'), `You applied on ${today()}`, `${f}: a reload still says "You applied"`);
+    t.eq(await s.text(appliedSay(s)), `You applied on ${today()}`, `${f}: a reload still says "You applied"`);
     t.ok(!await s.exists('#js-apply') && !await s.exists('#js-apply-foot'), `${f}: after a reload there is still no apply`);
     await s.goto(`/role/${role.slug}/apply`);
-    await s.until(() => window.__probe().screen === 'browse', 'the apply address to give way to the role');
+    await s.until(isSent, '"Application sent" at the apply address after a reload');
     p = await s.probe();
-    t.eq([p.screen, p.address, p.openId], ['browse', `/role/${role.slug}`, role.slug], `${f}: the apply address of an applied role shows the role`);
+    t.eq([p.screen, p.address, await s.text('#js-sheet .js-h1')], ['apply', `/role/${role.slug}/apply`, 'Application sent'], `${f}: a reload of "Application sent" shows it again`);
+    t.eq([await s.texts('#js-sheet .js-lead'), await sentShown(s)], [[sentWords], { note: NOTE, file: 'Suite Resume.pdf', inputs: 0, box: true }],
+      `${f}: with its sentences and what was sent, read from the API`);
 
     other.expect(/status of 409/);
     await other.press('#js-send-application', { wait: 300 });
-    await other.until(() => window.__probe().screen === 'browse' && !!document.querySelector('.js-applied'), 'the second application to be refused');
-    t.eq(await other.text('.js-applied__say'), `You applied on ${today()}`, `${f}: a second application is refused, and the role says when the first was sent`);
+    await other.until(isSent, 'the second application to be refused');
+    t.eq([await other.text('#js-sheet .js-h1'), await sentShown(other)], ['Application sent', { note: NOTE, file: 'Suite Resume.pdf', inputs: 0, box: true }],
+      `${f}: a second application the API answers "already applied" shows "Application sent" with what the first one sent`);
     t.eq((await api('GET', '/me/job-applications', { token: (await person(email, name)).token })).body.items.length, 1, `${f}: the API holds one application, not two`);
     await other.close();
   } finally {
@@ -159,7 +456,762 @@ GROUPS.desktop = (t) => journey(t, 'desktop', true);
 GROUPS.phone = (t) => journey(t, 'phone', false);
 GROUPS.narrow = (t) => journey(t, 'narrow', true);
 
-/* A role that has left the board is shown from the application's own copy, and opens nothing. */
+/* Defects 1 and 4: what is typed survives the way back to the role, a reload
+   and history, and belongs to the person who typed it. */
+GROUPS.kept = async (t) => {
+  const owner = await person(`${unique('kept-owner')}@example.org`, 'Kept Owner');
+  const role = await publish(owner, roleBody(unique('Kept Church'), 'Kept note'));
+  const files = fixtures();
+  try {
+    for (const frame of ['phone', 'desktop']) {
+      const first = { email: `${unique('kept-first')}@example.org`, name: 'First Person' };
+      const second = { email: `${unique('kept-second')}@example.org`, name: 'Second Person' };
+      const s = await open(frame, `/role/${role.slug}`, t);
+      await s.press(applyButton(s), { wait: 300 });
+      await s.signIn(first.email, first.name);
+      await s.until('#js-q-note', 'the form');
+      await s.type('#js-q-note', NOTE);
+      await s.choose('#js-file', files.pdf);
+      const read = async () => ({ note: await s.value('#js-q-note'), file: await s.text('.js-file__name') });
+
+      await s.press('#js-back', { wait: 400 });
+      await s.until(applyButton(s), 'the role');
+      await s.press(applyButton(s), { wait: 400 });
+      await s.until('#js-q-note', 'the form again');
+      t.eq(await read(), { note: NOTE, file: 'Suite Resume.pdf' }, `${frame}: "Back to the role" then Apply keeps the note and the file`);
+      await s.back();
+      await s.page.evaluate(() => window.history.forward());
+      await s.settle(500);
+      t.eq(await read(), { note: NOTE, file: 'Suite Resume.pdf' }, `${frame}: so do browser Back and Forward`);
+
+      const held = await kept(s);
+      t.eq(Object.keys(held), [role.slug], `${frame}: the note is kept in the tab under the role`);
+      t.eq(held[role.slug], { userId: await meId(first.email, first.name), name: '', note: NOTE, replyEmail: '', statement: false }, `${frame}: stamped with the account's id and holding nothing else about the person`);
+
+      await s.press('#js-change-email', { wait: 200 });
+      await s.type('#js-q-replyEmail', 'elsewhere@example.org');
+      await s.reload();
+      await s.until('#js-q-note', 'the form after a reload');
+      t.eq(await s.value('#js-q-note'), NOTE, `${frame}: the note survives a reload`);
+      t.eq(await s.value('#js-q-replyEmail'), 'elsewhere@example.org', `${frame}: so does the changed reply address, with its input open`);
+      t.ok(await s.exists('#js-file') && !await s.exists('.js-file__name'), `${frame}: the file is asked for again`);
+      t.ok(await hidden(s, '#js-apply-problem') && await hidden(s, '#js-err-resume'), `${frame}: and nothing else is said about it`);
+      await s.save('kept-reload');
+
+      // Defect 1: the person signs out in another tab and somebody else signs in here.
+      const other = await open(frame, '/applied', t, { context: s.page.browserContext() });
+      await other.until(() => document.getElementById('js').dataset.account === 'in', 'the other tab, signed in');
+      await other.signOut();
+      await s.page.bringToFront();
+      await s.until(() => document.getElementById('js').dataset.account === 'out', 'the first tab to hear the sign-out');
+      t.eq(await kept(s), {}, `${frame}: signing out drops the kept note and address`);
+      await s.signIn(second.email, second.name);
+      await s.until('#js-q-note', 'the form for the second person');
+      t.eq({ note: await s.value('#js-q-note'), file: await s.text('.js-file__name'), sees: await s.text('.js-sees') },
+        { note: '', file: null, sees: `${role.employer.name} sees your name, ${second.email}, your note and résumé. Nothing else.` },
+        `${frame}: the next person sees none of the first person's note, address or file`);
+      await other.page.close();
+
+      // A note kept for somebody else, found in the tab, is dropped when this person signs in.
+      await s.page.evaluate((key) => window.sessionStorage.setItem(key, JSON.stringify({ userId: 'somebody-else', note: 'NOT YOURS', replyEmail: 'not@yours.example.org' })), KEPT + role.slug);
+      await s.signOut();
+      await s.page.evaluate((key) => window.sessionStorage.setItem(key, JSON.stringify({ userId: 'somebody-else', note: 'NOT YOURS', replyEmail: 'not@yours.example.org' })), KEPT + role.slug);
+      await s.reload();
+      await s.signIn(second.email, second.name);
+      await s.until('#js-q-note', 'the form once more');
+      t.eq([await s.value('#js-q-note'), await kept(s)], ['', {}], `${frame}: a note stamped with another account is neither shown nor kept`);
+      await s.close();
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* Applying over the API itself, with or without a statement version. */
+async function applyRaw(who, slug, version) {
+  const form = new FormData();
+  form.append('note', 'Sent by a suite.');
+  form.append('replyEmail', who.email);
+  form.append('resume', new Blob([pdfBytes()]), 'cv.pdf');
+  form.append('extra', '{}');
+  if (version !== undefined) form.append('statementVersion', version);
+  const response = await fetch(`${API}/api/v1/jobs/${slug}/applications`, {
+    method: 'POST', body: form, headers: { authorization: `Bearer ${who.token}`, 'x-forwarded-for': clientAddress() },
+  });
+  return { status: response.status, body: await response.json().catch(() => null) };
+}
+
+const problemAnswer = (status, code, detail) => ({
+  status, contentType: 'application/problem+json', body: JSON.stringify({ status, code, detail, statementVersion: STATEMENT.version }),
+});
+
+/* Design §17.11: a role that asks is applied for with the tick, which is kept
+   with the note, and the API's two refusals are shown where they belong. */
+GROUPS.statement = async (t) => {
+  const owner = await person(`${unique('sof-owner')}@example.org`, 'Statement Owner');
+  const employer = unique('The Episcopal Parish of Saint Bartholomew the Apostle and All Saints');
+  const role = await publish(owner, roleBody(employer, 'Statement role', { statementOfFaith: true }));
+  const files = fixtures();
+  try {
+    const direct = await person(`${unique('sof-api')}@example.org`, 'Direct Seeker');
+    const missing = await applyRaw(direct, role.slug);
+    t.eq([missing.status, missing.body?.code, missing.body?.statementVersion, missing.body?.detail], [422, 'affirmation_required', STATEMENT.version, MUST_AGREE],
+      'the API refuses an application with no statementVersion to a role that asks: 422 affirmation_required');
+    const old = await applyRaw(direct, role.slug, '2025-01-01');
+    t.eq([old.status, old.body?.code, old.body?.statementVersion, old.body?.detail], [400, 'invalid_statement', STATEMENT.version, STATEMENT_CHANGED],
+      'and one with another version: 400 invalid_statement');
+
+    for (const frame of ['desktop', 'phone']) {
+      const seeker = { email: `${unique('sof')}@example.org`, name: 'Statement Seeker' };
+      const s = await open(frame, `/role/${role.slug}`, t);
+      await s.press(applyButton(s), { wait: 300 });
+      await s.signIn(seeker.email, seeker.name);
+      await s.until('#js-q-statement', 'the form with its tick');
+      t.eq(await s.page.evaluate(() => {
+        const line = document.querySelector('#js-sheet .js-agree .js-statement__who');
+        const lines = Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight));
+        return {
+          label: document.getElementById('js-q-statement-label').textContent, text: line.textContent,
+          whole: line.scrollWidth <= line.clientWidth && getComputedStyle(line).textOverflow !== 'ellipsis', wraps: lines > 1,
+        };
+      }), { label: 'Statement of faith', text: WHO(employer), whole: true, wraps: true }, `${frame}: a long organization's name wraps in the line under the statement, whole`);
+      await s.type('#js-q-note', NOTE);
+      await s.choose('#js-file', files.pdf);
+      await s.press('#js-q-statement', { wait: 200 });
+      t.eq((await kept(s))[role.slug], { userId: await meId(seeker.email, seeker.name), name: '', note: NOTE, replyEmail: '', statement: true },
+        `${frame}: the tick is kept with the note, under the role and the account`);
+      await s.press('#js-back', { wait: 400 });
+      await s.until(applyButton(s), 'the role');
+      await s.press(applyButton(s), { wait: 400 });
+      await s.until('#js-q-statement', 'the form again');
+      t.eq([await ticked(s), await s.value('#js-q-note')], ['true', NOTE], `${frame}: "Back to the role" then Apply keeps the tick`);
+      await s.reload();
+      await s.until('#js-q-statement', 'the form after a reload');
+      t.eq([await ticked(s), await s.value('#js-q-note')], ['true', NOTE], `${frame}: so does a reload`);
+
+      await s.choose('#js-file', files.pdf);
+      s.expect(/status of 422/);
+      s.rules.push({ once: true, match: posting, answer: problemAnswer(422, 'affirmation_required', MUST_AGREE) });
+      await s.press('#js-send-application', { wait: 300 });
+      await s.until(() => !document.getElementById('js-err-statement')?.hidden, 'the refusal under the tick');
+      t.eq([await s.text('#js-err-statement'), await ticked(s), await s.focused()], [MUST_AGREE, 'false', '#js-q-statement'],
+        `${frame}: the API's 422 affirmation_required says "${MUST_AGREE}" under the tick, unticks it and focuses it`);
+      t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('.js-file__name')], ['form', NOTE, 'Suite Resume.pdf'], `${frame}: and keeps the form`);
+      await s.save('statement-refused');
+
+      await s.press('#js-q-statement', { wait: 200 });
+      s.expect(/status of 400/);
+      s.rules.push({ once: true, match: posting, answer: problemAnswer(400, 'invalid_statement', STATEMENT_CHANGED) });
+      await s.press('#js-send-application', { wait: 300 });
+      await s.until(() => !document.getElementById('js-apply-problem')?.hidden, 'the whole-form refusal');
+      t.eq(await s.text('#js-apply-problem'), STATEMENT_CHANGED, `${frame}: the API's 400 invalid_statement shows its own sentence where the form's other failures show`);
+      t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('.js-file__name'), await ticked(s), await hidden(s, '#js-err-statement')],
+        ['form', NOTE, 'Suite Resume.pdf', 'true', true], `${frame}: and keeps everything typed, the tick too`);
+      await s.save('statement-changed');
+
+      await s.signOut();
+      t.eq(await kept(s), {}, `${frame}: signing out drops the tick with the note`);
+      await s.signIn(seeker.email, seeker.name);
+      await s.until('#js-q-statement', 'the form after signing in again');
+      t.eq([await ticked(s), await s.value('#js-q-note')], ['false', ''], `${frame}: and nothing of it comes back`);
+      await s.close();
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* A role applied for, in a row on the board: "Applied" under the pay, the employer line wrapping beside it. */
+GROUPS.row = async (t) => {
+  const owner = await person(`${unique('row-owner')}@example.org`, 'Row Owner');
+  const employer = unique('The Episcopal Parish of Saint Bartholomew the Apostle and All Saints');
+  const role = await publish(owner, roleBody(employer, 'Row role', { pay: { min: 52000, period: 'year' } }));
+  const seeker = { email: `${unique('row')}@example.org`, name: 'Row Seeker' };
+  await applyOverApi(await person(seeker.email, seeker.name), role.slug, pdfBytes(), 'cv.pdf');
+  for (const frame of ['phone', 'desktop']) {
+    const s = await open(frame, '/', t);
+    await s.signIn(seeker.email, seeker.name);
+    await s.until(() => !!document.querySelector('#js-listwrap .js-row.is-applied'), 'the applied row');
+    await s.page.evaluate((slug) => document.querySelector(`#js-listwrap .js-row[data-role="${slug}"]`)?.scrollIntoView({ block: 'center' }), role.slug);
+    await s.settle(200);
+    t.eq(await appliedTag(s, role.slug), { tag: 'Applied', underPay: true, rightAligned: true, metaWhole: true }, `${frame}: "Applied" sits at the right of the second line, under the pay`);
+    const meta = await lay(s, `#js-listwrap .js-row[data-role="${role.slug}"] .js-row__meta`, employer);
+    t.ok(meta?.lines >= 2, `${frame}: a long employer line wraps onto a further line instead of ending in "…"`, meta);
+    const plain = await s.page.evaluate(() => {
+      const row = document.querySelector('#js-listwrap .js-row:not(.is-applied)');
+      const meta = row.querySelector('.js-row__meta').getBoundingClientRect();
+      const title = row.querySelector('.js-row__title').getBoundingClientRect();
+      const pay = row.querySelector('.js-row__pay').getBoundingClientRect();
+      return { tag: !!row.querySelector('.js-row__tag'), spans: meta.left === title.left && meta.right >= pay.right - 1 };
+    });
+    t.eq(plain, { tag: false, spans: true }, `${frame}: a row not applied for is unchanged, its second line under both columns`);
+    await s.save('row-applied');
+    await s.close();
+  }
+};
+
+/* Defect 11 and audit C4: an answer that never came back, and a re-read that fails as well. */
+GROUPS.lost = async (t) => {
+  const owner = await person(`${unique('lost-owner')}@example.org`, 'Lost Owner');
+  const files = fixtures();
+  try {
+    for (const [stored, unread] of [[true, false], [true, true], [false, false]]) {
+      const role = await publish(owner, roleBody(unique('Lost Church'), stored ? 'Lost answer' : 'Never arrived'));
+      const seeker = { email: `${unique('lost')}@example.org`, name: 'Lost Seeker' };
+      const s = await open('desktop', `/role/${role.slug}/apply`, t);
+      s.expect(/ERR_FAILED|Failed to load|status of 409/);
+      s.expect(/applications$|me\/jobs$/);
+      await s.signIn(seeker.email, seeker.name);
+      await s.until('#js-q-note', 'the form');
+      await s.type('#js-q-note', 'A note.');
+      await s.choose('#js-file', files.pdf);
+      let made = null;
+      // The connection drops on the way back, after the API has (or has not) stored it.
+      s.rules.push({
+        match: posting, once: true, abort: true, delay: stored ? 2000 : 0,
+        seen() { if (stored) made = person(seeker.email, seeker.name).then((who) => applyOverApi(who, role.slug, pdfBytes(), 'cv.pdf')); },
+      });
+      const offline = { match: (url, req) => req.method() === 'GET' && /\/api\/v1\/me\/(jobs|job-applications)$/.test(url), abort: true };
+      if (unread) s.rules.push(offline);
+      await s.press('#js-send-application', { wait: 200 });
+      if (unread) {
+        await s.until(() => !document.getElementById('js-apply-problem')?.hidden, 'the sentence', 15000);
+        await made;
+        t.eq(await s.text('#js-apply-problem'), UNREACHED, 'when the answer and the re-read both fail, the page says it couldn’t reach Steeple, not that nothing was sent');
+        t.eq([(await s.probe()).step, await s.value('#js-q-note')], ['form', 'A note.'], 'and keeps the form');
+        s.rules.splice(s.rules.indexOf(offline), 1);
+        await s.press('#js-send-application', { wait: 200 });
+        await s.until(isSent, '"Application sent" after Send again', 15000);
+        t.eq([await s.text('#js-sheet .js-h1'), await s.focused()], ['Application sent', '#js-sent-title'], 'a second Send the API answers "already applied" shows "Application sent"');
+        t.eq((await api('GET', '/me/job-applications', { token: (await person(seeker.email, seeker.name)).token })).body.items.length, 1, 'and the API holds one application');
+      } else if (stored) {
+        await s.until(isSent, '"Application sent" after the answer was lost', 15000);
+        await made;
+        t.eq(await s.text('#js-sheet .js-h1'), 'Application sent', 'an application the API stored is reported as sent, though its answer was lost');
+        t.eq(await s.accountItems(), ['applied', 'signout', 'delete'], 'and the account menu offers "Roles you applied for"');
+        await s.accountMenu('applied');
+        await s.until('#js-listwrap .js-row', 'the list');
+        t.match(await s.text('#js-listwrap'), /Lost answer/, '"Roles you applied for" lists it');
+      } else {
+        await s.until(() => !document.getElementById('js-apply-problem')?.hidden, 'the sentence', 15000);
+        t.eq(await s.text('#js-apply-problem'), UNREACHED, 'an application the API never got says it was not sent');
+        t.eq([(await s.probe()).step, await s.value('#js-q-note'), await s.text('#js-send-application')], ['form', 'A note.', 'Send application'], 'and the form is as it was, to send again');
+      }
+      await s.save(unread ? 'lost-unread' : stored ? 'lost-stored' : 'lost-not-stored');
+      await s.close();
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* Phase 19e-S, item 7: on a slow connection the account's reads answer after the sign-in, and
+   the form arrives with them; the keyboard is still put in the note when it does. */
+GROUPS.slowAccount = async (t) => {
+  const owner = await person(`${unique('slow-acct-owner')}@example.org`, 'Slow Account Owner');
+  const role = await publish(owner, roleBody(unique('Slow Account Church'), 'Slow account'));
+  for (const frame of ['desktop', 'phone']) {
+    const seeker = { email: `${unique('slow-acct')}@example.org`, name: 'Slow Account Seeker' };
+    const s = await open(frame, `/role/${role.slug}`, t);
+    await s.press(applyButton(s), { wait: 300 });
+    const late = { match: (url) => /\/api\/v1\/me\/(jobs|job-applications)(\?|$)/.test(url), delay: 3000 };
+    s.rules.push(late);
+    await s.signIn(seeker.email, seeker.name);
+    t.ok(!await s.exists('#js-q-note'), `${frame}: while the account's reads are held back 3 s the form is not drawn`);
+    await s.until('#js-q-note', 'the form');
+    await s.settle(200);
+    t.eq(await s.focused(), '#js-q-note', `${frame}: when it arrives, the keyboard is in the note`);
+    s.rules.splice(s.rules.indexOf(late), 1);
+    await s.close();
+  }
+
+  /* The red seen once in \`narrow\`: after a reload the board is drawn before the session and the applications are read again. */
+  const tag = (one) => document.querySelector(`#js-listwrap .js-row[data-role="${one}"] .js-row__tag`)?.innerText ?? null;
+  for (const frame of ['desktop', 'narrow']) {
+    const seeker = await person(`${unique('slow-tag')}@example.org`, 'Slow Tag Seeker');
+    await applyOverApi(seeker, role.slug, pdfBytes(), 'Slow Tag.pdf');
+    const s = await open(frame, '/', t);
+    await s.signIn(seeker.email, seeker.name);
+    await s.until(() => !!document.querySelector('#js-listwrap .js-row .js-row__tag'), 'the board to mark the role applied for');
+    const late = { match: (url) => /\/api\/v1\/(auth\/refresh|me\/job-applications)(\?|$)/.test(url), delay: 3000 };
+    s.rules.push(late);
+    await s.reload();
+    t.eq(await s.page.evaluate(tag, role.slug), null, `${frame}: after a reload with the session and the applications answered 3 s late, the board is drawn first without "Applied"`);
+    t.ok(await s.until(() => !!document.querySelector('#js-listwrap .js-row .js-row__tag'), 'the reads held back', 12000), `${frame}: and marks the row once they answer`);
+    t.eq(await s.page.evaluate(tag, role.slug), 'Applied', `${frame}: "Applied", as before the reload`);
+    s.rules.splice(s.rules.indexOf(late), 1);
+    await s.close();
+  }
+};
+
+/* Defect 9: a 4 MB résumé at 1 Mbit/s up takes about 34 seconds. */
+GROUPS.slow = async (t) => {
+  const owner = await person(`${unique('slow-owner')}@example.org`, 'Slow Owner');
+  const role = await publish(owner, roleBody(unique('Slow Church'), 'Slow upload'));
+  const seeker = { email: `${unique('slow')}@example.org`, name: 'Slow Seeker' };
+  const files = fixtures();
+  const fs = await import('node:fs');
+  const big = `${files.dir}/Scanned Resume.pdf`;
+  const bytes = Buffer.alloc(4 * 1024 * 1024, 0x20);
+  pdfBytes().copy(bytes);
+  fs.writeFileSync(big, bytes);
+  const s = await open('phone', `/role/${role.slug}/apply`, t);
+  try {
+    await s.signIn(seeker.email, seeker.name);
+    await s.until('#js-q-note', 'the form');
+    await s.type('#js-q-note', 'A note.');
+    await s.choose('#js-file', big);
+    await s.page.emulateNetworkConditions({ download: 4e6 / 8, upload: 1e6 / 8, latency: 50 });
+    await s.page.evaluate(() => document.activeElement?.blur());
+    const began = Date.now();
+    await s.press('#js-send-application', { wait: 300 });
+    t.eq(await s.text('#js-send-application'), 'Sending', 'a slow upload reads "Sending"');
+    await s.page.waitForFunction(() => !/Sending/.test(document.getElementById('js-send-application')?.textContent ?? ''), { timeout: 120000 }).catch(() => {});
+    await s.page.emulateNetworkConditions(null);
+    await s.settle(300);
+    const took = Math.round((Date.now() - began) / 1000);
+    t.ok(took > 30, 'the upload took longer than the old 30-second limit', `${took}s`);
+    t.ok(await s.text('#js-sheet .js-h1') === 'Application sent', `a 4 MB résumé is sent at 1 Mbit/s (${took}s)`, await s.text('#js-apply-problem') ?? await s.text('#js-err-resume'));
+    t.eq((await api('GET', '/me/job-applications', { token: (await person(seeker.email, seeker.name)).token })).body.items.length, 1, 'and the API holds it');
+  } finally {
+    files.remove();
+    await s.close();
+  }
+};
+
+/* Defect 16, and Send by keyboard. */
+GROUPS.keys = async (t) => {
+  const owner = await person(`${unique('keys-owner')}@example.org`, 'Keys Owner');
+  const role = await publish(owner, roleBody(unique('Keys Church'), 'Keys role'));
+  const files = fixtures();
+  const s = await open('desktop', `/role/${role.slug}/apply`, t);
+  const email = `${unique('keys')}@example.org`;
+  try {
+    await s.signIn(email, 'Keys Seeker');
+    await s.until('#js-q-note', 'the form');
+    await s.page.focus('#js-q-note');
+    const order = [];
+    for (let i = 0; i < 3; i += 1) { await s.page.keyboard.press('Tab'); order.push(await s.focused()); }
+    t.eq(order, ['#js-file', '#js-change-email', '#js-send-application'], `Tab from the note: "Choose a file", "${OTHER_EMAIL}", then Send`);
+    await s.key('Enter', 300);
+    t.eq(await s.focused(), '#js-q-note', 'Enter on Send with nothing filled in puts the keyboard in the note');
+    t.eq(await s.page.evaluate(() => document.getElementById('js-q-note').getAttribute('aria-describedby')), 'js-err-note', 'and the note is tied to its sentence');
+    await s.page.keyboard.type('Typed with the keyboard.');
+    await s.page.focus('#js-file');
+    const [chooser] = await Promise.all([s.page.waitForFileChooser({ timeout: 5000 }), s.page.keyboard.press('Enter')]);
+    await chooser.accept([files.pdf]);
+    await s.settle(300);
+    t.eq(await s.focused(), '#js-file-remove', 'choosing a file by keyboard leaves the keyboard on "Remove"');
+    await s.page.focus('#js-send-application');
+    await s.page.keyboard.press('Enter');
+    await s.until(isSent, 'sent by keyboard');
+    t.eq(await s.focused(), '#js-sent-title', 'after Send by keyboard the focus is on "Application sent"');
+    t.eq(await s.page.evaluate(() => document.getElementById('js-sent-title').tabIndex), -1, 'which takes the focus without joining the Tab order');
+    // Copy deck §0, audit pass: the reply address that is the account's own is named once.
+    const once = `${role.employer.name} has your application and will email ${email} if they want to talk. Steeple sent a confirmation to the same address.`;
+    t.eq(await s.texts('#js-sheet .js-lead'), [once], '"Application sent" names the address once when the reply goes to the account\'s own');
+    await s.reload();
+    await s.until(isSent, '"Application sent" after a reload');
+    t.eq(await s.texts('#js-sheet .js-lead'), [once], 'and a reload of the apply address says the same');
+  } finally {
+    files.remove();
+    await s.close();
+  }
+};
+
+/* Defect 14: an account whose sign-in gave no real name is asked for one. */
+GROUPS.name = async (t) => {
+  const owner = await person(`${unique('name-owner')}@example.org`, 'Name Owner');
+  const role = await publish(owner, roleBody(unique('Name Church'), 'Name role'));
+  const files = fixtures();
+  try {
+    const email = `${unique('k7x2m9qp4z')}@privaterelay.example.org`;
+    const s = await open('phone', `/role/${role.slug}/apply`, t);
+    await watchParts(s);
+    await s.signIn(email, '');
+    await s.until('#js-q-note', 'the form');
+    t.eq(await s.texts('#js-sheet .js-label'), ['Your name', 'Your note', 'Résumé'], 'a nameless account is asked "Your name" first');
+    t.eq(await s.value('#js-q-name'), '', 'and the box is empty');
+    await s.press('#js-send-application', { wait: 300 });
+    t.eq(await s.text('#js-err-name'), 'Enter your name.', 'Send with no name says so beside the box');
+    t.eq(await s.focused(), '#js-q-name', 'and puts the keyboard there first');
+    await s.save('apply-name');
+    await s.type('#js-q-name', 'Ruth Applicant');
+    await s.type('#js-q-note', 'A note.');
+    await s.reload();
+    await s.until('#js-q-note', 'the form after a reload');
+    t.eq([await s.value('#js-q-name'), await s.value('#js-q-note')], ['Ruth Applicant', 'A note.'], 'the name typed survives a reload, with the note');
+    await watchParts(s);
+    await s.choose('#js-file', files.pdf);
+    await s.press('#js-send-application', { wait: 300 });
+    await s.until(isSent, 'the application to be sent');
+    t.eq((await partsSent(s)).filter(([part]) => part === 'name'), [['name', 'Ruth Applicant']], 'the name is sent as its own part');
+    const read = await api('GET', `/me/jobs/${role.id}/applications`, { token: owner.token });
+    t.eq(read.body.items.map((one) => one.applicantName), ['Ruth Applicant'], 'the employer reads the name typed, not the email address\'s first half');
+    await s.close();
+
+    const named = await open('phone', `/role/${role.slug}/apply`, t);
+    await watchParts(named);
+    const namedEmail = `${unique('named')}@example.org`;
+    await named.signIn(namedEmail, 'Named Seeker');
+    await named.until('#js-q-note', 'the form');
+    t.ok(!await named.exists('#js-q-name'), 'an account with a real name has no name box');
+    await named.type('#js-q-note', 'A note.');
+    await named.press('#js-change-email', { wait: 200 });
+    await named.type('#js-q-replyEmail', namedEmail.toUpperCase());
+    await named.choose('#js-file', files.pdf);
+    await named.press('#js-send-application', { wait: 300 });
+    await named.until(isSent, 'the second application');
+    const sent = (await partsSent(named)).map(([part]) => part);
+    t.ok(sent.includes('note') && !sent.includes('name'), 'and sends no name part', sent);
+    t.match(await named.text('#js-sheet .js-lead'), /if they want to talk\. Steeple sent a confirmation to the same address\.$/, 'a reply address that differs from the account\'s only in case is named once');
+    await named.close();
+  } finally {
+    files.remove();
+  }
+};
+
+/* "Browse roles" returns to the board as it was: place, filters, scroll. */
+GROUPS.board = async (t) => {
+  const files = fixtures();
+  try {
+    for (const frame of ['desktop', 'phone']) {
+      const s = await open(frame, '/?h=fullTime', t);
+      await s.page.evaluate((phone) => { if (phone) window.scrollTo(0, 420); else document.getElementById('js-listwrap').scrollTop = 420; }, s.phone);
+      await s.settle(200);
+      // A row clear of the pinned area heading: the list itself starts about 200px down on a desktop.
+      const slug = await s.page.evaluate(() => [...document.querySelectorAll('#js-listwrap .js-row')].find((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return r.top > 200 && r.bottom < window.innerHeight - 120 && !!hit && el.contains(hit);
+      })?.getAttribute('data-role'));
+      const before = await s.probe();
+      await s.press(`#js-listwrap .js-row[data-role="${slug}"]`, { scroll: false, wait: 400 });
+      await s.press(applyButton(s), { wait: 300 });
+      await s.signIn(`${unique('board')}@example.org`, 'Board Seeker');
+      await s.until('#js-q-note', 'the form');
+      await s.type('#js-q-note', 'A note.');
+      await s.choose('#js-file', files.pdf);
+      if (await s.exists('#js-q-statement')) await s.press('#js-q-statement', { wait: 200 });
+      await s.press('#js-send-application', { wait: 300 });
+      await s.until(isSent, 'the application to be sent');
+      await s.press('#js-apply-done', { wait: 600 });
+      const after = await s.probe();
+      const same = (p) => ({ screen: p.screen, openId: p.openId, placeId: p.placeId, filters: p.filters, view: p.view, listScroll: p.listScroll });
+      t.eq(same(after), same(before), `${frame}: "Browse roles" is the board as it was left, with its place, filters and scroll`);
+      t.eq(await s.page.evaluate((one) => document.querySelector(`#js-listwrap .js-row[data-role="${one}"] .js-row__tag`)?.innerText, slug), 'Applied', `${frame}: with the role just applied for marked "Applied"`);
+      if (!s.phone) t.eq(await s.page.evaluate(() => document.activeElement?.getAttribute('data-role')), slug, `${frame}: and the keyboard on its row`);
+      await s.save('back-to-roles');
+
+      // On a phone the header scrolls away with the list, so the way to the account menu is from a role, where the list's place stands.
+      const viaRole = async () => {
+        await s.press(`#js-listwrap .js-row[data-role="${slug}"]`, { scroll: false, wait: 400 });
+        await s.accountMenu('applied');
+        await s.until('#js-applied-back', '"Roles you applied for"');
+      };
+      await viaRole();
+      await s.press('#js-applied-back', { wait: 600 });
+      const backed = await s.probe();
+      await viaRole();
+      await s.press('.js-wordmark', { wait: 600 });
+      t.eq([same(backed), same(await s.probe())], [same(before), same(before)],
+        `${frame}: "Browse roles" above "Roles you applied for" returns to the board as the wordmark does, with its place, filters and scroll`);
+
+      await s.close();
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* docs/contracts/jobs.md, "The description's lists": every case in it, read by the app and by the API's page. */
+const LIST_LINES = [
+  'The opening paragraph of the description.',
+  'What you will do:',
+  '- A dash',
+  '– An en dash',
+  '— An em dash',
+  '• A bullet',
+  '· A middle dot',
+  '* A star',
+  '1. A number and a full stop',
+  '2) A number and a bracket',
+  '999. Three digits',
+  '',
+  'A paragraph after an empty line.',
+  '-',
+  '•',
+  '1.',
+  '-one',
+  '*Starred* text',
+  '-based',
+  '1.5 hours a week',
+  '1,000 families',
+  '2026) is four digits',
+  'a. a letter',
+  '١. a digit that is not ASCII',
+  'Bring a list * or two',
+  'Faith-based school',
+  'A heading with two colons::',
+  '    - An indented item',
+  'A sentence that ends with a full stop.',
+  '- After a sentence',
+  'A short line, with an empty line after it',
+  '',
+  '- After an empty line',
+  'A heading of exactly sixty characters '.padEnd(60, 'x'),
+  '- Under sixty',
+  'A line of sixty-one characters, too long to head '.padEnd(61, 'y'),
+  '- Under sixty-one',
+  'Ends with a question?',
+  '- After a question',
+  'Ends with a comma,',
+  '- After a comma',
+  'Ends with a semicolon;',
+  '- After a semicolon',
+  'Ends with an exclamation!',
+  '- After an exclamation',
+  '-\tA tab after the marker',
+  '- A no-break space after the marker',
+  'The last paragraph.',
+];
+
+const LIST_EXPECTED = [
+  ['P', 'js-role__lead', 'The opening paragraph of the description.'],
+  ['H3', 'js-role__subhead', 'What you will do'],
+  ['UL', 'js-points', ['A dash', 'An en dash', 'An em dash', 'A bullet', 'A middle dot', 'A star', 'A number and a full stop', 'A number and a bracket', 'Three digits']],
+  ['P', '', 'A paragraph after an empty line.'],
+  ...['-', '•', '1.', '-one', '*Starred* text', '-based', '1.5 hours a week', '1,000 families', '2026) is four digits', 'a. a letter', '١. a digit that is not ASCII', 'Bring a list * or two', 'Faith-based school'].map((text) => ['P', '', text]),
+  ['H3', 'js-role__subhead', 'A heading with two colons'],
+  ['UL', 'js-points', ['An indented item']],
+  ['P', '', 'A sentence that ends with a full stop.'],
+  ['UL', 'js-points', ['After a sentence']],
+  ['H3', 'js-role__subhead', 'A short line, with an empty line after it'],
+  ['UL', 'js-points', ['After an empty line']],
+  ['H3', 'js-role__subhead', 'A heading of exactly sixty characters '.padEnd(60, 'x')],
+  ['UL', 'js-points', ['Under sixty']],
+  ['P', '', 'A line of sixty-one characters, too long to head '.padEnd(61, 'y')],
+  ['UL', 'js-points', ['Under sixty-one']],
+  ...['Ends with a question?', 'Ends with a comma,', 'Ends with a semicolon;'].flatMap((text) => [['P', '', text], ['UL', 'js-points', [`After a ${text.split(' ').at(-1).replace(/\W$/, '')}`]]]),
+  ['P', '', 'Ends with an exclamation!'],
+  ['UL', 'js-points', ['After an exclamation', 'A tab after the marker', 'A no-break space after the marker']],
+  ['P', '', 'The last paragraph.'],
+];
+
+/* The description's blocks, as [tag, class, text or the list's items], from a role body element. */
+function blocksOf(body) {
+  return [...body.children].filter((el) => !el.matches('.js-role__posted, .js-h2, .js-h2 ~ *'))
+    .map((el) => [el.tagName, el.className, el.tagName === 'UL' ? [...el.children].map((li) => li.textContent) : el.textContent]);
+}
+
+GROUPS.lists = async (t) => {
+  const owner = await person(`${unique('lists')}@example.org`, 'Lists Owner');
+  const role = await publish(owner, roleBody(unique('Lists Church'), 'Lists role', { summary: LIST_LINES.join('\n') }));
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, '/', t);
+    await s.page.evaluate((slug) => document.querySelector(`#js-listwrap .js-row[data-role="${slug}"]`)?.scrollIntoView({ block: 'center' }), role.slug);
+    await s.press(`#js-listwrap .js-row[data-role="${role.slug}"]`, { wait: 600 });
+    await s.until('#js-role-body .js-role__lead', 'the role\'s text');
+    const blocks = `(${blocksOf.toString()})`;
+    const app = await s.page.evaluate((fn) => eval(fn)(document.getElementById('js-role-body')), blocks);
+    const server = await s.page.evaluate(async (fn, slug) => {
+      const html = await (await fetch(`/role/${slug}`)).text();
+      return eval(fn)(new DOMParser().parseFromString(html, 'text/html').getElementById('js-role-body'));
+    }, blocks, role.slug);
+    t.eq(app, LIST_EXPECTED, `${frame}: the app reads every case of the list rule as the contract says`);
+    t.eq(app, server, `${frame}: and prints the same paragraphs, headings and items as the API's page`);
+    await s.save('lists');
+    await s.close();
+  }
+};
+
+/* The statement fact and its control, the phone's facts under the employer line, and the organization's website when the role has one. */
+GROUPS.facts = async (t) => {
+  const owner = await person(`${unique('facts')}@example.org`, 'Facts Owner');
+  const linkedName = unique('Linked Church');
+  const linked = await publish(owner, roleBody(linkedName, 'Linked role', {
+    statementOfFaith: true, housing: true,
+    organization: { name: linkedName, kind: 'church', website: 'https://www.linked.example.org/about', about: 'A church in Leesburg.' },
+  }));
+  const bare = await publish(owner, roleBody(unique('Bare Church'), 'Bare role', { statementOfFaith: true }));
+  const siteOnly = await publish(owner, roleBody(unique('Site Church'), 'Site role', {
+    statementOfFaith: null, organization: { name: unique('Site Church'), kind: 'church', website: 'http://site.example.org' },
+  }));
+  const read = (s) => s.page.evaluate(() => {
+    const site = document.querySelector('.js-role__site a');
+    const fact = (label) => [...document.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === label)?.querySelector('.js-fact__value').textContent ?? null;
+    return {
+      statement: fact('Statement of faith'), housing: fact('Housing'), links: document.querySelectorAll('.js-facts a').length,
+      site: site && { text: site.textContent, href: site.getAttribute('href'), target: site.target, rel: site.rel },
+      about: [...document.querySelectorAll('#js-role-body .js-h2')].map((el) => el.textContent),
+    };
+  });
+  const statementFact = (s) => s.page.evaluate(() => {
+    const fact = [...document.querySelectorAll('#js-sheet .js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith');
+    const details = fact?.querySelector('dd > details.js-statement');
+    if (!details) return null;
+    const box = (el) => el.getBoundingClientRect();
+    const value = box(fact.querySelector('.js-fact__value'));
+    const summary = details.querySelector('summary');
+    const quote = details.querySelector('blockquote.js-quote');
+    const shown = box(quote).height > 0 && quote.checkVisibility();
+    const look = getComputedStyle(quote);
+    const who = details.querySelector('.js-statement__who');
+    const whoShown = !!who && who.checkVisibility() && who.getBoundingClientRect().height > 0;
+    return {
+      open: details.open, summary: summary.innerText.trim(), quote: shown ? quote.textContent : null,
+      who: whoShown ? {
+        text: who.textContent, small: parseFloat(getComputedStyle(who).fontSize) < parseFloat(look.fontSize) && getComputedStyle(who).fontFamily === getComputedStyle(summary).fontFamily,
+        last: details.lastElementChild === who && who.getBoundingClientRect().top >= box(quote).bottom,
+      } : null,
+      underValue: Math.abs(box(summary).left - value.left) <= 1 && box(summary).top >= value.bottom - 2,
+      noTriangle: getComputedStyle(summary).listStyleType === 'none' && getComputedStyle(summary).display !== 'list-item',
+      fullWidth: shown ? Math.abs(box(quote).left - box(fact).left) <= 1 && Math.abs(box(quote).right - box(fact).right) <= 1
+        && box(quote).top >= value.bottom && box(quote).bottom <= box(fact).bottom : null,
+      look: shown ? [/Iowan|Palatino|Georgia/.test(look.fontFamily), look.borderLeftWidth] : null,
+    };
+  });
+  const factHTML = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith')?.outerHTML ?? null);
+  const serverFacts = (s, slug) => s.page.evaluate(async (one) => {
+    const html = await (await fetch(`/role/${one}`)).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return {
+      text: doc.querySelector('.js-facts').textContent,
+      statement: [...doc.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith')?.outerHTML ?? null,
+    };
+  }, slug);
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, `/role/${linked.slug}`, t);
+    let got = await read(s);
+    t.eq([got.statement, got.links], ['Applicants must agree', 0], `${frame}: the statement fact says "Applicants must agree", with no link`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === 'Statement of faith')
+      .querySelector('.js-fact__value').getClientRects().length), 1, `${frame}: "Applicants must agree" reads on one line`);
+    t.eq(await statementFact(s), { open: false, summary: 'Read the statement', quote: null, who: null, underValue: true, noTriangle: true, fullWidth: null, look: null },
+      `${frame}: under it, closed, "Read the statement", with no triangle`);
+    const server = await serverFacts(s, linked.slug);
+    t.eq(await factHTML(s), server.statement, `${frame}: the fact and its control are the API's page's markup`);
+    await s.press('#js-sheet .js-statement > summary', { wait: 200 });
+    t.eq(await statementFact(s), {
+      open: true, summary: 'Hide the statement', quote: STATEMENT.text, who: { text: WHO(linkedName), small: true, last: true }, underValue: true, noTriangle: true, fullWidth: true, look: [true, '3px'],
+    }, `${frame}: pressed, it opens the statement under the row at the row's full width, ends with the line that names Steeple and the organization in the small face, and says "Hide the statement"`);
+    await s.save('facts-statement-open');
+    await s.press('#js-sheet .js-statement > summary', { wait: 200 });
+    t.eq((await statementFact(s))?.open, false, `${frame}: pressed again, it closes`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-fact dt')].map((dt) => dt.textContent)),
+      ['Pay', 'Employment', 'Closes', 'Posted', 'Tradition', 'Statement of faith', 'Housing'], `${frame}: "Posted" is a fact, directly after "Closes"`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-fact')].find((el) => el.querySelector('dt').textContent === 'Posted')
+      .querySelector('dd').textContent), POSTED_TODAY(), `${frame}: it gives the day the role was published`);
+    t.ok(!await s.exists('#js-role-body .js-role__posted') && !/Posted /.test(await s.text('#js-role-body')), `${frame}: and the role's foot no longer says it`);
+    t.eq(got.site, { text: 'linked.example.org', href: 'https://www.linked.example.org/about', target: '_blank', rel: 'noopener nofollow' }, `${frame}: the website ends the About block, reading as its host without www.`);
+    t.eq(got.housing, 'Provided', `${frame}: housing reads "Provided"`);
+    t.eq(await s.page.evaluate(() => document.querySelector('.js-facts').textContent), server.text, `${frame}: the facts read as the API's page prints them`);
+    if (s.phone) {
+      const head = await s.page.evaluate(() => {
+        const box = (sel) => document.querySelector(`#js-sheet ${sel}`)?.getBoundingClientRect();
+        const near = document.getElementById('js-near');
+        const share = box('#js-share');
+        const mid = (r) => r.top + r.height / 2;
+        return {
+          locator: !!document.querySelector('#js-sheet .js-locator, #js-sheet .js-role__side'),
+          factsUnderWho: Math.round(box('.js-facts').top - box('.js-role__who').bottom) <= 24,
+          near: near?.innerText.trim(), quiet: near?.matches('.js-textbtn'),
+          besideShare: !!near && Math.abs(mid(near.getBoundingClientRect()) - mid(share)) <= 4 && near.getBoundingClientRect().left >= share.right,
+          underFacts: !!near && near.getBoundingClientRect().top >= box('.js-facts').bottom,
+        };
+      });
+      t.eq(head, { locator: false, factsUnderWho: true, near: 'Show on the map', quiet: true, besideShare: true, underFacts: true },
+        'phone: the facts come directly under the employer line, and "Show on the map" is a quiet button beside "Share", under them');
+      await s.press('#js-near', { wait: 500 });
+      const p = await s.probe();
+      t.eq([p.view, p.placeKind, p.openId], ['map', 'near', null], 'phone: "Show on the map" goes to the map near the role');
+    } else {
+      t.ok(!await s.exists('#js-near'), 'desktop: no "Show on the map", the map is beside the role');
+    }
+    await s.save('facts-linked');
+
+    await s.goto(`/role/${bare.slug}`);
+    got = await read(s);
+    t.eq([got.statement, got.links, got.site, got.about], ['Applicants must agree', 0, null, []], `${frame}: with no website or About, none is drawn`);
+
+    await s.goto(`/role/${siteOnly.slug}`);
+    got = await read(s);
+    t.eq([got.statement, await statementFact(s)], ['Not stated', null], `${frame}: a statement not mentioned reads "Not stated", with nothing to open`);
+    t.eq([got.about.length, got.site?.text], [1, 'site.example.org'], `${frame}: a website alone is enough for the About block`);
+    t.eq(await s.page.evaluate(() => document.querySelector('.js-facts').textContent), (await serverFacts(s, siteOnly.slug)).text, `${frame}: and the facts match the API's page`);
+    await s.close();
+  }
+};
+
+/* An email address is never parted at a hyphen: whole on a line where one can hold it, and where none can, broken where the line ends. */
+GROUPS.address = async (t) => {
+  const owner = await person(`${unique('address-owner')}@example.org`, 'Address Owner');
+  const role = await publish(owner, roleBody(unique('Grace Church'), 'Address role'));
+  for (const frame of ['phone', 'desktop']) {
+    const middling = `${unique('wrap')}-next@example.org`;
+    const long = `${unique('long')}-${'z'.repeat(40)}@a-long-domain-for-steeple-suites.example.org`;
+    const s = await open(frame, `/role/${role.slug}/apply`, t);
+    await s.signIn(middling, 'Middling Address');
+    await s.until('.js-sees', 'the form');
+    if (s.phone) t.eq((await lay(s, '.js-sees', middling))?.lines, 1, `${frame}: an address that fits a line but not the end of this one moves whole to the next`);
+    await s.accountMenu();
+    t.eq((await lay(s, '#js-acct-menu .js-acct__email', middling))?.lines, 1, `${frame}: the menu's address is on one line`);
+    await s.key('Escape');
+    await s.signOut();
+    await s.signIn(long, 'Long Address');
+    await s.until('.js-sees', 'the form for the long address');
+    let got = await lay(s, '.js-sees', long);
+    t.ok(got?.lines >= 2 && got.firstEndsShortBy <= 12, `${frame}: an address too long for any line breaks where the line ends, not at its hyphen`, got);
+    await s.save('address-long');
+    await s.accountMenu();
+    got = await lay(s, '#js-acct-menu .js-acct__email', long);
+    t.ok(got?.lines >= 2 && got.firstEndsShortBy <= 12, `${frame}: and so in the account menu`, got);
+    await s.save('address-menu');
+    await s.close();
+  }
+};
+
+/* The account screens and posting draw no way out of a place over the map; the account menu covers the map's zoom buttons. */
+GROUPS.screens = async (t) => {
+  const area = (await api('GET', '/jobs')).body.items.find((job) => job.place?.areaKey)?.place.areaKey;
+  const s = await open('desktop', `/?at=${area}`, t);
+  t.ok(await s.exists('#js-mapout'), 'desktop: browsing a place, the map offers the way out of it');
+  await s.press('#js-listwrap .js-row', { wait: 500 });
+  t.ok(!await s.exists('#js-mapout'), 'desktop: with a role open beside the list, the narrow map leaves the way out to the count line');
+  await s.key('Escape');
+  await s.signIn(`${unique('screens')}@example.org`, 'Screens Person');
+  await s.accountMenu();
+  const cover = await s.page.evaluate(() => {
+    const menu = document.getElementById('js-acct-menu').getBoundingClientRect();
+    const zoom = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
+    const out = [];
+    for (let x = zoom.left; x <= zoom.right; x += 2) {
+      for (let y = zoom.top; y <= zoom.bottom; y += 2) {
+        const el = document.elementFromPoint(x, y);
+        if (el && el.closest('.leaflet-control-zoom')) out.push([Math.round(x), Math.round(y)]);
+      }
+    }
+    return { seen: out.length, at: out.slice(0, 3), menu: [menu.left, menu.top, menu.right, menu.bottom].map(Math.round) };
+  });
+  t.eq(cover.seen, 0, 'desktop: the open account menu covers the zoom buttons, no edge of them showing', cover);
+  const items = await s.page.evaluate(() => {
+    const del = document.getElementById('js-acct-delete');
+    return {
+      before: [del.previousElementSibling?.className, del.previousElementSibling?.previousElementSibling?.id],
+      quiet: getComputedStyle(del).color === getComputedStyle(document.querySelector('.js-acct__email')).color,
+    };
+  });
+  t.eq(items, { before: ['js-acct__rule', 'js-acct-signout'], quiet: true }, 'desktop: "Delete account" is in the menu\'s quiet colour, below a rule that parts it from "Sign out"');
+  await s.save('menu-over-map');
+  await s.key('Escape');
+  for (const [address, label] of [[`/applied?at=${area}`, 'Roles you applied for'], [`/posted?at=${area}`, 'Roles you posted'], [`/post?at=${area}`, 'posting']]) {
+    await s.goto(address);
+    await s.settle(400);
+    t.ok(!await s.exists('#js-mapout'), `desktop: no way out of a place is drawn on ${label}`);
+  }
+  await s.close();
+};
+
+/* A role that has left the board is shown from the application's own copy, and opens to what was sent. */
 GROUPS.unlisted = async (t) => {
   const employer = await person(`${unique('owner')}@example.org`, 'Suite Owner');
   const seeker = { email: `${unique('gone')}@example.org`, name: 'Suite Applicant' };
@@ -173,19 +1225,39 @@ GROUPS.unlisted = async (t) => {
   for (const frame of ['desktop', 'phone', 'narrow']) {
     const s = await open(frame, '/applied', t);
     t.eq((await s.probe()).step, 'signin', `${frame}: the list asks for sign-in`);
-    if (s.phone) t.ok(!await s.exists('#js-listwrap .js-prose'), `${frame}: the sign-in step shows the panel and not the left column`);
+    t.eq(await s.texts('h1'), ['Roles you applied for'], `${frame}: headed by its own name`);
+    t.ok(!await s.exists('#js-listwrap .js-prose') && !await s.exists('#js-sheet .js-lead'), `${frame}: with the panel under it and no sentence`);
     await s.signIn(seeker.email, seeker.name);
     await s.until('#js-listwrap .js-list', 'the list');
-    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('#js-listwrap .js-item > *')].map((el) => el.tagName)), ['DIV', 'BUTTON'], `${frame}: newest first, the role that left is not a control and the listed one is`);
-    t.match(await s.text('#js-listwrap .js-row--static'), /^Sexton Who Goes Applied .* No longer listed\.$/, `${frame}: the role that left is shown from the application, and says it is no longer listed`);
-    const before = (await s.probe()).address;
-    await s.page.evaluate(() => document.querySelector('#js-listwrap .js-row--static').click());
-    await s.settle(200);
-    t.eq((await s.probe()).address, before, `${frame}: pressing the role that left opens nothing`);
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('#js-listwrap .js-item > *')].map((el) => el.tagName)), ['BUTTON', 'BUTTON'], `${frame}: newest first, both rows can be pressed`);
+    t.match(await s.text('#js-listwrap .js-row--gone'), /^Sexton Who Goes Applied .* No longer listed\. Not opened yet$/, `${frame}: the role that left is shown from the application, and says it is no longer listed`);
     if (!s.phone) t.eq((await s.probe()).openId, kept.slug, `${frame}: the listed role opens beside the list`);
+    await s.press('#js-listwrap .js-row--gone', { wait: 400 });
+    await s.until('.js-role__gone', 'the role that left');
+    const p = await s.probe();
+    t.eq([p.screen, p.openId, p.address], ['applied', gone.slug, `/applied?role=${gone.slug}`], `${frame}: pressing the role that left opens it, and the address says so`);
+    const shown = await s.page.evaluate(() => {
+      const sheet = document.getElementById('js-sheet');
+      const box = (el) => el.getBoundingClientRect();
+      const line = sheet.querySelector('.js-role__gone');
+      const sent = sheet.querySelector('.js-applied');
+      return {
+        title: sheet.querySelector('h1')?.innerText, line: line?.innerText, note: sent?.querySelector('.js-applied__note')?.innerText,
+        file: sent?.querySelector('.js-applied__file')?.innerText, under: !!line && !!sent && box(sent).top >= box(line).bottom - 1,
+        apply: !!document.querySelector('#js-apply, #js-apply-foot'),
+      };
+    });
+    t.eq(shown, { title: 'Sexton Who Goes', line: 'This role is no longer listed.', note: 'Sent by a suite.', file: 'cv.pdf', under: true, apply: false },
+      `${frame}: it shows what was sent, under the line saying the role is no longer listed, and offers no Apply`);
     await s.save('applied-unlisted');
     await s.close();
   }
+
+  const empty = await open('desktop', '/applied', t);
+  await empty.signIn(`${unique('none-yet')}@example.org`, 'Not Yet');
+  await empty.until('#js-applied-browse', 'the empty list');
+  t.eq([await empty.text('#js-listwrap .js-prose'), await empty.text('#js-applied-browse')], ['Roles you apply for appear here with the date you applied.', 'Browse roles'], 'with nothing applied for, one sentence and "Browse roles"');
+  await empty.close();
 };
 
 /* The employer opening its own role is not offered Apply. */
@@ -198,56 +1270,1125 @@ GROUPS.own = async (t) => {
     await s.goto(`/role/${role.slug}`);
     await s.until('.js-applied', 'the role to know its owner');
     t.eq(await s.text('.js-applied__say'), 'This is your role', `${frame}: the owner is told the role is theirs`);
+    t.eq(await s.text('.js-applied__more'), 'No applications yet.', `${frame}: with how many applications it has, and nothing more`);
     t.ok(!await s.exists('#js-apply') && !await s.exists('#js-apply-foot'), `${frame}: the owner is not offered Apply`);
     await s.save('own-role');
     await s.goto(`/role/${role.slug}/apply`);
     await s.until(() => window.__probe().screen === 'browse', 'the apply address to give way to the role');
     t.eq((await s.probe()).address, `/role/${role.slug}`, `${frame}: the owner's apply address shows the role`);
+    t.eq(await s.text('#js-own-applications'), 'See applications', `${frame}: the way to its applications says "See applications"`);
     await s.press('#js-own-applications', { wait: 400 });
     const p = await s.probe();
     // The board's own state (the role that was open) rides along in the query.
-    t.eq([p.screen, p.address.split('?')[0]], ['posted', `/posted/${role.id}`], `${frame}: "See its applications" leads to the role's applications`);
+    t.eq([p.screen, p.address.split('?')[0]], ['posted', `/posted/${role.id}`], `${frame}: "See applications" leads to the role's applications`);
     t.eq(await s.text('#js-sheet .js-h1'), 'Verger', `${frame}: the applications are that role's`);
     await s.close();
   }
+  // Audit C5: the count is read afresh when the owner opens the role, not kept from when the page loaded.
+  const s = await open('desktop', '/posted', t);
+  try {
+    await s.signIn(owner.email, owner.name);
+    await s.goto('/');
+    await applyOverApi(await person(`${unique('own-seeker')}@example.org`, 'Own Seeker'), role.slug, pdfBytes(), 'cv.pdf');
+    await s.settle(500);
+    await s.page.evaluate((slug) => document.querySelector(`#js-listwrap .js-row[data-role="${slug}"]`)?.scrollIntoView({ block: 'center' }), role.slug);
+    await s.press(`#js-listwrap .js-row[data-role="${role.slug}"]`, { scroll: false, wait: 300 });
+    await s.until(() => /application/.test(document.querySelector('.js-applied__more')?.textContent ?? ''), 'the count, read afresh');
+    t.eq(await s.text('.js-applied__more'), '1 application so far.', 'an application that came after the page was loaded is counted when the owner opens the role');
+  } finally { await s.close(); }
 };
 
-/* Sign out, and delete the account behind a dialog that says what goes. */
-GROUPS.account = async (t) => {
-  for (const frame of ['desktop', 'phone', 'narrow']) {
-    const email = `${unique('leaving')}@example.org`;
-    const s = await open(frame, '/applied', t);
-    await s.signIn(email, 'Leaving Soon');
-    await s.until('#js-account', 'the account');
-    t.eq(await s.text('.js-account__who'), 'Signed in as Leaving Soon', `${frame}: the list says who is signed in`);
-    await s.press('#js-sign-out', { wait: 500 });
-    await s.until('#js-devsign-email', 'the panel after signing out');
-    t.eq((await s.probe()).step, 'signin', `${frame}: signing out asks for sign-in again`);
-
-    await s.signIn(email, 'Leaving Soon');
-    await s.until('#js-delete-account', 'the account again');
-    await s.press('#js-delete-account');
-    t.eq(await s.text('#js-dialog-title'), 'Delete your account?', `${frame}: deleting asks first`);
-    t.eq(await s.texts('#js-dialog li'), ['the applications you sent, with their résumés', 'the roles you posted', 'the applications sent to those roles, with their résumés'], `${frame}: the dialog says what is deleted`);
-    t.eq(await s.focused(), '#js-delete-cancel', `${frame}: the keyboard starts on "Keep account"`);
-    t.eq(await s.page.evaluate(() => document.getElementById('js-left').inert && document.getElementById('js-right').inert), true, `${frame}: nothing behind the dialog can be pressed`);
-    await s.save('delete-account');
-    await s.key('Escape');
-    t.ok(!await s.exists('#js-dialog'), `${frame}: Escape closes the dialog`);
-    t.eq(await s.focused(), '#js-delete-account', `${frame}: and the keyboard goes back to "Delete account"`);
-    t.eq((await api('POST', '/auth/sessions', { body: { provider: 'dev', idToken: `${email}|Leaving Soon` } })).body.isNewUser, false, `${frame}: the account is still there`);
-
-    await s.press('#js-delete-account');
-    await s.press('#js-delete-confirm', { wait: 400 });
-    await s.until('#js-delete-done', 'the account to be deleted');
-    t.eq(await s.text('#js-dialog-title'), 'Your account is deleted', `${frame}: the dialog says it is done`);
-    await s.press('#js-delete-done', { wait: 400 });
-    t.eq((await s.probe()).screen, 'browse', `${frame}: and leads back to the board`);
-    t.eq((await api('POST', '/auth/sessions', { body: { provider: 'dev', idToken: `${email}|Leaving Soon` } })).body.isNewUser, true, `${frame}: the API no longer knows the account`);
-    await s.goto('/applied');
-    t.eq((await s.probe()).step, 'signin', `${frame}: the page is signed out`);
+/* Audit item 15: a reader whose day is not New York's sees the closing day as given and is offered Apply on a role that closes today in New York. */
+GROUPS.day = async (t) => {
+  const nyDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const nyHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+  const zone = nyHour >= 5 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+  const readerDay = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
+  t.ok(readerDay !== nyDay, `the reader's day in ${zone} is not New York's`, { readerDay, nyDay });
+  const owner = await person(`${unique('day-owner')}@example.org`, 'Day Owner');
+  const role = await publish(owner, roleBody(unique('Day Church'), 'Closes today', { closingDate: nyDay }));
+  const long = (iso) => { const [y, m, d] = iso.split('-').map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, null, t);
+    await s.page.emulateTimezone(zone);
+    await s.goto(`/role/${role.slug}`);
+    await s.until(applyButton(s), 'the role');
+    const facts = await s.page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#js-sheet .js-fact')]
+      .map((fact) => [fact.querySelector('dt').innerText, fact.querySelector('.js-fact__value').innerText])));
+    t.eq([facts.Closes, facts.Posted], [long(nyDay), long(nyDay)], `${frame}: in ${zone}, "Closes" is the day the API gives and "Posted" is New York's day`);
+    t.eq(await s.text(applyButton(s)), 'Apply', `${frame}: a role closing today in New York is offered Apply`);
+    await s.goto('/');
+    await s.until('#js-listwrap .js-row', 'the board');
+    t.ok(await s.exists(`#js-listwrap .js-row[data-role="${role.slug}"]`), `${frame}: and is on the board`);
     await s.close();
   }
 };
 
+/* The header's account menu: who is signed in, the lists only once there is
+   something in them, signing out, and deleting the account behind a dialog. */
+GROUPS.account = async (t) => {
+  const role = await seedRole(false);
+  const files = fixtures();
+  try {
+    for (const frame of ['desktop', 'phone', 'narrow']) {
+      const email = `${unique('leaving')}@example.org`;
+      const name = 'Leaving Soon';
+      const s = await open(frame, `/role/${role.slug}/apply`, t);
+      await s.watchAccount();
+      await s.signIn(email, name);
+      await s.until('#js-q-note', 'the form');
+      t.ok(!(await s.accountSeen()).includes('agree'), `${frame}: a new person signing in at Apply never meets the agreements screen`, await s.accountSeen());
+      t.eq(await agreementsOf(email, name), ['privacy', 'tos'], `${frame}: and GET /me holds both documents accepted`);
+      t.ok(!await s.exists('.js-acct__signin') && await s.exists('.js-acct__btn'), `${frame}: the header shows the account button, not "Sign in"`);
+      t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-acct__btn')].filter((el) => el.getBoundingClientRect().width > 0)
+        .map((el) => [el.getAttribute('aria-label'), el.innerText.trim()])), [[`Account, ${name}`, 'L']], `${frame}: the account button shows the initial and is named for the person`);
+
+      await s.accountMenu();
+      t.eq(await s.texts('#js-acct-menu .js-acct__who p'), [name, email], `${frame}: the menu says who is signed in`);
+      t.eq(await s.accountItems(), ['signout', 'delete'], `${frame}: with nothing applied for or posted, the menu has no lists`);
+      t.eq(await s.focused(), '#js-acct-signout', `${frame}: opening the menu puts the keyboard on its first item`);
+      await s.save('account-menu-empty');
+      await s.key('Escape');
+      t.ok(!await s.exists('#js-acct-menu'), `${frame}: Escape closes the menu`);
+      t.eq(await s.focused(), frame === 'desktop' ? '#js-nav-account' : '#js-top-account', `${frame}: and the keyboard goes back to the account button`);
+      await s.accountMenu();
+      await s.press('#js-q-note', { wait: 200 });
+      t.ok(!await s.exists('#js-acct-menu'), `${frame}: a press outside closes the menu`);
+
+      await s.type('#js-q-note', 'Sent from the account group.');
+      await s.choose('#js-file', files.pdf);
+      await s.press('#js-send-application', { wait: 300 });
+      await s.until(isSent, 'the application to be sent');
+      t.eq(await s.accountItems(), ['applied', 'signout', 'delete'], `${frame}: once sent, the menu offers "Roles you applied for", with no reload`);
+      await s.accountMenu('applied');
+      await s.until(() => window.__probe().screen === 'applied', '"Roles you applied for"');
+      t.eq((await s.probe()).address.split('?')[0], '/applied', `${frame}: the menu item leads to the list`);
+      await s.save('account-applied');
+
+      const who = await person(email, name);
+      await publish(who, roleBody(unique('Account Menu Church'), 'Sacristan'));
+      await s.reload();
+      await s.until('.js-acct__btn', 'the account button after a reload');
+      t.eq(await s.accountItems(), ['applied', 'posted', 'signout', 'delete'], `${frame}: with a role posted, the menu offers "Roles you posted" too`);
+      await s.accountMenu();
+      await s.save('account-menu');
+      await s.press('#js-acct-posted', { wait: 300 });
+      t.eq((await s.probe()).address.split('?')[0], '/posted', `${frame}: "Roles you posted" leads to that list`);
+      t.ok(!await s.exists('#js-account') && !/Signed in as/.test(await s.text('#js-listwrap') ?? ''), `${frame}: the list's foot no longer says who is signed in`);
+
+      await s.signOut();
+      t.ok(await s.exists('.js-acct__signin') && !await s.exists('.js-acct__btn'), `${frame}: signing out puts "Sign in" back in the header`);
+      t.eq((await s.probe()).step, 'signin', `${frame}: and the list asks for sign-in again`);
+
+      await s.signIn(email, name);
+      await s.accountMenu('delete');
+      t.eq(await s.text('#js-dialog-title'), 'Delete your account?', `${frame}: deleting asks first`);
+      t.eq(await s.texts('#js-dialog li'), ['the applications you sent, with their résumés', 'the roles you posted, which come off the board', 'the applications sent to those roles, with their résumés'], `${frame}: the dialog says what is deleted`);
+      t.eq(await s.focused(), '#js-delete-cancel', `${frame}: the keyboard starts on "Keep account"`);
+      t.eq(await s.page.evaluate(() => document.getElementById('js-left').inert && document.getElementById('js-right').inert && document.getElementById('js-top').inert), true, `${frame}: nothing behind the dialog can be pressed`);
+      await s.save('delete-account');
+      await s.key('Escape');
+      t.ok(!await s.exists('#js-dialog'), `${frame}: Escape closes the dialog`);
+      t.eq(await s.focused(), frame === 'desktop' ? '#js-nav-account' : '#js-top-account', `${frame}: and the keyboard goes back to the account button`);
+      t.eq((await api('POST', '/auth/sessions', { body: { provider: 'dev', idToken: `${email}|${name}` } })).body.isNewUser, false, `${frame}: the account is still there`);
+
+      await s.accountMenu('delete');
+      await s.press('#js-delete-confirm', { wait: 400 });
+      await s.until('#js-delete-done', 'the account to be deleted');
+      t.eq(await s.text('#js-dialog-title'), 'Your account is deleted', `${frame}: the dialog says it is done`);
+      await s.press('#js-delete-done', { wait: 400 });
+      t.eq((await s.probe()).screen, 'browse', `${frame}: and leads back to the board`);
+      t.ok(await s.exists('.js-acct__signin'), `${frame}: the header says "Sign in"`);
+      t.eq((await api('POST', '/auth/sessions', { body: { provider: 'dev', idToken: `${email}|${name}` } })).body.isNewUser, true, `${frame}: the API no longer knows the account`);
+      await s.goto('/applied');
+      t.eq((await s.probe()).step, 'signin', `${frame}: the page is signed out`);
+      await s.close();
+    }
+  } finally {
+    files.remove();
+  }
+  await agreeFallback(t);
+};
+
+/* A sign-in whose acceptance cannot be recorded falls back to "Agree and continue". */
+async function agreeFallback(t) {
+  for (const frame of ['desktop', 'phone']) {
+    const email = `${unique('agree')}@example.org`;
+    const name = 'Agree Later';
+    const s = await open(frame, '/post', t);
+    s.expect(/status of 500/);
+    s.rules.push({ match: (url, req) => req.method() === 'POST' && /\/api\/v1\/me\/agreements$/.test(url), answer: { status: 500, contentType: 'application/json', body: '{}' } });
+    await s.until('#js-devsign-email', 'the sign-in panel');
+    await s.type('#js-devsign-email', email);
+    await s.type('#js-devsign-name', name);
+    await s.press('#js-devsign-go', { wait: 300 });
+    await s.until(() => document.getElementById('js').dataset.account === 'agree', 'the agreements screen');
+    t.ok(await s.exists('#js-agree'), `${frame}: when the acceptance cannot be recorded, "Agree and continue" is offered`);
+    t.eq(await s.text('#js-sheet .js-h1'), 'Agree to the terms', `${frame}: under its own heading`);
+    t.eq(await agreementsOf(email, name), [], `${frame}: and nothing is recorded`);
+    const header = await s.page.evaluate(() => {
+      const shown = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().width > 0 && el.checkVisibility({ visibilityProperty: true })).length;
+      return { signIn: shown('.js-acct__signin'), account: shown('.js-acct__btn') };
+    });
+    t.eq(header, { signIn: 0, account: 1 }, `${frame}: while the agreements are owed the header offers the account button, never "Sign in"`);
+    await s.accountMenu();
+    t.eq(await s.accountItems(), ['signout', 'delete'], `${frame}: and its menu offers "Sign out"`);
+    await s.key('Escape');
+    await s.save('agree-fallback');
+    s.rules.splice(0, s.rules.length, quiet);
+    await s.press('#js-agree', { wait: 300 });
+    await s.until(() => document.getElementById('js').dataset.account === 'in', 'the page to say signed in');
+    t.eq(await agreementsOf(email, name), ['privacy', 'tos'], `${frame}: pressing it records both`);
+    // Design §17.5: there is no start step; a new person's first step is the organization.
+    t.eq((await s.probe()).step, 'organization', `${frame}: and the first posting step follows`);
+    await person(email, name);
+    await s.close();
+  }
+}
+
+/* ── Phase 19g-S (design §17.15): hours, the line under "You applied on", Edit and Withdraw ── */
+
+const SAVED = 'Your changes are saved.';
+const WITHDRAWN = 'Your application was withdrawn.';
+const NO_LONGER = 'Your application is no longer on Steeple.';
+const RATE = 'Too many attempts. Try again in a minute.';
+const NOT_SAVED = 'Couldn’t save your changes. Try again.';
+const NOT_WITHDRAWN = 'Couldn’t withdraw your application. Try again in a moment.';
+const ASK_WITHDRAW = (org) => `Withdraw your application? ${org} will no longer have your note or résumé.`;
+const CHANGE_KEPT = 'steeple-jobs-change-1:';
+const mine = (url) => /\/api\/v1\/me\/job-applications\/[^/?]+$/.test(url);
+const changing = (url, req) => req.method() === 'PUT' && mine(url);
+const withdrawing = (url, req) => req.method() === 'DELETE' && mine(url);
+const problemJson = (status, body) => ({ status, contentType: 'application/problem+json', body: JSON.stringify(body) });
+const dayIn = (instant, timeZone) => new Intl.DateTimeFormat('en-US', { timeZone, month: 'long', day: 'numeric' }).format(new Date(instant));
+/* The line under "You applied on": in the phone's box, or under the day in the desktop's pinned head. */
+const stateLine = (s) => s.text(s.phone ? '#js-sheet .js-role__sent .js-applied__state' : '#js-sheet .js-role__on .js-applied__state');
+const sentNote = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-applied__note')].find((el) => el.getBoundingClientRect().height > 0)?.innerText ?? null);
+const sentFile = (s) => s.page.evaluate(() => [...document.querySelectorAll('#js-sheet .js-applied__file')].find((el) => el.getBoundingClientRect().height > 0)?.innerText ?? null);
+const keptChanges = (s) => s.page.evaluate((prefix) => Object.fromEntries(Object.keys(window.sessionStorage).filter((key) => key.startsWith(prefix))
+  .map((key) => [key.slice(prefix.length), JSON.parse(window.sessionStorage.getItem(key))])), CHANGE_KEPT);
+/* Drawn whole in view, and not under the role's pinned head. */
+const clearOfHead = (s, selector) => s.page.evaluate((sel) => {
+  const el = [...document.querySelectorAll(sel)].find((one) => one.getBoundingClientRect().height > 0);
+  if (!el) return 'not on the screen';
+  const r = el.getBoundingClientRect();
+  const head = document.querySelector('#js-sheet .js-role__top');
+  const below = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect().bottom : 0;
+  const sheet = document.getElementById('js-sheet').getBoundingClientRect();
+  const bottom = Math.min(window.innerHeight, sheet.height ? sheet.bottom : window.innerHeight);
+  return r.top >= below - 1 && r.bottom <= bottom + 1 ? true : { top: Math.round(r.top), bottom: Math.round(r.bottom), below: Math.round(below), end: Math.round(bottom) };
+}, selector);
+const LONG = Array.from({ length: 14 }, (unused, i) => `Paragraph ${i + 1} of a role long enough that its panel scrolls while the edit form is open, so a form that closes must bring its block back into view.`).join('\n\n');
+const counting = (s, match) => {
+  const seen = [];
+  s.page.on('request', (req) => { if (match(req.url(), req)) seen.push(req.url()); });
+  return seen;
+};
+
+async function applicationsOf(who) {
+  return (await api('GET', '/me/job-applications', { token: (await person(who.email, who.name)).token })).body.items;
+}
+
+async function changeOverApi(who, id, note) {
+  const form = new FormData();
+  form.append('note', note);
+  form.append('replyEmail', who.email);
+  const response = await fetch(`${API}/api/v1/me/job-applications/${id}`, {
+    method: 'PUT', body: form, headers: { authorization: `Bearer ${who.token}`, 'x-forwarded-for': clientAddress() },
+  });
+  if (response.status !== 200) throw new Error(`changing ${id} answered ${response.status}: ${await response.text()}`);
+  return response.json();
+}
+
+async function markOpened(owner, role, id) {
+  const answer = await api('PATCH', `/me/jobs/${role.id}/applications/${id}`, { token: owner.token, body: { opened: true } });
+  if (answer.status !== 200) throw new Error(`opening ${id} answered ${answer.status}`);
+  return answer.body;
+}
+
+/* Every text the line under "You applied on" and the rows' lines ever show, from the page's first paint. */
+async function watchStates(s) {
+  await s.page.evaluateOnNewDocument(() => {
+    window.__states = [];
+    const read = () => {
+      const now = [...document.querySelectorAll('.js-applied__state, .js-row__under')].map((el) => el.textContent).join(' | ');
+      if (now && window.__states.at(-1) !== now) window.__states.push(now);
+    };
+    new MutationObserver(read).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+}
+/* Each different line drawn since the page loaded, in order. */
+const statesSeen = async (s) => [...new Set((await s.page.evaluate(() => window.__states ?? [])).flatMap((one) => one.split(' | ')))];
+
+/* The employment fact as the app draws it and as the API's page prints it (RoleText.EmploymentFact, HoursNote). */
+GROUPS.hours = async (t) => {
+  const owner = await person(`${unique('hours-owner')}@example.org`, 'Hours Owner');
+  const cases = [
+    [{ employment: 'partTime', hoursPerWeek: 20, hoursNote: '20 hours a week.' }, 'Part-time, 20 hours a week', null],
+    [{ employment: 'contract', hoursPerWeek: 1, hoursNote: 'Sundays included.' }, 'Contract, 1 hour a week', '“Sundays included.”'],
+    [{ employment: 'bivocational', hoursPerWeek: 25, hoursNote: '25 hrs/week' }, 'Bivocational, 25 hours a week', null],
+    [{ employment: 'partTime', hoursPerWeek: 12, hoursNote: '120 hours a week over the summer.' }, 'Part-time, 12 hours a week', '“120 hours a week over the summer.”'],
+    [{ employment: 'fullTime', hoursPerWeek: 40, hoursNote: null }, 'Full-time', null],
+    [{ employment: 'interim', hoursNote: 'About 20 hours a week.' }, 'Interim', '“About 20 hours a week.”'],
+  ];
+  const roles = [];
+  for (const [more] of cases) roles.push(await publish(owner, roleBody(unique('Hours Church'), 'Hours role', more)));
+  const fact = (doc) => {
+    const el = [...doc.querySelectorAll('.js-fact')].find((one) => one.querySelector('dt').textContent === 'Employment');
+    return el && { value: el.querySelector('.js-fact__value').textContent, note: el.querySelector('.js-fact__note')?.textContent ?? null, html: el.outerHTML };
+  };
+  const direct = await open('desktop', '/', t);
+  // The API never stores hours on a full-time role, so the page's own rule is read from its module, as Review's draft can hold both.
+  t.eq(await direct.page.evaluate(async () => {
+    const vocab = await import('/src/data/vocab.js');
+    return [vocab.employmentFact({ employment: 'fullTime', hoursPerWeek: 40 }), vocab.employmentFact({ employment: 'partTime', hoursPerWeek: null }),
+      vocab.hoursNoteBeyond({ hoursNote: '20 hours per week', hoursPerWeek: 20 }), vocab.hoursNoteBeyond({ hoursNote: '   ', hoursPerWeek: null })];
+  }), ['Full-time', 'Part-time', null, null], 'employmentFact keeps hours off Full-time and off a role with none; hoursNoteBeyond drops a note that is only the figure, and a blank one');
+  await direct.close();
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, '/', t);
+    for (let i = 0; i < cases.length; i += 1) {
+      const [more, value, note] = cases[i];
+      await s.goto(`/role/${roles[i].slug}`);
+      await s.until(() => document.getElementById('js-sheet')?.getAttribute('data-key') !== 'printed-role' && !!document.querySelector('#js-sheet .js-fact'), 'the app\'s panel');
+      const app = await s.page.evaluate(`(${fact.toString()})(document)`);
+      const printed = await s.page.evaluate(async (one, read) => {
+        const html = await (await fetch(`/role/${one}`)).text();
+        return eval(read)(new DOMParser().parseFromString(html, 'text/html'));
+      }, roles[i].slug, `(${fact.toString()})`);
+      t.eq([app.value, app.note], [value, note], `${frame}: ${JSON.stringify(more)} reads "${value}"${note ? ` with ${note}` : ''}`);
+      t.eq(app.html, printed.html, `${frame}: and the fact is the API's page's own markup`);
+    }
+    await s.close();
+  }
+};
+
+/* Design §17.15: "Not opened yet", "Opened {day}" in a row and "Opened by {Organization} on {day}" on the role page,
+   "Updated {day}, not opened yet"; right after a reload and a new sign-in, never another state first. */
+GROUPS.status = async (t) => {
+  const owner = await person(`${unique('status-owner')}@example.org`, 'Status Owner');
+  const church = unique('Status Church');
+  const role = await publish(owner, roleBody(church, 'Status role'));
+  const openedBy = (day) => `Opened by ${church} on ${day}`;
+  for (const frame of ['desktop', 'phone']) {
+    const seeker = { email: `${unique('status')}@example.org`, name: 'Status Seeker' };
+    const who = await person(seeker.email, seeker.name);
+    const made = await applyOverApi(who, role.slug, pdfBytes(), 'cv.pdf');
+    const s = await open(frame, null, t);
+    await watchStates(s);
+    await s.goto(`/role/${role.slug}`);
+    await s.signIn(seeker.email, seeker.name);
+    await s.until('#js-sheet .js-applied__state', 'the line under "You applied on"');
+    t.eq(await stateLine(s), 'Not opened yet', `${frame}: an application nobody has opened says "Not opened yet"`);
+    t.eq(await s.text(appliedSay(s)), `You applied on ${today()}`, `${frame}: under "You applied on {day}"`);
+    t.ok(await s.page.evaluate(() => {
+      const line = [...document.querySelectorAll('#js-sheet .js-applied__state')].find((el) => el.getBoundingClientRect().height > 0);
+      const look = getComputedStyle(line);
+      return look.color !== getComputedStyle(document.querySelector('.js-q__error') ?? document.body).color && !line.matches('[role="alert"]') && parseFloat(look.fontSize) <= 14;
+    }), `${frame}: in the quiet small face, never an error's colour or role`);
+    await s.save('status-not-opened');
+    await s.accountMenu('applied');
+    await s.until('#js-listwrap .js-row__under', 'the list');
+    t.eq(await s.texts('#js-listwrap .js-row__under'), ['Not opened yet'], `${frame}: "Roles you applied for" says the same under the row`);
+
+    await markOpened(owner, role, made.id);
+    const late = { match: (url) => /\/api\/v1\/me\/(jobs|job-applications)(\?|$)/.test(url), delay: 2000 };
+    s.rules.push(late);
+    await s.reload();
+    await s.until('#js-listwrap .js-row__under', 'the list after a reload', 15000);
+    s.rules.splice(s.rules.indexOf(late), 1);
+    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${today()}`], `${frame}: once the employer opens it, a reload of the list says "Opened {day}"`);
+    t.eq(await statesSeen(s), frame === 'desktop' ? [`Opened ${today()}`, openedBy(today())] : [`Opened ${today()}`],
+      `${frame}: with the reads held back 2 s, no other line was drawn first${frame === 'desktop' ? ' (the row and the role open beside it)' : ''}`);
+    await s.goto(`/role/${role.slug}`);
+    await s.until('#js-sheet .js-applied__state', 'the role');
+    t.eq(await stateLine(s), openedBy(today()), `${frame}: the role page says who opened it, "Opened by {Organization} on {day}"`);
+    t.eq(await statesSeen(s), [openedBy(today())], `${frame}: and drew no other line first`);
+    await s.save('status-opened');
+
+    await s.signOut();
+    t.ok(!await s.exists('#js-sheet .js-applied__state'), `${frame}: signed out, the role says nothing of it`);
+    await s.signIn(seeker.email, seeker.name);
+    await s.until('#js-sheet .js-applied__state', 'the line after signing in again');
+    t.eq(await stateLine(s), openedBy(today()), `${frame}: signing in again says "Opened by {Organization} on {day}"`);
+
+    await changeOverApi(who, made.id, 'Changed over the API.');
+    await s.reload();
+    await s.until('#js-sheet .js-applied__state', 'the line after a change');
+    t.eq(await stateLine(s), `Updated ${today()}, not opened yet`, `${frame}: after a change it says "Updated {day}, not opened yet"`);
+    t.eq(await statesSeen(s), [`Updated ${today()}, not opened yet`], `${frame}: and drew no other line first`);
+    await markOpened(owner, role, made.id);
+    await s.reload();
+    await s.until('#js-sheet .js-applied__state', 'the line after the employer opens it again');
+    t.eq(await stateLine(s), openedBy(today()), `${frame}: opened again, "Opened by {Organization} on {day}"`);
+    await s.close();
+  }
+
+  // The day is the reader's own, as "You applied on" is.
+  const nyHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+  const zone = nyHour >= 5 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+  const seeker = { email: `${unique('status-zone')}@example.org`, name: 'Zone Seeker' };
+  const who = await person(seeker.email, seeker.name);
+  const made = await applyOverApi(who, role.slug, pdfBytes(), 'cv.pdf');
+  const opened = await markOpened(owner, role, made.id);
+  const local = dayIn(opened.openedAtUtc, zone);
+  t.ok(local !== dayIn(opened.openedAtUtc, 'America/New_York'), `the day in ${zone} is not New York's`, local);
+  const s = await open('desktop', null, t);
+  await s.page.emulateTimezone(zone);
+  await s.goto(`/role/${role.slug}`);
+  await s.signIn(seeker.email, seeker.name);
+  await s.until('#js-sheet .js-applied__state', 'the line');
+  t.eq([await s.text('.js-role__day'), await stateLine(s)], [`You applied on ${dayIn(made.appliedAtUtc, zone)}`, openedBy(local)], `in ${zone}, the days are the reader's own`);
+  await s.close();
+};
+
+/* Design §17.15: Edit reopens the apply form in place; Cancel; Save without and with a new file; a reload mid-edit. */
+GROUPS.edit = async (t) => {
+  const owner = await person(`${unique('edit-owner')}@example.org`, 'Edit Owner');
+  const orgName = unique('Edit Church');
+  const role = await publish(owner, roleBody(orgName, 'Edit role', { statementOfFaith: true, summary: LONG }));
+  const files = fixtures();
+  try {
+    for (const frame of ['desktop', 'phone']) {
+      const seeker = { email: `${unique('edit')}@example.org`, name: 'Edit Seeker' };
+      const s = await open(frame, `/role/${role.slug}/apply`, t);
+      await s.signIn(seeker.email, seeker.name);
+      await s.until('#js-q-note', 'the form');
+      await s.type('#js-q-note', NOTE);
+      await s.choose('#js-file', files.pdf);
+      await s.press('#js-q-statement');
+      await s.press('#js-send-application', { wait: 600 });
+      await s.until(isSent, '"Application sent"');
+      await s.goto(`/role/${role.slug}`);
+      await s.until('#js-sent-edit', 'Edit under what was sent');
+      t.eq(await s.texts('#js-sheet .js-sent__acts .js-textbtn'), ['Edit', 'Withdraw'], `${frame}: under what was sent, "Edit" and "Withdraw"`);
+      t.ok(await s.page.evaluate(() => {
+        const buttons = [...document.querySelectorAll('#js-sheet .js-sent__acts .js-textbtn')];
+        const look = buttons.map((el) => getComputedStyle(el));
+        return look.every((one) => one.backgroundColor === 'rgba(0, 0, 0, 0)' && one.borderTopWidth === '0px')
+          && buttons[1].getBoundingClientRect().left - buttons[0].getBoundingClientRect().right >= 4;
+      }), `${frame}: two quiet text buttons with room between them, no ground and no border`);
+      const address = (await s.probe()).address;
+      const puts = counting(s, changing);
+      await watchParts(s);
+
+      await s.press('#js-sent-edit', { wait: 200 });
+      const form = await s.page.evaluate(() => ({
+        inPlace: !!document.querySelector('#js-sheet .js-applied.is-editing #js-c-note'),
+        layer: document.getElementById('js').dataset.layer,
+        note: document.getElementById('js-c-note')?.value,
+        resume: [document.getElementById('js-c-resume-label')?.innerText, document.querySelector('#js-sheet .is-editing .js-file__name')?.innerText, document.getElementById('js-c-file')?.innerText],
+        name: !!document.getElementById('js-c-name'),
+        tick: !!document.querySelector('#js-sheet .js-agree, #js-q-statement'),
+        go: [document.getElementById('js-sent-save')?.innerText, document.getElementById('js-sent-cancel')?.innerText],
+        focus: document.activeElement?.id,
+      }));
+      t.eq(form, {
+        inPlace: true, layer: '', note: NOTE, resume: ['Résumé', 'Suite Resume.pdf', 'Choose another file'], name: false, tick: false,
+        go: ['Save changes', 'Cancel'], focus: 'js-c-note',
+      }, `${frame}: Edit opens the form in place, filled with the note as sent, the stored résumé named with "Choose another file", no statement tick, and the keyboard in the note`);
+      t.eq((await s.probe()).address, address, `${frame}: on the same address, not a new page`);
+      t.match(await s.text('#js-sheet .is-editing .js-sees'), new RegExp(`^${escaped(orgName)} sees your name, ${escaped(seeker.email)}, your note and résumé\\. Nothing else\\.$`), `${frame}: with the reply address as sent`);
+      await s.save('edit-open');
+
+      await s.type('#js-c-note', 'Not this.');
+      await s.press('#js-sent-cancel', { wait: 200 });
+      t.eq([await sentNote(s), await s.focused(), puts.length, await keptChanges(s)], [NOTE, '#js-sent-edit', 0, {}],
+        `${frame}: Cancel leaves what was sent, sends nothing, forgets the edit and puts the keyboard on Edit`);
+      t.eq(await clearOfHead(s, '#js-sheet .js-applied:has(#js-sent-edit)'), true, `${frame}: with what was sent in view, clear of the pinned head`);
+
+      await s.press('#js-sent-edit', { wait: 200 });
+      t.eq(await s.value('#js-c-note'), NOTE, `${frame}: Edit again starts from what was sent`);
+      await s.type('#js-c-note', 'A changed note.');
+      s.rules.push({ match: changing, once: true, delay: 1500 });
+      await s.press('#js-sent-save', { wait: 80 });
+      t.eq(await s.text('#js-sent-save'), 'Saving', `${frame}: Save says "Saving" while it is out`);
+      await s.press('#js-sent-save', { wait: 80 });
+      await s.until('#js-sent-said', '"Your changes are saved."');
+      t.eq(puts.length, 1, `${frame}: two presses send one change`);
+      t.eq((await partsSent(s)).filter(([part]) => part !== 'extra'), [['note', 'A changed note.'], ['replyEmail', seeker.email]], `${frame}: the change carries the note and the address, and no résumé or name part`);
+      t.eq([await sentNote(s), await sentFile(s), await stateLine(s), await s.text('#js-sent-said'), await s.focused()],
+        ['A changed note.', 'Suite Resume.pdf', `Updated ${today()}, not opened yet`, SAVED, '#js-sent-said'],
+        `${frame}: the block shows the new words and the same file, "Updated {day}, not opened yet" and "${SAVED}", which takes the keyboard`);
+      t.eq(await clearOfHead(s, '#js-sheet .js-applied:has(#js-sent-said)'), true, `${frame}: the saved block is in view whole, not left under the pinned head by the form's scroll`);
+      let held = (await applicationsOf(seeker))[0];
+      t.eq([held.note, held.resume.fileName, !!held.updatedAtUtc], ['A changed note.', 'Suite Resume.pdf', true], `${frame}: the API holds the new note and the stored file`);
+      await s.save('edit-saved');
+
+      await s.press('#js-sent-edit', { wait: 200 });
+      t.ok(!await s.exists('#js-sent-said'), `${frame}: the saved line goes once Edit is pressed again`);
+      await s.choose('#js-c-file', files.word);
+      t.eq([await s.text('#js-sheet .is-editing .js-file__name'), await s.focused()], ['Suite Resume.docx', '#js-c-file-remove'], `${frame}: a new file is named, with "Remove" holding the keyboard`);
+      await s.press('#js-c-file-remove', { wait: 200 });
+      t.eq([await s.text('#js-sheet .is-editing .js-file__name'), await s.focused()], ['Suite Resume.pdf', '#js-c-file'], `${frame}: "Remove" puts back the stored file`);
+      await s.choose('#js-c-file', files.word);
+      await s.press('#js-sent-save', { wait: 300 });
+      await s.until('#js-sent-said', 'saved with a new file');
+      t.eq((await partsSent(s)).filter(([part]) => part === 'resume').length, 1, `${frame}: a new file is sent as the résumé part`);
+      held = (await applicationsOf(seeker))[0];
+      t.eq([await sentFile(s), held.resume.fileName], ['Suite Resume.docx', 'Suite Resume.docx'], `${frame}: and replaces the stored one`);
+
+      await s.press('#js-sent-edit', { wait: 200 });
+      await s.type('#js-c-note', 'Half made.');
+      const me = await meId(seeker.email, seeker.name);
+      t.eq(await keptChanges(s), { [held.id]: { userId: me, name: '', note: 'Half made.', replyEmail: seeker.email, emailOpen: false } },
+        `${frame}: a half-made edit is kept in the tab under the application, with the account's id and nothing else about the person`);
+      t.eq(await s.page.evaluate(() => Object.entries(window.localStorage)), [['steeple-jobs-signed-in', '1']], `${frame}: nothing in storage that outlives the session but the flag saying someone may be signed in`);
+      await s.reload();
+      await s.until('#js-c-note', 'the edit after a reload');
+      t.eq([await s.value('#js-c-note'), await sentNote(s)], ['Half made.', null], `${frame}: a reload mid-edit returns to the form with what was typed`);
+      await s.save('edit-reloaded');
+      await s.press('#js-sent-cancel', { wait: 200 });
+      t.eq([await sentNote(s), await keptChanges(s)], ['A changed note.', {}], `${frame}: and Cancel then leaves what was saved`);
+      await s.close();
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* An account named after its email is asked its name when editing, filled from what was sent, and the name is always sent. */
+GROUPS.editName = async (t) => {
+  const owner = await person(`${unique('ename-owner')}@example.org`, 'Edit Name Owner');
+  const role = await publish(owner, roleBody(unique('Edit Name Church'), 'Edit name'));
+  const local = unique('ename');
+  const seeker = { email: `${local}@example.org`, name: local };
+  const who = await person(seeker.email, seeker.name);
+  const form = new FormData();
+  form.append('note', 'Named on the form.');
+  form.append('replyEmail', seeker.email);
+  form.append('name', 'Ruth Named');
+  form.append('resume', new Blob([pdfBytes()]), 'cv.pdf');
+  const sent = await fetch(`${API}/api/v1/jobs/${role.slug}/applications`, { method: 'POST', body: form, headers: { authorization: `Bearer ${who.token}`, 'x-forwarded-for': clientAddress() } });
+  t.eq(sent.status, 201, 'applied under a typed name');
+  const s = await open('phone', `/role/${role.slug}`, t);
+  await s.signIn(seeker.email, seeker.name);
+  await s.until('#js-sent-edit', 'Edit');
+  await watchParts(s);
+  await s.press('#js-sent-edit', { wait: 200 });
+  t.eq([await s.value('#js-c-name'), await s.focused()], ['Ruth Named', '#js-c-name'], 'the name box holds the name as sent, and has the keyboard');
+  await s.type('#js-c-name', '');
+  await s.press('#js-sent-save', { wait: 200 });
+  t.eq([await s.text('#js-c-err-name'), await s.focused()], ['Enter your name.', '#js-c-name'], 'an empty name is refused at the field');
+  await s.type('#js-c-name', 'Ruth Renamed');
+  await s.press('#js-sent-save', { wait: 300 });
+  await s.until('#js-sent-said', 'saved');
+  t.eq((await partsSent(s)).find(([part]) => part === 'name'), ['name', 'Ruth Renamed'], 'the name is sent as its own part');
+  const received = await api('GET', `/me/jobs/${role.id}/applications`, { token: owner.token });
+  t.eq(received.body.items[0].applicantName, 'Ruth Renamed', 'and the employer reads it');
+  await s.close();
+};
+
+/* Every failure of a change has its sentence: at the field for a refused field, in place for the rest; 404 returns the role to Apply. */
+GROUPS.editFails = async (t) => {
+  const owner = await person(`${unique('efail-owner')}@example.org`, 'Edit Fail Owner');
+  const role = await publish(owner, roleBody(unique('Edit Fail Church'), 'Edit fail'));
+  const files = fixtures();
+  const seeker = { email: `${unique('efail')}@example.org`, name: 'Edit Fail Seeker' };
+  const who = await person(seeker.email, seeker.name);
+  const made = await applyOverApi(who, role.slug, pdfBytes(), 'cv.pdf');
+  const s = await open('desktop', `/role/${role.slug}`, t);
+  s.expect(/status of (404|413|422|429|500)|ERR_FAILED|Failed to load/);
+  s.expect(/job-applications/);
+  try {
+    await s.signIn(seeker.email, seeker.name);
+    await s.until('#js-sent-edit', 'Edit');
+    const puts = counting(s, changing);
+    await s.press('#js-sent-edit', { wait: 200 });
+
+    await s.type('#js-c-note', '');
+    await s.press('#js-sent-save', { wait: 200 });
+    t.eq([await s.text('#js-c-err-note'), await s.focused(), puts.length], ['Write a note.', '#js-c-note', 0], 'an empty note: "Write a note." at the field, the keyboard there, nothing sent');
+    await s.type('#js-c-note', 'Still here.');
+    t.ok(await hidden(s, '#js-c-err-note'), 'typing clears it');
+    await s.press('#js-c-email', { wait: 200 });
+    t.eq(await s.focused(), '#js-c-replyEmail', '"Use another email for this application" opens the address with the keyboard in it');
+    await s.type('#js-c-replyEmail', 'nope');
+    await s.press('#js-sent-save', { wait: 200 });
+    t.eq([await s.text('#js-c-err-replyEmail'), await s.focused(), puts.length], ['Enter a valid email address.', '#js-c-replyEmail', 0], 'a wrong address is refused at its field');
+    await s.type('#js-c-replyEmail', seeker.email);
+
+    await s.choose('#js-c-file', files.picture);
+    t.eq([await s.text('#js-c-err-resume'), await s.focused(), await s.text('#js-sheet .is-editing .js-file__name')], [UNREADABLE, '#js-c-file', 'cv.pdf'],
+      'a picture is refused as it is chosen, beside the résumé, and the stored file stays');
+    await s.choose('#js-c-file', files.large);
+    t.eq(await s.text('#js-c-err-resume'), TOO_LARGE, 'so is a file over 5 MB');
+
+    const answer = (status, body) => s.rules.push({ match: changing, once: true, answer: problemJson(status, body) });
+    answer(422, { status: 422, code: 'validation_failed', detail: 'x', errors: { note: ['Keep your note to 4,000 characters or fewer.'] } });
+    await s.press('#js-sent-save', { wait: 400 });
+    t.eq([await s.text('#js-c-err-note'), await s.focused()], ['Keep your note to 4,000 characters or fewer.', '#js-c-note'], 'a field the API refuses is said at that field, with the keyboard there');
+    await s.choose('#js-c-file', files.pdf);
+    answer(413, {});
+    await s.press('#js-sent-save', { wait: 400 });
+    t.eq(await s.text('#js-c-err-resume'), TOO_LARGE, 'a body the server in front refuses as too large is said at the résumé');
+    await s.press('#js-c-file-remove', { wait: 200 });
+    for (const [status, body, said, label] of [
+      [429, { status: 429, code: 'rate_limited', detail: 'x' }, RATE, 'too many attempts'],
+      [500, { status: 500, detail: 'x' }, NOT_SAVED, 'anything else'],
+    ]) {
+      answer(status, body);
+      await s.press('#js-sent-save', { wait: 400 });
+      t.eq([await s.text('#js-c-problem'), await s.value('#js-c-note'), await s.text('#js-sent-save')], [said, 'Still here.', 'Save changes'], `${label}: "${said}", the form as it was`);
+    }
+    s.rules.push({ match: changing, once: true, abort: true });
+    await s.press('#js-sent-save', { wait: 200 });
+    await s.until(() => !document.getElementById('js-c-problem')?.hidden, 'the sentence', 15000);
+    t.eq([await s.text('#js-c-problem'), await s.value('#js-c-note')], [UNREACHED, 'Still here.'], 'a change that never arrived: the connection sentence, the form kept');
+    t.eq((await applicationsOf(seeker))[0].note, 'Sent by a suite.', 'and the API holds the note as it was');
+    let copy = null;
+    s.rules.push({ match: changing, once: true, abort: true, delay: 2000, seen() { copy = changeOverApi(who, made.id, 'Still here.'); } });
+    await s.press('#js-sent-save', { wait: 200 });
+    await s.until('#js-sent-said', 'saved after the answer was lost', 15000);
+    await copy;
+    t.eq([await sentNote(s), await s.text('#js-sent-said')], ['Still here.', SAVED], 'a change the API stored but whose answer was lost is shown as saved');
+    await s.save('edit-fails');
+
+    await s.press('#js-sent-edit', { wait: 200 });
+    await s.type('#js-c-note', 'Written after it went.');
+    t.eq((await api('DELETE', `/me/job-applications/${made.id}`, { token: (await person(seeker.email, seeker.name)).token })).status, 204, 'the application is withdrawn elsewhere');
+    await s.press('#js-sent-save', { wait: 400 });
+    await s.until('#js-sent-notice', 'the line saying it is gone');
+    t.eq([await s.text('#js-sent-notice'), await s.focused(), await s.exists('#js-apply'), await s.exists('#js-sheet .js-applied')], [NO_LONGER, '#js-sent-notice', true, false],
+      `a change to an application that has gone: "${NO_LONGER}", with the keyboard on it, and the role offers Apply`);
+    await s.press('#js-apply', { wait: 300 });
+    await s.until('#js-q-note', 'the apply form');
+    t.eq(await s.value('#js-q-note'), 'Written after it went.', 'Apply then holds the words written for the change, so nothing typed is lost');
+  } finally {
+    files.remove();
+    await s.close();
+  }
+
+  // A real limit, not an answer made up in the page: applying and four changes are the minute's five.
+  const pressed = { email: `${unique('efail-rate')}@example.org`, name: 'Rate Seeker' };
+  const busy = await person(pressed.email, pressed.name);
+  const first = await applyOverApi(busy, role.slug, pdfBytes(), 'cv.pdf');
+  for (let i = 0; i < 4; i += 1) await changeOverApi(busy, first.id, `Change ${i}.`);
+  const p = await open('phone', `/role/${role.slug}`, t);
+  p.expect(/status of 429/);
+  await p.signIn(pressed.email, pressed.name);
+  await p.until('#js-sent-edit', 'Edit');
+  await p.press('#js-sent-edit', { wait: 200 });
+  await p.type('#js-c-note', 'One too many.');
+  await p.press('#js-sent-save', { wait: 600 });
+  await p.until(() => !document.getElementById('js-c-problem')?.hidden, 'the sentence');
+  t.eq([await p.text('#js-c-problem'), await p.value('#js-c-note')], [RATE, 'One too many.'], `phone: the sixth write in a minute is refused by the API, and the page says "${RATE}", keeping the words`);
+  await p.save('edit-rate');
+  await p.close();
+};
+
+/* Design §17.15: Withdraw asks once in place; Keep; one request for a double press; the role offers Apply again at once. */
+GROUPS.withdraw = async (t) => {
+  const owner = await person(`${unique('wd-owner')}@example.org`, 'Withdraw Owner');
+  const orgName = unique('Withdraw Church');
+  const role = await publish(owner, roleBody(orgName, 'Withdraw role'));
+  const files = fixtures();
+  try {
+    for (const frame of ['desktop', 'phone']) {
+      const seeker = { email: `${unique('wd')}@example.org`, name: 'Withdraw Seeker' };
+      const who = await person(seeker.email, seeker.name);
+      await applyOverApi(who, role.slug, pdfBytes(), 'cv.pdf');
+      const s = await open(frame, `/role/${role.slug}`, t);
+      s.expect(/status of (429|500)|ERR_FAILED|Failed to load/);
+      s.expect(/job-applications/);
+      await s.signIn(seeker.email, seeker.name);
+      await s.until('#js-sent-withdraw', 'Withdraw');
+      const deletes = counting(s, withdrawing);
+      const address = (await s.probe()).address;
+
+      await s.press('#js-sent-withdraw', { wait: 200 });
+      const ask = await s.page.evaluate(() => ({
+        question: document.getElementById('js-sent-ask')?.innerText,
+        buttons: [...document.querySelectorAll('#js-sheet .js-sent__ask button')].map((el) => el.innerText),
+        layer: document.getElementById('js').dataset.layer,
+        inBox: !!document.querySelector('#js-sheet .js-applied .js-sent__ask'),
+        focus: document.activeElement?.id,
+      }));
+      t.eq(ask, { question: ASK_WITHDRAW(orgName), buttons: ['Withdraw application', 'Keep application'], layer: '', inBox: true, focus: 'js-sent-keep' },
+        `${frame}: Withdraw asks once, in place, in the deck's words, with the keyboard on "Keep application"`);
+      t.eq((await s.probe()).address, address, `${frame}: on the same address`);
+      await s.save('withdraw-ask');
+      await s.press('#js-sent-keep', { wait: 200 });
+      t.eq([await s.exists('#js-sent-ask'), await s.focused(), deletes.length], [false, '#js-sent-withdraw', 0], `${frame}: "Keep application" puts it back, the keyboard on Withdraw, nothing sent`);
+      await s.press('#js-sent-withdraw', { wait: 200 });
+      await s.key('Escape', 200);
+      t.eq([await s.exists('#js-sent-ask'), await s.focused(), (await s.probe()).openId], [false, '#js-sent-withdraw', role.slug], `${frame}: Escape in the question keeps the application, and the role stays open`);
+
+      for (const [status, body, said] of [[500, { status: 500, detail: 'x' }, NOT_WITHDRAWN], [429, { status: 429, code: 'rate_limited', detail: 'x' }, RATE]]) {
+        s.rules.push({ match: withdrawing, once: true, answer: problemJson(status, body) });
+        await s.press('#js-sent-withdraw', { wait: 200 });
+        await s.press('#js-sent-withdraw-yes', { wait: 400 });
+        t.eq([await s.text('#js-c-problem'), await s.text('#js-sent-withdraw-yes'), !!await sentNote(s)], [said, 'Withdraw application', true], `${frame}: a ${status} says "${said}" in the question, with what was sent kept`);
+        await s.press('#js-sent-keep', { wait: 200 });
+      }
+      s.rules.push({ match: withdrawing, once: true, abort: true });
+      await s.press('#js-sent-withdraw', { wait: 200 });
+      await s.press('#js-sent-withdraw-yes', { wait: 200 });
+      await s.until(() => !document.getElementById('js-c-problem')?.hidden, 'the sentence', 15000);
+      t.eq(await s.text('#js-c-problem'), UNREACHED, `${frame}: a withdrawal that never arrived says it couldn't reach Steeple`);
+      t.eq((await applicationsOf(seeker)).length, 1, `${frame}: and the application is still there`);
+      await s.press('#js-sent-keep', { wait: 200 });
+
+      deletes.length = 0;
+      s.rules.push({ match: withdrawing, once: true, delay: 1200 });
+      await s.press('#js-sent-withdraw', { wait: 200 });
+      await s.press('#js-sent-withdraw-yes', { wait: 60 });
+      t.eq(await s.text('#js-sent-withdraw-yes'), 'Withdrawing', `${frame}: "Withdrawing" while it is out`);
+      await s.press('#js-sent-withdraw-yes', { wait: 60 });
+      await s.until('#js-sent-notice', 'the role after withdrawing');
+      t.eq(deletes.length, 1, `${frame}: two presses send one withdrawal`);
+      const after = await s.page.evaluate(() => ({
+        notice: document.getElementById('js-sent-notice')?.innerText, focus: document.activeElement?.id,
+        apply: [...document.querySelectorAll('#js-apply, #js-apply-foot')].some((el) => el.getBoundingClientRect().height > 0),
+        box: !!document.querySelector('#js-sheet .js-applied'), ring: getComputedStyle(document.activeElement).outlineStyle,
+      }));
+      t.eq(after, { notice: WITHDRAWN, focus: 'js-sent-notice', apply: true, box: false, ring: 'none' }, `${frame}: the role is back to Apply, saying "${WITHDRAWN}", which holds the keyboard with no ring`);
+      t.eq((await applicationsOf(seeker)).length, 0, `${frame}: the API holds no application`);
+      t.eq(await s.accountItems(), ['signout', 'delete'], `${frame}: and the menu no longer offers "Roles you applied for"`);
+      await s.save('withdraw-done');
+      if (!s.phone) t.ok(!await s.exists(`#js-listwrap .js-row[data-role="${role.slug}"] .js-row__tag`), `${frame}: its row no longer says "Applied"`);
+
+      await s.press(applyButton(s), { wait: 300 });
+      await s.until('#js-q-note', 'the apply form');
+      await s.press('#js-back', { wait: 400 });
+      await s.until(applyButton(s), 'the role again');
+      t.ok(!await s.exists('#js-sent-notice'), `${frame}: the line belongs to the moment it was said: Apply, then "Back to the role", and it is gone`);
+      await s.press(applyButton(s), { wait: 300 });
+      await s.until('#js-q-note', 'the apply form');
+      await s.type('#js-q-note', 'Applying again.');
+      await s.choose('#js-file', files.pdf);
+      await s.press('#js-send-application', { wait: 600 });
+      await s.until(isSent, '"Application sent" again');
+      t.eq([await s.text('#js-sheet .js-h1'), (await applicationsOf(seeker)).length], ['Application sent', 1], `${frame}: applying again works at once`);
+
+      // Lost: the withdrawal arrived but its answer did not.
+      await s.goto(`/role/${role.slug}`);
+      await s.until('#js-sent-withdraw', 'Withdraw');
+      const second = (await applicationsOf(seeker))[0];
+      let copy = null;
+      s.rules.push({ match: withdrawing, once: true, abort: true, delay: 1500, seen() { copy = person(seeker.email, seeker.name).then((me) => api('DELETE', `/me/job-applications/${second.id}`, { token: me.token })); } });
+      await s.press('#js-sent-withdraw', { wait: 200 });
+      await s.press('#js-sent-withdraw-yes', { wait: 200 });
+      await s.until('#js-sent-notice', 'withdrawn after the answer was lost', 15000);
+      await copy;
+      t.eq(await s.text('#js-sent-notice'), WITHDRAWN, `${frame}: a withdrawal the API made but whose answer was lost is shown as done`);
+      await s.close();
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* From "Roles you applied for": the line under each row, and Edit and Withdraw on a listed role and on one no longer listed. */
+GROUPS.appliedEdit = async (t) => {
+  const owner = await person(`${unique('ae-owner')}@example.org`, 'Applied Edit Owner');
+  const listedOrg = unique('Listed Church');
+  const goneOrg = unique('Closed Church');
+  const listed = await publish(owner, roleBody(listedOrg, 'Stays listed'));
+  const gone = await publish(owner, roleBody(goneOrg, 'Closed after applying'));
+  for (const frame of ['desktop', 'phone']) {
+    const seeker = { email: `${unique('ae')}@example.org`, name: 'Applied Edit Seeker' };
+    const who = await person(seeker.email, seeker.name);
+    const onListed = await applyOverApi(who, listed.slug, pdfBytes(), 'cv.pdf');
+    await applyOverApi(who, gone.slug, pdfBytes(), 'cv.pdf');
+    await api('POST', `/jobs/${gone.id}/close`, { token: owner.token });
+    await markOpened(owner, listed, onListed.id);
+    const s = await open(frame, '/applied', t);
+    await s.signIn(seeker.email, seeker.name);
+    await s.until('#js-listwrap .js-row__under', 'the list');
+    t.eq(await s.texts('#js-listwrap .js-row__under'), ['Not opened yet', `Opened ${today()}`], `${frame}: each row says whether it has been opened, under the rest`);
+    t.match(await s.text('#js-listwrap .js-row--gone'), /No longer listed\. Not opened yet$/, `${frame}: the role no longer listed too`);
+    t.ok(await s.page.evaluate(() => [...document.querySelectorAll('#js-listwrap .js-row')].every((row) => !row.querySelector('button'))), `${frame}: the rows carry no buttons of their own`);
+    await s.save('applied-list');
+
+    await s.press(`#js-listwrap .js-row[data-role="${listed.slug}"]`, { wait: 400 });
+    await s.until('#js-sent-edit', 'the listed role');
+    await s.press('#js-sent-edit', { wait: 200 });
+    await s.type('#js-c-note', 'Changed from the list.');
+    await s.press('#js-sent-save', { wait: 300 });
+    await s.until('#js-sent-said', 'saved');
+    t.eq([await sentNote(s), await stateLine(s)], ['Changed from the list.', `Updated ${today()}, not opened yet`], `${frame}: Edit works on a role opened from the list`);
+    if (!s.phone) t.eq(await s.text(`#js-listwrap .js-row[data-role="${listed.slug}"] .js-row__under`), `Updated ${today()}, not opened yet`, `${frame}: and its row beside says so at once`);
+
+    if (s.phone) await s.press('#js-back', { wait: 400 });
+    await s.until('#js-listwrap .js-row--gone', 'the list');
+    await s.press('#js-listwrap .js-row--gone', { wait: 400 });
+    await s.until('.js-role__gone', 'the role no longer listed');
+    await s.press('#js-sent-edit', { wait: 200 });
+    await s.type('#js-c-note', 'Changed after it closed.');
+    await s.press('#js-sent-save', { wait: 300 });
+    await s.until('#js-sent-said', 'saved on a closed role');
+    t.eq(await sentNote(s), 'Changed after it closed.', `${frame}: a role no longer listed can still be edited`);
+    await s.press('#js-sent-withdraw', { wait: 200 });
+    t.eq(await s.text('#js-sent-ask'), ASK_WITHDRAW(goneOrg), `${frame}: and withdrawn, asking in the organization's name`);
+    await s.press('#js-sent-withdraw-yes', { wait: 400 });
+    await s.until('#js-sent-notice', 'the line');
+    const shown = await s.page.evaluate(() => ({
+      title: document.querySelector('#js-sheet h1')?.innerText, gone: document.querySelector('.js-role__gone')?.innerText,
+      notice: document.getElementById('js-sent-notice')?.innerText, focus: document.activeElement?.id, box: !!document.querySelector('#js-sheet .js-applied'),
+    }));
+    t.eq(shown, { title: 'Closed after applying', gone: 'This role is no longer listed.', notice: WITHDRAWN, focus: 'js-sent-notice', box: false },
+      `${frame}: the role stays shown, no longer listed, saying "${WITHDRAWN}"`);
+    await s.save('applied-withdrawn');
+    if (s.phone) await s.press('#js-back', { wait: 400 });
+    await s.until('#js-listwrap .js-row', 'the list');
+    t.eq(await s.page.evaluate(() => [...document.querySelectorAll('#js-listwrap .js-row')].map((row) => row.dataset.role)), [listed.slug], `${frame}: and leaves the list`);
+    await s.close();
+    await api('POST', `/jobs/${gone.id}/reopen`, { token: owner.token });
+  }
+};
+
+/* Edit and Withdraw by keyboard alone, and where the keyboard lands after each step. */
+GROUPS.sentKeys = async (t) => {
+  const owner = await person(`${unique('sk-owner')}@example.org`, 'Sent Keys Owner');
+  const role = await publish(owner, roleBody(unique('Sent Keys Church'), 'Sent keys'));
+  const files = fixtures();
+  const seeker = { email: `${unique('sk')}@example.org`, name: 'Sent Keys Seeker' };
+  await applyOverApi(await person(seeker.email, seeker.name), role.slug, pdfBytes(), 'cv.pdf');
+  const s = await open('desktop', `/role/${role.slug}`, t);
+  const tab = async (shift) => {
+    if (shift) await s.page.keyboard.down('Shift');
+    await s.page.keyboard.press('Tab');
+    if (shift) await s.page.keyboard.up('Shift');
+    await s.settle(60);
+    return s.focused();
+  };
+  try {
+    await s.signIn(seeker.email, seeker.name);
+    await s.until('#js-sent-edit', 'Edit');
+    await s.page.focus('#js-share');
+    t.eq([await tab(), await tab()], ['#js-sent-edit', '#js-sent-withdraw'], 'Tab from "Copy link" reaches Edit, then Withdraw');
+    await tab(true);
+    await s.key('Enter', 200);
+    t.eq(await s.focused(), '#js-c-note', 'Enter on Edit puts the keyboard in the note');
+    await s.page.keyboard.type(' Typed by keyboard.');
+    const order = [];
+    for (let i = 0; i < 4; i += 1) order.push(await tab());
+    t.eq(order, ['#js-c-file', '#js-c-email', '#js-sent-save', '#js-sent-cancel'], 'Tab: "Choose another file", the address, "Save changes", "Cancel"');
+    await s.key('Enter', 200);
+    t.eq([await s.focused(), await sentNote(s)], ['#js-sent-edit', 'Sent by a suite.'], 'Enter on Cancel returns the keyboard to Edit');
+    await s.key('Enter', 200);
+    await s.page.keyboard.type(' Typed by keyboard.');
+    await s.page.focus('#js-c-file');
+    const [chooser] = await Promise.all([s.page.waitForFileChooser({ timeout: 5000 }), s.page.keyboard.press('Enter')]);
+    await chooser.accept([files.word]);
+    await s.settle(300);
+    t.eq(await s.focused(), '#js-c-file-remove', 'a file chosen by keyboard leaves the keyboard on "Remove"');
+    await tab();
+    await tab();
+    t.eq(await s.focused(), '#js-sent-save', 'then Tab reaches "Save changes"');
+    await s.key('Enter', 300);
+    await s.until('#js-sent-said', 'saved by keyboard');
+    t.eq([await s.focused(), await sentNote(s), await sentFile(s)], ['#js-sent-said', 'Sent by a suite. Typed by keyboard.', 'Suite Resume.docx'], 'Enter on Save saves, and the keyboard is on "Your changes are saved."');
+    t.eq(await s.page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none', 'which draws no ring');
+    t.eq(await tab(true), '#js-sent-withdraw', 'Shift+Tab from it is Withdraw');
+    await s.key('Enter', 200);
+    t.eq(await s.focused(), '#js-sent-keep', 'Enter on Withdraw asks, with the keyboard on "Keep application"');
+    t.eq(await tab(true), '#js-sent-withdraw-yes', 'Shift+Tab is "Withdraw application"');
+    await s.key('Enter', 400);
+    await s.until('#js-sent-notice', 'withdrawn by keyboard');
+    t.eq(await s.focused(), '#js-sent-notice', `Enter withdraws, and the keyboard is on "${WITHDRAWN}"`);
+    t.eq(await tab(), '#js-apply', 'the next Tab is Apply');
+    await s.save('sent-keys');
+  } finally {
+    files.remove();
+    await s.close();
+  }
+};
+
+/* "Application sent" holds what was sent with Edit and Withdraw too; withdrawing there returns to the role. */
+GROUPS.sentScreen = async (t) => {
+  const owner = await person(`${unique('ss-owner')}@example.org`, 'Sent Screen Owner');
+  const role = await publish(owner, roleBody(unique('Sent Screen Church'), 'Sent screen'));
+  const files = fixtures();
+  try {
+    for (const frame of ['phone', 'desktop']) {
+      const seeker = { email: `${unique('ss')}@example.org`, name: 'Sent Screen Seeker' };
+      const s = await open(frame, `/role/${role.slug}/apply`, t);
+      await s.signIn(seeker.email, seeker.name);
+      await s.until('#js-q-note', 'the form');
+      await s.type('#js-q-note', 'First words.');
+      await s.choose('#js-file', files.pdf);
+      await s.press('#js-send-application', { wait: 600 });
+      await s.until(isSent, '"Application sent"');
+      t.eq([await s.texts('#js-sheet .js-sent__acts .js-textbtn'), await s.exists('#js-sheet .js-applied__state')], [['Edit', 'Withdraw'], false],
+        `${frame}: "Application sent" offers Edit and Withdraw under what was sent, with no line about opening yet`);
+      await s.press('#js-sent-edit', { wait: 200 });
+      await s.type('#js-c-note', 'Second words.');
+      await s.press('#js-sent-save', { wait: 400 });
+      await s.until('#js-sent-said', 'saved');
+      t.eq([await s.text('#js-sheet .js-h1'), await sentNote(s), await s.text('#js-sent-said')], ['Application sent', 'Second words.', SAVED], `${frame}: an edit there is saved there`);
+      await s.reload();
+      await s.until(isSent, '"Application sent" after a reload');
+      t.eq(await sentNote(s), 'Second words.', `${frame}: and a reload shows the new words`);
+      await s.press('#js-sent-withdraw', { wait: 200 });
+      await s.press('#js-sent-withdraw-yes', { wait: 400 });
+      await s.until('#js-sent-notice', 'the role');
+      const p = await s.probe();
+      t.eq([p.screen, p.openId, await s.text('#js-sent-notice'), await s.focused()], ['browse', role.slug, WITHDRAWN, '#js-sent-notice'],
+        `${frame}: withdrawing there returns to the role, saying "${WITHDRAWN}"`);
+      await s.close();
+    }
+  } finally {
+    files.remove();
+  }
+};
+
+/* "Opened by {Organization} on {day}" with a long name: on a phone it wraps inside the box, on desktop beside "Copy link", which stays whole on the same row. */
+GROUPS.openedBy = async (t) => {
+  const owner = await person(`${unique('opened-by-owner')}@example.org`, 'Opened By Owner');
+  const church = `The Episcopal Church of Saint Bartholomew and All Saints in the Diocese of Northern Virginia ${unique('Parish')}`;
+  const role = await publish(owner, roleBody(church, 'Opened by role'));
+  for (const frame of ['desktop', 'phone']) {
+    const seeker = { email: `${unique('opened-by')}@example.org`, name: 'Opened By Seeker' };
+    const made = await applyOverApi(await person(seeker.email, seeker.name), role.slug, pdfBytes(), 'cv.pdf');
+    await markOpened(owner, role, made.id);
+    const s = await open(frame, `/role/${role.slug}`, t);
+    await s.signIn(seeker.email, seeker.name);
+    await s.until('#js-sheet .js-applied__state', 'the line');
+    t.eq(await stateLine(s), `Opened by ${church} on ${today()}`, `${frame}: the role page names who opened it`);
+    const look = await s.page.evaluate(() => {
+      const line = [...document.querySelectorAll('#js-sheet .js-applied__state')].find((el) => el.getBoundingClientRect().height > 0);
+      const r = line.getBoundingClientRect();
+      const holder = (line.closest('.js-role__on') ?? line.closest('.js-applied')).getBoundingClientRect();
+      const share = document.querySelector('#js-sheet .js-role__acts #js-share')?.getBoundingClientRect();
+      const on = line.closest('.js-role__on')?.getBoundingClientRect();
+      return {
+        lines: Math.round(r.height / parseFloat(getComputedStyle(line).lineHeight)),
+        inside: r.left >= holder.left - 0.5 && r.right <= holder.right + 0.5 && line.scrollWidth <= line.clientWidth + 1,
+        page: document.documentElement.scrollWidth <= window.innerWidth,
+        beside: share && on ? share.left >= on.right && share.top < on.bottom && share.bottom > on.top && share.width >= 80 : null,
+      };
+    });
+    t.ok(look.lines >= 2 && look.inside && look.page, `${frame}: the long line wraps within its place, nothing wider than the screen`, look);
+    if (frame === 'desktop') t.eq(look.beside, true, 'desktop: "Copy link" stays whole beside it, on the same row');
+    await s.save('opened-by-long');
+    await s.accountMenu('applied');
+    await s.until('#js-listwrap .js-row__under', 'the list');
+    t.eq(await s.texts('#js-listwrap .js-row__under'), [`Opened ${today()}`], `${frame}: the row in "Roles you applied for" keeps "Opened {day}"`);
+    await s.close();
+  }
+};
+
+/* Every painted frame from the document's start: whether the app has drawn yet, whether Apply is held,
+   and the Apply a person could see and press, if any, with its box. */
+const HINT = 'steeple-jobs-signed-in';
+async function watchApply(s) {
+  await s.page.evaluateOnNewDocument(() => {
+    window.__frames = [];
+    window.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+    const began = performance.now();
+    const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); };
+    const look = () => {
+      const root = document.getElementById('js');
+      const all = [...document.querySelectorAll('.js-role .pill.js-apply, .js-role .js-stick .pill')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.top < innerHeight && r.bottom > 0;
+      });
+      const shown = all.find((el) => getComputedStyle(el).visibility === 'visible' && !el.disabled);
+      const kept = all.find((el) => getComputedStyle(el).visibility === 'hidden');
+      window.__frames.push({
+        at: Math.round(performance.now() - began),
+        role: !!document.querySelector('#js-sheet .js-role'),
+        app: !!root?.hasAttribute('data-account'),
+        held: !!root?.hasAttribute('data-hold'),
+        printed: document.documentElement.hasAttribute('data-hold-printed'),
+        apply: shown ? box(shown) : null,
+        kept: kept ? box(kept) : null,
+        applied: !!document.querySelector('#js-sheet .js-applied__state'),
+      });
+      if (performance.now() - began < 20000) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+const framesOf = (s) => s.page.evaluate(() => window.__frames ?? []);
+const violationsOf = (s) => s.page.evaluate(() => window.__csp ?? []);
+const applyShown = () => [...document.querySelectorAll('#js-apply, #js-apply-foot')]
+  .some((el) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility === 'visible');
+const hintOf = (s) => s.page.evaluate((key) => window.localStorage.getItem(key), HINT);
+
+/* A reload by someone who applied never offers Apply while the session and the applications are being read back;
+   a visitor never signed in here sees Apply at once, as before; a hint that is wrong or slow ends at Apply. */
+GROUPS.hold = async (t) => {
+  const owner = await person(`${unique('hold-owner')}@example.org`, 'Hold Owner');
+  const role = await publish(owner, roleBody(unique('Hold Church'), 'Hold role'));
+  for (const frame of ['desktop', 'phone']) {
+    const seeker = { email: `${unique('hold')}@example.org`, name: 'Hold Seeker' };
+    await applyOverApi(await person(seeker.email, seeker.name), role.slug, pdfBytes(), 'cv.pdf');
+
+    const fresh = await open(frame, null, t);
+    await watchApply(fresh);
+    await fresh.goto(`/role/${role.slug}`);
+    await fresh.until(applyShown, 'Apply');
+    await fresh.settle(400);
+    let frames = await framesOf(fresh);
+    const firstRole = frames.find((one) => one.role);
+    t.ok(frames.length > 5 && !frames.some((one) => one.held), `${frame}: a visitor never signed in here is never held`, frames.length);
+    t.ok(!!firstRole?.apply, `${frame}: and Apply is there in the first frame that shows the role`, firstRole);
+    t.ok(frames.filter((one) => one.role).every((one) => one.apply), `${frame}: and in every frame after it`);
+    t.eq(await hintOf(fresh), null, `${frame}: nothing is kept in storage for a visitor`);
+    await fresh.signIn(seeker.email, seeker.name);
+    await fresh.until('#js-sheet .js-applied__state', 'the line under "You applied on"');
+    t.eq(await hintOf(fresh), '1', `${frame}: signing in keeps one flag, "1", and nothing else`);
+    t.eq(await fresh.page.evaluate(() => Object.keys(window.localStorage)), [HINT], `${frame}: the flag is the only thing in local storage`);
+
+    const late = { match: (url) => /\/api\/v1\/(auth\/refresh|me)(\?|$)/.test(url), delay: 1200 };
+    const later = { match: (url) => /\/api\/v1\/me\/job-applications(\?|$)/.test(url), delay: 3000 };
+    fresh.rules.push(late, later);
+    await fresh.reload();
+    await fresh.until('#js-sheet .js-applied__state', 'the line after a reload', 15000);
+    fresh.rules.splice(fresh.rules.indexOf(late), 1);
+    fresh.rules.splice(fresh.rules.indexOf(later), 1);
+    await fresh.settle(300);
+    frames = await framesOf(fresh);
+    const drawn = frames.filter((one) => one.app && one.role);
+    const heldFrames = drawn.filter((one) => one.held);
+    t.ok(drawn.length > 20 && heldFrames.length > 10, `${frame}: with the session answered 1.2 s late and the applications 3 s late, the frames between are sampled`, [drawn.length, heldFrames.length]);
+    t.ok(!drawn.some((one) => one.apply), `${frame}: a signed-in reload of a role applied for never paints an Apply that can be seen or pressed`,
+      drawn.find((one) => one.apply));
+    t.ok(heldFrames.every((one) => one.kept || !one.role), `${frame}: while held, Apply keeps its place`, heldFrames.find((one) => !one.kept));
+    t.ok(drawn.at(-1).applied && !drawn.at(-1).held, `${frame}: and the page ends at "You applied on", no longer held`);
+    const printed = frames.filter((one) => !one.app && one.role);
+    t.note(`${frame}: frames of the API's printed role before the app ran: ${printed.length}, until ${printed.at(-1)?.at} ms; first app frame at ${drawn[0]?.at} ms`);
+    t.ok(printed.length > 0 && printed.every((one) => one.printed && !one.apply && one.kept), `${frame}: the API's printed page holds its Apply in place from its first frame, before the app runs`,
+      printed.find((one) => !one.printed || one.apply || !one.kept) ?? printed.length);
+    t.eq([...new Set(frames.filter((one) => one.kept).map((one) => one.kept))].length, 1, `${frame}: the printed hold and the app's hold keep Apply in one place`);
+    await fresh.goto(`/role/${role.slug}/apply`);
+    await fresh.until(() => document.querySelector('#js-sheet .js-h1')?.textContent === 'Application sent', '"Application sent"');
+    t.ok(!await fresh.exists('#js-q-note'), `${frame}: pressing that printed Apply, a link to the role's /apply, shows "Application sent", never a form`);
+    await fresh.goto(`/role/${role.slug}`);
+    await fresh.until('#js-sheet .js-applied__state', 'the role again');
+    const pressed = await fresh.page.evaluate(() => {
+      const el = document.querySelector('#js-apply, #js-apply-foot');
+      return el ? getComputedStyle(el).visibility : 'none';
+    });
+    t.eq(pressed, 'none', `${frame}: once known, no Apply is drawn at all`);
+
+    const cdp = await fresh.page.createCDPSession();
+    await cdp.send('Network.clearBrowserCookies');
+    await fresh.reload();
+    await fresh.until(applyShown, 'Apply with the session gone', 5000);
+    await fresh.settle(300);
+    frames = await framesOf(fresh);
+    const shown = frames.find((one) => one.app && one.apply);
+    t.ok(!!shown && shown.at < 3000, `${frame}: a flag whose session is gone ends at Apply as soon as the API says so`, shown?.at);
+    const heldBox = frames.filter((one) => one.kept).at(-1)?.kept;
+    t.ok(!heldBox || heldBox === frames.at(-1).apply, `${frame}: in the same place it was held, so nothing moves`, [heldBox, frames.at(-1).apply]);
+    t.eq(await hintOf(fresh), null, `${frame}: and the flag is cleared`);
+    await fresh.close();
+
+    const slow = await open(frame, null, t);
+    await slow.goto(`/role/${role.slug}`);
+    await slow.signIn(seeker.email, seeker.name);
+    await slow.until('#js-sheet .js-applied__state', 'the line');
+    const stuck = { match: (url) => /\/api\/v1\/auth\/refresh(\?|$)/.test(url), delay: 14000 };
+    slow.rules.push(stuck);
+    await watchApply(slow);
+    await slow.page.reload({ waitUntil: 'domcontentloaded' });
+    await slow.until(applyShown, 'Apply after the restore took too long', 12000);
+    frames = await framesOf(slow);
+    const offered = frames.find((one) => one.app && one.apply);
+    t.ok(!!offered && offered.at > 6000 && offered.at < 10000, `${frame}: a restore that takes too long falls back to Apply after about 8 s`, offered?.at);
+    slow.rules.splice(slow.rules.indexOf(stuck), 1);
+    await slow.until('#js-sheet .js-applied__state', 'the line once the restore answers', 15000);
+    t.ok(!await slow.exists(applyButton(slow)), `${frame}: and when it does answer, "You applied on" replaces it`);
+
+    await slow.signOut();
+    t.eq(await hintOf(slow), null, `${frame}: signing out clears the flag`);
+    await slow.reload();
+    await slow.until(applyShown, 'Apply');
+    frames = await framesOf(slow);
+    t.ok(!frames.some((one) => one.held) && !!frames.find((one) => one.role)?.apply, `${frame}: so the next reload, signed out, shows Apply at once`);
+    await slow.close();
+  }
+
+  let up = false;
+  try { up = (await fetch(`${IMAGE}/`, { signal: AbortSignal.timeout(3000) })).ok; } catch { /* reported below */ }
+  if (!t.ok(up, `the built image answers at ${IMAGE} (tools/HARNESS.md says how to run it)`)) return;
+  for (const frame of ['desktop', 'phone']) await holdOnImage(t, role, frame);
+};
+
+/* The same reload on the built image, where the Content-Security-Policy is real: the API's printed page holds Apply
+   from its first frame by its one inline script, allowed by hash, and lets go when the app draws or, with no app, at 8 s. */
+const IMAGE = (process.env.STEEPLE_JOBS_IMAGE ?? 'http://localhost:8084').replace(/\/$/, '');
+async function holdOnImage(t, role, frame) {
+  const f = `image, ${frame}`;
+  const seeker = { email: `${unique('hold-image')}@example.org`, name: 'Hold Image' };
+  await applyOverApi(await person(seeker.email, seeker.name), role.slug, pdfBytes(), 'cv.pdf');
+  const address = `${IMAGE}/role/${role.slug}`;
+  const load = (s) => s.page.goto(address, { waitUntil: 'load', timeout: 30000 });
+  const roleFrames = (frames) => frames.filter((one) => one.role);
+
+  const s = await open(frame, null, t);
+  // The app's script held back, so the printed page always paints first, as it does on a slow connection.
+  const slowApp = { match: (url) => new URL(url).pathname === '/app.js', delay: 400 };
+  s.rules.push(slowApp);
+  await watchApply(s);
+  await load(s);
+  await s.until(applyShown, 'Apply');
+  let frames = await framesOf(s);
+  t.ok(roleFrames(frames).some((one) => !one.app), `${f}: a visitor's printed page paints before the app runs`);
+  t.ok(!!roleFrames(frames)[0]?.apply && roleFrames(frames).every((one) => one.apply && !one.printed && !one.held),
+    `${f}: a visitor with no flag sees Apply in the first frame that shows the role, and in every frame after it`, roleFrames(frames).find((one) => !one.apply));
+  t.note(`${f}: a visitor's first frame showing the role at ${roleFrames(frames)[0]?.at} ms`);
+  t.eq(await violationsOf(s), [], `${f}: a visitor's page reports no policy violation`);
+
+  const signedIn = await s.page.evaluate(async (idToken) => (await fetch('/api/v1/auth/sessions', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'dev', idToken, refreshTransport: 'cookie' }),
+  })).status, `${seeker.email}|${seeker.name}`);
+  t.eq(signedIn, 200, `${f}: a session is made through the image's /api/, leaving only its cookie`);
+  await load(s);
+  await s.until('#js-sheet .js-applied__state', 'the line under "You applied on"');
+  t.eq(await hintOf(s), '1', `${f}: the restored session keeps the flag`);
+
+  const late = { match: (url) => /\/api\/v1\/(auth\/refresh|me)(\?|$)/.test(url), delay: 1200 };
+  const later = { match: (url) => /\/api\/v1\/me\/job-applications(\?|$)/.test(url), delay: 3000 };
+  s.rules.push(late, later);
+  await load(s);
+  await s.until('#js-sheet .js-applied__state', 'the line after a reload', 15000);
+  s.rules.splice(s.rules.indexOf(late), 1);
+  s.rules.splice(s.rules.indexOf(later), 1);
+  await s.settle(300);
+  frames = await framesOf(s);
+  const printed = roleFrames(frames).filter((one) => !one.app);
+  t.ok(printed.length > 0 && roleFrames(frames).length > 20, `${f}: the printed page's frames and the app's are sampled from the document's start`, [printed.length, roleFrames(frames).length]);
+  t.ok(!roleFrames(frames).some((one) => one.apply), `${f}: a signed-in reload of a role applied for never paints an Apply that can be seen or pressed, from the first frame`,
+    roleFrames(frames).find((one) => one.apply));
+  t.ok(printed.every((one) => one.printed && one.kept), `${f}: before the app runs the printed Apply is held in its place`, printed.find((one) => !one.kept));
+  t.eq([...new Set(frames.filter((one) => one.kept).map((one) => one.kept))].length, 1, `${f}: the printed hold and the app's hold keep Apply in one place`);
+  t.ok(frames.at(-1).applied && !frames.at(-1).held, `${f}: and the page ends at "You applied on", no longer held`);
+  t.eq(await violationsOf(s), [], `${f}: the held page reports no policy violation`);
+
+  const cdp = await s.page.createCDPSession();
+  await cdp.send('Network.clearBrowserCookies');
+  await load(s);
+  await s.until(applyShown, 'Apply with the session gone', 5000);
+  await s.settle(300);
+  frames = await framesOf(s);
+  const shown = frames.find((one) => one.apply);
+  t.ok(roleFrames(frames).some((one) => !one.app), `${f}: with the session gone the printed page paints before the app runs`);
+  t.ok(!!shown && shown.app && shown.at < 3000, `${f}: a flag whose session is gone ends at Apply as soon as the API says so`, shown);
+  t.ok(roleFrames(frames).filter((one) => !one.app).every((one) => one.printed && !one.apply), `${f}: and until the app ran the printed Apply was held`);
+  t.eq(frames.filter((one) => one.kept).at(-1)?.kept, frames.at(-1).apply, `${f}: in the place it was held, so nothing moves`);
+  t.eq(await hintOf(s), null, `${f}: and the flag is cleared`);
+  t.eq(await violationsOf(s), [], `${f}: no policy violation`);
+
+  await s.page.evaluate((key) => window.localStorage.setItem(key, '1'), HINT);
+  s.allow.push(/\/app\.js/);
+  s.rules.splice(s.rules.indexOf(slowApp), 1, { match: slowApp.match, abort: true });
+  await load(s);
+  await s.page.waitForFunction(() => window.__frames.some((one) => one.apply), { timeout: 12000 }).catch(() => {});
+  frames = await framesOf(s);
+  const back = frames.find((one) => one.apply);
+  t.ok(!frames.some((one) => one.app), `${f}: with the app's script refused, nothing but the printed page runs`);
+  t.ok(!!back && back.at > 7000 && back.at < 9500, `${f}: with the flag set and no app, Apply comes back by itself at about 8 s`, back?.at);
+  t.ok(roleFrames(frames).filter((one) => one.at < (back?.at ?? Infinity)).every((one) => one.kept && !one.apply), `${f}: held in its place until then`);
+  t.eq(back?.apply, frames.filter((one) => one.kept).at(-1)?.kept, `${f}: and shown where it was held`);
+  t.eq(await violationsOf(s), [], `${f}: no policy violation`);
+  await s.close();
+}
+
+void sleep;
 main('apply-test', GROUPS);

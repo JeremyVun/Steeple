@@ -19,6 +19,8 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
         builder.HasIndex(n => new { n.UserId, n.CreatedAtUtc });
         builder.HasIndex(n => new { n.CreatedAtUtc, n.Id })
             .HasDatabaseName("IX_notifications_Retention");
+        builder.HasIndex(n => n.NamedUserId)
+            .HasFilter("\"NamedUserId\" IS NOT NULL");
 
         builder
             .HasOne(n => n.User)

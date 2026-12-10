@@ -9,9 +9,26 @@ namespace Steeple.Api.Services.Jobs;
 /// </summary>
 public interface IJobApplicationService
 {
-    /// <summary>Sends one application to a listed role and tells the role's owner.</summary>
+    /// <summary>Sends one application to a listed role, tells the role's owner, and emails the applicant a confirmation.</summary>
     Task<JobPostingResult<MyJobApplicationDto>> ApplyAsync(
         Guid callerId, string slug, JobApplicationSubmission submission, string? remoteIp, CancellationToken ct = default);
+
+    /// <summary>
+    /// Replaces what the caller sent, whatever the role's status: the form's fields, and the résumé when one
+    /// is attached. Clears when the employer opened it; sends nothing.
+    /// </summary>
+    Task<JobPostingResult<MyJobApplicationDto>> ChangeAsync(
+        Guid callerId, Guid applicationId, JobApplicationSubmission submission, CancellationToken ct = default);
+
+    /// <summary>
+    /// Deletes the caller's application as account deletion does and tells the role's owner, in one
+    /// transaction. False when the caller has no such application.
+    /// </summary>
+    Task<bool> WithdrawAsync(Guid callerId, Guid applicationId, CancellationToken ct = default);
+
+    /// <summary>The role owner marks an application opened, sets their own status on it, or both.</summary>
+    Task<JobPostingResult<ReceivedJobApplicationDto>> MarkAsync(
+        Guid callerId, Guid jobId, Guid applicationId, MarkJobApplicationRequest mark, CancellationToken ct = default);
 
     /// <summary>What the caller applied for, newest first, whether or not each role is still listed.</summary>
     Task<MyJobApplicationsDto> GetMineAsync(Guid callerId, CancellationToken ct = default);
@@ -25,8 +42,12 @@ public interface IJobApplicationService
 
 /// <summary>The apply form as it arrived. <paramref name="Extra"/> is the text of a JSON object of string answers.</summary>
 /// <param name="Resume">The uploaded file's bytes from their start, or null when none was attached.</param>
+/// <param name="TurnstileToken">Read when applying; a change does not read it.</param>
+/// <param name="Name">The name the applicant typed, or null when the form sent none and the account's name is used.</param>
+/// <param name="StatementVersion">The statement of faith's version the applicant agreed to; read only when applying to a role that asks.</param>
 public sealed record JobApplicationSubmission(
-    string? Note, string? ReplyEmail, string? Extra, Stream? Resume, string? ResumeFileName, string? TurnstileToken);
+    string? Note, string? ReplyEmail, string? Extra, Stream? Resume, string? ResumeFileName, string? TurnstileToken,
+    string? Name = null, string? StatementVersion = null);
 
 /// <summary>A résumé on its way out. The caller disposes <paramref name="Content"/>.</summary>
 /// <param name="Inline">True when it may open on the page; false when it must be saved.</param>

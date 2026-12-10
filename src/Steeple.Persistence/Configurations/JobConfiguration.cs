@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Steeple.Persistence.Configurations;
 /// <summary>
-/// EF mapping for <see cref="Job"/> (mirrors 027-jobs.sql and 029 column-for-column). The check that a
-/// role without a place is remote lives in the SQL only.
+/// EF mapping for <see cref="Job"/> (mirrors 027-jobs.sql, 029 and 031 column-for-column). The checks that a
+/// role without a place is remote and that hours a week lie from 1 to 80 live in the SQL only.
 /// </summary>
 public class JobConfiguration : IEntityTypeConfiguration<Job>
 {

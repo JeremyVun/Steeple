@@ -432,6 +432,14 @@ function place() {
     e.tag.style.left = (best.rect.x + 2 - e.at.x) + 'px';
     e.tag.style.top = (best.rect.y + 2 - e.at.y) + 'px';
   });
+
+  /* A mark the map's edge cuts can still be pressed, but Tab passes it: its focus ring would be cut too. */
+  const ring = 4;
+  marks.forEach((m) => {
+    const hit = m.el.querySelector('.js-mk__hit');
+    const r = hit.getBoundingClientRect();
+    hit.tabIndex = r.left - ring >= origin.left && r.right + ring <= origin.right && r.top - ring >= origin.top && r.bottom + ring <= origin.bottom ? 0 : -1;
+  });
 }
 
 function fit() {

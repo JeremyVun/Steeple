@@ -4,31 +4,35 @@
 // list with the map still in view. Every state a person can return to has an
 // address, so the browser's Back button works.
 
-import * as session from '@steeple-data/session.js';
-
 import * as roleDocument from './core/roleDocument.js';
 import * as router from './core/router.js';
-import { account, joinBoard, load as loadAccount, loadReceived, onChange as onAccountChange, roleById } from './data/account.js';
+import {
+  account, joinBoard, load as loadAccount, loadReceived, onChange as onAccountChange, ownRole, recount, roleById,
+} from './data/account.js';
 import {
   NATION, REGION_ID, addJob, board, detailOf, detailState, inRegion, inWhere, load, loadDetail, parentOf, refresh,
   townKey, whereById, whereNearPoint, whereNearTown, wherePlace, whereTown, whereTowns,
 } from './data/board.js';
 import * as events from './data/events.js';
+import { onChange as onReturningChange } from './data/returning.js';
 import * as jobsApi from './data/jobsApi.js';
+import { STEPS } from './data/draft.js';
 import { emptyFilters, filterCount, placed, suggestions } from './data/listing.js';
 import { EMPLOYER_LABELS, GRADE_LABELS, HOURS_LABELS, ROLE_LABELS } from './data/vocab.js';
 import { S, isFocused, isPhone, isStacked, isTowns, job, model } from './state.js';
-import { filtersHTML, headHTML, listHTML, navHTML, suggestHTML, wordmarkHTML } from './ui/browse.js';
+import { filtersHTML, headHTML, listHTML, syncSuggest, wordmarkHTML } from './ui/browse.js';
+import { accountButtonId, headerHTML, signInLinkId } from './ui/header.js';
 import * as mapView from './ui/map.js';
 import { leftOut, mapOverHTML } from './ui/mapOver.js';
 import * as accountPanel from './ui/accountPanel.js';
 import * as applied from './ui/applied.js';
 import * as apply from './ui/apply.js';
+import * as sent from './ui/sent.js';
 import * as botCheck from './ui/botCheck.js';
 import { officeLeft, officePane, officeSheet, officeStep } from './ui/office.js';
 import * as post from './ui/post.js';
 import * as posted from './ui/posted.js';
-import { missingHTML, roleBodyHTML, roleHTML } from './ui/role.js';
+import { applyHeld, fillDetail, goneHTML, missingHTML, roleHTML, share as shareRole } from './ui/role.js';
 import * as signIn from './ui/signIn.js';
 
 const root = document.getElementById('js');
@@ -41,6 +45,7 @@ const mapEl = document.getElementById('js-map');
 const mapOverEl = document.getElementById('js-mapover');
 const sheetEl = document.getElementById('js-sheet');
 const layerEl = document.getElementById('js-layer');
+const mapWrapEl = document.getElementById('js-mapwrap');
 
 let depth = 0;
 let mapFrameKey = null;
@@ -59,9 +64,24 @@ export function mapVisible() {
   return root.getAttribute('data-sheet') !== '1' || roleBeside();
 }
 
+/* A phone's sheet of a pressed mark shows whole rows, up to two fifths of the map, and scrolls the rest. */
+function fitSheet() {
+  const rows = mapOverEl.querySelector('.js-mapcard__rows');
+  if (!rows || !isPhone() || !mapEl.clientHeight) return;
+  const budget = mapEl.clientHeight * 0.4 - (rows.closest('.js-mapcard').offsetHeight - rows.offsetHeight);
+  let fit = 0;
+  for (const row of rows.children) {
+    const height = row.getBoundingClientRect().height;
+    if (fit && fit + height > budget) break;
+    fit += height;
+  }
+  rows.style.maxHeight = fit + 'px';
+}
+
 function renderMap() {
   const m = model();
   mapOverEl.innerHTML = mapOverHTML(m);
+  fitSheet();
   const foot = mapOverEl.querySelector('.js-mapfoot');
   const out = mapOverEl.querySelector('.js-mapout');
   const current = mapOverEl.querySelector('.js-row.is-current');
@@ -81,9 +101,9 @@ function renderMap() {
   const left = beside && !isStacked() ? sheetEl.offsetWidth : 0;
   const under = beside && isStacked() ? sheetEl.offsetHeight : 0;
   mapView.ensure(mapEl, {
-    onPlace: (id) => { events.mapFocused('place', mapView.level()); setWhere(wherePlace(id)); },
-    onTown: (key) => { events.mapFocused('town', mapView.level()); setWhere(whereTown(key)); },
-    onTowns: (keys) => { events.mapFocused('towns', mapView.level()); setWhere(whereTowns(keys)); },
+    onPlace: (id) => { events.mapFocused('place', mapView.level()); setWhere(wherePlace(id), false, true); },
+    onTown: (key) => { events.mapFocused('town', mapView.level()); setWhere(whereTown(key), false, true); },
+    onTowns: (keys) => { events.mapFocused('towns', mapView.level()); setWhere(whereTowns(keys), false, true); },
     onPin: (id) => { openRole(id, 'map'); },
   });
   mapView.render({
@@ -110,8 +130,11 @@ function renderMap() {
   revealPin = false;
 }
 
+/* A role applied for that has left the board is shown from the application's own copy, beside that list. */
+const keptOpen = (id) => S.screen === 'applied' && (account.status !== 'ready' || !!applied.gone(id));
+
 function normalize() {
-  if (S.selectedId && !job(S.selectedId)) S.selectedId = null;
+  if (S.selectedId && !job(S.selectedId) && !keptOpen(S.selectedId)) S.selectedId = null;
   if (!S.selectedId) S.open = false;
   if (S.screen === 'apply' && !job(S.applyId)) S.screen = 'browse';
   if (S.screen === 'post' && !S.post) post.arrive(S.postEditId);
@@ -119,11 +142,18 @@ function normalize() {
 
 /** @returns {{key:string|null, html:string, kind:string, sync?:(el:HTMLElement)=>void}|null} */
 function sheetContent() {
-  if (S.screen !== 'browse' && S.screen !== 'applied') return { ...officeSheet(), kind: S.screen };
+  if (S.screen !== 'browse' && S.screen !== 'applied') {
+    const own = officeSheet();
+    return own ? { ...own, kind: S.screen } : null;
+  }
   // A role opened from the list of roles applied for is the same panel, with the map beside it.
   const own = S.screen === 'applied' ? officeSheet() : null;
   if (own) return { ...own, kind: S.screen };
   if (S.missingId && S.screen === 'browse') return { key: null, html: missingHTML(), kind: 'missing' };
+  if (S.open && S.selectedId && !job(S.selectedId)) {
+    const gone = S.screen === 'applied' ? applied.gone(S.selectedId) : null;
+    return gone ? { key: null, html: goneHTML(gone), kind: 'role' } : null;
+  }
   if (S.open && S.selectedId) return { key: null, html: roleHTML(job(S.selectedId)), kind: 'role' };
   if (S.screen === 'applied') return null;
   /* A role the API printed stays in the sheet until the board has been read. */
@@ -132,12 +162,23 @@ function sheetContent() {
 
 export const stepFor = officeStep;
 
+function postTitle() {
+  const now = post.step();
+  if (now === 'published') return 'Published';
+  if (now === 'signin') return post.isEdit() ? 'Edit the role' : 'Sign in to post a role';
+  const at = STEPS.findIndex(([id]) => id === now);
+  if (at === -1) return post.isEdit() ? 'Edit the role' : 'Post a role';
+  return post.isEdit() ? 'Edit the role: ' + STEPS[at][1] : STEPS[at][1] + ', step ' + (at + 1) + ' of ' + STEPS.length;
+}
+
 function titleFor() {
   const open = job(S.screen === 'apply' ? S.applyId : S.open ? S.selectedId : null);
   const place = S.where.kind === 'nation' ? 'the United States' : S.where.label.replace(/^Near /, 'near ');
-  if (S.screen === 'post') return (post.isEdit() ? 'Edit the role' : 'Post a role') + ' | Steeple';
+  if (S.screen === 'post') return postTitle() + ' | Steeple';
   if (S.screen === 'posted') return 'Roles you posted | Steeple';
   if (S.screen === 'applied') return 'Roles you applied for | Steeple';
+  if (S.screen === 'apply' && open) return (apply.step() === 'sent' ? 'Application sent' : 'Apply: ' + open.title + ' at ' + open.employer) + ' | Steeple';
+  if (S.missingId && S.screen === 'browse') return 'Role no longer listed | Steeple';
   return open ? open.title + ' at ' + open.employer + ' | Steeple' : 'Steeple: ministry roles in ' + place;
 }
 
@@ -156,8 +197,9 @@ function focusHeld() {
     own = (region ? '#' + region.id + ' ' : '') + IDENTITY.filter((name) => el.hasAttribute(name))
       .map((name) => '[' + name + '="' + CSS.escape(el.getAttribute(name)) + '"]').join('');
   }
-  const opener = el.closest('.js-send') ? '#js-send' : el.closest('#js-filters') ? '#js-filters-open'
-    : el.closest('.js-where') ? '#js-where' : el.closest('#js-dialog') ? '#js-delete-account' : null;
+  const opener = el.closest('#js-filters') ? '#js-filters-open'
+    : el.closest('.js-where') ? '#js-where' : el.closest('#js-dialog, .js-acct') ? '#' + accountButtonId()
+      : el.closest('#js-signpop') ? '#' + signInLinkId() : null;
   // A field written out again under the person typing keeps their place in it.
   const typing = (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && typeof el.selectionStart === 'number';
   return { own, opener, caret: typing ? [el.selectionStart, el.selectionEnd] : null };
@@ -167,6 +209,35 @@ function focusOn(selector) {
   const el = selector ? root.querySelector(selector) : null;
   if (el && !el.disabled) el.focus({ preventScroll: true });
   return !!el;
+}
+
+/* After a screen changes, the keyboard goes to its heading or its first field,
+   unless the screen has already put it somewhere, or the press that changed
+   it is still there to hold it. */
+const shownAs = () => [S.screen, stepFor(), S.open ? S.selectedId : '', S.missingId || '', S.where.id].join('|');
+let shown = null;
+let armed = false;
+
+function landings() {
+  if (S.screen === 'browse') return S.open ? ['#js-back'] : S.missingId ? ['#js-sheet h1'] : ['#js-count', '#js-where'];
+  if (S.screen === 'apply') return ['#js-sheet [data-land]', '#js-sheet h1'];
+  if (S.screen === 'post') return ['#js-sheet h1', '#js-head h1'];
+  return ['#js-head h1', '#js-sheet h1'];
+}
+
+const seen = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert]');
+
+function land(force) {
+  const at = document.activeElement;
+  if (!force && at && at !== document.body && root.contains(at) && seen(at)) return;
+  const browsing = S.screen === 'browse' && !S.open && !S.missingId;
+  for (const selector of force && browsing ? ['#js-where'] : landings()) {
+    const el = [...root.querySelectorAll(selector)].find(seen);
+    if (!el) continue;
+    if (!el.matches('a[href], button, input, select, textarea, [tabindex]')) el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    return;
+  }
 }
 
 function focusRestore(held) {
@@ -185,7 +256,7 @@ function fill(el, part, pane) {
   if (!key || el.getAttribute('data-key') !== key) {
     el.innerHTML = !part ? '' : pane ? '<div class="js-pane">' + part.html + '</div>' : part.html;
     if (key) el.setAttribute('data-key', key); else el.removeAttribute('data-key');
-    const slot = el.querySelector('#js-signin-slot');
+    const slot = el.querySelector('#js-signin-slot, #js-signpop-slot');
     if (slot) signIn.mount(slot);
     const check = el.querySelector('#js-botcheck-slot');
     if (check) botCheck.mount(check);
@@ -193,9 +264,18 @@ function fill(el, part, pane) {
   if (part && part.sync) part.sync(el);
 }
 
+/* The owner's own role counts its applications from a read made since it was opened, as "Roles you posted" does. */
+let counting = null;
+function countOwn() {
+  const id = S.open && S.selectedId && ownRole(S.selectedId) ? S.selectedId : null;
+  if (id && id !== counting) recount();
+  counting = id;
+}
+
 function render(opts) {
   opts = opts || {};
   normalize();
+  countOwn();
   const held = focusHeld();
   const keepList = listEl.scrollTop;
   const keepSheet = sheetEl.scrollTop;
@@ -204,6 +284,7 @@ function render(opts) {
   const keepFiltersBody = filtersEl ? filtersEl.querySelector('.js-filters__body').scrollTop : 0;
 
   posted.tidy();
+  sent.tidy();
   const sheet = sheetContent();
   const browsing = S.screen === 'browse' || S.screen === 'apply';
   root.setAttribute('data-screen', S.screen);
@@ -214,10 +295,9 @@ function render(opts) {
   root.setAttribute('data-kind', sheet ? sheet.kind : S.screen);
   root.setAttribute('data-board', board.status);
   root.setAttribute('data-account', signIn.state());
+  root.toggleAttribute('data-hold', applyHeld());
 
-  topEl.innerHTML = wordmarkHTML() + '<nav class="js-nav" aria-label="Steeple">' + navHTML('js-top') + '</nav>';
-  brandEl.innerHTML = wordmarkHTML();
-  navEl.innerHTML = navHTML('js-nav');
+  drawHeader();
 
   let m = null;
   if (browsing) {
@@ -235,11 +315,15 @@ function render(opts) {
 
   const filtersOn = S.filtersOpen && S.screen === 'browse';
   const dialog = accountPanel.dialogLayer();
-  const over = filtersOn ? { html: filtersHTML(m) } : dialog || posted.viewerLayer();
+  const signing = !dialog && !filtersOn ? accountPanel.signInLayer() : null;
+  const over = filtersOn ? { html: filtersHTML(m) } : dialog || signing || posted.viewerLayer();
   fill(layerEl, over);
-  root.setAttribute('data-layer', filtersOn ? 'filters' : dialog ? 'dialog' : over ? 'viewer' : '');
-  // Behind the dialog nothing takes a press or the keyboard.
-  for (const part of [topEl, headEl.parentNode, sheetEl.parentNode]) part.inert = !!dialog;
+  root.setAttribute('data-layer', filtersOn ? 'filters' : dialog ? 'dialog' : signing ? 'signin' : over ? 'viewer' : '');
+  // Behind a dialog, the sign-in panel or Filters nothing takes a press or the keyboard.
+  for (const part of [topEl, headEl.parentNode, sheetEl.parentNode]) part.inert = !!dialog || !!signing || filtersOn;
+  // The panel left the screen with the header's sign-in; the screen's own place for it takes it back.
+  const home = document.getElementById('js-signin') ? null : root.querySelector('#js-signin-slot');
+  if (home) signIn.mount(home);
 
   document.title = titleFor();
   roleDocument.syncHead();
@@ -258,19 +342,32 @@ function render(opts) {
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     }
+    fitSuggest();
   }
 
   if (opts.refit) fitPending = true;
+  // A map the screen covers keeps its marks and zoom buttons out of the keyboard's way.
+  mapWrapEl.inert = !mapVisible();
   if (mapVisible()) renderMap();
-  updateStick();
+  updateHead();
   focusRestore(held);
   postedUi.settle();
+  noteBoard();
+  const now = shownAs();
+  if (armed && shown !== null && now !== shown) queueMicrotask(land);
+  shown = now;
 }
 
-function updateStick() {
-  const stick = sheetEl.querySelector('.js-stick');
-  const inline = document.getElementById('js-apply');
-  if (stick) stick.classList.toggle('is-shown', !!inline && inline.getBoundingClientRect().bottom < 0);
+function drawHeader() {
+  topEl.innerHTML = wordmarkHTML() + '<nav class="js-nav" aria-label="Steeple">' + headerHTML('js-top') + '</nav>';
+  brandEl.innerHTML = wordmarkHTML();
+  navEl.innerHTML = headerHTML('js-nav');
+}
+
+/* The role's head stays at the top of the panel; a line under it once text has gone beneath. */
+function updateHead() {
+  const head = sheetEl.querySelector('.js-role__top');
+  if (head) head.classList.toggle('is-under', sheetEl.scrollTop > 0);
 }
 
 /* The text of an open role, written in when GET /jobs/{slug} answers. Only
@@ -285,7 +382,7 @@ function fillRole(id) {
     const body = document.getElementById('js-role-body');
     const open = sheetEl.querySelector('.js-role');
     if (!body || !open || open.getAttribute('data-role') !== id) return;
-    if (full === null) render(); else body.innerHTML = roleBodyHTML(job(id));
+    if (full === null) render(); else fillDetail(sheetEl, job(id));
   });
 }
 
@@ -321,6 +418,7 @@ function fromAddress() {
   };
   if (S.filters.employer.indexOf('school') === -1) S.filters.grades = [];
   S.view = a.view;
+  S.mapSheet = !!window.history.state?.sheet;
   S.selectedId = a.selected && job(a.selected) ? a.selected : null;
   S.open = false;
   S.missingId = null;
@@ -358,8 +456,9 @@ function saveScroll() {
 }
 
 function closeTransient() {
-  S.filtersOpen = false; S.whereOpen = false; S.sendOpen = false; S.sendSaid = null;
+  S.filtersOpen = false; S.whereOpen = false;
   S.whereBusy = null; S.whereMiss = null; S.dialog = null;
+  S.accountOpen = false; S.signInOpen = false;
 }
 
 /* push: a new place to come back from. replace: the same place, changed. */
@@ -381,7 +480,7 @@ window.addEventListener('popstate', (event) => {
   const st = event.state || {};
   depth = st.n || 0;
   const was = S.where.id + '|' + (S.where.around || '');
-  const seen = S.open && S.screen === 'browse' ? S.selectedId : null;
+  const seen = S.open && S.screen === 'browse' ? S.selectedId : S.screen === 'apply' ? S.applyId : null;
   closeTransient();
   postedUi.closeViewer();
   fromAddress();
@@ -442,6 +541,17 @@ function showAnchor(el) {
   scrollListBy(el.getBoundingClientRect().top - (isPhone() ? headEl.getBoundingClientRect().bottom : listEl.getBoundingClientRect().top));
 }
 
+/* Where the board's list was left. The way back to an unchanged board returns to it. */
+let boardLeft = null;
+const boardKey = () => [S.where.id, S.where.around || '', JSON.stringify(S.filters), S.view].join('|');
+const boardShown = () => (S.screen === 'browse' || (S.screen === 'apply' && !isPhone()))
+  && (!isPhone() || (!S.open && !S.missingId && S.view === 'list'));
+
+function noteBoard() {
+  if (board.status !== 'ready' || !boardShown()) return;
+  boardLeft = { key: boardKey(), listY: listEl.scrollTop, winY: window.scrollY };
+}
+
 /* ── actions ────────────────────────────────────────────────────────── */
 
 function openRole(id, from) {
@@ -458,6 +568,7 @@ function openRole(id, from) {
   commit(replacing ? 'replace' : 'push', { sheetTop: true }, replacing ? null : { opened: true });
   focusOn('#js-back');
   if (isPhone()) window.scrollTo(0, 0);
+  if (!job(id)) return;
   events.roleViewed(id, from || 'list');
   fillRole(id);
 }
@@ -489,13 +600,14 @@ function setView(next) {
   events.viewSwitched(next);
 }
 
-function setWhere(where, searched) {
+function setWhere(where, searched, pressed) {
   closeTransient();
   S.where = where;
+  S.mapSheet = !!pressed;
   S.open = false;
   S.missingId = null;
   S.screen = 'browse';
-  commit('push', { listTop: true, refit: !!searched });
+  commit('push', { listTop: true, refit: !!searched }, pressed ? { sheet: true } : null);
   if (isPhone() && S.view === 'list') window.scrollTo(0, 0);
   if (S.selectedId) showRow(S.selectedId);
 }
@@ -540,6 +652,7 @@ function settleApplied() {
 const page = {
   render,
   commit,
+  closeTransient,
   sheet: sheetEl,
   list: listEl,
   copy: copyText,
@@ -559,7 +672,7 @@ const page = {
   },
   toPosted(id, said) {
     const within = S.screen === 'posted';
-    const instead = S.screen === 'post' || (within && !isPhone());
+    const instead = (S.screen === 'post' && post.step() !== 'published') || (within && !isPhone());
     closeTransient();
     if (said) posted.say(id, said);
     S.screen = 'posted'; S.open = false; S.missingId = null; S.postedJobId = id; S.postedApplicationId = null; S.postEditId = null;
@@ -577,6 +690,7 @@ const page = {
 
 const accountUi = accountPanel.install(page);
 const applyUi = apply.install(page);
+const sentUi = sent.install(page);
 const postUi = post.install(page);
 const postedUi = posted.install(page);
 
@@ -584,14 +698,28 @@ function copyText(text) {
   try { if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {}); } catch { /* no clipboard here */ }
 }
 
-function showMenu() {
-  const menu = document.getElementById('js-send-menu');
-  if (menu) menu.scrollIntoView({ block: 'nearest' });
+function redrawSuggestions() {
+  const box = document.querySelector('.js-where.is-open');
+  if (box) syncSuggest(box);
+  fitSuggest();
 }
 
-function redrawSuggestions() {
+/* On a phone the offers ride in the pinned head, so they end above the keyboard and scroll themselves. */
+function fitSuggest() {
   const list = document.getElementById('js-suggest');
-  if (list) list.innerHTML = suggestHTML();
+  if (!list) return;
+  const view = window.visualViewport;
+  const bottom = view ? view.offsetTop + view.height : window.innerHeight;
+  list.style.maxHeight = Math.max(88, Math.floor(bottom - list.getBoundingClientRect().top - 8)) + 'px';
+}
+
+function showSuggestion() {
+  const list = document.getElementById('js-suggest');
+  const row = document.getElementById('js-suggest-' + S.whereActive);
+  if (!list || !row) return;
+  const pad = parseFloat(getComputedStyle(list).paddingTop) || 0;
+  if (row.offsetTop - pad < list.scrollTop) list.scrollTop = row.offsetTop - pad;
+  else if (row.offsetTop + row.offsetHeight + pad > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight + pad - list.clientHeight;
 }
 
 /* Text the page could not match: ask the API for the town, once, on a press. */
@@ -609,7 +737,14 @@ function lookUp(text) {
     }
     events.whereChanged('near', 'lookup');
     setWhere(whereNearPoint(place), true);
+    leaveWhere();
   });
+}
+
+/* A place chosen is done with, so the box lets go of the focus; Tab goes on from where it was. */
+function leaveWhere() {
+  const el = document.activeElement;
+  if (el && el.closest('.js-where')) el.blur();
 }
 
 function pickSuggestion(item) {
@@ -622,19 +757,25 @@ function pickSuggestion(item) {
     if (isFocused()) setWhere(wherePlace(REGION_ID), true); else render();
     if (isPhone() && S.view !== 'list') setView('list');
     showAnchor(document.getElementById('js-remote'));
+    leaveWhere();
     return;
   }
   events.whereChanged(item.where.kind, 'box');
   setWhere(item.where, true);
+  leaveWhere();
 }
 
 const ACT = {
   home: () => {
+    const there = boardShown();
+    const back = !there && boardLeft && boardLeft.key === boardKey() ? boardLeft : null;
     closeTransient();
     S.screen = 'browse'; S.open = false; S.applyId = null; S.missingId = null;
-    commit('push', { sheetTop: true });
-    window.scrollTo(0, 0);
+    commit('push', { sheetTop: true, listTop: !back && !there });
+    window.scrollTo(0, back && isPhone() ? back.winY : 0);
+    if (back && !isPhone()) listEl.scrollTop = back.listY;
   },
+  skip: () => { land(true); },
   row: (el) => { openRole(el.getAttribute('data-role'), 'list'); },
   close: () => { closeRole(); },
   view: (el) => { setView(el.getAttribute('data-view')); },
@@ -643,6 +784,7 @@ const ACT = {
     if (!j || j.noFixedPlace) return;
     closeTransient();
     S.where = whereNearTown(townKey(j), j.id);
+    S.mapSheet = false;
     S.open = false;
     S.screen = 'browse';
     S.view = 'map';
@@ -654,13 +796,13 @@ const ACT = {
   deselect: () => { S.selectedId = null; commit('replace'); },
   'where-open': () => { S.whereOpen = true; S.whereQuery = ''; S.whereActive = 0; S.whereMiss = null; S.filtersOpen = false; render(); },
   'where-pick': (el) => {
-    const item = suggestions(S.whereQuery)[Number(el.getAttribute('data-i'))];
+    const item = suggestions(S.whereQuery, S.filters)[Number(el.getAttribute('data-i'))];
     if (item) pickSuggestion(item);
   },
   'where-id': (el) => {
     const where = whereById(el.getAttribute('data-id'));
     events.whereChanged(where.kind, 'list');
-    setWhere(where);
+    setWhere(where, false, !!el.closest('.js-mapcard'));
   },
   'where-out': () => {
     const parent = parentOf(S.where);
@@ -712,8 +854,8 @@ const ACT = {
     closeTransient();
     S.screen = 'apply';
     S.applyId = S.selectedId;
-    S.apply = null;
-    commit('push', { sheetTop: true });
+    // "Browse roles" on "Application sent" goes back past the role to the board it was opened from.
+    commit('push', { sheetTop: true }, { boardBack: window.history.state?.opened ? 2 : 0 });
     window.scrollTo(0, 0);
     applyUi.settle();
   },
@@ -736,37 +878,25 @@ const ACT = {
     post.begin();
     goScreen('post', null, { post: post.step() });
   },
-  'sign-out': () => { session.signOut(); },
   'account-reload': () => { void loadAccount(); },
   ...accountUi.actions,
   ...applyUi.actions,
+  ...sentUi.actions,
   ...postUi.actions,
   ...postedUi.actions,
-  'send-toggle': () => { S.sendOpen = !S.sendOpen; S.sendSaid = null; render(); showMenu(); },
-  'send-copy': () => {
-    copyText(router.roleAddress(S.selectedId));
-    S.sendSaid = 'copy';
-    render();
-    events.roleShared(S.selectedId, 'copyLink');
-  },
-  'send-email': () => {
-    S.sendSaid = S.sendSaid === 'email' || S.sendSaid === 'email-copied' ? null : 'email';
-    render();
-    showMenu();
-  },
-  'send-draft-copy': () => {
+  share: () => {
     const j = job(S.selectedId);
-    copyText(j.title + ' at ' + j.employer + '\n' + router.roleAddress(j.id));
-    S.sendSaid = 'email-copied';
-    render();
-    events.roleShared(j.id, 'copyMessage');
+    if (j) shareRole(j, copyText);
   },
-  'send-print': () => {
-    S.sendSaid = 'print';
-    render();
-    events.roleShared(S.selectedId, 'print');
-    /* A driven browser has no one to dismiss the print window. */
-    if (!navigator.webdriver) window.setTimeout(() => { window.print(); }, 60);
+  'apply-done': () => {
+    const back = window.history.state?.boardBack;
+    if (back && depth >= back) { window.history.go(-back); return; }
+    closeTransient();
+    S.screen = 'browse'; S.selectedId = S.applyId; S.open = false; S.applyId = null;
+    commit('replace', { sheetTop: true });
+    window.scrollTo(0, 0);
+    if (S.selectedId) showRow(S.selectedId);
+    if (S.selectedId && rowOf(S.selectedId)) rowOf(S.selectedId).focus({ preventScroll: true });
   },
 };
 
@@ -784,13 +914,27 @@ function listen() {
   });
 
   document.addEventListener('click', (event) => {
+    accountUi.pressed(event.target);
     if (S.whereOpen && !event.target.closest('.js-where')) { S.whereOpen = false; render(); }
-    if (S.sendOpen && !event.target.closest('.js-send')) { S.sendOpen = false; S.sendSaid = null; render(); }
+    // A chip pressed inside Filters has been written out again by the time this runs.
+    if (S.filtersOpen && event.target.isConnected && !event.target.closest('#js-filters, #js-filters-open')) {
+      S.filtersOpen = false;
+      render();
+      focusOn('#js-filters-open');
+    }
   });
+
+  // A suggestion pressed keeps the focus in the Where box, as the posting form's lists do.
+  headEl.addEventListener('mousedown', (event) => {
+    if (event.target.closest('#js-suggest')) event.preventDefault();
+  });
+  for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { armed = true; }, { capture: true });
+  listEl.addEventListener('scroll', noteBoard, { passive: true });
+  window.addEventListener('scroll', noteBoard, { passive: true });
 
   root.addEventListener('input', (event) => {
     if (event.target.id !== 'js-where-input') {
-      if (!applyUi.input(event.target) && !postUi.input(event.target)) postedUi.input(event.target);
+      if (!applyUi.input(event.target) && !sentUi.input(event.target) && !postUi.input(event.target)) postedUi.input(event.target);
       return;
     }
     S.whereQuery = event.target.value;
@@ -802,7 +946,7 @@ function listen() {
 
   root.addEventListener('change', (event) => {
     if (event.target.id !== 'js-tradition') {
-      applyUi.change(event.target);
+      if (!applyUi.change(event.target)) sentUi.change(event.target);
       return;
     }
     S.filters.tradition = event.target.value;
@@ -810,6 +954,7 @@ function listen() {
   });
 
   document.addEventListener('keydown', (event) => {
+    if (accountUi.keydown(event) || sentUi.keydown(event)) return;
     // An open list in the posting form takes its own Escape first.
     if (event.key === 'Escape' && postUi.keydown(event)) return;
     if (event.key === 'Escape') {
@@ -817,7 +962,7 @@ function listen() {
         ACT['dialog-close']();
       } else if (postedUi.closeViewer()) {
         return;
-      } else if (S.whereOpen || S.filtersOpen || S.sendOpen) {
+      } else if (S.whereOpen || S.filtersOpen) {
         closeTransient();
         render();
       } else if (S.open && (S.screen === 'browse' || S.screen === 'applied')) {
@@ -827,7 +972,7 @@ function listen() {
     }
     if (postUi.keydown(event) || postedUi.keydown(event)) return;
     if (event.target.id !== 'js-where-input') return;
-    const items = suggestions(S.whereQuery);
+    const items = suggestions(S.whereQuery, S.filters);
     if (event.key === 'Enter' && items[S.whereActive]) {
       event.preventDefault();
       pickSuggestion(items[S.whereActive]);
@@ -836,10 +981,11 @@ function listen() {
       const step = event.key === 'ArrowDown' ? 1 : -1;
       S.whereActive = Math.max(0, Math.min(items.length - 1, S.whereActive + step));
       redrawSuggestions();
+      showSuggestion();
     }
   });
 
-  window.addEventListener('scroll', updateStick, { passive: true });
+  sheetEl.addEventListener('scroll', updateHead, { passive: true });
 
   let wasPhone = isPhone();
   let wasStacked = isStacked();
@@ -852,16 +998,26 @@ function listen() {
       wasStacked = isStacked();
       revealPin = S.open;
       render();
-    }
+    } else fitSheet();
+    fitSuggest();
   });
+  window.visualViewport?.addEventListener('resize', fitSuggest);
 
   signIn.onState((standing) => {
     root.setAttribute('data-account', standing);
-    if (S.screen !== 'browse') render();
+    root.toggleAttribute('data-hold', applyHeld());
+    if (S.screen !== 'browse' || S.signInOpen) render();
+    else {
+      const held = focusHeld();
+      drawHeader();
+      focusRestore(held);
+    }
+    accountUi.signInChanged(standing);
     applyUi.signedIn();
     postUi.signInChanged();
     settleApplied();
   });
+  onReturningChange(() => root.toggleAttribute('data-hold', applyHeld()));
   // What the role page says, and both lists, follow what the account holds.
   onAccountChange(() => {
     render();
@@ -890,8 +1046,27 @@ async function boot() {
   if (S.open) events.roleViewed(S.selectedId, 'address');
 }
 
+/* The frame index.html and the API's role page share: the header's items come
+   before the list in the keyboard's order, as they are on screen, and the
+   list, the role and the map are the page's main content. */
+function frame() {
+  brandEl.after(navEl);
+  const main = document.createElement('main');
+  main.className = 'js-main';
+  main.id = 'js-main';
+  headEl.parentNode.before(main);
+  main.append(headEl.parentNode, sheetEl.parentNode);
+  const skip = document.createElement('button');
+  skip.type = 'button';
+  skip.className = 'js-skip';
+  skip.setAttribute('data-act', 'skip');
+  skip.textContent = 'Skip to content';
+  root.prepend(skip);
+}
+
 export function start() {
   try { window.history.scrollRestoration = 'manual'; } catch { /* the default still works */ }
+  frame();
   router.resolveGoto();
   depth = (window.history.state && window.history.state.n) || 0;
   listen();

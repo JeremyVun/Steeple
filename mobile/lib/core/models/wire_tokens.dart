@@ -103,6 +103,7 @@ const knownWireTokenSets = <String, List<String>>{
     'superseded',
     'lapsed',
   ],
+  'jobApplicationStatuses': ['new', 'contacted', 'notAFit'],
   'jobEmployerKinds': [
     'church',
     'denomination',
@@ -156,6 +157,7 @@ const knownWireTokenSets = <String, List<String>>{
     'occurrenceRefunded',
     'bookingReceived',
     'jobApplicationReceived',
+    'jobApplicationWithdrawn',
     'bookingReminder',
   ],
   'occurrenceStatuses': ['scheduled', 'occurred', 'noShow', 'cancelled'],

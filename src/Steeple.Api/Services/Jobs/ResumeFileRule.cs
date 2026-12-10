@@ -119,7 +119,11 @@ public static class ResumeFileRule
     /// </summary>
     private static string SafeFileName(string? claimed, string extension)
     {
-        var name = claimed ?? "";
+        // HTML's multipart/form-data encoding sends a name's ", CR and LF as %22, %0D and %0A.
+        var name = (claimed ?? "")
+            .Replace("%22", "\"", StringComparison.OrdinalIgnoreCase)
+            .Replace("%0D", "\r", StringComparison.OrdinalIgnoreCase)
+            .Replace("%0A", "\n", StringComparison.OrdinalIgnoreCase);
         name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
 
         var kept = new StringBuilder(name.Length);

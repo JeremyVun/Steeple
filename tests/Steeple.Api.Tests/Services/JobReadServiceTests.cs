@@ -36,7 +36,7 @@ public class JobReadServiceTests
         Assert.Equal(["items", "totalCount", "areas"], json.EnumerateObject().Select(p => p.Name));
         var item = json.GetProperty("items")[0];
         Assert.Equal(
-            ["slug", "title", "employer", "roleType", "employment", "hoursNote", "place", "isRemote", "pay",
+            ["slug", "title", "employer", "roleType", "employment", "hoursNote", "hoursPerWeek", "place", "isRemote", "pay",
                 "housing", "statementOfFaith", "closingDate", "noClosingDate", "publishedAtUtc"],
             item.EnumerateObject().Select(p => p.Name));
         Assert.Equal(["name", "kind", "tradition"], item.GetProperty("employer").EnumerateObject().Select(p => p.Name));
@@ -126,7 +126,7 @@ public class JobReadServiceTests
         Assert.Equal("Help is available.", Assert.Single(role.Extra).Value);
         var json = JsonSerializer.SerializeToElement(role, Web);
         Assert.Equal(
-            ["slug", "title", "employer", "roleType", "employment", "hoursNote", "place", "isRemote", "pay",
+            ["slug", "title", "employer", "roleType", "employment", "hoursNote", "hoursPerWeek", "place", "isRemote", "pay",
                 "housing", "statementOfFaith", "closingDate", "noClosingDate", "publishedAtUtc", "summary", "extra"],
             json.EnumerateObject().Select(p => p.Name));
         Assert.Equal(
@@ -290,6 +290,7 @@ public class JobReadServiceTests
             RoleType: JobRoleType.Worship,
             Employment: JobEmployment.PartTime,
             HoursNote: "Sundays.",
+            HoursPerWeek: 12,
             Place: new ListedJobPlace("Ashburn", "VA", 39.044, -77.487, "dc-metro"),
             IsRemote: false,
             PayMin: 34m,

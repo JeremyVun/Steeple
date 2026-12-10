@@ -14,11 +14,6 @@ import { phonePane, postLeft, postSheet, step as postStep } from './post.js';
 import { postedLeft, postedSheet } from './posted.js';
 import * as signIn from './signIn.js';
 
-const SIGN_IN_LEAD = {
-  applied: 'Sign in the way you did when you applied.',
-  posted: 'Sign in the way you did when you posted. Applications are kept there.',
-};
-
 /** The two lists that belong to an account. */
 export const needsAccount = (screen) => screen === 'applied' || screen === 'posted';
 
@@ -36,7 +31,7 @@ export function officePane(hasSheet) {
   if (!needsAccount(S.screen)) return hasSheet ? 'right' : 'left';
   if (!signIn.ready()) return 'both';
   if (S.screen === 'applied') return hasSheet ? 'right' : 'left';
-  return account.status === 'ready' && account.jobs.length ? (S.postedJobId ? 'right' : 'left') : 'both';
+  return account.status === 'ready' && (account.jobs.length || S.postedJobId) ? (S.postedJobId ? 'right' : 'left') : 'both';
 }
 
 /** @returns {{head:string, list:string, key?:string, sync?:(el:HTMLElement)=>void}} */
@@ -64,8 +59,8 @@ export function officeSheet() {
   if (standing === 'out') {
     return {
       key: 'signin:' + S.screen,
-      html: '<div class="js-page js-page--top"><h2 class="js-h1">Sign in to see them</h2>'
-        + '<p class="js-lead">' + SIGN_IN_LEAD[S.screen] + '</p><div id="js-signin-slot"></div></div>',
+      html: '<div class="js-page js-page--top js-page--signin"><h1 class="js-h1">'
+        + (S.screen === 'posted' ? 'Roles you posted' : 'Roles you applied for') + '</h1><div id="js-signin-slot"></div></div>',
     };
   }
   return S.screen === 'posted' ? postedSheet() : null;

@@ -10,8 +10,8 @@ export const ROLE_LABELS = [
   ['children', 'Children'],
   ['chaplain', 'Chaplain'],
   ['missions', 'Missions'],
-  ['teacher', 'Teacher'],
-  ['faculty', 'Faculty'],
+  ['teacher', 'K–12 teacher'],
+  ['faculty', 'Seminary and college faculty'],
   ['schoolLeader', 'School leadership'],
   ['administration', 'Administration'],
   ['operations', 'Operations'],
@@ -21,23 +21,23 @@ export const ROLE_LABELS = [
 
 export const EMPLOYER_LABELS = [
   ['church', 'Churches'],
-  ['denomination', 'Denominations'],
+  ['denomination', 'Denominational offices'],
   ['seminaryCollege', 'Seminaries and colleges'],
   ['school', 'Christian schools'],
   ['missionBoard', 'Mission boards'],
-  ['nonprofit', 'Faith-based non-profits'],
+  ['nonprofit', 'Faith-based nonprofits'],
 ];
 
 /* One employer, as the posting form names its kind. */
 export const KIND_LABELS = [
   ['church', 'Church'],
-  ['denomination', 'Denomination'],
+  ['denomination', 'Denominational office'],
   ['seminaryCollege', 'Seminary or college'],
   ['schoolK6', 'Christian school, K–6'],
   ['school712', 'Christian school, 7–12'],
   ['schoolK12', 'Christian school, K–12'],
   ['missionBoard', 'Mission board'],
-  ['nonprofit', 'Faith-based non-profit'],
+  ['nonprofit', 'Faith-based nonprofit'],
 ];
 
 export const SCHOOL_TYPES = ['schoolK6', 'school712', 'schoolK12'];
@@ -88,9 +88,41 @@ export function hoursLabel(job) {
   return labelOf(HOURS_LABELS, job.employment);
 }
 
+export function weeklyHours(hours) {
+  return hours === 1 ? '1 hour a week' : hours + ' hours a week';
+}
+
+/* "Part-time, 20 hours a week"; Full-time never carries hours (RoleText.EmploymentFact). */
+export function employmentFact(job) {
+  const hours = job.hoursPerWeek;
+  return hours != null && job.employment !== 'fullTime'
+    ? hoursLabel(job) + ', ' + weeklyHours(hours)
+    : hoursLabel(job);
+}
+
+/* The employer's note about hours, or null when it only repeats the figure (RoleText.HoursNote). */
+export function hoursNoteBeyond(job) {
+  const note = job.hoursNote;
+  if (!note || !note.trim()) return null;
+  const hours = job.hoursPerWeek;
+  if (hours == null) return note;
+  const figure = new RegExp('(?<!\\d)' + hours + '\\s*(?:hours?|hrs?)\\.?\\s*(?:a|per|each|every|/)\\s*(?:week|wk)\\b', 'gi');
+  return /[\p{L}\p{N}]/u.test(note.replace(figure, '')) ? note : null;
+}
+
 export function esc(text) {
   return String(text == null ? '' : text)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/* "Town, ST", held together across a line break. */
+export function townState(town, state) {
+  return town + ',\u00a0' + state;
+}
+
+/* An email address stays whole on its line, and breaks anywhere only when no line can hold it (styles/app.css). */
+export function addressHTML(address, after) {
+  return '<span class="js-addr">' + esc(address) + (after || '') + '</span>';
 }
 
 export function slug(text) {
@@ -131,15 +163,22 @@ export function payLong(pay) {
   return figure + ' ' + (PERIOD[pay.period] || pay.period);
 }
 
-/* The employer's own sentence about pay is shown only when it says more than
-   the figures do. */
+const PAY_LEAD = /^(?:(?:[$\d.,*:;()\-–—/]+k?|\b(?:salary|range|annual|annually|per|year|hour|hourly|to|the|for|this|position|is|a|an)\b)\s*)+/i;
+
+/* What the employer's own sentence about pay adds to the figures: its words
+   after the figures it opens with, or the whole sentence when figures run
+   through it (RoleText.PayQualifier). */
 export function payQualifier(pay) {
   if (!pay || !pay.text) return null;
   const words = pay.text.toLowerCase()
     .replace(/[$\d.,*:;()\-–—/]+k?/g, ' ')
     .split(/\s+/)
     .filter((w) => w && !/^(salary|range|annual|annually|per|year|hour|hourly|to|the|for|this|position|is|k)$/.test(w));
-  return words.length >= 3 ? pay.text : null;
+  if (words.length < 3) return null;
+  const text = pay.text.trim();
+  const lead = (PAY_LEAD.exec(text) || [''])[0];
+  const rest = text.slice(lead.length);
+  return /\d/.test(lead) && rest && !/\d/.test(rest) ? cap(rest) : text;
 }
 
 /* US order: "December 10, 2026". */

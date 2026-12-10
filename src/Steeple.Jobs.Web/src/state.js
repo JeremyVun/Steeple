@@ -18,6 +18,8 @@ export const S = {
   whereBusy: null,
   whereMiss: null,
   selectedId: null,
+  /** Whether a mark was pressed for the place shown: on a phone its roles are in a sheet over the map. */
+  mapSheet: false,
   open: false,
   /** A role address whose role is not listed. */
   missingId: null,
@@ -35,8 +37,11 @@ export const S = {
   appliedShown: false,
   /** The delete-account dialog: { status: 'ask' | 'busy' | 'failed' | 'done' }. */
   dialog: null,
-  sendOpen: false,
-  sendSaid: null,
+  /** The header's account menu, and the sign-in panel opened from the header. */
+  accountOpen: false,
+  /** What the menu's "Sign out" would discard, while it asks first: 'new' or 'edit' (ui/post.js `unsaved`). */
+  accountAsk: null,
+  signInOpen: false,
 };
 
 const phoneQuery = window.matchMedia('(max-width: 860px)');

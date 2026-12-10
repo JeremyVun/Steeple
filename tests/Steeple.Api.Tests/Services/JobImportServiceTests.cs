@@ -28,6 +28,7 @@ public class JobImportServiceTests
     [InlineData(PageFetchOutcome.Refused, null)]
     [InlineData(PageFetchOutcome.Failed, null)]
     [InlineData(PageFetchOutcome.Fetched, "<html><body>No title.</body></html>")]
+    [InlineData(PageFetchOutcome.Fetched, "<html><head><title>| SBC Virginia</title></head><body><div id=\"app\"></div><script src=\"/app.js\"></script></body></html>")]
     [InlineData(PageFetchOutcome.Fetched, null)]
     public async Task EveryWayOfNotReadingARole_IsTheSameAnswer(PageFetchOutcome outcome, string? html)
     {
@@ -69,6 +70,7 @@ public class JobImportServiceTests
     [Theory]
     [InlineData(PageFetchOutcome.Fetched, Listing, "read")]
     [InlineData(PageFetchOutcome.Fetched, "<p>Nothing</p>", "no_title")]
+    [InlineData(PageFetchOutcome.Fetched, "<title>Organist</title>", "no_title")]
     [InlineData(PageFetchOutcome.Refused, null, "refused")]
     [InlineData(PageFetchOutcome.Failed, null, "failed")]
     public async Task EachAttempt_IsCounted_ByOutcomeAndHostNameOnly(PageFetchOutcome outcome, string? html, string expected)

@@ -330,7 +330,9 @@ public static class ServiceCollectionExtensions
 
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<INotificationRepository, EfNotificationRepository>();
-        services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+        services.AddScoped<NotificationDispatcher>();
+        services.AddScoped<INotificationDispatcher>(sp => sp.GetRequiredService<NotificationDispatcher>());
+        services.AddScoped<IEmailOutbox>(sp => sp.GetRequiredService<NotificationDispatcher>());
         services.AddSingleton<InMemoryNotificationStream>();
         services.AddSingleton<INotificationStream>(provider =>
             provider.GetRequiredService<InMemoryNotificationStream>());

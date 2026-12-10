@@ -31,7 +31,7 @@ function matchPath(pathname) {
   if (path === '/post') return { screen: 'post' };
   if (path === '/applied') return { screen: 'applied' };
   if (path === '/posted') return { screen: 'posted' };
-  m = /^\/posted\/([^/]+)$/.exec(path);
+  m = /^\/posted\/([^/]+)(?:\/applications)?$/.exec(path);
   if (m) return { screen: 'posted', jobId: decodeURIComponent(m[1]) };
   m = /^\/posted\/([^/]+)\/applications\/([^/]+)$/.exec(path);
   if (m) return { screen: 'posted', jobId: decodeURIComponent(m[1]), applicationId: decodeURIComponent(m[2]) };
@@ -97,7 +97,7 @@ export function roleAddress(slug) {
 
 // Emails link to /?goto=<path> (design §9). Only this site's own addresses are
 // followed; anything else is dropped from the address and ignored.
-const GOTO = [/^\/posted(\/[^/?#]+(\/applications\/[^/?#]+)?)?$/, /^\/role\/[^/?#]+$/, /^\/applied$/];
+const GOTO = [/^\/posted(\/[^/?#]+(\/applications(\/[^/?#]+)?)?)?$/, /^\/role\/[^/?#]+$/, /^\/applied$/];
 
 export function resolveGoto() {
   const p = new URLSearchParams(window.location.search);

@@ -8,6 +8,7 @@ public record ImportJobRequest(string? Url, string? TurnstileToken);
 /// filled from it. It holds only parsed fields: no markup and nothing else from the page.
 /// </summary>
 /// <param name="Organization">Its <c>name</c> and <c>website</c> only; the other members are always null.</param>
+/// <param name="HoursPerWeek">One plain weekly figure the page states, never for a full-time role; null for a range or anything unclear.</param>
 /// <param name="Missing">
 /// What the page did not say, for the employer to supply: <c>organization.name</c>,
 /// <c>organization.kind</c>, <c>roleType</c>, <c>employment</c>, <c>place</c>, <c>summary</c>,
@@ -18,6 +19,7 @@ public record JobImportDto(
     JobOrganizationRequest? Organization,
     string? RoleType,
     string? Employment,
+    int? HoursPerWeek,
     bool IsRemote,
     JobPlaceRequest? Place,
     JobPayRequest? Pay,

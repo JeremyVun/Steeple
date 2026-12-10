@@ -104,14 +104,82 @@ public class JobPostingExtractorTests
     }
 
     [Fact]
-    public void PageWhoseStructuredDataIsNotAJobPosting_IsReadFromItsTagsToo()
+    public void PageWhoseStructuredDataIsNotAJobPosting_AndWhoseDescriptionIsOneShortLine_IsNotARole()
     {
-        var role = ReadPage("anglican-diocese-no-structured-data.html");
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "job-pages", "anglican-diocese-no-structured-data.html"));
 
-        Assert.Equal("Music Director — Diocese of the Mid-Atlantic", role.Title);
-        Assert.Equal("All Saints’ Church Woodbridge, VA", role.Summary);
-        Assert.Equal("worship", role.RoleType);
-        Assert.Null(role.Organization);
+        Assert.Null(JobPostingExtractor.Read(html, Now));
+    }
+
+    [Fact]
+    public void JobPostingPage_IsARole_HoweverShortItsDescription()
+    {
+        var role = JobPostingExtractor.Read(
+            Page("""{"@type":"JobPosting","title":"Organist","description":"Lead our choir."}""", "<title>Organist</title>"), Now);
+
+        Assert.Equal(("Organist", "Lead our choir."), (role?.Title, role?.Summary));
+    }
+
+    [Fact]
+    public void PlainPageWithATitleAndParagraphs_IsReadFromItsBody()
+    {
+        const string html = """
+            <!doctype html><html><head><title>Youth Pastor — Grace Church</title></head><body>
+            <nav><ul><li>Home</li><li>Sermons</li><li>Give</li></ul></nav>
+            <h1>Youth Pastor</h1>
+            <p>Grace Church is looking for a youth pastor to lead our students in grades six to twelve.</p>
+            <p>You will teach on Wednesday nights, plan two retreats a year and train volunteer leaders.</p>
+            <p>This is a full-time role with health cover and four weeks of leave.</p>
+            <footer><p>© 2026 Grace Church. All rights reserved. 12 Main Street, Leesburg, Virginia.</p></footer>
+            </body></html>
+            """;
+
+        var role = JobPostingExtractor.Read(html, Now);
+
+        Assert.Equal("Youth Pastor — Grace Church", role?.Title);
+        Assert.Equal(
+            "Youth Pastor\n\n"
+            + "Grace Church is looking for a youth pastor to lead our students in grades six to twelve.\n\n"
+            + "You will teach on Wednesday nights, plan two retreats a year and train volunteer leaders.\n\n"
+            + "This is a full-time role with health cover and four weeks of leave.",
+            role?.Summary);
+        Assert.DoesNotContain("summary", role!.Missing);
+    }
+
+    [Fact]
+    public void PageWhoseMainHoldsTheRole_IsReadFromItsMainOnly()
+    {
+        const string html = """
+            <html><head><title>Organist</title><meta name="description" content="Grace Church, Leesburg."></head><body>
+            <div class="sidebar"><p>Our other ministries reach families across Loudoun County every week of the year.</p></div>
+            <main><p>Play for two services each Sunday and rehearse the choir on Thursday evenings, from January.</p></main>
+            </body></html>
+            """;
+
+        Assert.Equal(
+            "Play for two services each Sunday and rehearse the choir on Thursday evenings, from January.",
+            JobPostingExtractor.Read(html, Now)?.Summary);
+    }
+
+    [Theory]
+    [InlineData("<html><head><title>| SBC Virginia</title></head><body><script src=\"/main.js\"></script><div id=\"root\"></div></body></html>")]
+    [InlineData("<title>Children's Director</title>")]
+    [InlineData("<html><head><title>Organist</title><meta name=\"description\" content=\"Organist at Grace Church.\"></head><body><h1>Organist</h1><noscript>You need to enable JavaScript to run this app, which lists our open roles.</noscript></body></html>")]
+    [InlineData("<html><head><title>Organist</title></head><body><nav><p>Home, About us, Our staff, Sermons, Events, Give online, Contact, Open roles at Grace</p></nav><p>Apply by email.</p></body></html>")]
+    public void PageWithATitleButNoDescription_IsNotARole(string html)
+    {
+        Assert.Null(JobPostingExtractor.Read(html, Now));
+    }
+
+    [Fact]
+    public void ADescriptionOfEightyCharacters_IsEnough_AndSeventyNineIsNot()
+    {
+        static string PageSaying(string prose) => $"<html><head><title>Organist</title></head><body><p>{prose}</p></body></html>";
+        var eighty = "Play the organ for two services each Sunday and rehearse the choir on Thursdays.";
+
+        Assert.Equal(80, eighty.Length);
+        Assert.Equal(eighty, JobPostingExtractor.Read(PageSaying(eighty), Now)?.Summary);
+        Assert.Null(JobPostingExtractor.Read(PageSaying(eighty[..79]), Now));
     }
 
     [Theory]
@@ -121,7 +189,6 @@ public class JobPostingExtractorTests
     [InlineData("vaumc-address-in-words.html")]
     [InlineData("regent-no-location.html")]
     [InlineData("crcna-no-structured-data.html")]
-    [InlineData("anglican-diocese-no-structured-data.html")]
     public void WhatIsRead_IsPlainText_ThatThePostingFormAccepts(string file)
     {
         var role = ReadPage(file);
@@ -139,6 +206,7 @@ public class JobPostingExtractorTests
                 role.RoleType ?? "other",
                 role.Employment ?? "fullTime",
                 HoursNote: null,
+                role.HoursPerWeek,
                 role.IsRemote,
                 role.Place ?? new JobPlaceRequest("Leesburg", "VA"),
                 role.Pay,
@@ -186,9 +254,11 @@ public class JobPostingExtractorTests
     [Fact]
     public void StructuredDataThatIsNotJson_IsPassedOver()
     {
-        var role = JobPostingExtractor.Read(Page("{ this is not json", "<title>Sexton</title>"), Now);
+        const string description = "Open and lock the building, set out the hall for events and keep the grounds tidy.";
+        var role = JobPostingExtractor.Read(
+            Page("{ this is not json", $"<title>Sexton</title><meta name=\"description\" content=\"{description}\">"), Now);
 
-        Assert.Equal("Sexton", role?.Title);
+        Assert.Equal(("Sexton", description), (role?.Title, role?.Summary));
     }
 
     [Theory]
@@ -394,7 +464,7 @@ public class JobPostingExtractorTests
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(role with { SourceUrl = "https://x.example/role" }, JsonSerializerOptions.Web));
 
         Assert.Equal(
-            ["title", "organization", "roleType", "employment", "isRemote", "place", "pay", "closingDate", "summary",
+            ["title", "organization", "roleType", "employment", "hoursPerWeek", "isRemote", "place", "pay", "closingDate", "summary",
                 "sourceUrl", "missing"],
             json.RootElement.EnumerateObject().Select(property => property.Name));
         Assert.Equal(
@@ -418,4 +488,39 @@ public class JobPostingExtractorTests
         Assert.NotNull(role);
         return role;
     }
+
+    [Theory]
+    [InlineData("This role is 20 hours a week, Sundays included.", 20)]
+    [InlineData("25 hrs/week", 25)]
+    [InlineData("About the role: 20 hours per week. We meet weekly.", 20)]
+    [InlineData("One evening, 1 hour a week.", 1)]
+    [InlineData("20 hours a week. Yes, 20 hours per week.", 20)]
+    [InlineData("20-25 hours a week", null)]
+    [InlineData("20 to 25 hours per week", null)]
+    [InlineData("up to 20 hours a week", null)]
+    [InlineData("about 15 hours a week", null)]
+    [InlineData("20+ hours per week", null)]
+    [InlineData("20 hours a week in term, 10 hours a week in summer", null)]
+    [InlineData("1.5 hours a week", null)]
+    [InlineData("90 hours a week", null)]
+    [InlineData("Full-time, with Sundays.", null)]
+    [InlineData(null, null)]
+    public void HoursPerWeek_IsReadOnlyFromOnePlainFigure(string? text, int? expected) =>
+        Assert.Equal(expected, JobPostingExtractor.ReadHoursPerWeek(text));
+
+    [Fact]
+    public void HoursPerWeek_ComesFromWorkHours_AndNeverForAFullTimeRole()
+    {
+        static string Page(string employment) =>
+            $$"""
+            <script type="application/ld+json">
+            { "@type": "JobPosting", "title": "Organist", "employmentType": "{{employment}}",
+              "workHours": "12 hours per week", "description": "Play for services, about 15 hours a week in Advent." }
+            </script>
+            """;
+
+        Assert.Equal(12, JobPostingExtractor.Read(Page("PART_TIME"), Now)!.HoursPerWeek);
+        Assert.Null(JobPostingExtractor.Read(Page("FULL_TIME"), Now)!.HoursPerWeek);
+    }
+
 }

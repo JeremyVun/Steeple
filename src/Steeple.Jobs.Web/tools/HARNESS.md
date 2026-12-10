@@ -9,9 +9,10 @@ Read this before running or extending anything in `tools/`.
 | `shoot.mjs` | Opens one address in headless Chrome at a named frame size, runs real presses, saves a 2x screenshot and appends one JSON line of measurements to `report.jsonl`. It asserts nothing except that the viewport matches the frame and every step ran. |
 | `compare.mjs` | Reads a `report.jsonl` and prints, for each shot that used `keep:`, whether the map's zoom, centre, marks and mark positions changed between probes. A reading aid, not a test. |
 | `browse-test.mjs` | The browsing suite: the owner's rulings in design §9, asserted by real presses. Exits 1 on any failed assertion. See "The browsing suite" below. |
-| `apply-test.mjs` | The applying suite: Apply through sign-in to "Application sent", "Roles you applied for", a role of one's own, sign out and delete account. See "The apply and post suites" below. |
-| `post-test.mjs` | The posting suite. `desktop`, `phone` and `narrow` walk the steps with a blank role, then a second role and an edit. `import` reads a link, from a canned answer. `combo` covers the searchable lists, `measure` checks that steps fit at 390×844 and counts presses. `mail` and `states` cover "Roles you posted", applications, the résumé and the emailed link. On a phone the pinned Next hides while a box has focus, so the suite's `next()` blurs first. |
+| `apply-test.mjs` | The applying suite: Apply through sign-in to "Application sent", "Roles you applied for", a role of one's own, the account menu, sign out and delete account. See "The apply and post suites" below. |
+| `post-test.mjs` | The posting suite. `desktop`, `phone` and `narrow` walk the steps with a blank role, then a second role and an edit. `import` covers the link button ("Posted elsewhere? Fill in this form from a link"), from canned answers. `combo` covers the searchable lists, `measure` checks that steps fit at 390×844 and counts presses. `startWipes` and `stale` are the audit's two probes, moved in. `mail` and `states` cover "Roles you posted", applications, the résumé and the emailed link; `back` its "Browse roles". `expiry`, `reloadEdit`, `replay`, `twoTabs`, `truncate`, `expiredEdit` and `editDrops` guard the audit's seven data-loss defects on the employer's side; `editOther` and `reviewEdit` guard edits of several roles and Review while editing. Phase 19d-P's groups follow the audits' and playtests' numbers: `typing`, `keyboardUp`, `guess`, `closeOnce`, `oneApplication` (19e-P), `longName`, `editSignedOut`, `reviewTop`, `reloadStep` and `keys` (a posting by keyboard alone); `orgStale`, `orgName`, `closeRace`, `saveRace`, `publishedReload` and `notHere` are the second correctness audit's probes C1, C2, C6, C7, C9 and C10, moved in; `replayClosed` and `closingDay` settle its two suspicions. Phase 19g-P's are `inbox`, `marks`, `gone` and `hours` (design §17.15). On a phone the pinned Next hides only while the keyboard is up; the suite's `next()` still blurs first, as a person puts the keyboard away. |
 | `suite.mjs` | What those two share: starting the servers, requests to the API, people, fixtures, `Group` and `Screen`. A new suite for an account screen starts from it. |
+| `botcheck-test.mjs` | The bot check (Turnstile) switched on, against the dev server or the image: `pages` (every page that loads the widget, content policy, console, layout, focus), `stories` (an employer imports, publishes and reads; a seeker applies; real widget tokens), `failing` and `spent` (refused twice under a test secret, then through), `field` (a field refused after the check), `blocked` (the always-blocking site key). See "The bot check" below. |
 | `driver.mjs` | What the tools share: finding Puppeteer, the four frame sizes, the expected 401, and `blockExternalProtocols`. Every new driver takes these from here. |
 
 Puppeteer is loaded from `../Steeple.Web.v2/node_modules`; this project does not carry its
@@ -61,23 +62,30 @@ that has roles in several areas, a town with two or more roles, and remote roles
 | Group | What it asserts | Time |
 |---|---|---|
 | `fold` | Behaviour 1: role rows wholly above the fold at 1440x900, 390x844, 360x740 | 2s |
+| `column` | Design §17.13 at 1280×800, 1440×900 and 1920×1080: with a role open, the list, the role and the map 384/606/289, 432/660/347 and 460/660/799 (printed as notes); every row whose title and pay share a line on a 390px phone shares it (on a 360px phone at 1280); "Virginia, DC and Maryland" on one line in the Where box; the longest area's name, its count and "Filters" inside the column in at most two lines each; from 1024 to 1440 wide in steps of 8, for the region, the longest-named area and a town in it, the count's "of {n} in {place}" never broken inside while it fits on a line of its own, and inside the column (phase 19g) | 22s |
 | `still` | Behaviour 2: map centre, zoom and marks unchanged by a row, a mark, a band, a filter, Close, Back, a card and the List/Map switch, on desktop and both phones | 20s |
-| `role` | Behaviour 3: every placed role opened from its row at 1440 and 1024; list at the left, role beside it, pin in view and uncovered, no other count under the pin or its name, the map moved only on the axis and distance needed; a printed role is the role alone | 25s |
+| `role` | Behaviour 3: every placed role opened from its row at 1440 and 1024; list at the left, role beside it (at 1440 the list 432, the panel 660, the map 347 and the text column at least 540), pin in view and uncovered, no other count under the pin or its name, the map moved only on the axis and distance needed; a printed role is the role alone | 25s |
 | `back` | Behaviour 4: Back restores place, filters, list or map and scroll, from the list and from the map | 17s |
 | `switch` | Behaviour 5: the selected role survives List to Map and back, both ways | 8s |
 | `empty` | Behaviour 9: the board with no roles, every frame | 4s |
-| `filters` | Each kind of filter narrows, count agrees with rows, "Christian schools" and its grades, "Interim pastor", removing restores, no chip cut by its panel | 40s |
-| `where` | The Where box: an area, a town with roles, a state, a seminary, "Remote", the ways back out, a town looked up, a town not found, the hint read whole | 30s |
+| `filters` | Each kind of filter narrows, count agrees with rows, "Christian schools" and its grades, "Interim pastor", removing restores, no chip cut by its panel; on a phone a fade above the pinned foot at least a chip tall, and nothing faded scrolled to the end (design §17.13); under the pinned head nothing at the top, and where the head's rule cuts a chip no pixel of it in the 8px under the rule (screenshot decoded on a canvas, phase 19g); the renamed kinds ("K–12 teacher", "Seminary and college faculty", "Denominational offices"); "Clear filters" drawn only while a filter is set | 40s |
+| `where` | The Where box: an area, a town with roles, a state, a seminary, "Remote", the ways back out, a town looked up, a town not found, the hint read whole; a town that an area named from it covers offers the area alone; choosing a place takes the focus out of the box; on a phone the open list covers the buttons under the box; at 390×450 and 360×420 (a phone with its keyboard up) and 1024×768, every place reached with Down then Up wholly in view and pressable, the list scrolling itself and not the page (phase 19g) | 38s |
 | `addresses` | Every address in design §9's table loads directly and survives a reload; the two legal pages; `?goto=` leads only to this site's own addresses | 25s |
 | `states` | The board cannot be read, then can; a role's text cannot be read; a listed role that has gone offers no Apply; an address for a role that is not listed | 12s |
-| `header` | Behaviour 6: header items at the same coordinates on every screen | 23s |
-| `responds` | Behaviour 6: every kind of control changes what is on screen when pressed | 60s |
-| `keys` | Tab reaches every control, each shows a focus ring that is not clipped, Enter and Space work, Escape closes and returns the focus | 7s |
-| `signin` | The sign-in panel through the dev form, the agreements step, nothing in browser storage, a reload keeps the session, signing out | 8s |
-| `bundle` | Runs `vite build`, then: no `mailto:`, `tel:`, `sms:`, probe or dev form in `dist/` | 2s |
+| `header` | Behaviour 6 and design §17.1: signed out the wordmark, "Sign in" and "Post a role"; signed in the wordmark, "Post a role" and the account button; each state's items at the same coordinates on every screen, with Filters, the Where box, the sign-in panel or the menu open, except that signed out "Sign in" is not drawn on a screen that is itself the sign-in (U18); the menu inside the viewport; a signed-in reload never shows "Sign in" while the session is restored (the refresh request is held back 1.2 s); no "Post a role" on the post screen | 55s |
+| `responds` | Behaviour 6: every kind of control changes what is on screen when pressed, the header's "Sign in" (pressed on the board; on `/posted` signed out it is not drawn), the panel's Close, the account button and "Sign out" among them; the share button (with `navigator.share` stubbed on phones), and no "Send to someone" menu or list foot | 70s |
+| `handoff` | The API's printed role against the app's panel at 1440×900 and 390×844, for a role that asks applicants to agree with the statement: the back link, title, employer line, Apply, share button, "Show on the map" (phone), facts, the statement's control (closed) and pinned Apply at the same left, top and height, and the same words in the back link, employer line and facts, a town and its state joined by a no-break space, the phone's back link naming "Virginia, DC and Maryland" (the printed page loads with `/app.js` answered empty) | 10s |
+| `rolepage` | Design §17.3: on both phones Apply pinned to the foot from first paint, by row (with the role's text held back 800 ms, and the scroll to the end made once the text is in: scrolling before it arrived was the old flake) and by direct address, with no second Apply in the text and the last line above the bar; "Share" where `navigator.share` exists, and "Copy link", "Link copied", "Copy link" again after 2 s where it does not; on desktop the head (Close, title, employer line, Apply, share button) still in view at the end of the text, its hairline only once text is beneath and no text pixel in the 8px under its rule, and the fade under it 18px (design §17.14; phase 19e's check that the rest of a cut line was all but gone belonged to the 44px fade and went with it); a row's "Town, ST" never split at a line break | 15s |
+| `bandclear` | Design §17.14, at 1440: a row put 2px under its place's pinned heading and reached by Shift+Tab, and one put 10px above the list's top and scrolled into view by a script with `block: 'nearest'`, each lands clear below the heading with its middle pressable | 2s |
+| `keys` | Tab reaches every control, each shows a focus ring that is not clipped, Enter and Space work, Escape closes and returns the focus; the header's sign-in panel and the account menu (arrows, Home, End, Tab, Escape) by keyboard; a place chosen by keyboard puts the focus on the count, which draws no ring, and the next Tab's control draws one (design §17.13). A map mark the map's edge cuts is out of the Tab order (`tabindex="-1"`) and is not counted | 13s |
+| `signin` | "Sign in" opens the panel in place (no new address), its terms line and links, Escape and a press outside close it; a new person signs in with no agreements screen and `GET /me` holds both documents; nothing in browser storage; a reload keeps the session; "Sign out" in the menu; a new person signing in at "Post a role" reaches the first step the same way | 14s |
+| `shell` | Design §17.12 (U3–U6, U10, U15, U18, U22), at 1440 and 390: Tab from the address bar is "Skip to content", the wordmark, "Sign in", "Post a role", the Where box; the skip link drawn only while it has the keyboard, Enter on it putting the keyboard on the Where box; one `<main>` holding the list and the panel, and a main landmark in the accessibility tree; Filters open make the list, Where box and map inert and not the panel, a press outside closes them and gives the keyboard back to "Filters"; the map inert behind posting and not on the board's map; a role opened from its row puts the keyboard on Close; the titles of the board, a role, a role gone, "Sign in to post a role" and each of the five steps; no "Sign in" above a sign-in screen; the Where box's and the note's edges at 3:1 against the field and the page and their placeholders at 4.5:1 (printed as a note) | 20s |
+| `pinsheet` | Design §17.12 (P2) and §17.13, at 390 and 360: a place chosen and then Map shows no sheet, nor does the region's map; an area's mark shows "{n} roles in" the area, its rows and "Close" in a sheet at the map's foot; "Close" puts the place back; zoomed toward the area, a town with several roles shows "{n} roles in {town}, {state}" and its rows, a town with one role its row with no heading; the sheet at most two fifths of the map, no row cut by its edge, and the rows it cannot show scrolled to inside it; the map's centre, zoom and marks unchanged by every press | 10s |
+| `combo` | Design §17.12 (U9, P3), at 1440 and 390: the open Where box is a combobox owning a listbox, its highlighted option the active descendant and the only one selected; the arrows move it; the accessibility tree has the combobox "Where", expanded; with `?h=partTime` the offers' counts change, every offer has a role, a place offered with a count shows that many once chosen, and a town offered with no filter but with no part-time role nearby is not offered | 60–120s |
+| `bundle` | Runs `vite build`, then: no `mailto:`, `tel:`, `sms:`, probe or dev form in `dist/`, but for the one builder of the applicant's reply link in `app.js` (`externalInBuild`, `tools/driver.mjs`) | 2s |
 | `image` | The built image on port 8084: unknown addresses answer 404 with the 404 page, the addresses load through nginx, headers on the account screens, "Continue with Apple" | 40s |
 
-Every screen any group visits is also scanned, after every press, for `mailto:`, `tel:`
+Every screen any group visits is also scanned, after every press (in `suite.mjs` too, past the applicant's reply links, `REPLY_HREF`), for `mailto:`, `tel:`
 and `sms:` (behaviour 8), for controls with no name, and on phone frames for tap targets
 under 44px; each page must close with no console error and no failed request.
 
@@ -92,12 +100,16 @@ What it needs and what it does about it:
 - **The dev server.** If port 5174 does not answer it starts Vite itself and stops it at
   the end. One that is already running is left running. With `STEEPLE_JOBS_BASE` on any
   other port this suite does not start one: run `vite --port <n> --strictPort` yourself.
-- **The image**, for the `image` group only: built and run as `docs/contracts/web-jobs.md`
+- **The image**, for the `image` group only (and the applying suite's `hold` group): built and run as `docs/contracts/web-jobs.md`
   describes, with `VITE_APPLE_CLIENT_ID` set so the Apple button is offered. The group's
   first assertion fails when nothing answers on `STEEPLE_JOBS_IMAGE` (default
   `http://localhost:8084`), so a whole-suite run without the image is red. That is meant.
-- **`signin` writes one person**, `browse-suite@example.org`, to the database the first
-  time it runs and reuses it afterwards. Nothing else is written.
+- **`keys` and `responds` sign in as `browse-suite@example.org`**, written to the database
+  the first time and reused. `header` and `signin` make new people (`fresh()`) and delete
+  them at the group's end (`forget()`); a killed run leaves them, with no roles.
+- **The account reads are limited per account** (`Manage`, 30 a minute: `GET /me/jobs`
+  and `GET /me/job-applications` on every load). A group that loads many signed-in pages
+  as one person turns red with 429s; `header` signs in a new person for each frame.
 - **`bundle` rebuilds `dist/`.**
 - Screenshots the suite takes on the way go to `runs/browse-test/`, with a `fail-` name
   when a press could not be made.
@@ -105,13 +117,16 @@ What it needs and what it does about it:
 ## The apply and post suites
 
 ```bash
-npm run test:apply                                   # 6 groups, about 2 minutes
-npm run test:post                                    # 5 groups, about 2.5 minutes
+npm run test:apply                                   # 31 groups, about 13 minutes: run it in three or four --group calls
+npm run test:post                                    # 20 groups, about 7 minutes
 node tools/post-test.mjs --group mail,states         # some groups
 node tools/post-test.mjs --list
 ```
 
-Both run against the dev server only, because sign-in is the dev form. They read
+Both run against the dev server only, because sign-in is the dev form; the one exception is
+the end of apply `hold`, which also needs the built image (`STEEPLE_JOBS_IMAGE`, default
+`http://localhost:8084`, run against the same API) and signs in there by posting the dev
+provider to the image's `/api/v1/auth/sessions` from the page. They read
 `STEEPLE_JOBS_BASE`, `STEEPLE_API_ORIGIN` and `STEEPLE_JOBS_API_START` as the browsing
 suite does, start Vite on the base's port when nothing answers there, and check the API
 before every group. Presses are real (`Screen.press` scrolls the control into view, then
@@ -119,13 +134,75 @@ presses where it is drawn and fails when something else is on top).
 
 | Suite | Group | What it asserts |
 |---|---|---|
-| apply | `desktop`, `phone`, `narrow` | Apply asks for sign-in at the apply address; the form's questions; the statement-of-faith notice only where the role asks; the reply address from the account, editable; a picture named `.pdf` and a file over 5 MB refused beside the résumé with the note kept; send; "Application sent"; the row under "Roles you applied for" with its day; "You applied on" and no second Apply, after a reload too; the apply address of an applied role shows the role; a second application from another tab is refused |
-| apply | `unlisted` | A role that closed after the application is shown from the application's own copy, not as a link |
-| apply | `own` | An employer on its own role is told "This is your role", is not offered Apply, and reaches its applications |
-| apply | `account` | Sign out; the delete-account dialog, Escape, "Keep account", and deleting, checked against the API |
-| post | `desktop`, `phone`, `narrow` | The start; an empty box; a link that cannot be read leads to the blank form with its sentence; a read link opens on the list of what the listing did not say; imported text is shown as text; each question's ways past; editing in place; required fields; a reload keeps the draft; what browser storage holds; the publish step, the statement and its tick; a server refusal beside its field; the request and its `Idempotency-Key`; the published screen, its address and "Copy link"; the role on the board; a second role with no statement step; "Roles you posted"; edit, close, reopen; on phones behaviour 7 |
-| post | `mail` | An application's emailed link, taken from the dev mailbox, through sign-in to the marked application; newest first; "Reply by email" copies; a PDF in a frame from a blob, fetched once with the token; Escape; a Word file as a download link; the blob address revoked on leaving |
-| post | `states` | A role Steeple took down and a role whose date has passed, with the reopen question |
+| apply | `desktop`, `phone`, `narrow` | Signed out: "Sign in to apply", the role, the panel, no sentence. The form: "Your note" and its placeholder, "Résumé", "Choose a file" and "PDF or Word"; for a role that asks (`desktop`, `narrow`) "Statement of faith", the statement as a serif quotation with its rule, the role page's line naming the organization in the small face between it and the tick (§17.14), and the tick "I agree with this statement", unticked, between the résumé and the sentence, and for one that does not (`phone`) no statement and no tick; the sentence naming the reply address on one line, "Use another email for this application" opening "Reply email" in place, Send always enabled; Send with nothing filled in says "Write a note.", "Add your résumé." and, where asked, "To apply, you need to agree with this statement.", focuses the note and sends nothing; Send with everything but the tick says that sentence under the tick, focuses it and sends nothing; signing in at Apply puts the keyboard in the note; the tab titled "Apply: {role} at {organization}" and then "Application sent"; a picture named `.pdf` and a file over 5 MB refused as they are chosen, in the copy deck's words, not kept, not uploaded, the keyboard on "Choose a file", with the note and address kept; the file name in the form's face; "Sending"; `statementVersion` sent only where asked; "Application sent" focused with no ring, its two sentences (the reply address and the account's address the confirmation went to), the note and file name in the `.js-applied` box with no inputs, "Edit" and "Withdraw" under them, one button "Browse roles", storage empty; the confirmation email in the dev mailbox to the account's address, "Application sent: {role} at {organization}", one link to `/role/{slug}`; "Browse roles" to the board with "Applied" at the right of the row's second line under the pay, the employer line whole, the pay where it is signed out; "Browse roles" above the title of "Roles you applied for" (its heading, if focused, with no ring), and the row there with its day and no paragraph; after a reload, "Applied" once the account's reads answer (it waits for the tag: the board is drawn before them); "You applied on", the note as written and the file name: on a phone in the head under the employer line above the facts, on desktop the pinned head with "You applied on" beside "Copy link" and the box leading the text, the head still pinned with its rule and fade scrolled to the end; no second Apply, after a reload too; a reload of the apply address shows "Application sent" again with its sentences and what was sent; a second application from another tab, answered "already applied", shows "Application sent" with what the first sent. No removed sentence (notice, privacy line, "still needed") is drawn |
+| apply | `kept` | Audit defects 1 and 4: "Back to the role" then Apply, and history Back and Forward, keep the note and the file; `sessionStorage` holds `{userId, name, note, replyEmail, statement}` under the role with the account's id; a reload keeps the note and the changed address; sign-out in another tab drops them and the next person sees nothing of the first; a note stamped with another account is dropped |
+| apply | `statement` | Design §17.11 for a role that asks, from an organization with a long name: the label "Statement of faith", and the line under the quotation naming the organization wraps whole (§17.14); the API itself refuses an application with no `statementVersion` (`422 affirmation_required`) and with an old one (`400 invalid_statement`), each with the current version and the deck's sentence; in the app, at 1440 and 390, the tick kept with the note in `sessionStorage`, through "Back to the role" then Apply and a reload; an intercepted `422 affirmation_required` says "To apply, you need to agree with this statement." under the tick, unticks and focuses it; an intercepted `400 invalid_statement` shows the API's sentence in `#js-apply-problem` and keeps note, file and tick; signing out drops the tick with the note |
+| apply | `slowAccount` | Item 7 of phase 19e-S, at 1440 and 390 (360 for the second part): with `GET /me/jobs` and `GET /me/job-applications` held back 3 s, signing in at Apply draws no form until they answer, and then the keyboard is in the note; after a reload with `/auth/refresh` and the applications held back 3 s, the board is drawn without "Applied" and marks the row once they answer |
+| apply | `row` | A role applied for with a long employer name, at 390 and 1440: "Applied" at the right of the second line under the pay, the employer line wrapping onto a further line with no ellipsis; a row not applied for has no tag and its second line under both columns |
+| apply | `lost` | Audit defect 11 and C4: an answer lost after the API stored the application shows "Application sent" and the lists; when the re-read fails too, "Couldn’t reach Steeple. Check your connection and try again." with the form kept, and Send again shows "Application sent" with one application held; one lost before it arrived says the same sentence and keeps the form |
+| apply | `slow` | Audit defect 9: a 4 MB résumé at 1 Mbit/s up (about 34 s) is sent, past the old 30 s limit |
+| apply | `keys` | Audit defect 16: Tab from the note reaches "Choose a file", "Use another email for this application", Send; Enter on an empty Send focuses the note; a file chosen by keyboard; Send by keyboard focuses "Application sent"; a reply address that is the account's own is named once, "…to the same address.", after a reload too |
+| apply | `name` | Audit defect 14: an account named after its email's local part is asked "Your name" first, refused empty, and the name is sent as its own part and read by the employer; a named account has no box and no part. C3: the name typed survives a reload with the note. A reply address that differs from the account's only in case gives "…to the same address." |
+| apply | `board` | It presses a row it has checked is clear of the pinned area heading (the list starts about 200 px down on a desktop). "Browse roles" returns to the board as it was left (place, filters, view, scroll), the row marked "Applied" and focused on desktop; from a role opened on that board, "Browse roles" on "Roles you applied for" and the wordmark both return to the same place, filters, view and scroll (on a phone the header scrolls away with the list, so the way to the menu is from a role) |
+| apply | `lists` | Every case of `jobs.md`'s list rule published in one description; the app's text equals the expected blocks and the API's `/role/{slug}` page parsed in the browser |
+| apply | `facts` | The statement fact at 390 and 1440: "Applicants must agree" on one line and no link; closed, "Read the statement" under the value with no triangle; its markup the API page's own; pressed, "Hide the statement" and the statement under the row at the row's full width, serif with its rule, ending "Steeple’s statement of faith. Every organization on Steeple agrees with it, and {organization} asks applicants to agree too." in the small face (§17.14); pressed again, closed. On a phone the facts directly under the employer line, no place box, and "Show on the map" a quiet button beside "Share" under the facts, which goes to the map near the role; none on desktop. "Posted {date}" right after "Closes", with today's date in New York and nothing at the role's foot; the organization's website as its host without `www.`, absent when the role has none; "Not stated" with nothing to open, "Provided"; the facts read as the API's page prints them |
+| apply | `address` | A middling address that fits on one line stays on it, unbroken at its hyphens, in the apply sentence, "Application sent", the account menu and the employer's application list; one too long for any line breaks inside its own box, never past it |
+| apply | `screens` | The map's browse pill drawn on an area's board and not beside an open role on desktop, nor on "Roles you applied for", "Roles you posted" or posting; the open account menu covers the zoom buttons (no zoom pixel shows); "Delete account" in the menu's quiet colour below a rule |
+| apply | `unlisted` | Signed out, `/applied` headed by its name with the panel under it and no sentence; a role that closed after the application is a row like the others, shown from the application's own copy and ending "No longer listed." and its line ("Not opened yet"); pressed, it opens at `/applied?role=` to its title, "This role is no longer listed." and, under it, the note and file sent, with no Apply; with nothing applied for, one sentence and "Browse roles" |
+| apply | `own` | An employer on its own role is told "This is your role" and "No applications yet.", is not offered Apply, and reaches its applications through "See applications"; C5: an application that arrives after the page loaded is counted ("1 application so far.") when the owner opens the role from the board |
+| apply | `day` | Audit suspicion (phase 19d): in a time zone whose day is not New York's (Kiritimati or Pago Pago, whichever differs now), a role closing today in New York shows "Closes" as the API's date and "Posted" as New York's day, offers Apply, and is on the board |
+| apply | `account` | Signing in at Apply with no agreements screen, and both documents recorded; the account button's name and initial; the menu: name and email, no lists until there are some, "Roles you applied for" as soon as an application is sent (no reload), "Roles you posted" once a role is posted, Escape, a press outside; the lists' foot no longer says who is signed in; "Sign out" and "Delete account" through the menu, the dialog, Escape, "Keep account", and deleting, checked against the API. Then, with `POST /me/agreements` answered 500, "Agree and continue" appears, nothing is recorded, and pressing it records both; while they are owed the header shows the account button and no "Sign in", and its menu offers "Sign out" and "Delete account" |
+| apply | `hours` | Design §17.15, at 1440 and 390: the Employment fact of six roles (part-time with a note that only repeats its 20 hours, contract at 1 hour with a note of its own, "25 hrs/week", a note naming 120 hours beside 12, full-time sent with hours, interim with a note and no figure) reads "{Employment}, {n} hours a week" or the employment alone, the note quoted only when it says more, and the fact's markup equals the API's printed page |
+| apply | `status` | Design §17.15, at 1440 and 390: "Not opened yet" under "You applied on {day}" in the quiet face (never an error's colour or role) and under the row in "Roles you applied for"; the employer opens it over the API, and a reload with the account's reads held back 2 s draws "Opened {day}" and no other line first, on the list and the role; signed out it says nothing, signed in again "Opened {day}"; a change over the API, "Updated {day}, not opened yet"; opened again, "Opened {day}". In Kiritimati or Pago Pago the days are the reader's own |
+| apply | `edit` | At 1440 and 390, on a role that asks and whose text is long enough to scroll: "Edit" and "Withdraw" two quiet text buttons; Edit opens the form in place (same address, no layer) with the note as sent, "Résumé", the stored file and "Choose another file", no statement tick, the keyboard in the note, the reply sentence; Cancel sends nothing, forgets the kept edit and puts the keyboard on Edit, with the block in view clear of the pinned head; Save says "Saving", a second press sends no second `PUT`, the parts are the note and the address only; then the new words, "Updated {day}, not opened yet", "Your changes are saved." holding the keyboard, the block in view clear of the pinned head, and the API agrees; a new Word file named with "Remove" (which puts back the stored file), sent as `resume`, replacing the stored one; a half-made edit kept under `steeple-jobs-change-1:{id}` as `{userId, name, note, replyEmail, emailOpen}`, nothing in `localStorage`, back after a reload, and Cancel then leaves what was saved |
+| apply | `editName` | An account named after its email: the name box holds the name as sent and takes the keyboard; empty, "Enter your name." at the field; the new name sent as its own part and read by the employer |
+| apply | `editFails` | At 1440: "Write a note." and "Enter a valid email address." at their fields with the keyboard there and nothing sent; a picture and a file over 5 MB refused as chosen, the stored file kept; intercepted answers: a 422 at its field, a 413 as too large at the résumé, 429 "Too many attempts. Try again in a minute.", 500 "Couldn’t save your changes. Try again.", no connection "Couldn’t reach Steeple. Check your connection and try again." with the API unchanged, an answer lost after the API stored the change shown as saved; withdrawn elsewhere, Save answers 404 and the role offers Apply with "Your application is no longer on Steeple.", and the apply form holds the words written. At 390, a real limit: applying and four changes over the API, then Save in the page says the rate sentence and keeps the words |
+| apply | `withdraw` | At 1440 and 390: the question in place in the deck's words with the keyboard on "Keep application", same address; "Keep application" and Escape keep it, the keyboard back on Withdraw, nothing sent; 500, 429 and no connection said in the question, the application still there; "Withdrawing", one `DELETE` for two presses; the role back to Apply with "Your application was withdrawn." holding the keyboard (no ring), no application in the API, the menu without "Roles you applied for", the row without "Applied"; the line gone once Apply is pressed; applying again at once; a withdrawal whose answer was lost after the API made it shown as done |
+| apply | `appliedEdit` | At 1440 and 390, from "Roles you applied for": each row's line ("Not opened yet", "Opened {day}"), the role no longer listed too, no buttons in rows; Edit and Save on a listed role, its row beside updated at once on desktop; Edit and Save on a role no longer listed, then Withdraw, asking in the organization's name; the role stays shown, no longer listed, with "Your application was withdrawn.", and leaves the list |
+| apply | `sentKeys` | At 1440 by keyboard alone: Tab from "Copy link" to Edit and Withdraw; Enter on Edit puts the keyboard in the note; Tab order "Choose another file", the address, "Save changes", "Cancel"; Cancel back to Edit; a file chosen by keyboard; Save by Enter, the keyboard on "Your changes are saved." with no ring; Withdraw by Enter, the keyboard on "Keep application", Shift+Tab to "Withdraw application", Enter, the keyboard on "Your application was withdrawn.", and the next Tab is Apply |
+| apply | `sentScreen` | At 390 and 1440: "Application sent" offers Edit and Withdraw and no line about opening; an edit is saved there and survives a reload; Withdraw there returns to the role with "Your application was withdrawn." |
+| apply | `openedBy` | At 390 and 1440, with a long organization name: the role page reads "Opened by {Organization} on {day}", wraps inside its box on a phone and beside a whole "Copy link" on the same row on desktop, nothing wider than the screen; the row in "Roles you applied for" keeps "Opened {day}" |
+| apply | `hold` | At 1440 and 390, every painted frame sampled from the document's start: a visitor with no flag is never held and sees Apply in the first frame showing the role; signing in keeps only `steeple-jobs-signed-in` = "1"; a reload with the session 1.2 s and the applications 3 s late never paints a visible Apply, the API's printed page holding it (`data-hold-printed`) until the app's own hold takes over, one place throughout; the printed Apply leads to "Application sent"; a flag whose cookie is gone ends at Apply within 3 s, in the held place, and the flag is cleared; a restore held 14 s falls back to Apply at about 8 s and then shows "You applied on"; sign-out clears the flag. Then on the image (`STEEPLE_JOBS_IMAGE`), where the policy is real, with `/app.js` held back 400 ms so the printed page always paints first: a visitor sees Apply in the first frame; signed in through the image's `/api/` (cookie only), a reload never paints Apply from the first frame; a dead session ends at Apply within 3 s in the held place; with `/app.js` refused and the flag set, Apply comes back by itself at about 8 s where it was held; no page reports a policy violation (`securitypolicyviolation`) |
+| post | `desktop`, `phone`, `narrow` | Signed out: one heading and the sign-in panel. On desktop the five steps before sign-in, none current or pressable; on a phone one colour to the foot. Signed in: the first step with "Posted elsewhere? Fill in this form from a link" above its heading and no Back; Organization's name, kind, tradition, "Website (optional)" and "About your organization (optional)", then Steeple's statement and its tick, with no link to reveal the two (phase 19g); the box labelled "Link to where this role is posted"; a link that cannot be read, beside the box, answers kept; each step's own checks and the deck's sentences ("statement of faith", never "statement of belief"); the statement labelled "Steeple’s statement of faith" with the tick "Our organization agrees with this statement"; no employment chosen at first; "Listed under {kind}." and "Change", a chosen kind kept; the kind of role with the state select's chevron; the remote labels; the statement tick after "The role is remote", naming Steeple's statement, unticked for a new role (a second role too) with no statement drawn, no link box, and directly under it "Read the statement", drawn as the form's text links (green, underlined), which opens the statement in place as "Hide the statement" with the line naming the organization under it (§17.14), stays open through a redraw and is not drawn while the tick is off; none of it on Pay and dates, which says "Applicants look at pay first." and never "Seekers"; "Applications close" with "Open until filled" chosen and "On a date", no date box and no "(optional)"; "On a date" drawing the box (named "Closing date", no label of its own, starting at New York's today) with the keyboard in it, Next with it empty refused with "Choose a date." beside it, "Open until filled" again hiding it and keeping the date in the draft, "On a date" again showing it, the arrows choosing and going round with one Tab stop, and the role published with no date sent (§17.14); "$" inside each pay box once a figure is typed; Back and a reload; browser storage; Review's Edit links at each block's top right, each the same distance from its block's top and right edges, one rule between blocks, the organization last with "Edit the organization" and its name and kind, Tradition printed once, where applications go as its last line above the bar and clear of it, the hairline above the pinned bar and the 18 px fade above it; the statement fact with "Read the statement", drawn as a text link, and no link to another statement, opening with the line naming the organization; refusals beside their fields; the request and its `Idempotency-Key`, with `statementOfFaith` and `statementVersion` its only statement fields; no "Post a role" pill on any step, and the pill drawn on Published; the live-reload stub in place; "Published", "Copy link" with no address printed, copying the role's full address, where applications go, one colour to the foot on a phone, "See the role" and "Roles you posted", which opens the new role at `/posted/{jobId}` (on desktop with the list, the role current), Published, Review and that pane one column wide, Back to Published, then a second role from the header's pill; the menu's "Roles you posted"; on desktop the posted list beside Published with the new role current, a row opening it under "Roles you posted" and Back returning to Published, none on a phone; a second role at The role; still needed by label; an edit saved, its Review not saying where applications go. Every sentence §17.5 removed is asserted absent |
+| post | `import` | An empty box and a non-address refused beside it; a read link says "Filled in from {host}."; with answers given, "Replace what you’ve entered with this link?" before any read, "Cancel" keeps them, "Replace" reads; Next on Organization stops at The role, whose tick is off, as for any new role, and names Steeple's statement, and not again once shown; a page that gives a closing date arrives on Pay and dates on "On a date", the date filled in (§17.14) |
+| post | `combo` | Back from the first step leaves posting and "Post a role" returns to it; the lists' filtering, keys and near spellings; Escape puts back the answer the box had (a kind chosen before "chur", "Calvary Chapel" before "bap"), in the box and in the stored draft; "Use" only when nothing matches; kind and tradition carry the select's chevron with room for it; on a phone the list in flow, under its box, its label on screen and its rows clear of a keyboard |
+| post | `measure` | Pay and dates fits 390×844 with Next; The role may run past Next but nothing ends behind it scrolled to the end (both measured in notes, and The role again with the statement open); Review ends with an organization that has no About; Next and press counts for a first role (notes) |
+| post | `startWipes` | Audit defect 5: nothing typed is lost to Back, to a link that cannot be read, or to the replace question's "Cancel". Seeds the draft on `pagehide`, after the page keeps its own |
+| post | `stale` | Audit defect 12: after an application over the API, a return to the tab a minute later counts it in the role and the list, with no "Loading", the list the same node and the focus kept; one read of each kind; a failed read leaves everything; a visit from the menu reads again. Fakes `visibilityState` and moves `Date.now` on 61 s |
+| post | `mail` | An application's emailed link, taken from the dev mailbox, through sign-in to that application shown alone, "1 of 2" in its step bar, Back to the list counting both, newest first, and Next to the earlier one; the linked application's name holding the keyboard with no ring; the address plain text, "Copy" beside it, "Copied" for 2 s; under the note "Open {file}" and "Reply by email", a pill drawn as the file's, its `mailto:` with the role and organization in its subject, read from its `href` and never pressed, the replies the only mail links; on desktop an application as wide as the role's head and the posting pages' 36rem column; "Close the role" a quiet text button after the two pills; on desktop a PDF in a frame from a blob with `#toolbar=0`, fetched once with the token, no tab opened, Escape; on a phone a fetch that fails closes the tab it opened and says so under the button, then the PDF opens in a new tab at its blob address, byte for byte, not in the page, and a second press reopens the file already fetched (the suite brings the page to the front after each such tap, since a page behind a tab gets no frames); a Word file as a download link, no tab; the blob address revoked on leaving |
+| post | `back` | "Browse roles" begins "Roles you posted" on both layouts, drawn as the other back links, and returns to the board as the wordmark does (place and filters; the wordmark keeps no scroll either) |
+| post | `states` | A role Steeple took down and a role whose date has passed; the list's rows "Expired. No applications." and "Taken down by Steeple. No applications."; the reopen question with a native date box; an account with no roles has no right pane |
+| post | `expiry` | Audit defect 2: a token refused once still publishes, for one account read; a session that cannot be renewed leaves the role in the tab with none of it drawn, and the same person signing in is back on Review with every answer; storage holds an id and nothing else about the person; "Sign out" with a role half written asks in the menu, "Cancel" keeps it, "Sign out" discards it; a different person starts blank and the first one's role is gone; with nothing written there is no question |
+| post | `reloadEdit` | Audit defect 3: a reload while editing keeps the step and the unsaved title, three times, the last with the session restored 1.2 s late; an edit whose session ends keeps its changes at `/post?edit=` behind the sign-in panel and returns to the step; the sign-out question for unsaved changes; it all saves |
+| post | `replay` | Audit defect 6: a publish whose answer was lost is found among the person's roles and shown as Published, with one role and no "wasn’t published"; with the roles unreadable too, only "Couldn’t reach Steeple", and a correction goes as a `PATCH` to the role the first attempt made; a publish that never arrived and is not among the roles says only "Couldn’t reach Steeple", never "wasn’t published"; an unchanged role reuses its key after no answer and after a 429; a changed role after no answer goes under the same key and is published once, as corrected; a first attempt that reaches the API after the corrected role makes no second role |
+| post | `twoTabs` | Audit defect 7: with unsaved changes in one tab and a save in another, a reload shows the stored role with the tab's own change kept, says once on Review that it was changed elsewhere, and saves its own field alone; an edit opened from a list read earlier starts from the stored role; an edit costs at most three account reads |
+| post | `truncate` | Audit defect 8: no field on any step has a `maxlength`; a name, a tradition, an About text, a title and a description over their limits are kept whole with "{n} characters over the limit of {limit}." under the field, singular at one; Next stays and focuses the field; a reload keeps all of it; at the limit the sentence goes; Review names an optional field that is over |
+| post | `expiredEdit` | Audit defect 10: an expired role opens for editing with nothing still needed and its title saves alone; a passed date is refused in the reopen question's sentence; a future date sends `{closingDate, noClosingDate}`, answers `open`, and the page says "Live on Steeple." and "The role is back on the board." with "Close the role"; "See the role" opens it |
+| post | `editOther` | Edits of two roles kept apart: each role's unsaved changes under `steeple-jobs-edit-2:{jobId}`, leaving an edit asks nothing, reopening one lands on Review with its own changes, saving one sends its changes alone and leaves the other's, "Sign out" asks while a role not on screen has unsaved changes, "Discard changes" drops that role's alone |
+| post | `reviewEdit` | Review while editing reads as the role page does: unstated closing date and statement as "Not stated", a statement ticked in the edit as "Applicants must agree", ticked back as "Not stated" again; the page's "Posted" left out, since Review has none, and asserted absent from Review |
+| post | `editDrops` | Audit defect 15: each save's `PATCH` body exactly: the title alone; nothing for a tick pressed and pressed back; pay figures with `text: null`; a closing date set ("On a date", from "Open until filled" for a role with none) and taken away ("Open until filled"); the statement of faith alone, with no link; the hours alone. The hours note, housing `false`, the unstated statement of faith and closing date, the extra sections and the source link are compared with the role as published |
+| post | `typing` | Audit U2 and U13: at 390×844 and 720×450, after a link that could not be read, what is typed in "Kind of organization" lands and filters the list while the page stays put; Down to the last row scrolls the list, not the page; Enter chooses. On desktop, Tab from the name opens the kind's list, Tab from that open list goes to Tradition, from Tradition's to Website, then About, then the tick |
+| post | `keyboardUp` | Playtest P4: on a phone the pinned Next stays with a box focused and no keyboard, steps aside while the visual viewport is shorter (faked by redefining `visualViewport.height`), and is back when it is not, the box still focused |
+| post | `guess` | Audit U17: "… Church", "… Christian School", "… Seminary" and "Calvary Chapel of Ashburn" fill in Kind of organization as the field's value, a name with no clue fills nothing; opening the box selects the guess; a chosen kind survives a later name; State blank on the board's three-state region, the place's state on a one-state place, the last role with a place's state for an account whose newest role is remote, and a state the person chose kept |
+| post | `closeOnce` | Audit U19: closing and reopening each say so once, in the status line, which is `role="status"` and takes the focus; the removed second sentences absent; a closed role with no applications says so once, and its row "Closed. No applications." |
+| post | `oneApplication` | Design §17.13: the emailed link to a role's only application, on desktop and a phone: no step bar, the back link naming the role, its name holding the keyboard |
+| post | `longName` | Audit U23: a long organization name in the phone's back link is one line, cut with "…", inside the screen, whole in its text |
+| post | `editSignedOut` | Audit U16: signed out, `/post?edit=` is headed "Edit the role" above the sign-in panel on a phone and on desktop |
+| post | `orgStale` | Audit C1: a role begun, the organization corrected in another role's edit, then the first finished: Review and the publish carry the corrected website and About, and the first role's public page keeps them; a change made in the role is kept through a reload |
+| post | `orgName` | Audit C2: a publish whose answer and re-read are lost, then the name corrected: Published under the corrected name, one role and it open, renamed by a `PATCH /jobs/{id}` carrying `organization`, nothing closed or posted again; the API's refusal of the name said at the name field |
+| post | `closeRace` | Audit C6: "Close the role" pressed while the applications read is delayed 2.5 s; the application is listed when it answers, with no "Loading applications" |
+| post | `saveRace` | Audit C7: a `PATCH` delayed 4 s, Role B's edit opened and typed in meanwhile: the address, step, title and focus unchanged when A's save answers, A's save made, A's kept changes let go and B's kept; B's edit opened again is where it was left |
+| post | `publishedReload` | Audit C9: a reload of Published shows Published again with the role, on a phone and on desktop, with no new role begun and one role each |
+| post | `notHere` | Audit C10: the emailed link on an account with no roles (desktop) and with roles of its own (phone): "Not on this account", the address signed in, "Sign out", nothing of the application, the pane to itself; Sign out, then the owner signing in, lands on the link's application |
+| post | `replayClosed` | Audit suspicion: a publish whose answer and re-read are lost, the role closed over the API, Publish again: never "Published", the role shown closed under "Roles you posted", one role, the draft let go |
+| post | `closingDay` | Audit suspicion: in Kiritimati or GMT+12 (whichever is on another day than New York now), "On a date" pressed, the closing date box's `min` is New York's day; `closingProblem` and `latestClosing` at two fixed instants judge as the API does |
+| post | `reviewTop` | Item 17 of 19d-P: on desktop with Review's title scrolled 6 px under the pane's top, a 5 px band at the top shows no letter pixels (screenshot decoded on a canvas) |
+| post | `reloadStep` | Item 18 of 19d-P: a reload with `/auth/refresh` held 3 s keeps Organization as the step, shows no "Post a role for free" and no sign-in panel, then the typed name returns |
+| post | `inbox` | Design §17.15, on desktop and a phone: unopened rows set apart by weight alone (bold name, ", not opened" for a screen reader, no badge); one `{opened:true}` per showing, none for rows only listed, a failed one silent and sent again at the next showing; back to the list focuses the row left, now plain; Previous and Next, "{n} of {m}", disabled at the ends; an applicant's change over the API brings back the weight and "Updated {day}"; "Not a fit" sinks below the rest while Next keeps the order the reading began with; a reload keeps all of it |
+| post | `marks` | A radiogroup "Mark application from {name}" of "New", "Contacted", "Not a fit"; a press checks it at once and saves with no Save button, kept after a reload; a refused save puts the mark back with "Couldn’t save your change. Try again."; quick presses with the first request held go one at a time and end on the last pressed, on screen and in the database; Right, Left and Space |
+| post | `gone` | The withdrawal email's `goto` to `/posted/{id}/applications`, signed out and in and as the address itself, landing on `/posted/{id}`; a withdrawn application's address lands on the list with "That application is no longer here…" holding the keyboard and the count right; a row withdrawn while the list is open opens to that line and the role and its line in "Roles you posted" count one fewer; with every application withdrawn the line alone |
+| post | `hours` | "Hours a week (optional)" under the employment pills for all but Full-time, numeric keypad; 100, 2.5 and 0 refused with "Enter a whole number from 1 to 80."; kept through a reload; Full-time hides it and publishes `hoursPerWeek: null`; Review's Employment fact; the API's 422 on `hoursPerWeek` said at the box; an edit's `PATCH` sending the hours alone, its Review and role step; an import filling 20; an older role's hours note kept through a title edit |
+| post | `keys` | A first role by keyboard alone on desktop: Tab to each field, Space for the tick, Right and Left along the employment pills, a state chosen by typing its name, Enter on Next and on the step list, Publish; Tab presses to each stop in a note |
 
 What they need and what they do about it:
 
@@ -135,29 +212,155 @@ What they need and what they do about it:
 - **The emailed link comes from `GET {API}/dev/mailbox.json`.** Its host is the venue
   site's; the suite takes the `goto` path from it and opens that on its own base.
 - **Every person a suite signs in is deleted when it ends** (`forgetPeople()`, `DELETE
-  /me`), which removes their roles and applications. A run that is killed leaves them:
-  their roles stay on the board, become its newest, and turn the browsing suite's
-  `states` group red. Delete those people through the API, or reset the database.
+  /me`), which deletes their applications and only *closes* their roles.
+- **A run removes the rows it made.** `browse-test`, `apply-test`, `post-test`,
+  `probe-test` and `walk.mjs` read the ids in `jobs`, `job_applications`,
+  `job_organizations` and `job_places` before the first group (`keepBoard` in
+  `tools/driver.mjs`), and after the last, whatever its groups did, delete every row that
+  was not there, then print `board` with each table's count before and after; a count that
+  differs, or a database it cannot reach, is a failed assertion. Ctrl-C and `SIGTERM` run the
+  same deletion first. It goes through `docker exec <container> psql`, the container being
+  `STEEPLE_JOBS_PG` (default `steeple-jobs-dev-pg`, `steeple-jobs-dev-pg-b` when the API
+  is on port 5301): every suite now needs it, not only `expiredEdit`. It deletes rows of
+  any origin made during the run, so two suites must not run at once against one database.
+  A run killed with `SIGKILL` leaves its roles: they become the board's newest and turn
+  the browsing suite's `states` group red; reset the database.
+- **The applying and posting suites answer `/@vite/client` with a stub**, because the dev server
+  reloads every open page when any session saves a file, and a reload mid-group empties
+  the form it is checking. Its pages get no hot updates; open a page through its local
+  `open()` so the stub is in place before the first load. A group that clears `rules`
+  keeps the stub (`rules.splice`).
+- **A dev server older than a module's last save serves it under two addresses.** The app
+  imports a module saved since the server started as `…/board.js?t=…`, while a suite's
+  `import('/src/data/board.js')` gets a second, empty copy: post-test's `guess` then fails
+  with "Cannot read properties of undefined (reading 'id')". Restart the dev server before a
+  gate run when other sessions have been editing.
+- **A multipart body cannot be read from the request.** The `name` group records the
+  parts as the page appends them (`watchParts`) instead; so do `edit` and `editName`.
+- **Apply, change and withdraw share five writes a minute per account.** The groups of phase
+  19g-S pace themselves by giving each frame a person of its own and making at most five
+  writes with each; a failure is an answer made up in the page (`rules`) unless the group
+  says it is the API's own, as `editFails`'s 429 is.
+- **Headless Chrome has `navigator.share`.** A phone frame shows "Share"; to see "Copy
+  link" there, delete `Navigator.prototype.share` before the page loads.
 - **`states` doctors `GET /me/jobs` on its way into the page**, because a role cannot be
   taken down or expired through the public API. The database is not touched.
+- **`expiredEdit` writes one row of the database**, because the API has to refuse and
+  relist the role itself: `docker exec <container> psql` sets the role's `ClosingDate` and
+  `ExpiresAtUtc` into the past. The container is `STEEPLE_JOBS_PG`, by default
+  `steeple-jobs-dev-pg` (`steeple-jobs-dev-pg-b` when the API is on port 5301). With the
+  wrong container the group is red at "the role has expired".
+- **`replay` loses an answer by failing the page's request and sending a copy on.** The
+  rule's `seen` posts the same body and headers to the API from the suite, and the page's
+  own request is failed 1.5 s later, after that copy was answered. Failing it at once
+  makes the page read the roles before the role exists.
+- **A seeded draft needs the history entry too** (`seed()`): the draft is written on
+  `pagehide`, after the page keeps its own, and `history.state.post` is set to the step,
+  or the reload opens the step the entry names.
 - **The clipboard needs permission** in headless Chrome: `open.withClipboard()` grants
   `clipboard-read`, `clipboard-write` and `clipboard-sanitized-write`. Without the third,
   a read returns an empty string and the copy looks broken.
 - **`Screen.signIn()` waits on the root's `data-account`**, not on the panel: the panel is
   out of the page while the API is asked what the person has to accept, and a wait on the
-  panel can pass in that gap and miss the agreements step.
+  panel can pass in that gap and miss the agreements step. A sign-in through the panel
+  accepts the terms itself, so `#js-agree` appears only when that acceptance fails or a
+  restored session owes a newer version; `signIn()` presses it when it is there. With no
+  panel on the screen, `signIn()` opens the header's.
+- **The header's account items** (`suite.mjs`): `s.accountMenu(item)` opens the menu and
+  presses `applied`, `posted`, `signout` or `delete` (`#js-acct-<item>`); `s.accountItems()`
+  lists what the menu offers; `s.signOut()`; `s.watchAccount()` then `s.accountSeen()`
+  give every value of `data-account` since, to prove a step was never shown;
+  `agreementsOf(email, name)` reads `GET /me` beside the page. The account button is
+  `#js-nav-account` on desktop and `#js-top-account` on a phone (`.js-acct__btn` either
+  way), and "Sign in" `#js-nav-signin` / `#js-top-signin` (`.js-acct__signin`).
+- **Rules can hold a request back**: `{ match, delay }` with no `answer` lets it go on to
+  the API after `delay` ms (both `suite.mjs` and `browse-test.mjs`).
 - **A console error the test asked for is declared** with `s.expect(pattern)` before it
   happens (a 422, a 409, a revoked blob). Anything else fails the page at `close()`.
 - Screenshots go to `runs/apply-test/` and `runs/post-test/`, one per screen and frame.
 
+## The bot check
+
+`botcheck-test.mjs` runs with Turnstile on at both ends, on Cloudflare's test keys, which need
+no account: site keys `1x00000000000000000000AA` (passes, visible), `1x00000000000000000000BB`
+(passes, invisible), `2x00000000000000000000AB` (blocks); secrets
+`1x0000000000000000000000000000000AA` (passes), `2x0000000000000000000000000000000AA` (fails),
+`3x0000000000000000000000000000000AA` (token already spent). Every widget gives the same
+token, `XXXX.DUMMY.TOKEN.XXXX`, so a fresh token is proven by counting the widget's answers
+and resets around each request (`window.__bc`), never by comparing tokens. The API is shown
+to be checking by a control request with no token, refused `403 turnstile_failed`; its log
+names one `siteverify` call per check.
+
+1. The API with the check on. `failing` and `spent` restart it themselves, so give the
+   command with `$TURNSTILE_SECRET` in it, in single quotes:
+   ```bash
+   export STEEPLE_JOBS_API_START='cd <published API> && exec /usr/bin/env ASPNETCORE_ENVIRONMENT=Development \
+     "ConnectionStrings__SteepleDb=…" Flags__jobs.front_door=true Turnstile__Mode=enabled \
+     Turnstile__SecretKey=$TURNSTILE_SECRET /usr/local/share/dotnet/dotnet Steeple.Api.dll --urls http://localhost:5304'
+   ```
+   They stop whatever listens on the API's port, start this with each secret, and leave it
+   running on the passing one (log: `$TMPDIR/steeple-jobs-botcheck-api.log`). Stop it when done.
+2. A page built with a site key: the dev server started with `VITE_TURNSTILE_SITE_KEY=<key>`,
+   or the image built as `docs/contracts/web-jobs.md` (Running the image alone) shows, on
+   its own port. `STEEPLE_JOBS_SITE_KEY` tells the suite which key it was (default the
+   visible passing one); `blocked` needs the blocking key, and with the invisible key
+   `pages` checks the widget takes no room instead of holding it.
+3. `STEEPLE_JOBS_PAGE_PORT` (default 8093) is the page "Fill in this form from a link" is
+   given, `http://127.0.0.1:<port>/organist.html`. The fetch rules refuse an IP address, so
+   the API never reads it: the check passes, then the import answers `422
+   import_unreadable`, and the suite asserts the page server saw no request.
+
+```bash
+STEEPLE_JOBS_PG=<container> STEEPLE_API_ORIGIN=http://localhost:5304 STEEPLE_JOBS_BASE=http://localhost:8085 \
+  node tools/botcheck-test.mjs --group pages,stories
+node tools/botcheck-test.mjs --group failing,spent,field     # restarts the API
+STEEPLE_JOBS_SITE_KEY=2x00000000000000000000AB node tools/botcheck-test.mjs --group blocked
+```
+
+- **The image has no development form.** There a seeker signs in with the panel's own widget
+  token, read from Turnstile, sent to `POST /api/v1/auth/sessions` with the development
+  provider and `refreshTransport: "cookie"` over nginx, then a reload; `blocked` sets the
+  `steeple_refresh` cookie from a sign-in beside the page. Sign-in's own refusal is pressed
+  only on the dev server.
+- **The suite's own sign-ins beside the page send the test token** (`DUMMY_TOKEN` in
+  `suite.mjs`), which an API with the check off ignores; under the failing secret they are
+  refused too, so people made then are left until the next run under the passing one.
+- **`window.turnstile` must not be defined before Cloudflare's script runs.** The script
+  then thinks it was loaded twice and draws nothing. The suite wraps `render` and `reset`
+  in a capturing `load` listener instead.
+- **Ask Turnstile, not its hidden input.** `cf-turnstile-response` keeps its value after the
+  widget is forgotten; `turnstile.getResponse(host)` does not.
+- **`pages` waits 3 s on the board** before Apply: a quicker press reaches the panel before
+  Turnstile has swept a widget made off the page, and the fault this guards hides.
+- Machine load can stall headless Chrome (`Network.setCacheDisabled timed out` at a page's
+  opening); run the group again.
+
 ## Truths that produce convincing, wrong results when ignored
 
+- **Never press "Reply by email" under "Roles you posted"**, by hand or in a suite.
+  It is the product's one `mailto:` link, and a press opens a draft in the owner's real
+  mail app (`blockExternalProtocols` stops it, but nothing should test that by trying).
+  Read its `href`.
+
+- **A tap that leaves Chrome's selection elsewhere drops what is typed.** After a tap on a
+  box, `keydown` and `keypress` reach it but nothing is inserted when the frame's selection
+  stayed in the box typed in before (seen after a link that could not be read). The
+  combobox sets the caret when it opens; a suite that types into a box the page focused
+  itself may meet the same thing, and `keyboard.sendCharacter` hides it.
+- **`daysOn(n)` counts New York's days,** as the API judges closing dates; a date built
+  from the machine's day is a day off for part of every day.
 - **The address of an account screen ends with the board's query.** `/applied?at=us` and
   `/posted/{id}?role=…` are correct. Compare the path, not the whole address.
 - **The dev mailbox holds every run's mail.** Find a message by the role's title or the
   applicant's name, never by position.
-- **A draft survives in `sessionStorage` for the tab.** A page reused after a posting
-  journey opens `/post` at the check step. Open a fresh page for a fresh start.
+- **A draft survives in `sessionStorage` for the tab**, through a reload and through a
+  session that ends. A page reused after a posting journey opens `/post` at the step it
+  was left on, and signing the same person in again brings it back. Open a fresh page for
+  a fresh start. `s.signOut()` on a page with a role half written stops at the menu's
+  question: press `#js-acct-signout-yes`.
+- **An edit's `PATCH` holds only what changed.** Assert the fields that were changed and
+  read the rest from `GET /me/jobs`; `patched.organization` is absent unless the
+  organization was edited.
 
 - **The API refuses the 121st anonymous read in a minute from one address** (the
   `discovery` limit) with a 429, which the page shows as "could not load". The API trusts
@@ -204,9 +407,9 @@ What they need and what they do about it:
   in its own batch.
 - **The dev sign-in form is in the dev server only.** `#js-devsign` does not exist in any
   built bundle, debug or not. Sign-in through the panel is driven against port 5174.
-  A new `@example.org` address creates a person who has not accepted the terms, so the
-  panel asks; an address that already accepted goes straight in. Use a fresh address
-  when the agreements prompt is what is being driven.
+  A new `@example.org` address creates a person who has not accepted the terms; signing
+  in under the panel's terms line accepts them for it, so the agreements prompt shows only
+  when `POST /me/agreements` fails. Drive the prompt by answering that request with a 500.
 - **`click:` scrolls its target into view first.** A list scroll set with `scroll:` can be
   changed by the next `click:` on a row that was off screen. Read the scroll with `keep:`
   after the press, or press a row that is already in view.
@@ -237,3 +440,40 @@ replaced by `address`, plus:
 | `mapHeightInView` | height of map not covered by the role in the stacked layout |
 | `pinShift` | `[dx, dy]` the open role's pin is drawn from its town, to stay clear of a count |
 | `countsUnderPin` | other marks' counts whose middle lies under the pin; must be 0 |
+
+## The walk and council rounds
+
+```bash
+node tools/walk.mjs                                  # both stories, desktop and phone, about 90s
+node tools/walk.mjs --group post-phone               # one story at one size
+STEEPLE_WALK_OUT=round-2 node tools/walk.mjs         # frames under runs/walk/round-2/
+python3 tools/council.py runs/walk/latest/seek-phone runs/council/round-N/seek-phone \
+  --goal "You were looking for a job in Christian ministry near Richmond, Virginia. You found one and applied for it." \
+  --note "Sign-in on the real site is a Continue with Google button and a Continue with Apple button. In this session it was a test form asking for an email address and a name, so do not judge that form."
+```
+
+`walk.mjs` photographs a seeker applying and an employer posting and then reading an
+application. It asserts only what every `Screen` checks at close. Each frame is saved with
+the sentence that says what the person did to reach it (`captions.json`).
+
+`council.py` is the council skill (`~/.claude/skills/council`) for a website: the same two
+blind reviewers, Opus and Sol, with the same isolation, and a brief and sheets of this
+project's own (`tools/council/`), because the skill's brief asks about a game and its tiles
+are too small to read interface text. Phone frames go four to a sheet at full size; desktop
+frames two to a sheet. Each reviewer scores Clarity, Effort, Words, Look, Trust and
+Overall; a round is the four walks, so eight reviews, and takes about ten minutes.
+
+- **Reset the database before a round.** A role left by an earlier run sits at the top of
+  the board and the reviewers read it as the site's fault.
+- **Never give a reviewer anything but the sheets, the goal and the note.** No design
+  context, no earlier findings, no other review.
+- **The goal is what the person came to do; the note is what they would know that the
+  frames cannot show.** Neither may explain the site.
+- The employer walk's applicant applies over the API between two frames; its caption says
+  so ("A little later, after someone had applied").
+- The seeker walk, after "Roles you applied for", shows "Not opened yet", then the seeded
+  church (`naomi.ellery@example.org`, signed in over the API, never deleted) opening the
+  application and a reload saying "Opened {day}", then Edit, a sentence added to the note and
+  "Save changes". It never withdraws: the reviewers are told the person applied.
+- The date box follows this machine's locale (day first), which the walk cannot change; say so in
+  `--note`.

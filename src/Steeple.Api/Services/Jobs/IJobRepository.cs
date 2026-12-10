@@ -29,6 +29,7 @@ public sealed record ListedJob(
     JobRoleType RoleType,
     JobEmployment Employment,
     string? HoursNote,
+    short? HoursPerWeek,
     ListedJobPlace? Place,
     bool IsRemote,
     decimal? PayMin,

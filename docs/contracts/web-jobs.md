@@ -24,9 +24,9 @@ loads directly and survives a reload.
 | `/` | The board | yes |
 | `/role/{slug}` | A role, open beside the list | yes |
 | `/role/{slug}/apply` | Apply: sign-in, the form, "Application sent" | yes |
-| `/post` | Post a role: start, check, publish, published. `/post?edit={jobId}` edits a role already posted | yes |
+| `/post` | Post a role: the five steps, then published. `/post?edit={jobId}` edits a role already posted | yes |
 | `/applied` | Roles you applied for. `/applied?role={slug}` has that role open beside the list | yes |
-| `/posted`, `/posted/{jobId}`, `/posted/{jobId}/applications/{applicationId}` | Roles you posted, one role's applications, and one application marked among them | yes |
+| `/posted`, `/posted/{jobId}`, `/posted/{jobId}/applications/{applicationId}` | Roles you posted, one role's applications, and one application shown alone | yes |
 | `/terms.html`, `/privacy.html` | Legal pages | copied from the venue site at build |
 | anything else | `404.html`, status 404 | yes |
 
@@ -43,15 +43,22 @@ Query string, on `/` and `/role/{slug}`:
 | `view` | `map` on a phone showing the map. Absent means the list |
 
 The steps of `/post` share the one address. The step showing rides in
-`history.state.post` (`start`, `organization`, `role`, `pay`, `description`, `review`,
-`published`), so Back walks the steps. Before a step pushes a new entry, it stamps the
+`history.state.post` (`organization`, `role`, `pay`, `description`, `review`,
+`published`), so Back walks the steps. There is no Start step: a new role opens at the
+first step it needs (`role` when the account has one confirmed organization, else
+`organization`), and Back from that step leaves posting with the draft kept. Before a step pushes a new entry, it stamps the
 entry it leaves with that entry's own step (`markEntry` in `ui/post.js`). That is how
 Back to an address opened directly finds its step. A reload returns to the step held in
 the draft. The query that holds the board's state stays on every screen's address, so
 the way back to the board is the board as it was left.
 
-`/?goto=<path>` (links in emails) is resolved against a closed list (`/posted…`,
+`/?goto=<path>` (links in emails) is resolved against a closed list (`/posted`,
+`/posted/{id}`, `/posted/{id}/applications`, `/posted/{id}/applications/{applicationId}`,
 `/role/…`, `/applied`) and anything else is dropped (`core/router.js`, `resolveGoto`).
+`/posted/{id}/applications` (the withdrawal email's link, added 10 December 2026) opens the
+same screen as `/posted/{id}`, and the app writes `/posted/{id}` back as its address. An
+application opened from its row pushes `/posted/{id}/applications/{applicationId}` with
+`history.state.app`; stepping to the previous or next one replaces it.
 
 **The route table is written twice**: `src/core/router.js` and `nginx.conf`. A new screen
 is added to both. (The dev server answers every address with the app, except a listed
@@ -62,7 +69,7 @@ role's, which it fetches from the API as nginx does; see Serving.)
 ```
 index.html            the frame; <base href="/"> first in <head>
 src/main.js           imports core/base.js first, installs the probe in dev and debug builds, starts the app
-src/app.js            state to screen (render), the address (fromAddress, commit, popstate), every action (ACT), listeners, boot
+src/app.js            state to screen (render), the address (fromAddress, commit, popstate), every action (ACT), listeners, boot; the frame's additions (frame), page titles (titleFor), where the keyboard lands (land)
 src/state.js          S, the one state object, and the layout questions (isPhone, isStacked)
 src/core/base.js      adds <base href="/"> when a page reaches the script without one
 src/core/router.js    match, read, write, roleAddress, resolveGoto
@@ -70,25 +77,28 @@ src/core/roleDocument.js  taking over a role page the API rendered (Serving): ad
 src/data/jobsApi.js   the site's own requests; `signedIn()` for calls that need an account
 src/data/board.js     the one place that knows the wire's field names (fromWire); roles, towns, places, Where objects
 src/data/listing.js   filters, the list model, Where-box suggestions
-src/data/vocab.js     label tables and formatting (pay, dates, plurals)
+src/data/vocab.js     label tables and formatting (pay, dates, plurals, the employment fact with its hours)
 src/data/institutions.js  the seminaries and colleges offered in the Where box (static)
 src/data/questions.js the apply questions and Steeple's statement text
-src/data/account.js   what the signed-in person holds: roles applied for, roles posted, applications received
-src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role guess, each step's checks, the request body, field errors, sessionStorage
+src/data/account.js   what the signed-in person holds: roles applied for, roles posted, applications received (one changed in place by tookReceived); reads shared while in flight, read again quietly
+src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role and kind-of-organization guesses, each step's checks (the website on Organization's), New York's day for closing dates, length limits, the request body, what an edit changed, field errors, sessionStorage
 src/data/events.js    the analytics events
-src/ui/browse.js      header, Where box, count line, filters, rows, list
-src/ui/role.js        the role panel, Send to someone
+src/ui/browse.js      the wordmark, Where box, count line, filters, rows, list
+src/ui/header.js      the header's items: "Sign in" or the account button and its menu, and "Post a role"
+src/ui/role.js        the role panel: its head, the facts, the description and its lists, the share button
 src/ui/map.js         Leaflet: marks by zoom, joined marks, name placement, the pin
-src/ui/mapOver.js     what sits over the map: the way out, the note, the phone card
+src/ui/mapOver.js     what sits over the map: the way out, the note, the phone's sheet of a pressed mark's roles
 src/ui/signIn.js      the sign-in panel
-src/ui/botCheck.js    the bot check for import, publish and apply; draws nothing when Turnstile is not configured
+src/ui/botCheck.js    the bot check for sign-in, import, publish and apply: a widget per place it is shown, a fresh token per request; draws nothing when Turnstile is not configured
 src/ui/office.js      which account screen is showing: its left column, its right pane, its step
-src/ui/apply.js       the apply form and "Application sent"
+src/ui/apply.js       the apply form, the note kept in the tab, and "Application sent"
 src/ui/applied.js     "Roles you applied for"
-src/ui/post.js        posting and editing a role in steps (design §16): start, Organization, The role, Pay and dates, Description, Review, published
-src/ui/combo.js       the searchable list (role="combobox", its listbox in the page flow): kind of organization, tradition, kind of role
-src/ui/posted.js      "Roles you posted": status, close, reopen, applications, the résumé viewer
-src/ui/accountPanel.js  "Signed in as", Sign out, Delete account and its dialog
+src/data/returning.js the one flag saying this browser may be signed in, so a reload holds Apply
+src/ui/sent.js        what was sent, wherever it is shown: whether it has been opened, the note and file, Edit (the apply form in place) and Withdraw
+src/ui/post.js        posting and editing a role in steps (design §16, §17.5, §17.10, §17.11): Organization, The role, Pay and dates, Description, Review, published; "Posted elsewhere? Fill in this form from a link" above the first step's heading
+src/ui/combo.js       the searchable list (role="combobox"; its listbox in the page flow on a phone, floating on desktop): kind of organization, tradition, kind of role
+src/ui/posted.js      "Roles you posted": status, close, reopen, the applications list, one application at a time with its marks, marking opened, the résumé viewer; reads again on each visit and on a return to the tab
+src/ui/accountPanel.js  the account menu's behaviour, the sign-in panel opened from the header, Delete account and its dialog
 src/debug/probe.js    window.__probe() and ?debug=empty; dev and debug builds only
 src/styles/tokens.css the product tokens, copied from the venue site's :root
 src/styles/base.css   the few venue rules the prototype relied on
@@ -99,14 +109,19 @@ src/styles/devsign.css the dev sign-in form's rules, imported by ui/signIn.js in
 Shared with the venue site, imported through the alias `@steeple-data`
 (`src/Steeple.Web.v2/src/data/`) and never edited from here: `session.js`, `api.js`,
 `providers.js`, `turnstile.js`, `agreements.js`, `analytics.js`. Identity rules are
-`identity.md`: nothing about a person is written to browser storage.
+`identity.md`: nothing about a person is written to browser storage. The one flag kept is
+`data/returning.js`'s, which names nobody (below).
 
 ### Rules the code keeps
 
 - **A press never moves the map.** `ui/map.js` fits only when `app.js` sets `fitPending`
   (first show, a place chosen in the Where box, "near this role", a phone/desktop layout
   change, Back across those). Opening a role may pan by the least that shows a hidden or
-  covered pin (`showPin`), and nothing else moves it.
+  covered pin (`showPin`), and nothing else moves it. That pan is the owner's exception
+  (21 November, "An open role shows on the map", in `JOB_BOARD_DESIGN.md`; design §9
+  behaviour 3). The browsing suite's `still` group presses only rows whose pins stay
+  clear of the panel, so it never sees the pan; the `role` group opens every role and
+  asserts the move is the least one.
 - `merged()` and `place()` in `ui/map.js` are the prototype's. Neither may depend on what
   is focused or filtered, or a press reshuffles the marks. `place()` has one addition, for
   the open role's pin only (next two rules).
@@ -125,7 +140,94 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - A board with no role fits the map to `REGION.bounds` (`board.js`), so the whole region
   shows at every size.
 - `board.js` treats `isRemote` roles as not on the map, even with a head-office town.
-- No `mailto:`, `tel:` or `sms:` anywhere. "Email it" shows the text with a copy button.
+- No `mailto:`, `tel:` or `sms:` anywhere but one link: "Reply by email" under an
+  application in "Roles you posted" (`a.js-app__reply`, a pill, built by `replyAddress` in
+  `posted.js`) is `mailto:{address}?subject=Your application for {Role title} at
+  {Organization}` (design §17.10, §17.13). The address itself is plain text
+  (`span.js-app__address`) with "Copy" beside it. No suite or check presses it, since a press opens a draft in a real mail app:
+  they read its `href`. `blockExternalProtocols` still stops every mail navigation, and the
+  suites' scans allow that one link (`REPLY_HREF`, `externalInBuild` in `tools/driver.mjs`;
+  the page scan in `suite.mjs` counts `a.js-app__reply`) and fail on any other.
+- **The role's head** (design §17.3). On desktop `.js-role__top` (Close, title, employer
+  line, `#js-apply`, `#js-share`) is sticky at the top of the panel, and `updateHead()` in
+  `app.js` adds `.is-under` (its hairline) while the panel is scrolled; its `::after` is a
+  fade of the sheet's colour under the rule, `--fade-under-head` (18 px) tall, so no line of
+  text shows sliced under the head (design §17.14; phase 19e's row-high fade read as
+  half-visible text). A phone's Filters foot keeps the longer fade, `--fade-over-foot`
+  (44 px, a chip's height, `.js-filters__foot::before`), and its body ends with that much
+  padding so nothing is faded scrolled to the end; Filters' `scroll-padding` keeps a chip
+  reached by Tab clear of it. Its pinned head (`.js-filters__head::after`) has the role
+  head's 18 px fade under its rule, and the body starts that far down, so nothing is faded
+  at the top. On a phone the
+  head is not sticky; Apply is `#js-apply-foot` in `.js-stick`, fixed to the foot from first
+  paint, and the text holds no second Apply. The own-role and applied variants draw no Apply.
+  On a role the person applied for (`appliedHTML`, design §17.11), the desktop's pinned
+  head holds `.js-role__on` beside `#js-share` where Apply was: `.js-role__day` "You applied
+  on {date}" and under it `.js-applied__state`, the line of design §17.15; the box with the
+  note, the file's name and Edit and Withdraw (`.js-applied.js-role__what`) is the first
+  thing in `.js-role__main`. On a phone the whole box (`.js-role__sent`: "You applied on…",
+  the line, then what was sent) sits in the head under the employer line.
+- **On a phone the facts follow the employer line.** There is no place box in the head;
+  "Show on the map" (`#js-near`, a `.js-textbtn`, `data-act="near"`) sits beside the share
+  button under the facts, for a role with a place. Desktop has the map beside the role
+  and draws neither.
+- **The statement of faith** (design §17.11) has one home, `STATEMENT` in
+  `data/questions.js` (text and version, the API's `JobStatement`'s twin; a unit test
+  compares them). `statementHTML(organization, open)` there is the control the role page,
+  Review and the role step draw: a native `<details class="js-statement">` whose summary
+  holds `.js-statement__show` "Read the statement" and `.js-statement__hide` "Hide the
+  statement" (one shown by `[open]`), then `blockquote.js-quote` with the text and
+  `p.js-statement__who` (`statementWhoHTML`) in the small face: "Steeple’s statement of
+  faith. Every organization on Steeple agrees with it, and {organization} asks applicants
+  to agree too." (`statementWho`; without a name the clause after "it" is left out, design
+  §17.14). The apply form draws the quotation and the same line, between the quotation
+  and the tick, under the plain label "Statement of faith". The server-rendered page
+  prints the same markup (`RoleDocumentRenderer.StatementWho`), so it opens without
+  script; a long name wraps, nothing truncates. Inside a fact
+  the `dd` is `display: contents` and the `details` a subgrid of the fact's row, so the
+  summary sits under the value and the opened quote spans the whole row; browsers without
+  `::details-content` keep it in the value column. `.js-quote` is also the look of the
+  statement on the posting form and the apply form.
+- **The panel's width** is `--rolew` in `app.css`: the window less the list column and
+  290 px of map, between 400 and 660 px. The list column is `--col`,
+  `clamp(360px, 30vw, 460px)` (design §17.13), and does not change with it. List, role and
+  map: 384, 606, 289 at 1280; 432, 660, 347 at 1440; 460, 660, 799 at 1920 (browse
+  `column`).
+- **A row is sized to its column.** `.js-row__title` and `.js-row__pay` take
+  `(--col − 2 × --gutter) × 17/358` and `× 14/358` (a phone's sizes over a 390 px phone's
+  358 px of row), held between the phone's and the old desktop's sizes, so a title and its
+  pay share a line wherever they do on a 390 px phone (on a 360 px phone at 1280). The
+  Where box's type shrinks with the column the same way so "Virginia, DC and Maryland" is
+  one line; a longer place, and the count line, wrap balanced (`text-wrap: balance`).
+- **A mark the map's edge cuts** (`place()` in `map.js`) gets `tabindex="-1"`: it can be
+  pressed, but its focus ring would be cut, so Tab passes it.
+- **"Posted {date}" is a fact** after "Closes" (`factsHTML` in `role.js`, drawn only when
+  the role has a `postedDate`, so not on Review), mirrored by `RoleDocumentRenderer`; the
+  role's foot says nothing.
+- **The employment fact carries the hours** (design §17.15): `employmentFact(role)` in
+  `vocab.js` is "Part-time, 20 hours a week" ("1 hour a week" for one; Full-time never
+  carries hours) and `hoursNoteBeyond(role)` is the hours note, or null when it only repeats
+  the figure; `RoleText.EmploymentFact` and `RoleText.HoursNote` are their twins, so the
+  panel and the printed page say the same thing (the applying suite's `hours` group compares
+  the fact's markup with the API's page). Review draws the same `factsHTML`. A row's short
+  line ("Part-time at …") stays without the figure.
+- **Text that must not break where it reads wrongly.** `townState(town, state)` in
+  `vocab.js` joins "Town, ST" with a no-break space (`RoleText.TownState` on the server);
+  every town and state drawn together goes through it. `addressHTML(address, after)` wraps
+  an email address in `.js-addr`, which keeps it whole on its line and breaks it anywhere
+  only when no line can hold it, never at a hyphen; the apply sentence, "Application
+  sent", the account menu and the applicant's address under "Roles you posted" use it.
+- **The map's browse pill** (`mapOver.js`) is drawn only on the board itself: not on the
+  account screens, not while posting, and not beside an open role on desktop, where the
+  map is too narrow to hold it on one line.
+- **One share button** (`#js-share`, `share()` in `role.js`): "Share" through
+  `navigator.share` on a phone that has it, otherwise "Copy link", which reads "Link
+  copied" for two seconds and is patched in place. Headless Chrome has `navigator.share`,
+  so a suite that wants "Copy link" on a phone deletes it before the page loads.
+- **The description's lists** (`summaryHTML`) follow `jobs.md` exactly and mirror
+  `RoleDocumentRenderer.AppendSummary`: .NET's whitespace (`[\t-\r\x85\p{Z}]`), every
+  trailing colon off a heading. The applying suite's `lists` group compares every case
+  with the API's page.
 - A listed role whose text answers 404 has left the board: `ui/role.js` shows "no longer
   listed" and no Apply button.
 - **The keyboard's place survives a re-render.** `render()` rewrites the screen, so it
@@ -134,8 +236,67 @@ Shared with the venue site, imported through the alias `@steeple-data`
   opened it. Opening a role or Filters moves the focus into it; Escape, Close and Back
   return it to the row or button it came from. `ui/map.js` does the same for a mark.
   A new control needs an id or a `data-act` to keep its place.
+- **Where the keyboard lands** (design §17.12, U6). After a change of screen, step, open
+  role or place, `render()` queues `land()`, which leaves the focus alone when a visible,
+  live control holds it (a screen that set its own focus keeps it) and otherwise focuses
+  the first of `landings()` that is drawn: an open role's `#js-back`; the board's count
+  line (not the Where box, so a chosen place still lets go of it); the apply form's
+  `[data-land]` field (the name when asked, else the note) or its heading; the account
+  screens' heading. It acts only after the person's first key or press (`armed`), so a
+  page load takes no focus. A heading given the focus gets `tabindex="-1"` and draws no
+  ring: any `h1`–`h3`, `p`, `div`, `section` or `dl` with `tabindex="-1"` draws none when
+  focused (`app.css`, design §17.13), so the count after a place is chosen is not boxed;
+  controls keep `:focus-visible`. The apply form's step is `signin` until the account's
+  reads answer (the screen waits for them), so the form arriving is a change of step and
+  the keyboard goes to the note.
+- **The frame** (U3). `index.html` keeps the order of the elements the API's role page
+  shares (`RoleDocumentRendererTests` compares them), so `frame()` changes it at start
+  instead: it moves `#js-nav` into `#js-left` after `#js-brand` (drawn `position: fixed`
+  where it was, `.js-nav--pane`), wraps `#js-left` and `#js-right` in
+  `main#js-main.js-main` (`display: contents`, so the grid is unchanged), and puts the
+  "Skip to content" button (`.js-skip`, `data-act="skip"`, drawn only while it has the
+  keyboard) first. Tab order: skip, wordmark, "Sign in" or the account button, "Post a
+  role", the Where box.
+- **What is covered is inert** (U4, U5, P7): `#js-top`, `#js-left` and `#js-right`
+  while a dialog, the header's sign-in panel or Filters is open (a press outside Filters
+  closes them and gives the focus back to "Filters"), and `#js-mapwrap` whenever the map
+  is not shown (`mapVisible()`): behind posting, the account screens and a phone's list.
+- **Page titles** (`titleFor`, U15): the board "Steeple: ministry roles in {place}", a
+  role "{title} at {employer} | Steeple", "Role no longer listed | Steeple", "Apply:
+  {title} at {employer}", "Application sent", "Roles you applied for", "Roles you
+  posted", "Sign in to post a role", "{Step}, step n of 5" (from `STEPS` in
+  `data/draft.js` and `post.step()`), "Edit the role: {Step}", "Published", each ending
+  " | Steeple".
+- **The Where box is a combobox** (U9): `#js-where-input` has `role="combobox"`,
+  `aria-controls="js-suggest-list"`, `aria-expanded` and `aria-activedescendant` naming
+  the highlighted `li[role="option"]` (`#js-suggest-{i}`); `syncSuggest()` patches the
+  open box in place as the person types. `suggestions(query, filters)` counts every offer
+  under the filters that are on and drops an offer whose count is 0 (P3). The open list is
+  no taller than the visual viewport leaves below it (`fitSuggest`, again on each resize of
+  either viewport), and scrolls itself to keep the highlighted offer in view
+  (`showSuggestion`). The count line's "of {n} in {place}" (`.js-count__to`) is one
+  inline block, so it wraps whole.
+- **A phone's map sheet** (P2): with the place a town, joined towns or an area reached by
+  pressing its mark (`S.mapSheet`, set by `setWhere(where, searched, pressed)` from the
+  map's handlers and from the sheet's "more roles" button, and kept in the history entry
+  as `sheet`), the map's foot holds `#js-mapcard` with "{n} roles in {place}" (`inPhrase`)
+  and the rows, or, for one role, that row alone (`.js-mapcard--one`); its "Close"
+  (`#js-mapcard-close`, `data-act="where-out"`) goes back out. A place chosen in the
+  Where box, or "Show on the map", draws no sheet (design §17.13). `fitSheet()` in
+  `app.js` sets the rows' `max-height` to the whole rows that fit in two fifths of the
+  map, less the sheet's head; the rest scroll in the sheet. The map does not move.
+- **The board's place** (item 17 of phase 19d): `noteBoard()` keeps where the board's list
+  was left (`boardLeft`: the list's or the window's scroll, keyed by place, filters and
+  view) while the board is shown; the wordmark and "Browse roles" (`ACT.home`)
+  return to it when the key is unchanged, and to the top otherwise.
 - Focus rings on rows, bands and the zoom buttons are drawn inside the box (`app.css`),
   because their containers clip.
+- **A row scrolled to stops below its place's pinned heading** (design §17.14). On desktop
+  each place's heading (`.js-bandwrap`, `--band` tall, its button 5 px taller each way)
+  sticks at the top of `#js-listwrap`; `.js-listwrap .js-row` has `scroll-margin-top:
+  var(--band)`, so a row the keyboard or a script brings into view lands under the heading,
+  not behind it. On a phone the heading does not stick. A test that picks a row by where it
+  is drawn checks it can be pressed there: the list itself starts about 200 px down.
 - The Filters panel is one group to a row; Employment has five chips, with Contract
   (`HOURS_LABELS` in `vocab.js`). The Where box's hint shrinks with its column so it is
   read whole at every width.
@@ -145,34 +306,278 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **One module to a screen.** Each of `ui/apply.js`, `ui/post.js`, `ui/posted.js` and
   `ui/accountPanel.js` exports `install(page)` and returns `{ actions, input, change,
   keydown, ... }`. `app.js` merges the actions into `ACT` and passes typing and keys on.
-  `page` is what a screen may ask of the app: `render`, `commit`, `sheet`, `list`,
+  `page` is what a screen may ask of the app: `render`, `commit`, `closeTransient`, `sheet`, `list`,
   `copy`, `depth()`, `reloadBoard()`, `toRole(slug)`, `toPosted(id, said)`, `toEdit(id)`.
+- **A role applied for, in a row** (`rowHTML` in `browse.js`): the pay stays in the first
+  line and "Applied" (`.js-row__tag`, a direct child of the row) sits at the right of the
+  second line under it; the row is `.is-applied`, and its employer line wraps beside the
+  tag when it must. Rows not applied for are unchanged.
+- **Apply waits for a returning visitor** (`data/returning.js`, `role.js` `applyHeld()`). A
+  reload cannot know who is signed in until `session.js` has refreshed the cookie and the
+  account's reads have answered, and until then the role would offer Apply to someone who
+  has applied. `returning.js` keeps one flag in localStorage, `steeple-jobs-signed-in` =
+  `"1"`: set whenever a session is held, removed at sign-out, expiry and any restore that
+  ends with nobody. `applyHeld()` is true while the flag is set and either the restore is
+  out (`signIn.state()` `unknown` or `checking`) or the person is signed in and the account
+  is `idle` or `loading`; `PATIENCE` (8 s from boot) ends it whatever the answers.
+  `app.js` puts `data-hold` on `#js` from it on each render, each sign-in state and each
+  change of the flag, and `app.css` makes both Apply buttons, the app's and the API's
+  printed links, `visibility: hidden`: in place, unseen, unpressable, out of the
+  accessibility tree, and nothing moves when they show. A visitor with no flag is never
+  held. **The API's printed page paints before the app runs** (2 to 6 frames, about 30 to
+  100 ms), so it holds its own Apply links: one inline script in its head,
+  `RoleDocumentRenderer.HoldScript`, reads only that flag before the first paint and puts
+  `data-hold-printed` on `<html>` (no token, no profile; storage that throws leaves it off).
+  `app.css` hides the printed links in place while `<html>` has the mark and `#js` has no
+  `data-account` yet; the app's first render sets `data-account` and `data-hold` in one
+  task, so its own rule takes over with no frame between, and the printed rule no longer
+  matches whatever the app decides. If the app never draws, the printed rule's animation
+  (`js-printed-hold`, `steps(1, end)`) shows Apply again at 8 s, `PATIENCE`, with no script.
+  A browser with no flag gets no mark and paints Apply in its first frame, as before. The
+  script runs only under the Content-Security-Policy's hash of it (Serving). The applying
+  suite's `hold` group samples every frame from the document's start, on the dev server and
+  on the image.
+- **What was sent, opened, changed and withdrawn** (`ui/sent.js`, design §17.15, copy deck
+  §0 Round 5). `statusLine(application)` is "Not opened yet", "Opened {day}" once
+  `openedAtUtc` is set, or "Updated {day}, not opened yet" when `updatedAtUtc` is set and it
+  has not been opened since. On the role page and a role no longer listed `stateHTML` names
+  who opened it, "Opened by {Organization} on {day}" (the application's `job.employer.name`;
+  ruled in 10 December 2026); the rows keep the short "Opened {day}". On desktop the
+  head's `.js-role__on` shrinks beside "Copy link" (`flex-wrap: nowrap` on that row, at most
+  30rem) so a long name wraps under itself and the button stays whole; days are `dateShort(localDay(…))`, the reader's own, as "You
+  applied on" is. It is drawn only from an application the account has read, so it never
+  shows a guess while the reads are out. It sits under "You applied on" on the role page
+  and a role no longer listed (`.js-applied__state`), and under each row of "Roles you
+  applied for" (`.js-row__under`, `rowHTML`'s `under`); "Application sent" draws none.
+  `whatHTML(application)` is the note, the file and two quiet text buttons, `#js-sent-edit`
+  "Edit" and `#js-sent-withdraw` "Withdraw" (`.js-sent__acts`), on the role page, a role no
+  longer listed and "Application sent". The rows carry no buttons: a row opens the role,
+  where both are.
+  - **Edit** turns the box into the apply form in place (`.js-applied.is-editing`, no tint):
+    "Your name" (`#js-c-name`, only when the account is `nameless`, filled with
+    `applicantName`), "Your note" (`#js-c-note`, which takes the keyboard), "Résumé" with the
+    stored file's name and `#js-c-file` "Choose another file" (a new file is checked by
+    `refusal()` as on applying, named with `#js-c-file-remove` "Remove", which puts the
+    stored one back), the reply sentence with "Use another email for this application"
+    (`#js-c-email`, `#js-c-replyEmail`), `#js-c-problem`, then `#js-sent-save` "Save changes"
+    (busy "Saving") and `#js-sent-cancel` "Cancel". No statement tick. Save sends
+    `PUT /me/job-applications/{id}` with `note`, `replyEmail`, `name` whenever the name box is
+    shown (an absent `name` resets it to the account's) and `resume` only when a new file
+    was chosen. Saved: the block shows the answer, its line reads "Updated {day}, not opened
+    yet", and `#js-sent-said` "Your changes are saved." takes the keyboard. Cancel sends
+    nothing, forgets the edit and puts the keyboard on Edit. A refused field is said at it
+    (`#js-c-err-{field}`); a 413 or a code-less 400 is "too large" at the résumé; 429, a
+    timeout, no connection and anything else are the deck's sentences in `#js-c-problem`.
+    An answer lost on the way back re-reads the account first: the application holding the
+    words sent counts as saved. `404` (it has gone) drops it from the account, writes the
+    typed words into the apply form's kept note for the role (`apply.seed`) and returns the
+    role to Apply with `#js-sent-notice` "Your application is no longer on Steeple."
+  - **A half-made edit is kept in the tab** under `steeple-jobs-change-1:{applicationId}` as
+    `{userId, name, note, replyEmail, emailOpen}` (the account's id and the person's own
+    answers, as the apply form keeps), written when Edit opens and as it is typed, removed
+    on save, Cancel, sign-out and for any other account. A reload returns to the form with
+    what was typed; a chosen file cannot be kept, so the stored one is named again.
+  - **Withdraw** asks in place (`.js-sent__ask`, `#js-sent-ask`): "Withdraw your
+    application? {Organization} will no longer have your note or résumé.", then
+    `#js-sent-withdraw-yes` "Withdraw application" (busy "Withdrawing") and `#js-sent-keep`
+    "Keep application", which takes the keyboard; Escape inside it keeps (`keydown`). `204`
+    (or `404`: already gone) drops the application from the account, so the row leaves
+    "Roles you applied for", the board's row loses "Applied" and Apply is offered at once;
+    `#js-sent-notice` "Your application was withdrawn." takes the keyboard, above Apply on
+    desktop so the next Tab is Apply. From "Application sent" the role page takes the
+    screen's place first. A role no longer listed stays open beside the list from its
+    withdrawn copy (`withdrawnCopy`, read by `applied.gone`), saying so. Failures are said in
+    the question, in the deck's words.
+  - One request at a time: Save and "Withdraw application" are `aria-disabled` while out and
+    a second press sends nothing. Apply, change and withdraw share the API's five a minute
+    per account; a 429 says "Too many attempts. Try again in a minute."
+  - **Lines said after a press belong to their screen.** `tidy()`, called by every render,
+    drops "Your changes are saved." and the notice once the screen or the open role changes.
+    Each step's block is brought into view below the desktop's pinned head (`reveal`), since
+    a form that closes leaves the panel's scroll where its Save button was.
+- **"Roles you applied for"** begins with "Browse roles" (`#js-applied-back`,
+  `data-act="home"`, the same action as the wordmark) above its title, on a phone and in
+  the desktop's left column. A role that has left the board is a row like the others
+  (`.js-row--gone`, ending "No longer listed.", built from the application's own copy);
+  it opens at `/applied?role={slug}` to `goneHTML` in `role.js`: "This role is no longer
+  listed." and the "You applied on" box under it. `keptOpen()` in `app.js` keeps such a
+  role open, since it is not on the board.
+- **Applying** (`ui/apply.js`, design §17.4). `S.apply` lives across "Back to the role"
+  and history, so the note and the chosen file survive leaving the form; it belongs to
+  one account (`userId`) and is emptied when another person signs in or on sign-out. The
+  note, a changed reply address, a typed name and the statement's tick are kept in `sessionStorage` under
+  `steeple-jobs-apply-1:{slug}` as `{userId, name, note, replyEmail, statement}` (the account id
+  and nothing else about the person), written as they are typed and removed on send, on
+  sign-out and for any other account. For a role whose `statementOfFaith` is true the
+  form draws the `agree` question of `APPLY_QUESTIONS` after the résumé: "Steeple’s
+  statement of faith", the quote, and the tick `#js-q-statement` (`role="checkbox"`);
+  Send without it says its `missing` sentence under it and focuses it, and with it the
+  form carries `statementVersion` (`STATEMENT.version`). A role that does not ask draws
+  and sends none of it. `422 affirmation_required` unticks it and says the same sentence
+  under it; `400 invalid_statement` shows the API's `detail` in `#js-apply-problem`, where
+  the form's other whole-form failures show, and keeps everything. The file is never stored.
+  A chosen file is checked at once (`refusal()`): over `MAX_BYTES` (5 MB), or whose first
+  bytes are not a PDF, a .docx (zip) or a .doc (OLE) (`KINDS`), it is refused beside the
+  résumé in copy-deck §0 "Audit pass" words, dropped, and the keyboard goes back to
+  "Choose a file". The upload has a
+  5-minute timeout (`UPLOAD_TIMEOUT_MS`); when no answer comes back, `send()` reads the
+  person's applications again before saying anything; when that read fails too it says
+  "Couldn’t reach Steeple. Check your connection and try again." (C4), and a second Send
+  that the API answers `409 already_applied` reads the account and shows "Application
+  sent". "Your name" (`#js-q-name`) is asked
+  only when the account's name is empty or is its email's local part, and sent as `name`.
+  "Application sent" says where replies go and, when the account has an email address,
+  that Steeple sent a confirmation there, or "to the same address" when the reply address
+  is the account's (`sameAddress`: trimmed, any case); then the note and the file's name in the
+  `.js-applied` box (`.js-apply__sent`). The apply address of a role already applied for
+  shows this screen from `GET /me/job-applications` (so a reload keeps it); one of the
+  person's own roles shows the role. While the account is being read the screen waits
+  rather than draw the form.
+  "Browse roles" (`#js-apply-done`) goes back through history by `boardBack` (kept in
+  `history.state` when Apply was pressed) so the board is as it was left.
 - **`ui/office.js` chooses.** `officeLeft()` is the left column, `officeSheet()` the right
   pane, `officeStep()` the step. `stepFor` in `app.js` is that function and sets
-  `data-step`: `signin`, `form`, `sent` on apply; `start`, `check`, `sign`, `published` on
-  post; `signin`, `list` on the two lists. The root also carries `data-account`
+  `data-step`: `signin`, `form`, `sent` on apply; `signin`, `organization`, `role`, `pay`,
+  `description`, `review`, `published` on post; `signin`, `list` on the two lists. On a phone `officePane()` gives
+  `/posted/{jobId}` the right pane alone even when the account has no roles, so "Not on this account" is not drawn under an
+  empty list (C10). The root also carries `data-account`
   (`ui/signIn.js`'s `state()`) and `data-layer` (`filters`, `dialog`, `viewer`).
+- **Published, on desktop,** has "Roles you posted"'s list in the left column
+  (`rolesLeft` in `ui/posted.js`) with the new role current; a row press pushes
+  `/posted/{jobId}`, so Back returns to Published. A phone shows no list there. Published
+  ends with "See the role" (`#js-see-role`) and "Roles you posted" (`#js-published-posted`,
+  `post-published-posted`), which pushes `/posted/{jobId}` for the new role the same way
+  (design §17.13).
 - **A pane is `{ html, key, sync }`.** `fill()` in `app.js` leaves a region alone while its
   `key` is unchanged and calls `sync(el)` to patch it. Every pane that holds the sign-in
   panel, the bot check or the résumé frame has a key, because those are frames that
   reload when rebuilt. `#js-signin-slot` and `#js-botcheck-slot` are where the two are
   mounted.
+- **The bot check** (`ui/botCheck.js`, phase 19g; `tools/HARNESS.md`, The bot check).
+  Turnstile forgets a widget whose frame has been out of the document for about a second
+  ("Cannot find Widget" in the console), and a frame that is moved reloads. So
+  `widget().place(slot)` makes a new widget in each slot it is given, and removes it
+  (`turnstile.remove`) as soon as its slot leaves the page. A widget made while the sign-in
+  panel was off the page, or moved with it, never answers again, and every request it
+  guards is refused: that is what the first enabled run found. The sign-in panel has a
+  widget of its own, placed only while the panel is on the page and signed out.
+  `take()` hands over the current token and resets the widget, so each attempt sends a
+  token the widget gave after the attempt before; with none yet it waits up to 8 s for
+  whichever widget is shown (the button already says "Sending"), and gives up at once when
+  Turnstile reports its check could not run. Call it before a redraw can replace the
+  widget: the steps redraw on every `redraw()`, so `readLink()` takes the token first.
+  `.js-botcheck` holds 65 px from the start, Turnstile's height once it answers, so the
+  button under it never moves; a widget that answers with nothing drawn (an invisible-mode
+  key) gets no room from then on in that page. A refused check says "Couldn’t confirm
+  you’re a person. Wait a moment and try again." at sign-in, apply, import and publish, and
+  keeps everything typed and chosen.
 - **Sign-in**: `ui/signIn.js`. `state()` is `unknown`, `out`, `checking`, `agree` or
   `in`; `onState(watch)` reports changes; `recheck()` asks again what the person still has
-  to accept, after the API answers `agreements_required`.
-- **What the person holds**: `data/account.js`, read once after sign-in from
+  to accept, after the API answers `agreements_required`. The signed-out panel is the
+  provider buttons, the bot check and one line, "By continuing you agree to Steeple's
+  Terms and Privacy policy" (links from `DOCUMENTS` in the shared `agreements.js`, new
+  tab); the dev form sits under it in development. A sign-in started from the panel
+  accepts whatever the API says is owed (`accept`) before `state()` leaves `checking`, so
+  the person goes straight on. The "Agree and continue" screen (`agree`) remains for when
+  that acceptance fails and for a restored session that owes a newer version.
+- **The header** (`ui/header.js`, design §17.1). Signed out: the wordmark, "Sign in"
+  (`#js-nav-signin` on desktop, `#js-top-signin` on a phone) and "Post a role"
+  (`#js-nav-post`, `#js-top-post`). Signed in: the wordmark, "Post a role" and the account
+  button (`#js-nav-account`, `#js-top-account`; a circle with the initial, named "Account,
+  {name}"). While `state()` is `unknown` or `checking` the items are drawn hidden
+  (`data-standing="wait"`), so a signed-in reload never shows "Sign in" first; `agree`
+  (signed in, owing agreements) counts as signed in, so the header never offers "Sign in"
+  to someone who is. Each state's items hold their coordinates on every screen. On the
+  post screen's form steps and its sign-in "Post a role" is drawn `.is-away` (hidden, its
+  room kept): posting already, it would only start again. On Published (`post.step()` is
+  `published`) it is drawn, as on every screen that is not the form (design §17.13). Signed out, "Sign in" is `.is-away` on every screen but the
+  board, since each of them is the sign-in panel itself (U18). The
+  header is drawn twice (`#js-top` for a phone, `#js-nav` for desktop) and the menu only in
+  the one showing (`accountButtonId()`).
+- **The account menu** (`#js-acct-menu`, `S.accountOpen`): name and email as text, then
+  `#js-acct-applied` and `#js-acct-posted` only while `account.applications` or
+  `account.jobs` holds something (so they appear on `tookApplication` and `tookJob`
+  without a reload), `#js-acct-signout`, a rule, then `#js-acct-delete` in the menu's quiet
+  colour. On desktop the menu is placed so it covers the map's zoom buttons whole. Arrow keys, Home and End move
+  among the items; Escape, Tab and a press outside close it, and the focus returns to the
+  button. `accountPanel.keydown` takes the keys before the rest of the page.
+  "Sign out" with a role half written (`post.unsaved()` answers `'new'` or `'edit'`) asks
+  first, in the menu (`S.accountAsk`): the sentence `#js-acct-ask`, then
+  `#js-acct-signout-yes` ("Sign out") and `#js-acct-signout-no` ("Cancel", which takes the
+  focus). Only the yes, and deleting the account, call `post.discard()`.
+- **"Sign in" from the header** opens `#js-signpop` in the layer (`S.signInOpen`, root
+  `data-layer="signin"`), with no new address. The panel is moved into `#js-signpop-slot`;
+  when the popover closes, `render()` puts it back into the screen's own
+  `#js-signin-slot` if there is one. Signing in closes it and focuses the account button.
+  The lists' foot no longer carries "Signed in as", "Sign out" or "Delete account".
+- **What the person holds**: `data/account.js`, read after sign-in from
   `GET /me/applications` and `GET /me/jobs` and kept current by `tookApplication` and
-  `tookJob`. The role panel reads it for "You applied on" and "This is your role";
+  `tookJob`. Reads go through `once(key)`: a read already in flight is shared, and its
+  answer is dropped if the account changed meanwhile (`edits`). Once the account is
+  `ready`, `load()` is quiet: no `loading` swap, and a failed read keeps what is shown.
+  `refreshJobs()` reads `GET /me/jobs` alone; `loadReceived(id)` keeps a shown list on
+  failure and updates that role's `applicationCount`. The API allows 30 account reads a
+  minute. The account menu reads it for its two lists. The role panel reads it for
+  "You applied on" and "This is your role"; opening one's own role calls `recount()`,
+  and its count line is drawn only once `counted()` (a read answered since), or with the
+  last count read when that read fails (C5);
   `statementConfirmed(name)` decides whether the Organization step shows the statement.
 - **The draft** (`data/draft.js`). `requestBody(draft)` is the one place that writes the
-  publish and edit body. A role being written is kept in `sessionStorage` under
-  `steeple-jobs-draft-2` (a new role) or `steeple-jobs-edit-2` (an edit) and forgotten when
-  it is published, saved or discarded. It holds the role and nothing about the person.
-  It is written on every action, 300 ms after typing stops, and on `pagehide`. It also
-  holds the step and the steps already seen (for `job_post_step_viewed`).
-- **Publishing once.** The `Idempotency-Key` is made when the publish step is first
-  tried and kept in the stored draft. It is reused while the outcome is unknown (no
-  answer, a timeout, a 5xx) and replaced after any 4xx.
+  publish body, and `changes(draft, was)` the edit body. A role being written is kept in
+  `sessionStorage` under `steeple-jobs-draft-2` (a new role) or `steeple-jobs-edit-2:{jobId}`
+  (an edit, one per role). Publishing forgets the new role; saving or discarding an edit
+  forgets that role's draft alone (`forget`), and opening another role's edit keeps the
+  one being left (`leaveEdit`). It is
+  written on every action, 300 ms after typing stops, and on `pagehide`. It also holds
+  the step and the steps already seen (for `job_post_step_viewed`).
+- **A draft belongs to one account and outlives its session.** Each is stamped with the
+  account's id (`owner`: an id, never a name, address or token). A session that ends
+  without the person choosing it (a refresh refused, a sign-out in another tab) leaves the
+  draft in the tab: the form gives way to the sign-in panel at the same address, nothing
+  of the draft is drawn while signed out, and the same account signing in returns to the
+  step with every answer. Another account signing in drops it unseen (`forgetOthers`,
+  `claim`). Only "Sign out" from the menu (after its question, asked while the new role or
+  any role's edit is unsaved) and deleting the account discard them all (`forgetAll`).
+- **Publishing once.** The `Idempotency-Key` belongs to what was sent: the stored
+  `attempt` is `{key, sent, known, unsure, tried}`, where `sent` is the request body,
+  `known` the ids of the person's roles before it and `tried` the earlier bodies sent
+  under the same key. An unchanged role is always sent again under the same key, after no
+  answer and after a refusal alike. After a refusal a changed role gets a new key.
+  When no answer came (`unsure`), the page reads `GET /me/jobs` before it says anything
+  (`madeBy`, matching any body sent under the key): a role that is there and was not in
+  `known` is shown as Published; a changed role is sent as a `PATCH` to it (`correct`)
+  instead of being published twice. When that read does not find it, the first request
+  may still be in flight, so a changed role goes under the same key: the API publishes
+  whichever arrives first and answers the other with that role, which `correct` then
+  brings up to the draft. "…so the role wasn’t published" is said only when that read
+  answered and the role was not in it; when the read fails too, the page says only that
+  it couldn’t reach Steeple.
+- **Editing a posted role.** Opening an edit lands on Review unless the history entry
+  names a step. It reads `GET /me/jobs` again (`readRole`,
+  "Loading the role" meanwhile), unless a read has answered since the edit was opened,
+  which is the read sign-in makes. `was` is the stored role as the form holds it. Unsaved
+  changes are merged over a newer stored role field by field (`takeServerRole`); when
+  the stored role changed under unsaved changes, Review says so once (`elsewhere`).
+  Review shows the stored role with the changes applied, so a field nobody stated reads
+  "Not stated" as on the role page (`jobFromDraft`). Save
+  sends `changes(draft, was)` alone, so a field this tab did not change is never
+  written, and nothing is sent when nothing changed. A closing date that was not changed
+  is not judged, so an expired role can be corrected; a new date is judged by
+  `closingProblem`, the rule the reopen question uses.
+- **The closing date is a choice** (design §17.14). The draft holds `closes` (the date
+  typed) and `closesOnDate` (the pill chosen: "On a date" `#js-closes-date` or "Open until
+  filled" `#js-closes-open`, a radio group `#js-f-closes-choice` with one Tab stop that
+  `moveRadio` walks). `closingOf(draft)` is the date sent: `closes` only under "On a date",
+  so a date kept while "Open until filled" is chosen is never sent, and `changes()`
+  compares `closingOf` of the draft and of `was`. The date box `#js-f-closes` (`aria-label`
+  "Closing date") is drawn only under "On a date" and takes the focus when that pill is
+  pressed; empty, the pay step's check says "Choose a date." A draft kept before
+  `closesOnDate` existed reads as "On a date" when it holds a date. An import or a posted
+  role with a date starts on "On a date". A role that answers `open` after
+  being off the board says "The role is back on the board."
+- **No field cuts text.** No input has a `maxlength`. `LIMITS` holds the API's limits and
+  `overLimit(field, value)` the sentence, written under the field as it is typed
+  (`sayOver`); it blocks Next, and Review lists the field under "Still needed".
 - **Server refusals go beside the field.** `draft.fieldErrors()` maps the API's
   `errors` keys to the form's fields. Posting opens the step that owns the first field
   (`stepOf`), with its sentence under it and the field focused. Applying does the same for the
@@ -180,17 +585,148 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - **A résumé is fetched with the token and shown from a blob.** `ui/posted.js` asks
   `GET /me/applications/{id}/resume` through `signedIn()`, shows a PDF in
   `iframe#js-viewer-frame` and offers a Word file as a download link named with the
-  stored name. `tidy()`, called by every render, revokes the blob addresses when the
-  role in view changes.
+  stored name. On a phone (`isPhone()`) a PDF is not framed (iOS frames only its first
+  page, and a frame cannot be zoomed): `openInTab` calls `window.open('')` in the press
+  itself, which a popup blocker allows, then points that tab at the blob address when the
+  fetch answers, or closes it and shows the failure sentence. `tidy()`, called by every
+  render, revokes the blob addresses when the role in view changes, which a tab that has
+  already loaded the file survives.
+- **A role's applications are a list of rows** (design §17.15). Each is
+  `button.js-arow#js-arow-{id}` (`data-act="posted-app"`): the applicant's name, the day
+  applied, and `.js-arow__tags` saying "Contacted" or "Not a fit" (nothing for New) and
+  "Updated {day}" when the applicant changed it. One not opened carries `.is-unopened`:
+  the name in bold and the day in ink, as unread mail, and ", not opened" for a screen reader
+  (`.js-sr`); no badge or dot. "Not a fit" rows sink below the rest (`ordered`), keeping
+  their newest-first order.
+- **An application is shown alone**, from its row or an emailed link: `.js-appbar` holds the
+  back link naming the role (`#js-app-back`, Back through history when the row pushed it)
+  and, with more than one application, the step bar (`#js-app-prev`, `#js-app-next`, "{n}
+  of {m}"). The stepping order is frozen while reading (`orderFor`), so marking one "Not a
+  fit" does not move Next. `settle()` focuses its name (`#js-app-name-{id}`,
+  `tabindex="-1"`, no ring) once, and on the way back focuses the row it came from.
+  A list is never opened in place: marking every application in view as opened would make "not opened" mean nothing.
+- **Opened** (§17.15): showing an application sends `PATCH /me/jobs/{jobId}/applications/{id}`
+  `{opened:true}` once per showing (`markOpened`, keyed by the visit's `showing` count, the
+  id and `updatedAtUtc`), never for a row only listed and never before drawing. The answer
+  replaces the application in `account.js` (`tookReceived`), so its row is plain on the way
+  back. A failure is silent and tried again at the next showing; an application the
+  applicant has since changed is unopened again.
+- **Marks**: `.js-marks` is a `role="radiogroup"` named "Mark application from {name}",
+  three `role="radio"` pills ("New", "Contacted", "Not a fit", `#js-mark-{value}`, roving
+  tabindex, the arrows press the next). A press shows at once and saves with no Save
+  button (`pressMark`, `saveMark`): one request at a time per application, and a press
+  made while one is out is sent when it answers, so quick presses end on the last one in the
+  database too. A refusal puts back the saved mark and says "Couldn’t save your change. Try
+  again." in `#js-mark-problem`. The pills sit after "Reply by email", quiet: ink-soft, the
+  pressed one on `--sage-tint`.
+- **An application no longer there** (withdrawn, or its applicant deleted): its address, or
+  a request about it that answers 404 (`readGone`, which reads the role's applications and
+  roles again), lands on the role's applications with `#js-app-gone`, "That application is
+  no longer here. The applicant may have withdrawn it or deleted their account.", which
+  takes the keyboard; it is drawn alone when no application is left.
+- **Opening, marking and the résumé share the API's 30 requests a minute per account**
+  ("manage"). The list is not read again on the way back from an application; the role's
+  applications are read on each visit and on a return to the tab.
+- **The application pane is the posting pages' column**: `.js-inbox` takes `.js-page`'s
+  36rem, the width of Review and Published, so an application is no wider than the role's
+  head above it.
 - **Imported text is text.** Everything from `POST /jobs/import` is escaped where it is
   drawn, and the description keeps its text in page order.
 - **Review keeps its sheet standing** (keyed `post-review:{reviewAt}`), so its bot check
   is not loaded again. Anything Review changes in place goes through `syncReview`: the
-  button, the problem line and the "Start again" question. A Review change that is
-  missing there will not show.
+  button and the problem line. A Review change that is missing there will not show.
+  The other steps are keyed `post-step:{step}:{drawn}`: `redraw()` bumps `drawn` to
+  rebuild the step, so an account read or a header render leaves the form standing.
+- **"Posted elsewhere? Fill in this form from a link"** (`#js-fill-open`) sits above the
+  first step's heading and opens the link box ("Link to where this role is posted") in place. It asks "Replace what you’ve entered with this link?" before reading when the
+  draft's answers differ from `base` (`answersOf`, set when the draft was begun or last
+  filled). A link that cannot be read says so under the box and changes nothing.
+- **Steeple's statement on the posting form** (design §17.11): on Organization it is the
+  group `#js-affirm` (label, `blockquote.js-quote`, the tick `#js-confirm`), named apart
+  from `.js-statement`, which is the control's class. On The role
+  `statementHTML(draft.employer, open)` sits directly after the tick `#js-f-sof` and only while it is on; whether it is open is
+  kept in `post.statementOpen` by a capture-phase `toggle` listener, since a select or a
+  tick redraws the step. The draft has no statement link: `statementOfFaithUrl` is neither
+  read from a role or an import nor sent. On the posting form and Review its summary is drawn
+  as the form's other text links (`.js-step .js-statement > summary`: `--sage-deep`,
+  underlined 3 px below); the shared `.js-statement` rules stay the role page's.
+- **Review's blocks** (`reviewBlock`): each block's Edit link (`.js-edit`) sits on its own
+  line at the block's top right, the role's head included, the same distance from the
+  block's top and right edges; the head keeps an undrawn top border so the distance
+  matches. One rule separates blocks: the block's top border, the last fact drawing none.
+  The organization block is the name and kind; Tradition is a fact, printed once.
+- **Review's pinned Publish bar** draws an 18 px `::before` above its hairline, fading from
+  transparent to the bar's colour (`--sheet` on desktop, `--paper` on a phone), the
+  approach of the role's pinned head, so a line passing under the bar never shows cut.
+- **Published prints no address**: "Copy link" (`#js-copy-link`) copies
+  `roleAddress(slug)`.
+- **An import stops at The role** (`firstOpenAfter`), where the statement-of-faith tick
+  is, until The role has been drawn for that import (`roleShown`, kept with the draft).
+  A link read from The role (the one-organization skip) would otherwise pass it.
+- **A publish whose answer was lost** and whose role the person's roles do not show yet
+  says only "Couldn’t reach Steeple…", never that the role wasn't published: the first
+  attempt may still arrive. A role found from that attempt that differs from the draft is
+  corrected by `PATCH /jobs/{id}` (`correct`), its organization sent with the corrected name
+  when the name changed (`changes(draft, was, { rename: true })`, the one place an edit
+  renames); a refusal of that name (`organization.name`) is said at the name field (C2). A publish
+  whose answer is a role no longer open (a replay of one closed since) goes to that role
+  under "Roles you posted", never to Published.
+- **What stops a publish or a save** is said in `#js-post-problem`, inside the pinned bar
+  `#js-step-go` above its button, and takes the focus (U1).
+- **The pinned bar on a phone** hides while `html[data-keyboard]` is set: `post.js` sets it
+  on the visual viewport's `resize` when that viewport is more than 120 px shorter than the
+  window (P4). A focused box alone does not hide it.
+- **Organization's fields are all drawn**: name, kind and tradition side by side
+  (`.js-pair--org`, one column under 860 px), then "Website (optional)" and "About your
+  organization (optional)", with no press to reveal them. A blank draft's statement-of-faith
+  tick is off (`sof: false`).
+- **Hours a week** (§17.15): "Hours a week (optional)" (`#js-f-hours`, `inputmode="numeric"`)
+  sits under the employment pills only while the employment is chosen and not Full-time
+  (`asksHours`). Whole numbers 1 to 80, else "Enter a whole number from 1 to 80.";
+  `hoursOf` sends `hoursPerWeek` (null for Full-time or blank) on publish and, when changed,
+  on an edit. Import and an edit fill it; Review shows it in the Employment fact
+  (`employmentFact` in `vocab.js`). An older role's `hoursNote` is kept untouched.
+- **A known organization follows the account** (C1). `post.orgBase` holds the organization's
+  kind, tradition, website and About as the draft took them; each field still equal to it is
+  replaced by the account's current value when the step is drawn and before a publish, so a
+  correction made in another role's edit is not undone. What the person changed stays.
+- **Guesses give way.** `draft.kindGuessed` and `draft.stateGuessed` mark a kind of
+  organization read from the name and a state taken from the account's last role or the
+  board's one-state place; a choice of the person's clears them and is never replaced.
+  The state's `<select>` does not redraw the step on change, which would end the
+  browser's search by typing after the first letter.
+- **Leaving during a save.** A "Save changes" that answers after the person opened another
+  role's edit records the save, lets go of that edit's kept changes and leaves the screen
+  alone (C7). `account.js`'s applications read is dropped only on another account's
+  sign-in, so closing a role while its applications load still lists them (C6).
+- **Published survives a reload** (C9): the role is kept in `history.state.made` and
+  `arrive()` shows it again.
+- **A reload while the session is restored** keeps the posting's heading, step and step
+  list; `post.step()` returns the kept step while `signIn.state()` is `unknown` or
+  `checking`, and the form returns once the session is.
+- **Roles you posted read again** (§17.6). `tidy()` calls `visit()` on each arrival at
+  the list or at a role, and a `visibilitychange` after a minute away calls
+  `readAgain()`. Reads made in the last 3 s count as the visit's own. The list is keyed
+  by its roles and patched by `sync`, so it stays the same node; the role pane is
+  rebuilt and `render()` keeps the focus and scroll.
 - **The combobox** wires itself once on the sheet (`combo.install`). Focus opens the
-  list, unless focus is coming back after a pick. A mousedown on a row is prevented so
-  the box keeps focus. The document's Escape handler asks `postUi.keydown` first.
+  list, unless focus is coming back after a pick. A press opens it on the press's `click`,
+  not on focus: anything that moves the page between the press's down and up makes the up
+  land elsewhere and Chrome drop what is typed next. Opening sets the caret in the box (or
+  selects a whole choice), since after a tap Chrome can leave its selection in the box typed
+  in before and insert nothing. The list scrolls only itself (never `scrollIntoView`), the
+  page keeps its height while it is open, and the listbox is `tabindex="-1"` so Tab goes to
+  the next field. "Use “{typed}”" is offered only when
+  nothing matches. On a phone opening scrolls the question's label to the top, so the
+  rows sit above the keyboard; on desktop the list floats, because a list in the page
+  flow shifted the page when the box lost focus and a press on Next missed. A mousedown on a row is prevented so
+  the box keeps focus. The document's Escape handler asks `postUi.keydown` first. Escape
+  in an open list puts back the answer the box had before the typing began
+  (`answer.hold` and `answer.putBack`, which post.js gives `combo.install`: the draft's
+  value, the shown text and the kind guesses), so half-typed text is never kept.
+- **A role's row in "Roles you posted"** (`statusLine`): "{Status}, {n} applications", or
+  for a role with none "Live, no applications yet" while it is listed and "{Status}. No
+  applications." once it is not ("Closed. No applications.").
 
 ## Analytics
 
@@ -198,7 +734,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
 Since 21 November 2026 the batcher's allowlist (`CLIENT_EVENTS` in `analytics.js`) and the
 API's (`EventIngestService.AllowedEventNames`) both list all eleven client names of design
 §12, so they are recorded. The apply and post screens send `job_apply_started` once for
-a role in a visit, `job_post_started` when a link is read or a blank role is started,
+a role in a visit, `job_post_started` when the first step is first drawn (`blank`) or a link fills the steps (`import`),
 `job_question_shown` the first time a question is drawn and `job_question_left` when one
 is passed; `analytics.md` owns the list and the properties.
 
@@ -208,7 +744,12 @@ is passed; `analytics.md` owns the list and the properties.
 cap; `/robots.txt` and `/sitemap.xml` proxy; the addresses in the table serve
 `index.html`; anything else is `404.html` with status 404. Addresses that belong to an
 account are `no-store` and `noindex`. The policy is the venue site's without its photo
-hosts and with `blob:` frames (résumés).
+hosts and with `blob:` frames (résumés). Its `script-src` allows one inline script, the
+API's role page's `HoldScript`, by its `'sha256-…'` and nothing else inline (never
+`'unsafe-inline'`). The script and the hash are one fact in two places: a change to the
+script's text is a change to the hash in `nginx.conf` (`printf '%s' "<script>" | openssl dgst
+-sha256 -binary | base64`), and `RoleDocumentRendererTests` fails when they differ. Neither
+the API nor the dev server sends a policy for the role page; nginx is the only one.
 
 `/role/{slug}` is proxied to the API, which renders the role's page (`seo.md`, "Role
 pages"). A 404 from the API reaches the browser as the API's own page with status 404. On
@@ -234,7 +775,12 @@ with the role printed inside `#js-sheet` (`data-key="printed-role"`), the role a
 The API prints the role in `ui/role.js`'s markup and `vocab.js`'s wording
 (`Services/Seo/RoleDocumentRenderer.cs` and `RoleText.cs` in the API). A change to the
 role panel's classes or wording is a change to both, or the page shifts when the app
-starts. `RoleDocumentRendererTests` reads `index.html` and fails when the frame's elements,
+starts. The API prints both layouts and `app.css` hides what one of them does not draw
+(`.js-sheet[data-key='printed-role']`): the head (back link, title, employer line, Apply
+and the share button), the facts, the phone's row under them (a second share button,
+printed "Share" as a phone's app names it, and "Show on the map") and the pinned Apply. The phone's `.js-top` keeps its height while it is still empty. The browsing
+suite's `handoff` group measures the head, the facts, the statement's control and the
+phone's row on the printed page and on the app's panel, at 1440×900 and 390×844, and fails on any difference. `RoleDocumentRendererTests` reads `index.html` and fails when the frame's elements,
 ids or classes differ from what the API prints.
 
 **In development** `vite.config.js` stands in for that nginx location (`rolePages()`): it
@@ -244,8 +790,10 @@ in development an unlisted role's address still shows the app's own "no longer l
 state with status 200, and the designed 404 is checked against the image. The dev server
 also answers `/app.js` and `/app.css`, the names the API's page asks for.
 
-The entry files have fixed names, `/app.js` and `/app.css`, served `no-cache`, so the
-API-rendered role page can load the app without knowing a build hash. Other chunks, when
+The entry files have fixed names, `/app.js` and `/app.css`, served `private, no-cache`, so the
+API-rendered role page can load the app without knowing a build hash. `private` is for the
+proxy in front: Cloudflare answered a plain `no-cache` with a four-hour browser lifetime of
+its own, and a returning visitor ran the old app against the new API. Other chunks, when
 there are any, are hashed under `/assets/` and immutable.
 
 The image builds from the repository root (`docker-bake.hcl` target `steeple-jobs-web`,
@@ -288,6 +836,20 @@ docker run -d --rm --name steeple-jobs-web-smoke \
 `API_UPSTREAM` rewrites the proxy target in the image's copy of `nginx.conf`; left
 alone it is `api:8080`, the compose service.
 
+With the bot check on, the site key goes in as the BuildKit secret the Dockerfile names, never
+an argument, and the API runs with `Turnstile__Mode=enabled` and a secret. Cloudflare's test
+keys need no account (`tools/HARNESS.md`, The bot check):
+
+```bash
+TURNSTILE_SITE_KEY=1x00000000000000000000AA docker build -f src/Steeple.Jobs.Web/Dockerfile \
+  --secret id=TURNSTILE_SITE_KEY,env=TURNSTILE_SITE_KEY \
+  --build-arg VITE_APPLE_CLIENT_ID=com.steeple.app.web \
+  --build-arg VITE_APPLE_REDIRECT_URI=http://localhost:8085/ \
+  --build-arg VITE_TURNSTILE_MODE=enabled \
+  --build-arg API_UPSTREAM=host.docker.internal:5304 \
+  -t steeple-jobs-web:botcheck .
+```
+
 ## Hazards
 
 - **Hrefs are real addresses.** With `<base href="/">`, `href="#x"` means `/#x`. Links
@@ -309,6 +871,9 @@ alone it is `api:8080`, the compose service.
   a 404.
 - **`history.scrollRestoration` is `manual`.** `app.js` saves the list's scroll in
   `history.state` before each push and restores it on `popstate`.
+- **The dev server reloads every open page when any file is saved.** With other sessions
+  editing, a long browser check can lose its page mid-run; `apply-test.mjs` and
+  `post-test.mjs` answer `/@vite/client` with a stub for that reason.
 - **The 55 real listings in `comps/data.js` are reference material.** They must not be
   copied into the product, tests or fixtures. `data/institutions.js` came from that
   file's `INSTITUTIONS` list only.
@@ -318,11 +883,26 @@ alone it is `api:8080`, the compose service.
   screens and are part of done for any change to them.
 - **`app.js` is shared ground.** Every screen's module is wired there. Change it by small
   edits to the lines that concern the screen, never by rewriting the file.
-- **PATCH replaces whole fields.** `requestBody()` sends the whole role on an edit, with
-  the organization's name exactly as stored: the form shows that name as text, because a
-  changed name is a different employer.
+- **An edit must send only what changed.** `PATCH /jobs/{id}` overlays top-level fields,
+  and the form cannot show everything a role holds: the hours note, the pay wording, the
+  extra sections, a statement of faith or closing date nobody stated. Sending
+  `requestBody()` on an edit rewrites all of those. A changed organization is sent whole
+  with its name exactly as stored: the form shows that name as text, because a changed
+  name is a different employer.
 - **Pay wording has no field on the form.** A posted role's `pay.text` is kept through an
-  edit unless the pay is changed, and there is no way to write one from the site.
-- **A role a suite publishes is on the board until its owner is deleted.** The suites
-  delete every person they sign in; a run that is killed leaves roles that turn the
-  browsing suite red (see `tools/HARNESS.md`).
+  edit and cleared when the pay figures change, since it described the old ones. There is
+  no way to write one from the site.
+- **Two tabs that change the same field of a role**: the later save wins, unannounced,
+  unless the later tab reloaded or reopened its edit in between.
+- **A suite's roles leave with the run.** `keepBoard()` in `tools/driver.mjs` reads the
+  board's tables before a run and deletes what the run made at its end, also when it is
+  interrupted (not by `SIGKILL`), through `psql` in the database container
+  (`STEEPLE_JOBS_PG`); a database it cannot reach fails the run, and two suites must not run
+  at once against one database (see `tools/HARNESS.md`).
+- **A refused sign-in logs a 401.** The shared `session.js` revokes any cookie a refused
+  sign-in may have left (`DELETE /auth/sessions`); with none it answers 401, which the
+  browser logs. That follows every refused sign-in, a refused bot check among them.
+- **The bot check's widget is Cloudflare's.** Its hidden `cf-turnstile-response` input keeps
+  its value after Turnstile has forgotten the widget; ask `turnstile.getResponse(host)` to
+  know whether it still answers. A widget removed while its frame loads aborts that load,
+  which is not a fault.

@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Steeple.Api.Contracts.Jobs;
+using Steeple.Api.Services;
 using Steeple.Integration.Tests.Fixtures;
 using SocketHost = Steeple.Integration.Tests.Proxies.NotificationStreamHttpTests.SocketHost;
 
@@ -43,7 +44,9 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         await db.JobApplications
             .Where(application => ids.Contains(application.ApplicantUserId) || ids.Contains(application.Job!.Organization!.OwnerUserId))
             .ExecuteDeleteAsync();
-        var work = await db.NotificationOutbox.Where(row => row.Kind == NotificationType.JobApplicationReceived).ToListAsync();
+        var work = await db.NotificationOutbox
+            .Where(row => row.Kind == NotificationType.JobApplicationReceived || row.Kind == NotificationType.JobApplicationWithdrawn)
+            .ToListAsync();
         db.NotificationOutbox.RemoveRange(work.Where(row => _accounts.Any(account =>
             row.PayloadJson.Contains(account.Id.ToString()) || row.PayloadJson.Contains(account.Email!))));
         await db.SaveChangesAsync();
@@ -69,6 +72,7 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         var row = await db.JobApplications.SingleAsync(application => application.JobId == job.Id);
         Assert.Equal([StoredPath(row.ResumeKey)], StoredFiles());
         Assert.Equal(1, await db.Notifications.CountAsync(notification => notification.UserId == owner.Id));
+        Assert.Single(await ConfirmationsAsync(db, seeker));
     }
 
     [Fact]
@@ -110,7 +114,49 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         await using var db = CreateContext();
         Assert.False(await db.JobApplications.AnyAsync(application => application.JobId == job.Id));
         Assert.False(await db.Notifications.AnyAsync(notification => notification.UserId == owner.Id));
+        Assert.Empty(await ConfirmationsAsync(db, seeker));
         Assert.Empty(StoredFiles());
+    }
+
+    [Fact]
+    public async Task Application_EmailsTheApplicantsAccountAddress_InItsTransaction_WithALinkToTheRoleAndNothingPrivate()
+    {
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync("Ruth Seeker");
+        var job = await NewJobAsync(owner);
+
+        var result = await ApplyAsync(seeker, job.Slug, webBaseUrl: "https://jobs.steeple.example", replyEmail: "ruth@elsewhere.example");
+
+        await using var db = CreateContext();
+        var row = Assert.Single(await ConfirmationsAsync(db, seeker));
+        Assert.Equal(NotificationOutboxChannel.Email, row.Channel);
+        Assert.False(await db.Notifications.AnyAsync(notification => notification.UserId == seeker.Id));
+        using var payload = JsonDocument.Parse(row.PayloadJson);
+        var mail = payload.RootElement;
+        Assert.Equal((seeker.Email, result.Value!.Id.ToString()), (mail.GetProperty("toEmail").GetString(), mail.GetProperty("aboutId").GetString()));
+        var organization = await db.JobOrganizations.Where(known => known.Id == job.OrganizationId).Select(known => known.Name).SingleAsync();
+        Assert.Equal($"Application sent: Organist at {organization}", mail.GetProperty("subject").GetString());
+        var body = mail.GetProperty("textBody").GetString()!;
+        Assert.StartsWith($"You applied for Organist at {organization} on ", body);
+        Assert.Contains($"{organization} has your note and résumé. If they want to talk, they will email ruth@elsewhere.example.", body);
+        Assert.EndsWith($"\n\nSee what you sent on Steeple: https://jobs.steeple.example/?goto=%2Frole%2F{job.Slug}", body);
+        Assert.DoesNotContain("I would like to apply.", row.PayloadJson);
+        Assert.DoesNotContain("cv.pdf", row.PayloadJson);
+    }
+
+    [Fact]
+    public async Task Application_ByAnAccountWithNoEmailAddress_SendsNoConfirmation()
+    {
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync(email: null);
+        var job = await NewJobAsync(owner);
+
+        var result = await ApplyAsync(seeker, job.Slug, replyEmail: "ruth@elsewhere.example");
+
+        Assert.Null(result.Error);
+        await using var db = CreateContext();
+        Assert.Empty(await ConfirmationsAsync(db, seeker));
+        Assert.True(await db.Notifications.AnyAsync(notification => notification.UserId == owner.Id));
     }
 
     [Fact]
@@ -210,7 +256,7 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         using var mine = JsonDocument.Parse(await applied.Content.ReadAsStringAsync());
         var id = mine.RootElement.GetProperty("id").GetGuid();
         Assert.Equal(
-            ["id", "appliedAtUtc", "replyEmail", "resume", "listed", "job"],
+            ["id", "appliedAtUtc", "applicantName", "replyEmail", "note", "resume", "openedAtUtc", "updatedAtUtc", "listed", "job"],
             mine.RootElement.EnumerateObject().Select(property => property.Name));
         Assert.Equal(job.Slug, mine.RootElement.GetProperty("job").GetProperty("slug").GetString());
         Assert.Equal("application/pdf", mine.RootElement.GetProperty("resume").GetProperty("contentType").GetString());
@@ -220,6 +266,8 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
             using var items = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
             var item = Assert.Single(items.RootElement.GetProperty("items").EnumerateArray());
             Assert.Equal((id, true), (item.GetProperty("id").GetGuid(), item.GetProperty("listed").GetBoolean()));
+            Assert.Equal("I have played for ten years.", item.GetProperty("note").GetString());
+            Assert.False(item.TryGetProperty("extra", out _));
         }
 
         using (var received = await host.Send(HttpMethod.Get, $"/api/v1/me/jobs/{job.Id}/applications", ownerToken))
@@ -229,7 +277,7 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
             Assert.Equal(1, items.RootElement.GetProperty("totalCount").GetInt32());
             var item = Assert.Single(items.RootElement.GetProperty("items").EnumerateArray());
             Assert.Equal(
-                ["id", "appliedAtUtc", "applicantName", "replyEmail", "note", "extra", "resume"],
+                ["id", "appliedAtUtc", "applicantName", "replyEmail", "note", "extra", "resume", "status", "openedAtUtc", "updatedAtUtc"],
                 item.EnumerateObject().Select(property => property.Name));
             Assert.Equal(("Ruth Seeker", "ruth@elsewhere.example", "I have played for ten years.", "January"),
                 (item.GetProperty("applicantName").GetString(), item.GetProperty("replyEmail").GetString(),
@@ -329,7 +377,7 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
             await host.Send(HttpMethod.Post, path, seeker, Form(file: png, fileName: "cv.pdf", claimedType: "application/pdf")),
             HttpStatusCode.UnprocessableEntity, "unsupported_file");
         Assert.Equal(
-            "That file isn't a PDF or a Word document. Choose a PDF, .docx or .doc file.",
+            "That file isn’t a PDF or Word document.",
             wrongType.RootElement.GetProperty("errors").GetProperty("resume")[0].GetString());
 
         var tooLarge = new byte[ResumeFileRule.MaxBytes + 1];
@@ -337,7 +385,7 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         using var large = await AssertProblemAsync(
             await host.Send(HttpMethod.Post, path, seeker, Form(file: tooLarge)), HttpStatusCode.UnprocessableEntity, "validation_failed");
         Assert.Equal(
-            "That file is larger than 5 MB. Choose a smaller one.",
+            "That file is over 5 MB. Choose a smaller one.",
             large.RootElement.GetProperty("errors").GetProperty("resume")[0].GetString());
 
         using var empty = await AssertProblemAsync(
@@ -350,6 +398,68 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         await using var db = CreateContext();
         Assert.False(await db.JobApplications.AnyAsync(application => application.JobId == job.Id));
         Assert.Empty(StoredFiles());
+    }
+
+    [Fact]
+    public async Task Http_ANameTyped_IsTheNameTheEmployerReads_AnEmptyOneIs422_AndNoneKeepsTheAccountsName()
+    {
+        await using var host = await StartHostAsync();
+        var owner = await NewAccountAsync();
+        var nameless = await NewAccountAsync(displayName: "k7x2m9qp4z");
+        var named = await NewAccountAsync(displayName: "Sam Named");
+        var job = await NewJobAsync(owner);
+        var path = $"/api/v1/jobs/{job.Slug}/applications";
+
+        using var blank = await AssertProblemAsync(
+            await host.Send(HttpMethod.Post, path, host.Token(userId: nameless.Id), Form(name: "")),
+            HttpStatusCode.UnprocessableEntity, "validation_failed");
+        using var typed = await host.Send(HttpMethod.Post, path, host.Token(userId: nameless.Id), Form(name: " Ruth Seeker "));
+        using var untyped = await host.Send(HttpMethod.Post, path, host.Token(userId: named.Id), Form());
+
+        Assert.Equal("Enter your name.", blank.RootElement.GetProperty("errors").GetProperty("name")[0].GetString());
+        Assert.Equal((HttpStatusCode.Created, HttpStatusCode.Created), (typed.StatusCode, untyped.StatusCode));
+        await using var db = CreateContext();
+        var names = await db.JobApplications.Where(application => application.JobId == job.Id)
+            .OrderBy(application => application.ApplicantName).Select(application => application.ApplicantName).ToListAsync();
+        Assert.Equal(["Ruth Seeker", "Sam Named"], names);
+        Assert.Equal("k7x2m9qp4z", (await db.Users.SingleAsync(user => user.Id == nameless.Id)).DisplayName);
+    }
+
+    [Fact]
+    public async Task Http_ARoleThatAsksForAgreement_TakesTheCurrentVersionOnly_AndStoresIt()
+    {
+        await using var host = await StartHostAsync();
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync();
+        var asking = await NewJobAsync(owner, role => role.StatementOfFaith = true);
+        var notAsking = await NewJobAsync(owner, role => role.StatementOfFaith = false);
+        var token = host.Token(userId: seeker.Id);
+        var path = $"/api/v1/jobs/{asking.Slug}/applications";
+
+        using var missing = await AssertProblemAsync(
+            await host.Send(HttpMethod.Post, path, token, Form()), HttpStatusCode.UnprocessableEntity, "affirmation_required");
+        using var old = await AssertProblemAsync(
+            await host.Send(HttpMethod.Post, path, token, Form(statementVersion: "2025-01-01")), HttpStatusCode.BadRequest, "invalid_statement");
+        using var fieldsFirst = await AssertProblemAsync(
+            await host.Send(HttpMethod.Post, path, token, Form(note: null)), HttpStatusCode.UnprocessableEntity, "validation_failed");
+        using var agreed = await host.Send(HttpMethod.Post, path, token, Form(statementVersion: JobStatement.CurrentVersion));
+        using var ignored = await host.Send(
+            HttpMethod.Post, $"/api/v1/jobs/{notAsking.Slug}/applications", token, Form(statementVersion: "2025-01-01"));
+
+        Assert.Equal("To apply, you need to agree with this statement.", missing.RootElement.GetProperty("detail").GetString());
+        Assert.Equal(
+            "The statement of faith has changed. Reload the page and read it again.", old.RootElement.GetProperty("detail").GetString());
+        Assert.All([missing, old], problem =>
+            Assert.Equal(JobStatement.CurrentVersion, problem.RootElement.GetProperty("statementVersion").GetString()));
+        Assert.Equal((HttpStatusCode.Created, HttpStatusCode.Created), (agreed.StatusCode, ignored.StatusCode));
+        Assert.DoesNotContain("statementVersion", await agreed.Content.ReadAsStringAsync());
+        await using var db = CreateContext();
+        var stored = await db.JobApplications.Where(application => application.ApplicantUserId == seeker.Id)
+            .ToDictionaryAsync(application => application.JobId, application => application.StatementVersion);
+        Assert.Equal(JobStatement.CurrentVersion, stored[asking.Id]);
+        Assert.Null(stored[notAsking.Id]);
+        using var received = await host.Send(HttpMethod.Get, $"/api/v1/me/jobs/{asking.Id}/applications", host.Token(userId: owner.Id));
+        Assert.DoesNotContain("statementVersion", await received.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -426,7 +536,288 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         Assert.Equal("""{"items":[],"totalCount":0}""", await received.Content.ReadAsStringAsync());
         Assert.Empty(StoredFiles());
         await using var db = CreateContext();
+        Assert.Empty(await ConfirmationsAsync(db, seeker));
         Assert.Equal(JobStatus.Open, (await db.Jobs.SingleAsync(role => role.Id == job.Id)).Status);
+    }
+
+    [Fact]
+    public async Task WithdrawingTwice_ChangingAndMarking_AllAtTheSameMoment_WithdrawOnce_AndLeaveNoRowFileOrSecondNotice()
+    {
+        for (var round = 0; round < 6; round++)
+        {
+            var owner = await NewAccountAsync();
+            var seeker = await NewAccountAsync();
+            var job = await NewJobAsync(owner);
+            var sent = (await ApplyAsync(seeker, job.Slug)).Value!;
+
+            var withdrawals = Enumerable.Range(0, 3)
+                .Select(_ => WithServiceAsync(service => service.WithdrawAsync(seeker.Id, sent.Id))).ToList();
+            var change = WithServiceAsync(service => service.ChangeAsync(seeker.Id, sent.Id, Changed(Pdf)));
+            var mark = WithServiceAsync(service => service.MarkAsync(
+                owner.Id, job.Id, sent.Id, new MarkJobApplicationRequest(null, "contacted")));
+            var withdrawn = await Task.WhenAll(withdrawals);
+            var changed = await change;
+            var marked = await mark;
+
+            Assert.Single(withdrawn, done => done);
+            Assert.True(changed.Error is null || changed.Error.Code == JobPostingErrorCodes.NotFound, changed.Error?.Code);
+            Assert.True(marked.Error is null || marked.Error.Code == JobPostingErrorCodes.NotFound, marked.Error?.Code);
+            await using var db = CreateContext();
+            Assert.False(await db.JobApplications.AnyAsync(application => application.Id == sent.Id));
+            Assert.Empty(StoredFiles());
+            var inbox = await db.Notifications.Where(notification => notification.UserId == owner.Id)
+                .Select(notification => notification.Type).ToListAsync();
+            Assert.Equal([NotificationType.JobApplicationWithdrawn], inbox);
+            Assert.Empty(await ConfirmationsAsync(db, seeker));
+        }
+    }
+
+    [Fact]
+    public async Task ChangingAndMarkingAtTheSameMoment_EachSeesTheOther_SoAChangeIsNeverLeftMarkedOpened()
+    {
+        for (var round = 0; round < 6; round++)
+        {
+            var owner = await NewAccountAsync();
+            var seeker = await NewAccountAsync();
+            var job = await NewJobAsync(owner);
+            var sent = (await ApplyAsync(seeker, job.Slug)).Value!;
+
+            var change = WithServiceAsync(service => service.ChangeAsync(seeker.Id, sent.Id, Changed(Pdf)));
+            var mark = WithServiceAsync(service => service.MarkAsync(
+                owner.Id, job.Id, sent.Id, new MarkJobApplicationRequest(true, "notAFit")));
+            var (changed, marked) = (await change, await mark);
+
+            Assert.Null(changed.Error);
+            Assert.Null(marked.Error);
+            await using var db = CreateContext();
+            var row = await db.JobApplications.SingleAsync(application => application.Id == sent.Id);
+            Assert.Equal(("A changed note.", JobApplicationStatus.NotAFit), (row.Note, row.Status));
+            Assert.True(row.OpenedAtUtc is null || row.OpenedAtUtc >= row.UpdatedAtUtc);
+            Assert.Equal([StoredPath(row.ResumeKey)], StoredFiles());
+            await WithServiceAsync(service => service.WithdrawAsync(seeker.Id, sent.Id));
+        }
+    }
+
+    [Fact]
+    public async Task Withdrawal_TellsTheOwnerInItsTransaction_WithTheCopyDecksWords_AndTheLinkToTheApplications()
+    {
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync("Ruth Seeker");
+        var job = await NewJobAsync(owner);
+        var sent = (await ApplyAsync(seeker, job.Slug)).Value!;
+
+        Assert.True(await WithServiceAsync(service => service.WithdrawAsync(seeker.Id, sent.Id), "https://steeple.example"));
+
+        await using var db = CreateContext();
+        var inbox = await db.Notifications.Where(notification => notification.UserId == owner.Id).ToListAsync();
+        var notice = Assert.Single(inbox);
+        Assert.Equal(NotificationType.JobApplicationWithdrawn, notice.Type);
+        using var payload = JsonDocument.Parse(notice.PayloadJson);
+        Assert.Equal($"/posted/{job.Id}/applications", payload.RootElement.GetProperty("deepLink").GetString());
+        var work = (await db.NotificationOutbox.Where(row => row.Kind == NotificationType.JobApplicationWithdrawn).ToListAsync())
+            .Where(row => row.PayloadJson.Contains(owner.Email!) || row.PayloadJson.Contains(owner.Id.ToString())).ToList();
+        Assert.Equal([NotificationOutboxChannel.Email, NotificationOutboxChannel.Push], work.Select(row => row.Channel).Order());
+        using var email = JsonDocument.Parse(work.Single(row => row.Channel == NotificationOutboxChannel.Email).PayloadJson);
+        Assert.Equal($"Application withdrawn: Organist", email.RootElement.GetProperty("subject").GetString());
+        var organization = await db.JobOrganizations.Where(known => known.Id == job.OrganizationId).Select(known => known.Name).SingleAsync();
+        Assert.Equal(
+            $"Ruth Seeker withdrew their application for Organist at {organization}.\n\n"
+            + "Their note and résumé are no longer on Steeple.\n\n"
+            + $"See applications: https://steeple.example/?goto=%2Fposted%2F{job.Id}%2Fapplications",
+            email.RootElement.GetProperty("textBody").GetString());
+        Assert.DoesNotContain(
+            await db.NotificationOutbox.Where(row => row.Kind == NotificationType.JobApplicationReceived).ToListAsync(),
+            row => row.PayloadJson.Contains(sent.Id.ToString()));
+        Assert.Empty(StoredFiles());
+    }
+
+    [Fact]
+    public async Task Http_ChangeWithdrawAndMark_AnswerTheirParties_AndNobodyElse()
+    {
+        await using var host = await StartHostAsync();
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync("Ruth Seeker");
+        var (ownerToken, seekerToken) = (host.Token(userId: owner.Id), host.Token(userId: seeker.Id));
+        var third = host.Token(userId: (await NewAccountAsync()).Id);
+        var job = await NewJobAsync(owner);
+        var id = await ApplyOverHttpAsync(host, seeker, job);
+        var mine = $"/api/v1/me/job-applications/{id}";
+        var theirs = $"/api/v1/me/jobs/{job.Id}/applications/{id}";
+
+        using (var opened = await host.Send(HttpMethod.Patch, theirs, ownerToken, Json("""{"opened":true}""")))
+        {
+            Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+            using var body = JsonDocument.Parse(await opened.Content.ReadAsStringAsync());
+            Assert.Equal("new", body.RootElement.GetProperty("status").GetString());
+            Assert.Equal(JsonValueKind.String, body.RootElement.GetProperty("openedAtUtc").ValueKind);
+        }
+
+        using (var list = await host.Send(HttpMethod.Get, "/api/v1/me/job-applications", seekerToken))
+        {
+            using var items = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+            var item = items.RootElement.GetProperty("items")[0];
+            Assert.Equal(JsonValueKind.String, item.GetProperty("openedAtUtc").ValueKind);
+            Assert.False(item.TryGetProperty("status", out _));
+        }
+
+        var changeForm = Form(note: "A changed note.", file: WordDocument(), fileName: "new cv.docx");
+        using (var changed = await host.Send(HttpMethod.Put, mine, seekerToken, changeForm))
+        {
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+            using var body = JsonDocument.Parse(await changed.Content.ReadAsStringAsync());
+            Assert.Equal(("A changed note.", JsonValueKind.Null, JsonValueKind.String),
+                (body.RootElement.GetProperty("note").GetString(), body.RootElement.GetProperty("openedAtUtc").ValueKind,
+                    body.RootElement.GetProperty("updatedAtUtc").ValueKind));
+            Assert.Equal("new cv.docx", body.RootElement.GetProperty("resume").GetProperty("fileName").GetString());
+        }
+
+        using (var withoutFile = new MultipartFormDataContent { { new StringContent("No file this time."), "note" }, { new StringContent("seeker@example.org"), "replyEmail" } })
+        using (var kept = await host.Send(HttpMethod.Put, mine, seekerToken, withoutFile))
+        {
+            Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+            Assert.Contains("\"fileName\":\"new cv.docx\"", await kept.Content.ReadAsStringAsync());
+        }
+
+        using (var marked = await host.Send(HttpMethod.Patch, theirs, ownerToken, Json("""{"status":"notAFit"}""")))
+        {
+            Assert.Contains("\"status\":\"notAFit\"", await marked.Content.ReadAsStringAsync());
+        }
+
+        await AssertProblemAsync(
+            await host.Send(HttpMethod.Patch, theirs, ownerToken, Json("""{"status":"hired"}""")), HttpStatusCode.BadRequest, "invalid_request");
+        await AssertProblemAsync(
+            await host.Send(HttpMethod.Patch, theirs, ownerToken, Json("{}")), HttpStatusCode.BadRequest, "invalid_request");
+        await AssertProblemAsync(await host.Send(HttpMethod.Put, mine, ownerToken, Form()), HttpStatusCode.NotFound, "not_found");
+        await AssertProblemAsync(await host.Send(HttpMethod.Put, mine, third, Form()), HttpStatusCode.NotFound, "not_found");
+        await AssertProblemAsync(
+            await host.Send(HttpMethod.Patch, theirs, seekerToken, Json("""{"opened":true}""")), HttpStatusCode.NotFound, "not_found");
+        await AssertProblemAsync(
+            await host.Send(HttpMethod.Patch, theirs, third, Json("""{"opened":true}""")), HttpStatusCode.NotFound, "not_found");
+        await AssertProblemAsync(await host.Send(HttpMethod.Delete, mine, ownerToken), HttpStatusCode.NotFound, "not_found");
+        await AssertProblemAsync(await host.Send(HttpMethod.Delete, mine, third), HttpStatusCode.NotFound, "not_found");
+        using (var anonymous = await host.Send(HttpMethod.Delete, mine))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        }
+
+        using (var withdrawn = await host.Send(HttpMethod.Delete, mine, seekerToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, withdrawn.StatusCode);
+        }
+
+        using (var received = await host.Send(HttpMethod.Get, $"/api/v1/me/jobs/{job.Id}/applications", ownerToken))
+        {
+            Assert.Equal("""{"items":[],"totalCount":0}""", await received.Content.ReadAsStringAsync());
+        }
+
+        Assert.Empty(StoredFiles());
+        using var again = await host.Send(HttpMethod.Post, $"/api/v1/jobs/{job.Slug}/applications", seekerToken, Form());
+        Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Withdrawal_WhoseCommitFails_KeepsTheApplicationAndItsFile_AndTellsNobody()
+    {
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync();
+        var job = await NewJobAsync(owner);
+        var sent = (await ApplyAsync(seeker, job.Slug)).Value!;
+
+        await using (var db = CreateContext())
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => NewService(db, failToCommit: true).WithdrawAsync(seeker.Id, sent.Id));
+        }
+
+        await using (var db = CreateContext())
+        {
+            var row = await db.JobApplications.SingleAsync(application => application.Id == sent.Id);
+            Assert.Equal([StoredPath(row.ResumeKey)], StoredFiles());
+            Assert.False(await db.Notifications.AnyAsync(notification => notification.UserId == owner.Id
+                && notification.Type == NotificationType.JobApplicationWithdrawn));
+        }
+
+        Assert.True(await WithServiceAsync(service => service.WithdrawAsync(seeker.Id, sent.Id)));
+        Assert.Empty(StoredFiles());
+    }
+
+    [Fact]
+    public async Task Http_DeletingAnAccount_TakesTheWithdrawalNoticesNamingIt_AndThoseItWasSent()
+    {
+        await using var host = await StartHostAsync();
+        var owner = await NewAccountAsync();
+        var leaving = await NewAccountAsync("Ruth Leaving");
+        var staying = await NewAccountAsync("Sam Staying");
+        var ownerToken = host.Token(userId: owner.Id);
+        var job = await NewJobAsync(owner);
+        foreach (var applicant in new[] { leaving, staying })
+        {
+            var id = await ApplyOverHttpAsync(host, applicant, job);
+            using var withdrawn = await host.Send(HttpMethod.Delete, $"/api/v1/me/job-applications/{id}", host.Token(userId: applicant.Id));
+            Assert.Equal(HttpStatusCode.NoContent, withdrawn.StatusCode);
+        }
+
+        var before = await InboxTextAsync();
+        Assert.Contains("Ruth Leaving", before);
+        Assert.Contains("Sam Staying", before);
+        Assert.DoesNotContain(leaving.Id.ToString(), before);
+        Assert.Equal(4, (await WithdrawalDeliveriesAsync()).Count);
+
+        using (var deleted = await host.Send(HttpMethod.Delete, "/api/v1/me", host.Token(userId: leaving.Id)))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        }
+
+        var after = await InboxTextAsync();
+        Assert.DoesNotContain("Ruth Leaving", after);
+        Assert.Contains("Sam Staying", after);
+        var left = await WithdrawalDeliveriesAsync();
+        Assert.Equal(2, left.Count);
+        Assert.All(left, row => Assert.DoesNotContain("Ruth Leaving", row.PayloadJson));
+
+        using (var deleted = await host.Send(HttpMethod.Delete, "/api/v1/me", ownerToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        }
+
+        await using var db = CreateContext();
+        Assert.False(await db.Notifications.AnyAsync(notification => notification.UserId == owner.Id
+            && notification.Type == NotificationType.JobApplicationWithdrawn));
+        Assert.Empty(await WithdrawalDeliveriesAsync());
+
+        async Task<string> InboxTextAsync()
+        {
+            using var inbox = await host.Send(HttpMethod.Get, "/api/v1/me/notifications", ownerToken);
+            Assert.Equal(HttpStatusCode.OK, inbox.StatusCode);
+            return await inbox.Content.ReadAsStringAsync();
+        }
+
+        async Task<List<NotificationOutbox>> WithdrawalDeliveriesAsync()
+        {
+            await using var db = CreateContext();
+            return (await db.NotificationOutbox.Where(row => row.Kind == NotificationType.JobApplicationWithdrawn).ToListAsync())
+                .Where(row => row.PayloadJson.Contains(owner.Email!) || row.PayloadJson.Contains(owner.Id.ToString())).ToList();
+        }
+    }
+
+    [Fact]
+    public async Task Http_ChangeAndWithdraw_ShareTheApplyRateLimit()
+    {
+        await using var host = await StartHostAsync();
+        var owner = await NewAccountAsync();
+        var seeker = await NewAccountAsync();
+        var token = host.Token(userId: seeker.Id);
+        var job = await NewJobAsync(owner);
+        var id = await ApplyOverHttpAsync(host, seeker, job);
+
+        for (var attempt = 2; attempt <= 5; attempt++)
+        {
+            using var changed = await host.Send(HttpMethod.Put, $"/api/v1/me/job-applications/{id}", token, Form());
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        }
+
+        await AssertProblemAsync(
+            await host.Send(HttpMethod.Delete, $"/api/v1/me/job-applications/{id}", token), HttpStatusCode.TooManyRequests, "rate_limited");
     }
 
     private static async Task<JsonDocument> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string? code)
@@ -448,9 +839,20 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
 
     private static MultipartFormDataContent Form(
         string? note = "I would like to apply.", string? replyEmail = "seeker@example.org", string? extra = null,
-        byte[]? file = null, string fileName = "my cv.pdf", string claimedType = "application/pdf")
+        byte[]? file = null, string fileName = "my cv.pdf", string claimedType = "application/pdf", string? name = null,
+        string? statementVersion = null)
     {
         var form = new MultipartFormDataContent();
+        if (statementVersion is not null)
+        {
+            form.Add(new StringContent(statementVersion), "statementVersion");
+        }
+
+        if (name is not null)
+        {
+            form.Add(new StringContent(name), "name");
+        }
+
         if (note is not null)
         {
             form.Add(new StringContent(note), "note");
@@ -472,6 +874,8 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         form.Add(resume, "resume", fileName);
         return form;
     }
+
+    private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
     private static byte[] WordDocument()
     {
@@ -505,28 +909,48 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
     }
 
     private async Task<JobPostingResult<MyJobApplicationDto>> ApplyAsync(
-        User applicant, string slug, string webBaseUrl = "", bool failAfterNotifying = false)
+        User applicant, string slug, string webBaseUrl = "", bool failAfterNotifying = false, string? replyEmail = null)
     {
         await using var db = CreateContext();
-        var transactions = new EfServiceTransaction(db, NullLogger<EfServiceTransaction>.Instance);
-        INotificationDispatcher dispatcher = new NotificationDispatcher(
-            new EfNotificationRepository(db), new SilentAnalytics(), TimeProvider.System,
-            Options.Create(new EmailOptions { WebBaseUrl = webBaseUrl }), transactions);
-        var service = new JobApplicationService(
-            new EfJobRepository(db),
-            new EfJobApplicationRepository(db),
-            Documents(),
-            failAfterNotifying ? new FailsAfterNotifying(dispatcher) : dispatcher,
-            new PassingTurnstile(),
-            new SilentAnalytics(),
-            transactions,
-            TimeProvider.System,
-            NullLogger<JobApplicationService>.Instance);
+        var service = NewService(db, webBaseUrl, failAfterNotifying);
         return await service.ApplyAsync(
             applicant.Id, slug,
-            new JobApplicationSubmission("I would like to apply.", applicant.Email, null, new MemoryStream(Pdf), "cv.pdf", "token"),
+            new JobApplicationSubmission(
+                "I would like to apply.", replyEmail ?? applicant.Email ?? "seeker@example.org", null, new MemoryStream(Pdf), "cv.pdf", "token"),
             remoteIp: null);
     }
+
+    /// <summary>Runs one request's work on its own connection, as a request would.</summary>
+    private async Task<T> WithServiceAsync<T>(Func<JobApplicationService, Task<T>> act, string webBaseUrl = "")
+    {
+        await using var db = CreateContext();
+        return await act(NewService(db, webBaseUrl));
+    }
+
+    private JobApplicationService NewService(
+        SteepleDbContext db, string webBaseUrl = "", bool failAfterNotifying = false, bool failToCommit = false)
+    {
+        var transactions = new EfServiceTransaction(db, NullLogger<EfServiceTransaction>.Instance);
+        var dispatcher = new NotificationDispatcher(
+            new EfNotificationRepository(db), new SilentAnalytics(), TimeProvider.System,
+            Options.Create(new EmailOptions { WebBaseUrl = webBaseUrl }), transactions);
+        var applications = new EfJobApplicationRepository(db);
+        return new JobApplicationService(
+            new EfJobRepository(db),
+            applications,
+            Documents(),
+            new JobApplicationRemoval(applications, Documents(), new EfNotificationRepository(db)),
+            failAfterNotifying ? new FailsAfterNotifying(dispatcher) : dispatcher,
+            dispatcher,
+            new PassingTurnstile(),
+            new SilentAnalytics(),
+            failToCommit ? new FailsToCommit(transactions) : transactions,
+            TimeProvider.System,
+            NullLogger<JobApplicationService>.Instance);
+    }
+
+    private static JobApplicationSubmission Changed(byte[]? file = null) =>
+        new("A changed note.", "changed@example.org", null, file is null ? null : new MemoryStream(file), "new cv.pdf", null);
 
     private async Task<DataRetentionSweepResult> SweepAsync(DataRetentionOptions options, IPrivateDocumentStore? documents = null)
     {
@@ -603,11 +1027,21 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
         return job;
     }
 
-    private async Task<User> NewAccountAsync(string displayName = "Applying Test", bool agreed = true)
+    /// <summary>The confirmation emails written for <paramref name="applicant"/>'s applications.</summary>
+    private static async Task<List<NotificationOutbox>> ConfirmationsAsync(SteepleDbContext db, User applicant)
+    {
+        var sent = await db.JobApplications.Where(application => application.ApplicantUserId == applicant.Id)
+            .Select(application => application.Id.ToString()).ToListAsync();
+        var rows = await db.NotificationOutbox.Where(row => row.Kind == NotificationType.JobApplicationSent).ToListAsync();
+        return rows.Where(row => (applicant.Email is { } email && row.PayloadJson.Contains(email))
+            || sent.Any(id => row.PayloadJson.Contains(id))).ToList();
+    }
+
+    private async Task<User> NewAccountAsync(string displayName = "Applying Test", bool agreed = true, string? email = "")
     {
         var account = new User
         {
-            Id = Guid.NewGuid(), DisplayName = displayName, Email = $"{Guid.NewGuid():N}@example.com",
+            Id = Guid.NewGuid(), DisplayName = displayName, Email = email == "" ? $"{Guid.NewGuid():N}@example.com" : email,
             CreatedAtUtc = DateTimeOffset.UtcNow,
         };
         await using var db = CreateContext();
@@ -636,6 +1070,27 @@ public sealed class JobApplicationIntegrationTests(PostgresDatabaseFixture datab
 
     private SteepleDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<SteepleDbContext>().UseNpgsql(database.ConnectionString).Options);
+
+    private sealed class FailsToCommit(IServiceTransaction inner) : IServiceTransaction
+    {
+        public Task<T> RunAsync<T>(Func<Task<T>> operation, CancellationToken ct = default) =>
+            inner.RunAsync<T>(
+                async () =>
+                {
+                    await operation();
+                    throw new InvalidOperationException("The commit failed.");
+                },
+                ct);
+
+        public Task RunAsync(Func<Task> operation, CancellationToken ct = default) =>
+            RunAsync(async () =>
+            {
+                await operation();
+                return true;
+            }, ct);
+
+        public Task AfterCommitAsync(Func<Task> action) => inner.AfterCommitAsync(action);
+    }
 
     private sealed class FailsAfterNotifying(INotificationDispatcher inner) : INotificationDispatcher
     {

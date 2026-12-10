@@ -34,6 +34,16 @@ public sealed class EfJobPostingRepository(SteepleDbContext db) : IJobPostingRep
             organization => organization.OwnerUserId == ownerUserId && organization.Name.ToLower() == name.ToLower(), ct);
 
     /// <inheritdoc />
+    public Task<bool> HasOtherRolesAsync(Guid organizationId, Guid exceptJobId, CancellationToken ct = default) =>
+        db.Jobs.AnyAsync(job => job.OrganizationId == organizationId && job.Id != exceptJobId, ct);
+
+    /// <inheritdoc />
+    public Task DeleteOrganizationIfUnusedAsync(Guid organizationId, CancellationToken ct = default) =>
+        db.JobOrganizations
+            .Where(organization => organization.Id == organizationId && !db.Jobs.Any(job => job.OrganizationId == organizationId))
+            .ExecuteDeleteAsync(ct);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<JobOrganization>> GetOrganizationsAsync(Guid ownerUserId, CancellationToken ct = default) =>
         await db.JobOrganizations
             .AsNoTracking()

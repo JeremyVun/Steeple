@@ -15,7 +15,9 @@ const BASE = 'api/v1';
 
 const READ_TIMEOUT_MS = 8000;
 const WRITE_TIMEOUT_MS = 15000;
-const UPLOAD_TIMEOUT_MS = 30000;
+// A 5 MB résumé on a slow phone connection takes minutes, not seconds.
+const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+const DOWNLOAD_TIMEOUT_MS = 30000;
 
 function retryAfterMs(response) {
   const value = response.headers.get('retry-after')?.trim();
@@ -165,6 +167,14 @@ export function receivedApplications(id) {
   return signedIn('GET', `/me/jobs/${encodeURIComponent(id)}/applications`, { notFoundAsNull: true });
 }
 
+/**
+ * `PATCH /me/jobs/{id}/applications/{applicationId}`: `{ opened: true }`, `{ status }` or both.
+ * Answers the `ReceivedJobApplication` as it now stands.
+ */
+export function markApplication(jobId, applicationId, mark) {
+  return signedIn('PATCH', `/me/jobs/${encodeURIComponent(jobId)}/applications/${encodeURIComponent(applicationId)}`, { body: mark });
+}
+
 /** `POST /jobs/{slug}/applications`. The browser writes the multipart header itself. */
 export function apply(slug, form) {
   return signedIn('POST', `/jobs/${encodeURIComponent(slug)}/applications`, { form });
@@ -175,9 +185,19 @@ export function myApplications() {
   return signedIn('GET', '/me/job-applications');
 }
 
+/** `PUT /me/job-applications/{id}`: the apply form's parts again; a form without `resume` keeps the stored file. */
+export function changeApplication(id, form) {
+  return signedIn('PUT', `/me/job-applications/${encodeURIComponent(id)}`, { form });
+}
+
+/** `DELETE /me/job-applications/{id}`: withdraw. Answers null. */
+export function withdrawApplication(id) {
+  return signedIn('DELETE', `/me/job-applications/${encodeURIComponent(id)}`);
+}
+
 /** `GET /me/job-applications/{id}/resume`: the file as a Blob typed by the API. */
 export function resume(id) {
-  return signedIn('GET', `/me/job-applications/${encodeURIComponent(id)}/resume`, { asBlob: true, timeoutMs: UPLOAD_TIMEOUT_MS });
+  return signedIn('GET', `/me/job-applications/${encodeURIComponent(id)}/resume`, { asBlob: true, timeoutMs: DOWNLOAD_TIMEOUT_MS });
 }
 
 /** `DELETE /me` (identity.md). The shared api.js does not carry it. */

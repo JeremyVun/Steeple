@@ -42,6 +42,7 @@ export const WIRE_TOKEN_SETS = Object.freeze({
   bookingStatuses: frozen(['confirmed', 'completed', 'cancelled']),
   bookingTypes: frozen(['oneOff', 'recurring']),
   counterOfferStatuses: frozen(['open', 'accepted', 'declinedByOrganizer', 'superseded', 'lapsed']),
+  jobApplicationStatuses: frozen(['new', 'contacted', 'notAFit']),
   jobEmployerKinds: frozen([
     'church',
     'denomination',
@@ -89,6 +90,7 @@ export const WIRE_TOKEN_SETS = Object.freeze({
     'occurrenceRefunded',
     'bookingReceived',
     'jobApplicationReceived',
+    'jobApplicationWithdrawn',
     'bookingReminder',
   ]),
   occurrenceStatuses: frozen(['scheduled', 'occurred', 'noShow', 'cancelled']),

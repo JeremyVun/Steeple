@@ -751,6 +751,578 @@ Done: [~] 22 November 2026. Steps 1 to 4 are done; the record is in
 `docs/runbooks/mvp-release.md` under "Job board posting in steps". Step 5, a role posted
 signed in, waits for Jeremy along with phase 11's signed-in checks.
 
+## Whole-app polish (design §17, owner brief 9 December 2026)
+
+Models, from the brief: Opus 5.5 at high effort builds; Fable 5.2 takes complex work and
+review; Gemini 4 Neon drafts copy (`copy-deck.md`); council rounds use Opus and Sol. This
+replaces the Fable-only and Sonnet-only lines above for these phases. Work stays
+uncommitted in the main checkout, so phases that share files run one after another and
+phases that do not may run side by side. Two local stacks exist for that: A (API 5300,
+database 55433, web 5174) and B (API 5301, database 55434, web 5175). Every phase's gate
+includes `npm run lint` and `npm run build` in `src/Steeple.Jobs.Web`.
+
+## Phase 15 — API: what §17 needs from the wire
+
+Owns: `db/changelog/030-*.sql` and the master file, the job entity and its EF
+configuration, `Contracts/Jobs`, `Services/Jobs`, `Controllers/Jobs`,
+`Services/Seo/RoleDocumentRenderer.cs`, their tests, `docs/contracts/jobs.md`,
+`tests/Steeple.Integration.Tests/Fixtures/PostgresDatabaseFixture.cs` (the changelog list).
+
+1. `statementOfFaithUrl` on a role: nullable text column; accepted on create and edit
+   (http or https, at most 500 characters, stored only while `statementOfFaith` is true);
+   returned on the role's detail, on `GET /me/jobs` and in the server-rendered page.
+2. `GET /me/applications` returns each application's `note` to its sender.
+3. `RoleDocumentRenderer`: the statement-of-faith fact is one line with the link when
+   there is one; the list-item rule of §17.3 (`-`, `–`, `—`, `•`, `·`, `*`, `1.`, `1)`).
+4. Whatever `audit-correctness.md` proves wrong in the API.
+
+Gate: `dotnet test Steeple.slnx` green, new tests for each of 1 to 3, each proven to bite.
+
+Done: [x] 9 December 2026. `dotnet test Steeple.slnx`: 1345 unit and 260 integration, all
+green, `BookingIntegrityTests` included. Every new test was seen to fail with its guard
+broken. The 422 sentence is the copy deck's; "Not stated" and "Provided" from the deck are
+on the server page too. Changesets 030 (schema) and 031 (a fixture: three seed roles link
+their statement, excluded from the deploy bundle). Audit: #17 fixed in
+`ResumeFileRule`; #10, #13 and #14 touch the API but need the web or an owner decision, so
+they are left. The exact list rule is in `docs/contracts/jobs.md`, "The description's lists".
+
+Second pass: [x] 9 December 2026. `dotnet test Steeple.slnx`: 1370 unit and 261
+integration, all green, `BookingIntegrityTests` included; each new test seen to fail with
+its guard broken. The copy deck's server sentences (posting, applying, `RoleText.Who`);
+#13, the website as the last line of "About {employer}" on the server page
+(`employer.website` was already on the detail); #14, an optional `name` on applying; #10,
+an edit with a new closing date relists an expired role as a reopen would, 20-role limit
+included; import answers `import_unreadable` without a `JobPosting` or 80 characters of
+description. No schema change. Wire and sentences: `docs/contracts/jobs.md`.
+
+## Phase 16 — Web: header, account menu, sign-in (§17.1, §17.2)
+
+Owns: `src/ui/signIn.js`, `src/ui/accountPanel.js`, the header and sign-in parts of
+`src/app.js`, their styles, the `header`, `signin`, `keys` and `responds` groups of
+`tools/browse-test.mjs`, the `account` group of `tools/apply-test.mjs`,
+`Screen.signIn` in `tools/suite.mjs`.
+
+Gate: the browsing suite green apart from `image`; the `account` group green; a new
+assertion that a new person reaches the apply form and the first posting step with no
+agreements screen, and that the acceptance is recorded (`GET /me`).
+
+Done: [x] 9 December 2026, on stack B. New `ui/header.js` (signed out: wordmark, "Sign in",
+"Post a role for free"; signed in: wordmark, the pill, the account button and its menu;
+both hidden while the session is restored); `ui/accountPanel.js` now holds the menu's keys,
+the header's sign-in popover and the delete dialog; `ui/signIn.js` has the terms line, accepts
+what a fresh sign-in owes and keeps "Agree and continue" as the fallback; the lists' foot is
+gone from `applied.js` and `posted.js` (the calls only); `navHTML` removed from `browse.js`.
+Evidence: browsing suite green but for `image` (not run: 1783 + 733 assertions in two
+calls, `bundle` included); `apply-test account` green (125), the rest of `apply-test`
+green (228); `post-test` green but for `mail`, which presses the removed `#js-nav-applied`.
+New assertions, each broken once to prove it bites: a new person at Apply and at "Post a
+role" never meets `agree` and `GET /me` holds `tos` and `privacy`; a 500 from
+`POST /me/agreements` brings "Agree and continue" and records nothing; the menu's lists
+appear only with something in them and "Roles you applied for" appears after sending in
+the same tab; header coordinates per state; a signed-in reload with the refresh held back
+1.2 s never paints "Sign in". `npm run lint` and `npm run build` clean.
+
+## Phase 17 — Web: the seeker's story (§17.3, §17.4)
+
+Owns: `src/ui/role.js`, `src/ui/apply.js`, `src/ui/applied.js`, `src/ui/browse.js`,
+`src/data/board.js`, `src/data/account.js`, their styles, `tools/apply-test.mjs` (all but
+`account`), the browsing suite's groups not named in phase 16. Runs on stack A, after
+phases 15 and 16.
+
+Gate: the applying suite and the browsing suite green; new assertions for the note kept
+across a reload, Send pressed with nothing filled in, "Applied" on the board's row, the
+note shown on the applied role, one place suggestion for Richmond, the pinned Apply on a
+phone and the role's head on desktop.
+
+Done: [x] 9 December 2026, on stack A. §17.3, §17.4, §17.7's board rows and audit defects
+1, 4, 9, 11, 14 and 16. The role: "Apply" with no sentence under it, one share button
+("Share" through `navigator.share` on a phone, else "Copy link" and "Link copied" for 2 s)
+in place of "Send to someone", "Applicants must agree with it" and "Read it", the website
+as its host at the end of About, a sticky head on desktop with its hairline once text is
+beneath, Apply pinned to a phone's foot from first paint; the own and applied variants
+without their sentences and buttons. `summaryHTML` follows jobs.md's list rule with .NET
+whitespace and every trailing colon off a heading. The board: "Applied" where the pay was
+with the pay below, a town covered by its area not offered, focus out of the Where box on a
+pick, the phone's list over the buttons, `text-wrap: pretty`, the list foot gone, the band
+"Remote". Applying: "Sign in to apply", "Your note", "Résumé", the sentence with "Change
+email", Send always enabled with the two sentences, "Your name" for a nameless account sent
+as `name`; the note and a changed address kept in `sessionStorage` per role with the account
+id, dropped on send, sign-out or another person; "Back to the role" keeps note and file; a
+5-minute upload; a lost answer re-reads the applications; "Application sent" focused, one
+sentence, "Back to roles" to the board as it was. "Roles you applied for" is rows only;
+signed out, `/applied` and `/posted` are headed by their name over the panel; the applied
+role shows the day, the note and the file name. Evidence: `apply-test` green in all 14
+groups, 588 assertions (`desktop` 76, `phone` 79, `narrow` 79, `kept` 33, `lost` 15,
+`slow` 10, `keys` 11, `name` 20, `board` 16, `lists` 15, `facts` 29, `unlisted` 42, `own`
+38, `account` 125), the six audit probes moved into it; the browsing suite green but for
+`image` (not run): 1791 + 769 assertions in two calls, `rolepage` 61 new; `probe-test`
+`signout` 35, `longwords` 79, `hostile` 64 (`address` not run). Removed sentences asserted
+absent. New assertions, each broken once to prove it bites: the note kept across a reload;
+dropped for another person and on sign-out; Send with nothing filled in; "Applied" on the
+row; the note on the applied role; Richmond offered once; the pinned Apply; no second Apply;
+the desktop head after scrolling; "Share"; "Link copied"; the list cases against the API's
+page; "Read it" and the website, each absent with none. `npm run lint` and `npm run build`
+clean. Not built as written: the API's role page still prints Apply after the facts, so
+the page shifts when the app takes over until `RoleDocumentRenderer` prints the new head.
+
+## Phase 18 — Web: the employer's story (§17.5, §17.6)
+
+Owns: `src/ui/post.js`, `src/ui/posted.js`, `src/ui/combo.js`, `src/data/draft.js`,
+`src/data/questions.js`, their styles, `tools/post-test.mjs`. Runs on stack B, beside
+phase 17.
+
+Gate: the posting suite green, rewritten where the Start step, "Start again", the
+employment default, the kind-of-role line, "Reply by email" and the removed sentences
+changed what it asserts; new assertions for "Fill in from a link" on the first step, the
+statement link, and the application count read again after an application arrives.
+
+Done: Phase 18, first half: [x] 9 December 2026, on stack B. §17.5 to §17.7 and defects 5,
+12 and the web half of 13. No Start step: a new role opens at the first step it needs, with
+"Fill in from a link" at its top (reads, asks before replacing answers, or says it couldn't
+read and keeps them); Back from the first step leaves posting. Organization, The role, Pay
+and dates, Description, Review and Published as §17.5 words them, the statement link
+included (`statementOfFaithUrl`, cleared with the tick, carried to a second role). Roles you
+posted reads again on each visit and on a return to the tab after a minute, with no
+"Loading" swap and a failed read leaving the list (`data/account.js` `once`, `refreshJobs`);
+"Copy" beside each address; `#toolbar=0`; the native date box for reopening. The combo's
+list floats on desktop, because a list in the page flow shifted Next away from a press.
+Evidence: `post-test` green in all ten groups, 766 assertions (`desktop` 139, `phone` 132,
+`narrow` 132, `import` 39, `combo` 86, `measure` 11, `startWipes` 23, `stale` 32, `mail`
+112, `states` 60); the probes `startWipes` and `stale` moved into it. Every sentence §17.5
+and §17.6 removed is asserted absent. New assertions, each broken once to prove it bites:
+the three link outcomes, no employment at first and its refusal, the kind line and a chosen
+kind kept, the statement link validated, cleared and carried, the count read again with the
+same list node and no "Loading", a failed read, one read of each kind, the return to the
+tab, "Copy", `#toolbar=0`, the menu after publishing, "Use" only with no match, the label
+on a phone. Measured at 390×844: The role ends at 592 px and Pay and dates at 630 px, the
+Next bar from 779 px; a first role takes 4 Next presses and 9 presses in all, sign-in to
+Published, not counting typing or the state. `npm run lint` and `npm run build` clean.
+
+Done: Phase 18, second half: [x] 9 December 2026, against the API of stack B. Audit defects
+2, 3, 6, 7, 8, 10 and 15, the employer's data loss. A role being written is stamped with
+its account's id and outlives a session that ends unchosen: the form gives way to sign-in,
+and the same person signing in is back on the step with every answer; another person drops
+it unseen; "Sign out" from the menu asks first ("You have a role you haven’t published.
+Sign out and discard it?"). An edit's unsaved changes survive a reload however late the
+session returns. The publish key belongs to what was sent; after a lost answer the page
+reads the person's roles before it says anything, shows Published when the role is there,
+and sends a correction as a `PATCH` to it. An edit reads the role again on opening, merges
+unsaved changes over a role changed elsewhere and says so once on Review, and saves only
+the fields it changed (`draft.changes`), which also keeps every field the form does not
+show. No input has a `maxlength`: an over-long field is kept whole and says "{n} characters
+over the limit of {limit}." An expired role can be edited, and a future closing date lists
+it again. Evidence: `post-test` green in all seventeen groups, 969 assertions (the ten above
+unchanged at 766, then `expiry` 37, `reloadEdit` 33, `replay` 32, `twoTabs` 13, `truncate`
+45, `expiredEdit` 30, `editDrops` 13); the eight probes green first, then moved in. Ten
+mutations, one or two per defect, each turned its group red and were restored byte for
+byte. `apply-test` `account` green (125); `npm run lint` and `npm run build` clean. Account
+reads: a publish 1 (2 when its answer was lost), an edit at most 3, a visit to "Roles you
+posted" unchanged at 2. Left open, in `docs/contracts/web-jobs.md` hazards: one edit is
+kept per tab, so opening a second role's edit drops the first's unsaved changes (probe
+`editOther`, red); two tabs changing the same field, where the later save wins.
+
+## Phase 19 — Council rounds and fixes
+
+`node tools/walk.mjs` on a freshly reset stack, `tools/council.py` on each of the four
+walks, findings in `runs/council/round-N/findings.md`, scores in design §17.9. Fix and
+repeat until every Overall is at least 9 or a round changes nothing.
+
+Phase 19a: polish and correctness, 9 December 2026, on stack A. One edit draft per role
+(`steeple-jobs-edit-2:{jobId}`): saving or discarding drops that role's alone, opening
+another keeps the one left, and an edit opens at Review (post `editOther`, the probe moved
+in). "Applicants must agree" in the app, Review and the API's page. The API's role page
+prints the app's head for both layouts (back link, title, employer line, Apply, share
+button, the locator, the pinned Apply), so nothing above the fold moves when the app takes
+over at 1440×900 or 390×844 (browse `handoff`). "You applied on…" in the head where Apply
+would be. No "Post a role" pill on the post screen. Published on desktop lists the
+person's roles on the left, the new one current. Owing agreements counts as signed in in
+the header. Review while editing reads "Not stated" as the role page does (post
+`reviewEdit`). A changed role resent while the first publish may still be in flight goes
+under the same key and the role made is brought up to it, so it cannot publish twice;
+"…so the role wasn't published" can still be said in that case. `post-test` stubs Vite's
+live-reload client.
+
+Phase 19b is design §17.10 (what council round 1 changes), words in `copy-deck.md` §0
+"Round 1", built as two parcels side by side:
+- **19b-P, the employer's side**, on stack B (API 5301, database 55434, web 5175). Owns
+  `ui/post.js`, `ui/posted.js`, `ui/combo.js`, `data/draft.js`, `tools/post-test.mjs`,
+  and the suites' `mailto:` checks. §17.10: the statement tick and link on The role with
+  the organization's name, and import stopping there; the application sentence on Review
+  and Published; the link button above the step heading with a labelled box; Review ending
+  with the organization and "Edit the organization"; the dollar sign; the five steps on
+  desktop sign-in; chevrons on the searchable lists; "Close the role" apart; the
+  applicant's address as an email link; one colour to the foot on the phone's posting
+  sign-in and Published; the back link on "Roles you posted". From 19a: after a publish
+  whose answer was lost and whose role the list does not show yet, the page says
+  "Couldn’t reach Steeple. Check your connection and try again." and not that the role
+  wasn't published.
+- **19b-S, the seeker's side and what both share**, on stack A. Owns `ui/apply.js`,
+  `ui/role.js`, `ui/applied.js`, `ui/browse.js`, `ui/mapOver.js`, `ui/header.js`,
+  `ui/accountPanel.js`, `data/vocab.js`, `data/listing.js`, the API's `Services/Seo/` and
+  role-kind names, `tools/apply-test.mjs`, `tools/browse-test.mjs`, `tools/probe-test.mjs`.
+  §17.10: the apply form's text button and the unbroken address; the applied row; "Posted"
+  as a fact, app and server page; town and state together; the 540 px reading column;
+  nothing between the pinned head and its rule; the back link on "Roles you applied for";
+  no browse pill on the map on account screens or while posting; the account menu; the
+  renamed kinds and "Clear filters". From 19a: "Read it" stays on the statement fact's
+  line; the server page's phone back link reads as the app's.
+- Both write `styles/app.css`: each edits only the rules of its own screens and never
+  reformats or reorders the file.
+
+Phase 19b-S: built 10 December 2026 on stack A. `townState` and `addressHTML` (`.js-addr`)
+in `vocab.js`, `RoleText.TownState` on the server; "Posted" a fact after "Closes" in the
+app and the API's page, the foot line gone; the panel `--rolew` (text 449, 549 and 603 px
+at 1280, 1440 and 1920; map 289 at 1440); a fade under the pinned head's rule; the
+applied row's "Applied" leading its second line; `#js-applied-back`; the browse pill drawn
+only on the board and not beside an open role on desktop; the account menu's rule, quiet
+"Delete account" and cover of the zoom buttons; the renamed kinds (labels only); "Clear
+filters" only while a filter is set; "Read it" on the fact's line; the server page's phone
+back link names the board the app shows cold. One edit in 19b-P's `posted.js`: the
+applicant's address through `addressHTML`. New apply groups `address` and `screens`.
+Green: `dotnet test Steeple.slnx` (1379 unit, 261 integration), apply 16 groups (669),
+browse 17 groups but `image` (2626), probe 4 groups (208), lint and build. Each new check
+was seen red with its change undone.
+
+Phase 19b-P: the employer's side, 10 December 2026, on stack B. The statement-of-faith tick
+and its link end The role ("Applicants must agree with {Organization}’s statement of
+faith", `possessive` in `post.js`); `draft.js` moves `sofUrl` and its check to The role,
+so errors, "Still needed" links and Next follow it; an import stops at The role until it
+has been drawn for that import (`roleShown`, kept with the draft, because a link read
+from The role itself would otherwise pass it). Review ends with the organization block and,
+for a new role, "When someone applies, Steeple emails {address} a link to their note and
+résumé." above the Publish bar; Published says the same (the address through the other
+parcel's `addressHTML`). "Already posted this role? Paste its link" above the step
+heading, its box "Link to this role’s page". A fixed "$" in each pay box (placeholders
+"From"/"To", recorded in the copy deck). The five steps on desktop before sign-in, none
+current or pressable. The searchable lists and the step's selects draw one chevron from
+tokens (the selects lose the native arrow). "Close the role" a quiet text button, under the
+pills on a phone. The applicant's address is `mailto:` with the deck's subject; the
+scans allow that one link (`REPLY_HREF`, `externalInBuild` in `tools/driver.mjs`, used
+by `suite.mjs` and the browsing suite's `bundle` and `image` checks) and fail on any
+other, proved with a planted second link. Posting's phone sign-in and Published are one
+colour to the foot. "Back to roles" begins "Roles you posted" (`data-act="home"`, the
+wordmark's own action, which keeps place and filters but not the list's scroll). From
+19a: a lost answer with no role found says only "Couldn’t reach Steeple…". `post-test`
+gains `back` (20 groups, 1,101 assertions green); each item's guard was seen red with
+its change broken by hand and green restored. Measured at 390×844: The role's last field
+ends at 763px blank, 719px answered; Pay and dates at 460px; Next bar from 779px.
+
+Phase 19c is design §17.11 (round 2 and the owner's rulings of 10 December), words in
+`copy-deck.md` §0 "Round 2", in three parcels:
+- **19c-A, the API**, alone in `src/Steeple.Api`, `src/Steeple.Persistence`, `db/changelog`
+  and the tests: `statementOfFaithUrl` removed whole with migrations 030 and 031; the
+  statement's text beside its version; `statementVersion` on applying, refused and stored
+  as §17.11 says (new 030); the statement fact on the server-rendered page; the applicant's
+  confirmation email. It publishes its build into `/tmp/steeple-api-19c.HgW8vS` and writes
+  `READY-1` there when the statement work compiles and passes, `READY-2` after the email.
+- **19c-P, the employer's web side** (`ui/post.js`, `ui/posted.js`, `ui/combo.js`,
+  `data/draft.js`, `tools/post-test.mjs`), on its own stack.
+- **19c-S, the seeker's web side** (`ui/apply.js`, `ui/role.js`, `ui/applied.js`,
+  `ui/browse.js`, `data/questions.js`, `tools/apply-test.mjs`, `tools/browse-test.mjs`,
+  `tools/probe-test.mjs`), on its own stack; it styles the statement fact and, once
+  19c-A has finished, owns any change to `Services/Seo/` the page's look needs.
+
+Phase 19c-A: built 10 December 2026. `statementOfFaithUrl` is gone from the column, entity,
+EF config, every DTO, the rules, presentation, the role page and the tests; 030 and 031 were
+deleted with their lines in the master changelog, `PostgresDatabaseFixture` and
+`check-deploy-migrations.py` (whose fixture list is back to what it was before 9 December).
+`JobStatement` holds `Text` beside `CurrentVersion` and one `Problem` check that posting and
+applying share; `JobStatementTests` reads `STATEMENT` from the job site's `questions.js` and
+fails when the text or version differs. Applying takes the multipart part `statementVersion`,
+checked after the fields for a role that asks (`422 affirmation_required` "To apply, you need
+to agree with this statement.", `400 invalid_statement`), and stores it in
+`job_applications."StatementVersion"` (new `030-jobs-application-statement.sql`, nullable, no
+default); no DTO returns it. Posting's two sentences now say "statement of faith". The role
+page's fact is the `<details class="js-statement">` markup with both summary labels.
+The applicant's confirmation goes through a new email-only port, `IEmailOutbox`
+(`NotificationDispatcher`; outbox kind `jobApplicationSent`, not a wire token; SYSTEM_DESIGN
+§17, 10 December), in the application's transaction, to the account's address, linking
+`{Email:WebBaseUrl}/?goto=%2Frole%2F{slug}`; deleting the application deletes it.
+`job_application_submitted` gains `statementVersion`. `dotnet test Steeple.slnx`: 1376 unit
+and 264 integration, all green. Driven once on stack B (API on 5301, fresh database): 422,
+400, 201 and 409 as written, the role page's markup, and two confirmations in
+`/dev/mailbox.json` at the account's address with the reply address named in the body.
+
+Phase 19c-P: the employer's web side, 10 December 2026, on stack F (API 5305, database 55438,
+web 5179). The draft has no statement link: `sofUrl`, its limit, check, error routing, the
+second role's carried link, what an import fills and what a publish or an edit sends are gone,
+and `possessive` with them. Organization: the group `#js-affirm` (renamed from
+`.js-statement`, now the control's class) under "Steeple’s statement of faith", its quote a
+`.js-quote`, the tick "Our organization agrees with this statement"; "statement of belief"
+is "statement of faith" in the draft's and the refusal's sentences and in "Still needed". The
+role: the tick "Applicants must agree with Steeple’s statement of faith" and, while it is on,
+19c-S's `statementHTML()` directly under it; one edit in their `questions.js`, an `open`
+argument, so the step keeps it open through a redraw (`post.statementOpen`, a capture
+`toggle` listener). Review's fact gets the control from `role.js` with nothing added here.
+"Posted elsewhere? Fill in from its link", "Applicants look at pay first.", "Back to all
+roles". Published prints no address. The emailed application is marked by a `::before` bar
+in `--terracotta-strong` outside the text column, no ground. Review's pinned bar has the
+18 px fade of the role's head above its hairline, `--sheet` on desktop and `--paper` on a
+phone. On a phone a PDF opens in a new tab (`openInTab` in `posted.js`: opened in the press,
+pointed at the blob when the fetch answers, closed on failure with the usual sentence); a
+Word file stays a download; desktop keeps the frame. `post-test`: guards for each item, the
+phone and desktop résumé branches, and `reviewEdit` leaving the page's "Posted" out with
+Review asserted to have none (19b-S's fact had turned it red). Each guard was seen red with
+its change broken by hand and green restored. Measured at 390×844: The role ends at 665 px
+answered with the statement closed (719 px with the old link box), 787 px open at the top of
+the page and 744 px scrolled to its end by 43 px; Next bar from 779 px; Pay and dates ends at
+460 px. Not closed: the final run on the `READY-2` build was cut short when Docker's VM
+filesystem went read-only and every database container stopped answering (see the report).
+
+Phase 19c-S: the seeker's web side, 10 December 2026, on stack G (API 5306, database 55439,
+web 5180). `statementHTML()` in `questions.js` is the one statement control (`<details
+class="js-statement">`, the API's markup exactly); `app.css` styles it and `.js-quote`, and
+inside a fact makes the `dd` `display: contents` and the `details` a subgrid, so the summary
+sits under the value and the opened quote spans the row (`@supports
+selector(::details-content)`; older browsers keep it in the value column). The role page's
+statement fact uses it; "Read it", `withDetail` and `statementOfFaithUrl` are gone (one line
+in `data/board.js`). On a phone there is no place box: `#js-near` "Show on the map", a
+`.js-textbtn`, sits beside the share button under the facts; `RoleDocumentRenderer` prints
+it as a link there, and prints that row's share button "Share" as a phone's app names it, so
+nothing moves at handoff (two `RoleDocumentRendererTests` rewritten for it, in 19c-A's file;
+the locator's CSS and `PinIcon` deleted). The apply form draws the `agree` question of
+`APPLY_QUESTIONS` for a role that asks: "Steeple’s statement of faith", the quote, the tick
+`#js-q-statement`; Send without it says the deck's sentence under it and focuses it; with it
+the form sends `statementVersion`; the tick is kept as `statement` in the per-account
+`sessionStorage` draft; `422 affirmation_required` unticks it and says the sentence under
+it, `400 invalid_statement` shows the API's `detail` in `#js-apply-problem` (where the form's
+other whole-form failures already show, above Send) and keeps everything. "Application
+sent": the deck's two sentences, the note and file name in the `.js-applied` box, "Back to
+all roles"; the apply address of a role applied for now shows this screen from `GET
+/me/job-applications` (a reload keeps it) instead of the role, and waits while the account
+is read. A row applied for: `.js-row__tag` at the right of the second line under the pay,
+the employer line wrapping beside it. Desktop: the head of a role applied for stays pinned,
+`.js-role__on` "You applied on {date}" beside "Copy link", the box first in
+`.js-role__main`; the phone keeps the box in the head. `#js-applied-back` reads "Back to all
+roles". New apply groups `statement` and `row`; `journey`, `kept`, `board` and `facts`
+extended; browse `handoff` uses a role that asks and measures the statement's control and
+"Show on the map". Green against 19c-A's `READY-2` source with this renderer change
+(published to `/tmp/steeple-api-19cS-own.I9Fc`): apply 18 groups (753), browse 17 groups
+but `image` (2,630), probe 3 of 4 groups (179; `address` needs the image), `Steeple.Api.Tests`
+(1,376), lint and build. Each guard was seen red with its change broken by hand and green
+restored. Docker's VM went read-only during the run, so the database for the final runs is
+a local Postgres 18 on 55439 with the changelog applied by `psql`; the integration tests and
+the image were not run.
+
+Phase 19c, checked together after Docker was restarted, 10 December 2026, on databases
+recreated from the changelog: `dotnet test Steeple.slnx` 1,376 unit and 264 integration, none
+failed. `post-test`, every group, against an API published from the finished source: 19 of
+20 groups green (1,031 passed); `desktop` red once at "a reload keeps the step and what was
+typed", which showed the sign-in panel while the machine was loaded (the same line was red
+once in `phone` and `narrow` for 19c-P). Handed to 19d-P to settle. The entry files are
+served `private, no-cache` (`nginx.conf`), so Cloudflare stops giving them a four-hour
+browser lifetime; to be checked through Cloudflare after the deploy.
+
+Phase 19d is design §17.12 (the usability audit, the playtest and the second correctness
+audit), words in `copy-deck.md` §0 "Audit pass", in two web parcels: 19d-S, the seeker's side
+and the shell, and 19d-P, the employer's side. No API change.
+
+Phase 19d-P: the employer's web side, 10 December 2026, on stack F (API 5305, Vite 5179).
+Design §17.12's employer list and C1, C2, C6, C7, C9 and C10 are built, with §16, §17.5 and
+§17.6 marked where they now differ. Typing lost in "Kind of organization" after a link that
+could not be read (U2) was Chrome leaving its selection in the box typed in before; the list
+now opens on the press's click and sets the caret, scrolls only itself and is out of the Tab
+order (U13). Kind of organization is guessed from the name and State from the last role or a
+one-state place (U17): a first role takes 4 Next presses and 8 presses in all, from 10. The
+website is checked on Organization (U7), pay is `inputmode="decimal"` (U11), the pills and
+organization radios answer the arrows (U12), the desktop's steps are an `<ol>` with
+`aria-current` (U14), a failed Publish or save says so in the pinned bar and takes the focus
+(U1), the bar on a phone hides only while the keyboard is up (P4). The audit's suspicions
+were both real: closing dates were judged by the browser's day (now New York's, with the
+API's latest date), and a replayed publish answered with a closed role was called Published
+(it now opens that role). 19c's `desktop` red was a slow session restore: the page showed
+"Post a role for free" with no step for its length; a posting step is now kept while the
+session is restored, and the suite waits for it. Found in the visual review and fixed: a
+closed role said "No applications" twice, and "Not on this account" on a phone sat under an
+empty list (`ui/office.js`, 19d-S's, one condition); the state's box redrew the step on each
+letter, so typing "Virginia" chose Alabama. Two small edits in 19d-S's files:
+`data/account.js` (C6) and `ui/office.js`. `post-test`: 37 groups, 1,398 assertions, all
+green, each new guard seen red with its change broken; `npm run lint` and `npm run build`
+clean. C2 leaves the role made under the old name closed, not removed: the API keeps a
+role's organization and has no delete, so the audit's probe, which wants one role, stays red
+on that line.
+
+Phase 19d-S: the seeker's side and the shell, 10 December 2026, on stack A (API 5300,
+database 55433, web 5174). `index.html` is unchanged, because `RoleDocumentRendererTests`
+holds its frame to the API's page; `frame()` in `app.js` adds the skip link, wraps the two
+columns in `main` (`display: contents`) and moves `#js-nav` before the list, drawn fixed
+where it was [U3]. The covered parts are inert, Filters close on a press outside [U4, U5,
+P7]; `land()` puts the keyboard on a new screen's heading or first field, and in the note
+after sign-in on the way to applying [U6]; `titleFor()` titles every screen and the five
+steps from `STEPS` and `post.step()` [U15]; `--field-edge` and placeholder opacity 0.9 take
+the field edge from 1.56:1 to 3.27:1 on the field and from 1.46:1 to 3.06:1 on the page,
+and the placeholders from 3.45:1 and 3.83:1 to 4.77:1 [U10, U22]; signed out, "Sign in" is
+`.is-away` above a sign-in screen [U18]. A phone's pressed mark shows its roles in
+`#js-mapcard` at the map's foot, "{n} roles in {place}" and "Close", one role as its row
+alone [P2]. The Where box is a combobox with `aria-activedescendant`, and `suggestions()`
+counts under the filters and drops an offer of none [U9, P3]. A résumé is refused as it is
+chosen, by size and first bytes [U8, P6, C8]. A closed role is a pressable row that opens to
+what was sent [U24, P11]. The apply form keeps a typed name [C3]; a lost answer whose re-read
+fails says "Couldn’t reach Steeple…", and a second Send answered "already applied" shows
+"Application sent" [C4]; one's own role counts from a fresh read (`recount`, `counted`) [C5];
+"Application sent" names an address that is the account's own once. The wordmark and "Back
+to all roles" return the list to where it was left (`boardLeft`). Not done: the pay fact
+[U20] needs `RoleText.PayQualifier` and `RoleDocumentRenderer` changed with `vocab.js`, an
+API change, so it is left for the API's owner. Found, no change: a closing day is never
+judged by the browser's day on the seeker's screens ("Closes" prints the API's date;
+`postedDate` is New York's day; new apply group `day` proves it from Kiritimati or Pago
+Pago); a press moves the map only when an opened role's pin is hidden or covered (`showPin`,
+the owner's exception of 21 November, design §9 behaviour 3), which `still` never meets
+because it presses only roles clear of the panel and `role` asserts as the least move. New
+browse groups `shell`, `pinsheet`, `combo`; new apply group `day`; `journey`, `kept`, `lost`,
+`keys`, `name`, `board`, `unlisted`, `own`, browse `header` and `responds` extended or
+corrected; the `nameReload`, `applyLostRead` and `ownCount` probes are green and their checks
+are in `name`, `lost` and `own`. Green: apply 19 groups (823), browse 20 groups but `image`
+(2,781), probe 3 groups but `address` (179), lint and build. Each guard was seen red with its
+change broken by hand and green restored.
+
+Phase 19e-P: the employer's web side of design §17.13, 10 December 2026, on stack F (API
+5305, Vite 5179 with watching off). Published ends with "See the role" and "Roles you
+posted" (`#js-published-posted`), which pushes `/posted/{jobId}` for the new role (a phone's
+own page, desktop's list with it current; Back returns to Published); "Post another role" is
+gone and the header's "Post a role" is drawn on Published (one condition in `ui/header.js`,
+19e-S's file: `.is-away` only while `post.step()` is not `published`). An application's
+address is plain text with "Copy"; under the note "Open {file}" and "Reply by email", the
+`mailto:` with its subject drawn as a pill (`a.js-app__reply`; the page scan in
+`tools/suite.mjs` now counts that class, `REPLY_HREF` and `externalInBuild` unchanged since
+the builder is). The linked application's bar is drawn only with more than one application;
+its name takes the focus either way (no ring). Review: every Edit link on its own line at its
+block's top right, the head's included; one rule between blocks (the last fact draws none);
+Tradition printed once, in the facts; the preview's top padding 20 to 4 px for the Edit row.
+"Roles you posted"'s pane drops its 41rem for `.js-page`'s 36rem, Review's and Published's
+column. The link button and box read "Posted elsewhere? Fill in this form from a link" and
+"Link to where this role is posted". The statement control on the form and Review is drawn as
+the form's text links (`.js-step .js-statement > summary`; the shared rules are 19e-S's).
+"Browse roles" above "Roles you posted". Escape in a searchable list puts back the answer the
+box had (`combo.install`'s new `answer.hold`/`answer.putBack`). A role off the board with no
+applications reads "{Status}. No applications." in its row ("Closed. No applications."; expired
+and taken-down roles the same way). Checked at 390×844, 360×740, 1280×800, 1440×900 and
+1920×1080 with the narrower list column in place. New group `oneApplication`; `desktop`,
+`phone`, `narrow`, `combo`, `mail`, `states`, `closeOnce` and `back` extended. Green: post 38
+groups (1,461), lint and build. Each new guard was seen red with its change broken by hand and
+green restored.
+
+Phase 19e-S: the seeker's side and the shell of design §17.13, 10 December 2026, on stack B
+(API 5301 from `/tmp/steeple-api-19eS.zYQ9ll`, database 55434, Vite 5175 without watching).
+`statementHTML()` reads "Read the statement" and ends the opened quotation with
+`STATEMENT_WHO` in the small face (`.js-statement__who`); `RoleDocumentRenderer` prints the
+same, its test updated. The apply form's label is "Statement of faith required by
+{employer}", with no closing line. "Browse roles" on "Application sent" and above "Roles you
+applied for". `--col` is `clamp(360px, 30vw, 460px)`: list, role and map 384/606/289 at 1280,
+432/660/347 at 1440, 460/660/799 at 1920. To hold the board as a phone's list holds it, a
+row's title and pay are sized to the column (17/358 and 14/358 of its width, between the
+phone's and the old sizes) with a 12 px gap, rows lose 4 px of padding (behaviour 1's ten
+rows at 1440×900 were nine), the Where box's type shrinks with the column so the region's
+name is one line, and the count and a long place wrap balanced. A mark the map's edge cuts
+is out of the Tab order (the wider map left Charleston's half off it and `keys` red). Any
+heading, line or block the page focuses with `tabindex="-1"` draws no ring. A phone's map
+draws its sheet only for a pressed mark (`S.mapSheet`, kept in the history entry), and
+`fitSheet()` gives it whole rows up to two fifths of the map. `--fade` (44 px) is the fade
+under the role's pinned head and, new, above a phone's Filters foot. Item 7: the `desktop`
+red was real. After sign-in the apply screen waits for the account's reads with its step
+already "form", so when the form came nothing moved the keyboard; with those reads held 3 s
+it was left nowhere every time. `step()` is now `signin` until they answer. The `narrow` red
+was the test: the board is drawn before the session and applications are read again, and
+with both held 3 s "Applied" still arrives, so the journey now waits for the tag. New groups
+browse `column` and apply `slowAccount`; `keys`, `pinsheet`, `rolepage`, `filters`, `role`,
+and apply `desktop`, `phone`, `narrow`, `statement`, `facts` extended. Green: browse 21
+groups (2,849, all but `image`), apply 20 (863), probe 3 (179, all but `address`), API unit
+tests 1,379, lint and build. Each new guard was seen red with its change broken by hand and
+green restored.
+
+Phases 19d and 19e, checked together, 10 December 2026, each time on databases recreated
+from the changelog and an API published from the finished source. After 19d: `post-test` 37
+groups (1,398), `browse-test` 20 groups (2,781), lint and build green; `apply-test` 821
+passed with two reds, which 19e-S settled (one a real loss of the keyboard's place after
+sign-in on a slow connection, fixed; one a test that read too early). After 19e:
+`post-test` 38 groups (1,461), `browse-test` 21 groups but `image` (2,849), `probe-test` 3
+groups (179), lint and build green; `apply-test` 845 passed and one red in `board` (a row
+scrolled under the pinned area heading), handed to phase 19f. Council rounds 3 and 4 were
+walked on those builds: every Overall is 8 in both (design §17.9, §17.13, §17.14). The
+council tool now wraps captions on the sheets in full; rounds 0 to 2 cut them short on a
+phone. Also in these phases, outside the two parcels: the pay fact's second line
+(`RoleText.PayQualifier`, `payQualifier`), and the API's résumé and website refusals given
+the site's sentences.
+
+Phase 19f is design §17.14: one sentence under the statement of faith in both places, the
+closing date as a choice, the short fade back under the role's pinned head, and rows that
+stop clear of the pinned area heading. The council rounds stop at round 4 until the owner
+rules on what the reviews now ask for (`runs/council/round-4/findings.md`).
+
+Phase 19f: built 10 December 2026 on stack A (API 5300 from `/tmp/steeple-api-19g.En1991`,
+database 55433, Vite 5174). `statementHTML(organization, open)` and `statementWho` in
+`data/questions.js` end the opened statement with "Steeple’s statement of faith. Every
+organization on Steeple agrees with it, and {Organization} asks applicants to agree too." on
+the role page, Review and The role; the apply form draws the same line between the quotation
+and the tick, under the plain label "Statement of faith". `RoleDocumentRenderer.StatementWho`
+prints it on the server's page, with unit tests for the line, an encoded name and a blank one;
+the two integration tests that asserted no line at all (red since 19e, which ran unit tests
+only) now assert this one. Pay and dates: "Applications close" is a radio group of "Open until
+filled" and "On a date" (`draft.closesOnDate`); the date box is drawn only under the second
+and takes the focus; `closingOf()` is what `requestBody` and `changes` send, so a date kept
+under "Open until filled" is never sent; empty under "On a date" is "Choose a date." at Next.
+An import or a posted role with a date starts on "On a date"; a draft kept before the field
+existed reads its date as "On a date". `--fade` became `--fade-under-head` (18 px) and
+`--fade-over-foot` (44 px, Filters' foot). Rows in `#js-listwrap` take `scroll-margin-top:
+var(--band)`. The `board` red was the test's own: on this board the list starts at 204 px, so
+its "a row below 200 px" pick was a row it had itself scrolled 9 px under the pinned heading;
+the pick now checks the row can be pressed. New browse group `bandclear`; post `desktop`,
+`phone`, `narrow`, `import`, `editDrops` and `closingDay`, apply `desktop`, `narrow`,
+`statement` and `facts`, browse `rolepage` extended; `rolepage`'s check that a cut line was all
+but invisible belonged to the 44 px fade and was dropped. The walk's `post-phone` still runs
+through Pay and dates. Green: post 38 groups (1,500), apply 20 (863), browse 22 but `image`
+(2,856), probe 3 but `address` (179), lint and build, `dotnet test Steeple.slnx` (1,381 unit,
+264 integration). Each new guard was seen red with its change broken by hand and green
+restored.
+
+Done: [x] 10 December 2026. Four council rounds; every Overall is 8 in rounds 3 and 4, and
+round 4 moved none, so the rounds stop (design §17.14). What the reviews still ask for is
+the owner's to rule on (`runs/council/round-4/findings.md`). Final state, on databases
+recreated from the changelog: `dotnet test Steeple.slnx` 1,381 unit and 264 integration;
+`post-test` 38 groups (1,500); `apply-test` 20 groups (863); `browse-test` 22 groups
+(2,856) and `image` against the built image (237); `probe-test` 3 groups (179) and
+`address` against the image (29); lint and build. None failed.
+
+## Phase 19g — The owner's rulings after round 4 (design §17.15)
+
+The owner ruled on 10 December that what the rounds found is to be built, not listed
+(`docs/JOB_BOARD_DESIGN.md`, "Rulings after round 4"). The spec is design §17.15. Parcels:
+
+- **19g-A, API.** Changeset 031; `hoursPerWeek`; change (`PUT`), withdraw (`DELETE`) and
+  the employer's opened/status `PATCH`; the withdrawal notification and email; C2 by
+  `PATCH /jobs/{id}` taking `organization`; `jobsApi.js` functions; contracts. Owns
+  `db/changelog`, `src/Steeple.Persistence`, `src/Steeple.Api`, `tests/`, `docs/contracts`.
+  Gate: `dotnet test Steeple.slnx` green, each new test proven to bite, a live probe of
+  every new route on a real stack.
+- **19g-W1, web without the API.** The posting tick unticked; Website and About visible;
+  the phone chips, the 1024 count line, the Where box's hidden row, the `rolepage` flake;
+  suites that remove what they make. Gate: lint, build, the four suites green on a fresh
+  database, before and after captures.
+- **19g-S, the seeker's side** (after 19g-A). "Sent", "Opened", "Changed"; Change and
+  Withdraw on an applied role and in "Roles you applied for"; hours in the employment fact.
+  Owns `ui/role.js`, `ui/apply*.js`, the applied list, `apply-test`, `browse-test`.
+- **19g-P, the employer's side** (after 19g-A, beside 19g-S). "Hours a week" on The role
+  step and Review; the three marks; unopened and changed rows; the gone-application line;
+  the C2 patch. Owns `ui/post*.js`, `ui/posted*.js`, `post-test`, `tools/walk.mjs`.
+- **Then, together:** all suites and `dotnet test` on fresh databases, the image groups,
+  a local run with the bot check on, council round 5, commit, push to GitHub.
+
+Done: [ ]
+
+## Phase 20 — Integrations proven, then ship
+
+`audit-integrations.md` worked through; a production-shaped local run of both stories
+(the image on 8084, the bot check on, mail through the dev mailbox); migration 030 in the
+infra bundle; deploy on Jeremy's word; the signed-in production checks with him.
+
+Done: [~] 10 December 2026. Done locally: the image built and run on 8084 with both
+image-only groups green, the entry files served `private, no-cache`, migration 030 written
+and applied to fresh databases, the deploy steps and their checks written into
+`docs/runbooks/mvp-release.md` ("Job board polish deploy"). Not done: the bot check on in a
+local run (the image was built with it disabled; it needs Cloudflare's test keys), copying
+030 into the infra bundle, the deploy itself and the signed-in production checks, all of
+which wait for the owner's word and a committed `main`.
+
 ## After the last phase
 
 Run `/backlog-item job-board close`: durable rules are already in `docs/contracts/jobs.md`

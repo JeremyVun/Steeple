@@ -21,8 +21,12 @@ export const account = {
 
 /** Applications each role received, by role id: `{status, items, totalCount}`. */
 const received = new Map();
+/* Reads on their way, so a second ask while one is out costs no request (the API allows 30 a minute). */
+const asking = new Map();
 const watchers = new Set();
 let turn = 0;
+/* Counts what this page changed itself; a read begun before a change does not overwrite it. */
+let edits = 0;
 
 function tell() {
   for (const watch of watchers) watch();
@@ -43,29 +47,92 @@ export function joinBoard() {
   });
 }
 
-export async function load() {
-  if (!session.isSignedIn()) return;
-  turn += 1;
+/* One read at a time for each key; whoever asks while it is out shares it, unless the page has changed something since it began. */
+function once(key, read) {
+  const out = asking.get(key);
+  if (out && out.at === edits) return out.read;
   const mine = turn;
-  account.status = 'loading';
-  tell();
-  try {
-    const [jobs, applications] = await Promise.all([jobsApi.myJobs(), jobsApi.myApplications()]);
-    if (mine !== turn) return;
-    account.jobs = jobs?.items ?? [];
-    account.organizations = jobs?.organizations ?? [];
-    account.applications = applications?.items ?? [];
-    account.status = 'ready';
-    joinBoard();
-  } catch {
-    if (mine !== turn) return;
-    account.status = 'failed';
-  }
-  tell();
+  const at = edits;
+  const next = { at, read: null };
+  asking.set(key, next);
+  next.read = read(() => turn === mine && edits === at, () => turn === mine).finally(() => { if (asking.get(key) === next) asking.delete(key); });
+  return next.read;
+}
+
+let jobsAt = 0;
+
+function takeJobs(jobs) {
+  account.jobs = jobs?.items ?? [];
+  account.organizations = jobs?.organizations ?? [];
+  jobsAt = Date.now();
+}
+
+/** When the roles posted were last read, in ms; 0 before the first read. */
+export const jobsReadAt = () => jobsAt;
+
+let countFrom = 0;
+
+/** Read the roles posted again for one of them now on screen; if the read fails, the count last read stands. */
+export function recount() {
+  const from = Date.now();
+  countFrom = from;
+  void refreshJobs().then(() => {
+    if (countFrom !== from || jobsAt >= from) return;
+    countFrom = 0;
+    tell();
+  });
+}
+
+/** Whether the roles posted have been read since `recount()`. */
+export const counted = () => jobsAt >= countFrom;
+
+/**
+ * Read everything the person holds. Once it has been read, reading again
+ * keeps what is shown until the answer comes, and keeps it if the read fails.
+ */
+export function load() {
+  if (!session.isSignedIn()) return Promise.resolve();
+  return once('all', async (current, sameAccount) => {
+    const quiet = account.status === 'ready';
+    // A first read is taken whatever the page did meanwhile; nothing was shown for it to overwrite.
+    const keep = () => (quiet ? current() : sameAccount());
+    if (!quiet) {
+      account.status = 'loading';
+      tell();
+    }
+    try {
+      const [jobs, applications] = await Promise.all([jobsApi.myJobs(), jobsApi.myApplications()]);
+      if (!keep()) return;
+      takeJobs(jobs);
+      account.applications = applications?.items ?? [];
+      account.status = 'ready';
+      joinBoard();
+    } catch {
+      if (!keep() || quiet) return;
+      account.status = 'failed';
+    }
+    tell();
+  });
+}
+
+/** The roles posted, read again without the applications sent; a failed read keeps what is shown. */
+export function refreshJobs() {
+  if (!session.isSignedIn() || account.status !== 'ready') return load();
+  if (asking.has('all')) return asking.get('all').read;
+  return once('jobs', async (current) => {
+    try {
+      const jobs = await jobsApi.myJobs();
+      if (!current()) return;
+      takeJobs(jobs);
+      tell();
+    } catch { /* what is shown stays */ }
+  });
 }
 
 function clear() {
   turn += 1;
+  jobsAt = 0;
+  asking.clear();
   account.status = 'idle';
   account.jobs = [];
   account.organizations = [];
@@ -103,12 +170,27 @@ export function organizationNamed(name) {
 }
 
 export function tookApplication(application) {
+  edits += 1;
   account.applications = [application].concat(account.applications.filter((one) => one.id !== application.id));
+  tell();
+}
+
+/** An application as the API answered a change to it; it keeps its place in the list. */
+export function changedApplication(application) {
+  edits += 1;
+  account.applications = account.applications.map((one) => (one.id === application.id ? application : one));
+  tell();
+}
+
+export function droppedApplication(id) {
+  edits += 1;
+  account.applications = account.applications.filter((one) => one.id !== id);
   tell();
 }
 
 /** A role as the API last answered it, after publishing, editing, closing or reopening. */
 export function tookJob(job) {
+  edits += 1;
   const at = account.jobs.findIndex((one) => one.id === job.id);
   if (at === -1) account.jobs = [job].concat(account.jobs);
   else account.jobs = account.jobs.map((one) => (one.id === job.id ? job : one));
@@ -119,20 +201,39 @@ export function receivedBy(jobId) {
   return received.get(jobId) ?? null;
 }
 
-export async function loadReceived(jobId) {
-  const mine = turn;
-  // Applications already read stay in view while they are read again.
-  if (received.get(jobId)?.status !== 'ready') received.set(jobId, { status: 'loading', items: [], totalCount: 0 });
-  try {
-    const answer = await jobsApi.receivedApplications(jobId);
-    if (mine !== turn) return;
-    received.set(jobId, answer ? { status: 'ready', items: answer.items ?? [], totalCount: answer.totalCount ?? 0 }
-      : { status: 'missing', items: [], totalCount: 0 });
-  } catch {
-    if (mine !== turn) return;
-    received.set(jobId, { status: 'failed', items: [], totalCount: 0 });
-  }
+/** One application as the API last answered it, after the owner opened or marked it. */
+export function tookReceived(jobId, application) {
+  const got = received.get(jobId);
+  if (!got || got.status !== 'ready') return;
+  received.set(jobId, { ...got, items: got.items.map((one) => (one.id === application.id ? application : one)) });
   tell();
+}
+
+/**
+ * Read a role's applications. Applications already read stay in view while
+ * they are read again, and stay if that read fails. The role's own count
+ * follows what was read.
+ */
+export function loadReceived(jobId) {
+  // Nothing the page writes changes a role's applications, so only another account's sign-in drops an answer (audit C6).
+  return once('received:' + jobId, async (current, sameAccount) => {
+    const shown = received.get(jobId)?.status === 'ready';
+    if (!shown) received.set(jobId, { status: 'loading', items: [], totalCount: 0 });
+    try {
+      const answer = await jobsApi.receivedApplications(jobId);
+      if (!sameAccount()) return;
+      received.set(jobId, answer ? { status: 'ready', items: answer.items ?? [], totalCount: answer.totalCount ?? 0, at: Date.now() }
+        : { status: 'missing', items: [], totalCount: 0 });
+      const role = answer ? roleById(jobId) : null;
+      if (role && role.applicationCount !== answer.totalCount) {
+        account.jobs = account.jobs.map((one) => (one === role ? { ...role, applicationCount: answer.totalCount ?? 0 } : one));
+      }
+    } catch {
+      if (!sameAccount() || shown) return;
+      received.set(jobId, { status: 'failed', items: [], totalCount: 0 });
+    }
+    tell();
+  });
 }
 
 session.onSessionChange((held) => {

@@ -33,6 +33,34 @@ public class RoleDocumentRendererTests
     }
 
     [Fact]
+    public void Hours_a_week_join_the_employment_fact_and_a_note_that_repeats_them_is_dropped()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role() with
+        {
+            Employment = "partTime",
+            HoursPerWeek = 20,
+            HoursNote = "20 hours a week.",
+        });
+
+        var text = Regex.Replace(RoleFixtures.VisibleText(html), @"\s+", " ");
+        Assert.Contains("Employment Part-time, 20 hours a week Closes", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("“20 hours a week.”", text, StringComparison.Ordinal);
+        Assert.Contains("Part-time, 20 hours a week, $52,000", SeoFixtures.MetaName(html, "description"), StringComparison.Ordinal);
+        var posting = RoleFixtures.Posting(html);
+        Assert.Equal("20 hours a week", posting.GetProperty("workHours").GetString());
+        Assert.DoesNotContain("20 hours a week.", posting.GetProperty("description").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_full_time_role_never_prints_hours()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role() with { HoursPerWeek = 40 });
+
+        Assert.DoesNotContain("hours a week", RoleFixtures.VisibleText(html), StringComparison.Ordinal);
+        Assert.False(RoleFixtures.Posting(html).TryGetProperty("workHours", out _));
+    }
+
+    [Fact]
     public void A_remote_role_says_remote_where_the_town_would_be()
     {
         var html = RoleFixtures.Render(RoleFixtures.Remote(new JobPlaceDto("Louisville", "KY", 38.25, -85.76, null)));
@@ -42,7 +70,7 @@ public class RoleDocumentRendererTests
             "Youth Minister at Four Mile Run Baptist Church. Remote, full-time. Lead our ministry",
             SeoFixtures.MetaName(html, "description"),
             StringComparison.Ordinal);
-        Assert.Contains("Four Mile Run Baptist Church. Remote; head office in Louisville, KY.", RoleFixtures.VisibleText(html), StringComparison.Ordinal);
+        Assert.Contains("Four Mile Run Baptist Church. Remote, head office in Louisville,\u00a0KY.", RoleFixtures.VisibleText(html), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -219,6 +247,47 @@ public class RoleDocumentRendererTests
     }
 
     [Fact]
+    public void The_employers_website_ends_the_about_block_as_a_link_that_reads_as_its_host()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+
+        Assert.Contains(
+            "<h2 class=\"js-h2\">About Four Mile Run Baptist Church</h2><p>A congregation of about 300 in south Arlington.</p>"
+            + "<p class=\"js-role__site\"><a href=\"https://www.example.org/four-mile-run\" rel=\"noopener nofollow\">example.org</a></p>",
+            html,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_website_without_a_few_lines_about_the_employer_is_an_about_block_of_its_own()
+    {
+        var role = RoleFixtures.Role();
+
+        var html = RoleFixtures.Render(role with { Employer = role.Employer with { About = null, Website = "http://Grace.Example.org/?a=1&b=2" } });
+
+        Assert.Contains(
+            "<h2 class=\"js-h2\">About Four Mile Run Baptist Church</h2>"
+            + "<p class=\"js-role__site\"><a href=\"http://Grace.Example.org/?a=1&amp;b=2\" rel=\"noopener nofollow\">grace.example.org</a></p>",
+            html,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("example.org")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,<script>alert(1)</script>")]
+    public void An_employer_with_neither_about_nor_a_web_address_has_no_about_block(string? website)
+    {
+        var role = RoleFixtures.Role();
+
+        var html = RoleFixtures.Render(role with { Employer = role.Employer with { About = null, Website = website } });
+
+        Assert.DoesNotContain("About Four Mile Run", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("js-role__site", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_description_is_the_one_description_as_paragraphs_and_lists_with_the_hours()
     {
         var role = RoleFixtures.Role() with { Summary = "First line.\n- one\n- two\nLast line." };
@@ -236,6 +305,9 @@ public class RoleDocumentRendererTests
     [InlineData("Lead us.\nWhat you will do\n\n- one", "<p>Lead us.</p><h3>What you will do</h3><ul><li>one</li></ul>")]
     [InlineData("Lead us.\nYou will do these things.\n- one", "<p>Lead us.</p><p>You will do these things.</p><ul><li>one</li></ul>")]
     [InlineData("Lead us.\nBenefits\nHealth cover.", "<p>Lead us.</p><p>Benefits</p><p>Health cover.</p>")]
+    [InlineData("Lead us.\nDuties\n1. one\n2) two", "<p>Lead us.</p><h3>Duties</h3><ul><li>one</li><li>two</li></ul>")]
+    [InlineData("Lead us.\nBenefits:\n• one", "<p>Lead us.</p><h3>Benefits</h3><ul><li>one</li></ul>")]
+    [InlineData("Lead us.\nYou will do these things.\n* one", "<p>Lead us.</p><p>You will do these things.</p><ul><li>one</li></ul>")]
     public void A_short_line_just_above_a_list_is_its_heading(string summary, string expected)
     {
         var role = RoleFixtures.Role() with { Summary = summary, HoursNote = null };
@@ -243,6 +315,205 @@ public class RoleDocumentRendererTests
         var description = RoleFixtures.Posting(RoleFixtures.Render(role)).GetProperty("description").GetString();
 
         Assert.Equal(expected, description);
+    }
+
+    [Theory]
+    [InlineData("- one")]
+    [InlineData("– one")]
+    [InlineData("— one")]
+    [InlineData("• one")]
+    [InlineData("· one")]
+    [InlineData("* one")]
+    [InlineData("1. one")]
+    [InlineData("1) one")]
+    [InlineData("12. one")]
+    [InlineData("100) one")]
+    [InlineData("   - one")]
+    [InlineData("-\tone")]
+    [InlineData("-   one")]
+    public void A_line_that_starts_with_a_bullet_or_a_number_is_a_list_item_without_its_marker(string line)
+    {
+        var role = RoleFixtures.Role() with { Summary = "Lead us.\n" + line + "\nThanks.", HoursNote = null };
+
+        var description = RoleFixtures.Posting(RoleFixtures.Render(role)).GetProperty("description").GetString();
+
+        Assert.Equal("<p>Lead us.</p><ul><li>one</li></ul><p>Thanks.</p>", description);
+    }
+
+    [Fact]
+    public void Bullets_and_numbers_in_a_run_are_one_list()
+    {
+        var role = RoleFixtures.Role() with { Summary = "- one\n• two\n3. three\n* four", HoursNote = null };
+
+        var description = RoleFixtures.Posting(RoleFixtures.Render(role)).GetProperty("description").GetString();
+
+        Assert.Equal("<ul><li>one</li><li>two</li><li>three</li><li>four</li></ul>", description);
+    }
+
+    [Theory]
+    [InlineData("-")]
+    [InlineData("•")]
+    [InlineData("1.")]
+    [InlineData("-one")]
+    [InlineData("1.5 hours a week")]
+    [InlineData("1,000 families")]
+    [InlineData("1000. one")]
+    [InlineData("2026) one")]
+    [InlineData("-based in Leesburg")]
+    [InlineData("Faith-based school")]
+    [InlineData("*Starred* text")]
+    [InlineData("Bring a list * or two")]
+    [InlineData("a. one")]
+    [InlineData("١. one")]
+    public void A_line_that_only_looks_like_an_item_is_a_paragraph(string line)
+    {
+        var role = RoleFixtures.Role() with { Summary = "Lead us.\n" + line, HoursNote = null };
+
+        var description = RoleFixtures.Posting(RoleFixtures.Render(role)).GetProperty("description").GetString();
+
+        Assert.Equal("<p>Lead us.</p><p>" + line + "</p>", description);
+    }
+
+    [Fact]
+    public void The_day_the_role_was_posted_is_a_fact_after_its_closing_date_and_not_a_line_at_its_foot()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+
+        Assert.Contains(
+            "<dt>Closes</dt><dd><span class=\"js-fact__value\">December 15, 2026</span></dd></div>"
+            + "<div class=\"js-fact\"><dt>Posted</dt><dd><span class=\"js-fact__value\">November 20, 2026</span></dd></div>"
+            + "<div class=\"js-fact\"><dt>Tradition</dt>",
+            html,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("js-role__posted", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Posted November", RoleFixtures.VisibleText(html), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("VA", false, "Virginia, DC and Maryland")]
+    [InlineData("DC", false, "Virginia, DC and Maryland")]
+    [InlineData("KY", false, "United States")]
+    [InlineData("KY", true, "Virginia, DC and Maryland")]
+    public void The_phone_back_link_names_the_board_the_app_opens_the_role_on(string state, bool remote, string name)
+    {
+        var place = new JobPlaceDto("Somewhere", state, 38, -78, null);
+        var role = remote ? RoleFixtures.Remote(place) : RoleFixtures.Role() with { Place = place };
+
+        var html = RoleFixtures.Render(role);
+
+        Assert.Contains($"<span class=\"js-back__phone\"><svg class=\"js-ico-back\"", html, StringComparison.Ordinal);
+        Assert.Equal(name, Regex.Match(html, "<span class=\"js-back__phone\"><svg[^>]*>.*?</svg><span>([^<]*)</span>").Groups[1].Value);
+        Assert.DoesNotContain("All roles", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_role_that_asks_opens_the_statement_in_place_and_says_whose_it_is_and_who_asks()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+
+        Assert.Contains(
+            "<div class=\"js-fact\"><dt>Statement of faith</dt><dd><span class=\"js-fact__value\">Applicants must agree</span> "
+            + "<details class=\"js-statement\"><summary><span class=\"js-statement__show\">Read the statement</span>"
+            + "<span class=\"js-statement__hide\">Hide the statement</span></summary>"
+            + "<blockquote class=\"js-quote\">We worship one God in three persons: Father, Son and Holy Spirit. "
+            + "We confess Jesus Christ as God and Savior, as the Scriptures teach.</blockquote>"
+            + "<p class=\"js-statement__who\">Steeple’s statement of faith. Every organization on Steeple agrees with it, "
+            + "and Four Mile Run Baptist Church asks applicants to agree too.</p></details></dd></div>",
+            html,
+            StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(html, "<details"));
+        Assert.DoesNotContain("agrees with this statement", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("St Paul & St John", "Steeple’s statement of faith. Every organization on Steeple agrees with it, and St Paul &amp; St John asks applicants to agree too.")]
+    [InlineData(" ", "Steeple’s statement of faith. Every organization on Steeple agrees with it.")]
+    public void The_line_under_the_statement_names_the_organization_as_text_and_drops_the_clause_without_one(string name, string line)
+    {
+        var role = RoleFixtures.Role();
+        var html = RoleFixtures.Render(role with { Employer = role.Employer with { Name = name } });
+
+        Assert.Contains($"<p class=\"js-statement__who\">{line}</p></details>", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, "Not required", "")]
+    [InlineData(null, "Not stated", " is-none")]
+    public void A_role_that_asks_for_no_statement_says_so_in_the_facts_words(bool? statementOfFaith, string value, string none)
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role() with { StatementOfFaith = statementOfFaith });
+
+        Assert.Contains(
+            $"<dt>Statement of faith</dt><dd><span class=\"js-fact__value{none}\">{value}</span></dd>",
+            html,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("<details", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Housing_that_comes_with_the_role_is_provided()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role() with { Housing = true });
+
+        Assert.Contains("<dt>Housing</dt><dd><span class=\"js-fact__value\">Provided</span></dd>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_apply_button_says_apply_and_nothing_explains_it()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+
+        Assert.Contains($"href=\"/role/{RoleFixtures.Slug}/apply\">Apply</a>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("js-act__next", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("You sign in", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Apply on Steeple", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_head_is_the_panels_title_employer_line_and_apply_before_the_facts()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+        var top = RoleFixtures.Between(html, "<div class=\"js-role__top\">", "<div class=\"js-role__cols\">");
+
+        Assert.StartsWith("<div class=\"js-backrow\"><a class=\"js-back\" href=\"/\"><span class=\"js-back__phone\">", top, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"js-back__desk\"><svg class=\"js-ico-x\"", top, StringComparison.Ordinal);
+        var order = new[]
+        {
+            "<h1 class=\"js-role__title\">Youth Minister</h1>",
+            "<p class=\"js-role__who\">",
+            $"<div class=\"js-act__row js-role__acts\"><a class=\"pill pill--primary js-apply\" href=\"/role/{RoleFixtures.Slug}/apply\">Apply</a>"
+                + "<button type=\"button\" class=\"pill js-pill js-pill--said js-share\"><span aria-live=\"polite\">Copy link</span></button></div>",
+        }.Select(part => top.IndexOf(part, StringComparison.Ordinal)).ToList();
+        Assert.All(order, at => Assert.True(at >= 0));
+        Assert.Equal(order.Order().ToList(), order);
+        Assert.True(html.IndexOf("js-role__acts", StringComparison.Ordinal) < html.IndexOf("<dl class=\"js-facts\">", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_phone_finds_the_facts_under_the_head_the_share_button_and_the_map_under_them_and_apply_pinned_at_the_foot()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+
+        Assert.Contains("</div><div class=\"js-role__cols\"><div class=\"js-role__main\"><dl class=\"js-facts\">", html, StringComparison.Ordinal);
+        Assert.Contains(
+            "</dl><div class=\"js-act\"><div class=\"js-act__row\"><button type=\"button\" class=\"pill js-pill js-pill--said js-share\">"
+            + "<span aria-live=\"polite\">Share</span></button><a class=\"js-textbtn js-near\" href=\"/?at=near:town:arlington-va&amp;around="
+            + RoleFixtures.Slug + "&amp;view=map\">Show on the map</a></div></div>",
+            html,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            $"</div><div class=\"js-stick\"><a class=\"pill pill--primary pill--wide\" href=\"/role/{RoleFixtures.Slug}/apply\">Apply</a></div></article>",
+            html,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_remote_role_has_no_way_to_the_map()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Remote());
+
+        Assert.DoesNotContain("js-near", html, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"js-role__cols\"><div class=\"js-role__main\">", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -253,12 +524,12 @@ public class RoleDocumentRendererTests
 
         foreach (var words in new[]
                  {
-                     "Youth Minister", "Four Mile Run Baptist Church, Arlington, VA", "$52,000 to $60,000 a year",
-                     "“$52,000 to $60,000, depending on experience”", "Full-time", "“Sundays and Wednesday nights.”",
-                     "December 15, 2026", "Southern Baptist", "Applicants must agree", "Apply on Steeple",
+                     "Youth Minister", "Four Mile Run Baptist Church, Arlington,\u00a0VA", "$52,000 to $60,000 a year",
+                     "Depending on experience", "Full-time", "“Sundays and Wednesday nights.”",
+                     "December 15, 2026", "Southern Baptist", "Applicants must agree", "Apply",
                      "Lead our ministry to about forty students", "Teach on Wednesday nights",
                      "About Four Mile Run Baptist Church", "A congregation of about 300",
-                     "Health plan and four weeks of leave.", "Posted November 20, 2026",
+                     "Health plan and four weeks of leave.", "November 20, 2026",
                  })
         {
             Assert.Contains(words, text, StringComparison.Ordinal);
@@ -286,8 +557,8 @@ public class RoleDocumentRendererTests
         var html = RoleFixtures.Render(role);
 
         // The page's own scripts, and nothing an employer wrote, are the only script tags.
-        Assert.Equal(3, Regex.Matches(html, "<script").Count);
-        Assert.Equal(3, Regex.Matches(html, "</script").Count);
+        Assert.Equal(4, Regex.Matches(html, "<script").Count);
+        Assert.Equal(4, Regex.Matches(html, "</script").Count);
         Assert.DoesNotContain("<img", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<b>", html, StringComparison.Ordinal);
         Assert.Contains(hostile, RoleFixtures.VisibleText(html), StringComparison.Ordinal);
@@ -311,7 +582,10 @@ public class RoleDocumentRendererTests
         var links = Regex.Matches(html, "<a [^>]*href=\"([^\"]*)\"").Select(match => match.Groups[1].Value).ToList();
 
         Assert.Contains("Write to pastor.search@example.org or see https://www.example.org/apply", RoleFixtures.VisibleText(html), StringComparison.Ordinal);
-        Assert.Equal(["/", $"/role/{RoleFixtures.Slug}/apply"], links);
+        Assert.Equal(
+            ["/", $"/role/{RoleFixtures.Slug}/apply", $"/?at=near:town:arlington-va&amp;around={RoleFixtures.Slug}&amp;view=map",
+             "https://www.example.org/four-mile-run", $"/role/{RoleFixtures.Slug}/apply"],
+            links);
         Assert.DoesNotContain("mailto:", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<a", RoleFixtures.Posting(html).GetProperty("description").GetString(), StringComparison.Ordinal);
     }
@@ -326,7 +600,7 @@ public class RoleDocumentRendererTests
         var wire = JsonSerializer.SerializeToElement(role, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(wire.GetRawText(), handed.GetRawText());
         Assert.Equal(
-            ["slug", "title", "employer", "roleType", "employment", "hoursNote", "place", "isRemote", "pay",
+            ["slug", "title", "employer", "roleType", "employment", "hoursNote", "hoursPerWeek", "place", "isRemote", "pay",
                 "housing", "statementOfFaith", "closingDate", "noClosingDate", "publishedAtUtc", "summary", "extra"],
             handed.EnumerateObject().Select(p => p.Name));
     }
@@ -362,6 +636,51 @@ public class RoleDocumentRendererTests
         Assert.Contains($"<article class=\"js-role\" data-role=\"{RoleFixtures.Slug}\">", html, StringComparison.Ordinal);
         Assert.True(html.IndexOf("<base href=\"/\">", StringComparison.Ordinal) < html.IndexOf("<link", StringComparison.Ordinal));
         Assert.True(html.IndexOf("</article>", StringComparison.Ordinal) < html.IndexOf("<script type=\"module\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_one_inline_script_runs_before_anything_paints_and_reads_only_the_signed_in_flag()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+
+        var inline = Regex.Matches(html, "<script>(.*?)</script>").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal([RoleDocumentRenderer.HoldScript], inline);
+        Assert.True(html.IndexOf("<script>", StringComparison.Ordinal) < html.IndexOf("<link rel=\"stylesheet\"", StringComparison.Ordinal));
+        Assert.True(html.IndexOf("<script>", StringComparison.Ordinal) < html.IndexOf("<body>", StringComparison.Ordinal));
+        Assert.Equal(["steeple-jobs-signed-in"], Regex.Matches(RoleDocumentRenderer.HoldScript, "Storage\\.getItem\\('([^']+)'\\)").Select(match => match.Groups[1].Value));
+        Assert.DoesNotMatch("token|profile|sessionStorage|setItem|removeItem|fetch|cookie", RoleDocumentRenderer.HoldScript);
+        Assert.StartsWith("try{", RoleDocumentRenderer.HoldScript, StringComparison.Ordinal);
+        Assert.EndsWith("}catch(e){}", RoleDocumentRenderer.HoldScript, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_job_sites_content_policy_allows_the_inline_script_by_its_hash_and_nothing_inline_besides()
+    {
+        var html = RoleFixtures.Render(RoleFixtures.Role());
+        var nginx = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Steeple.Jobs.Web", "nginx.conf"));
+
+        var printed = Regex.Match(html, "<script>(.*?)</script>").Groups[1].Value;
+        var hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(printed)));
+        var policies = Regex.Matches(nginx, "set \\$csp \"([^\"]*)\"").Select(match => match.Groups[1].Value).ToList();
+        var scriptSrc = Assert.Single(policies).Split(';').Select(part => part.Trim()).Single(part => part.StartsWith("script-src ", StringComparison.Ordinal));
+
+        Assert.Contains($"'sha256-{hash}'", scriptSrc.Split(' '));
+        Assert.Single(Regex.Matches(scriptSrc, "'sha256-"));
+        Assert.DoesNotContain("unsafe-inline", scriptSrc, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_printed_hold_names_the_mark_the_stylesheet_reads_and_ends_when_the_app_would()
+    {
+        var css = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Steeple.Jobs.Web", "src", "styles", "app.css"));
+        var returning = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Steeple.Jobs.Web", "src", "data", "returning.js"));
+
+        var mark = Regex.Match(RoleDocumentRenderer.HoldScript, "setAttribute\\('([^']+)'").Groups[1].Value;
+        Assert.Equal("data-hold-printed", mark);
+        Assert.Equal(2, Regex.Matches(css, $"\\.js-root\\[{mark}\\] \\.js:not\\(\\[data-account\\]\\)").Count);
+        var seconds = int.Parse(Regex.Match(css, "animation: js-printed-hold (\\d+)s steps\\(1, end\\) both;").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var patience = int.Parse(Regex.Match(returning, "const PATIENCE = (\\d+);").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(patience, seconds * 1000);
     }
 
     [Fact]

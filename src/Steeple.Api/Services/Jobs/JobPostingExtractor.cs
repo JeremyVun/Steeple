@@ -8,11 +8,17 @@ namespace Steeple.Api.Services.Jobs;
 
 /// <summary>
 /// Reads a role out of a job listing's page (design §8): a schema.org <c>JobPosting</c> block
-/// when the page has one, otherwise only its title and description tags. Pure: it is handed
+/// when the page has one, otherwise its title and a description of the role. Pure: it is handed
 /// text and returns fields, each cut to what the posting form accepts.
 /// </summary>
 public static partial class JobPostingExtractor
 {
+    /// <summary>
+    /// The least description that makes a page without a <c>JobPosting</c> a reading: a page built
+    /// in the browser arrives as its title and an empty body, and a title alone is not a role.
+    /// </summary>
+    public const int MinDescriptionLength = 80;
+
     private const int MaxTitleLength = 160;
     private const int MaxNameLength = 200;
     private const int MaxWebsiteLength = 300;
@@ -46,7 +52,7 @@ public static partial class JobPostingExtractor
 
     private static readonly HashSet<string> StateCodeSet = new(StateCodes.Values, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The role the page describes, or null when it yields no title.</summary>
+    /// <summary>The role the page describes, or null when it has neither a <c>JobPosting</c> nor a title and a description.</summary>
     public static JobImportDto? Read(string html, DateTimeOffset now)
     {
         try
@@ -69,12 +75,13 @@ public static partial class JobPostingExtractor
                 continue;
             }
 
-            if (Cut(Text(posting, "title") ?? Text(posting, "name"), MaxTitleLength) is not { } title)
+            if (Cut(Text(posting, "title") ?? Text(posting, "name") ?? PageTitleOf(html), MaxTitleLength) is not { } title)
             {
                 continue;
             }
 
             var summary = ReadDescription(String(posting, "description"));
+            var workHours = Text(posting, "workHours");
             var isRemote = Strings(posting, "jobLocationType").Any(type => type.Equals("TELECOMMUTE", StringComparison.OrdinalIgnoreCase));
             return Build(
                 title,
@@ -84,7 +91,8 @@ public static partial class JobPostingExtractor
                 ReadPlace(posting),
                 ReadPay(posting),
                 ReadClosingDate(String(posting, "validThrough"), now),
-                summary);
+                summary,
+                ReadHoursPerWeek(workHours ?? summary));
         }
 
         return null;
@@ -92,21 +100,34 @@ public static partial class JobPostingExtractor
 
     private static JobImportDto? FromPageTags(string html)
     {
-        var title = Cut(
-            Clean(MetaContent(html, "og:title")) ?? Clean(PageTitle().Match(html) is { Success: true } tag ? tag.Groups[1].Value : null),
-            MaxTitleLength);
-        if (title is null)
+        if (Cut(PageTitleOf(html), MaxTitleLength) is not { } title)
         {
             return null;
         }
 
-        var description = Clean(MetaContent(html, "og:description")) ?? Clean(MetaContent(html, "description"));
-        return Build(title, null, null, false, null, null, null, CutText(description, MaxSummaryLength));
+        var described = Clean(MetaContent(html, "og:description")) ?? Clean(MetaContent(html, "description"));
+        var summary = described?.Length >= MinDescriptionLength ? CutText(described, MaxSummaryLength) : BodyDescription(html);
+        return summary is null ? null : Build(title, null, null, false, null, null, null, summary, ReadHoursPerWeek(summary));
+    }
+
+    private static string? PageTitleOf(string html) =>
+        Clean(MetaContent(html, "og:title")) ?? Clean(PageTitle().Match(html) is { Success: true } tag ? tag.Groups[1].Value : null);
+
+    /// <summary>
+    /// The prose of the page's <c>main</c>, else its body, without the site's navigation, header,
+    /// footer and sidebars. Null unless its paragraphs and list items reach <see cref="MinDescriptionLength"/>.
+    /// </summary>
+    private static string? BodyDescription(string html)
+    {
+        var region = MainRegion().Match(html) is { Success: true } main ? main.Groups[1].Value : html;
+        var blocks = HtmlBlocks.Read(SiteChrome().Replace(region, " "));
+        var prose = blocks.Where(block => block.Kind != HtmlBlockKind.Heading).Sum(block => block.Text.Length);
+        return prose >= MinDescriptionLength ? Describe(blocks) : null;
     }
 
     private static JobImportDto Build(
         string title, JobOrganizationRequest? organization, JobEmployment? employment, bool isRemote, JobPlaceRequest? place,
-        JobPayRequest? pay, DateOnly? closingDate, string? summary)
+        JobPayRequest? pay, DateOnly? closingDate, string? summary, int? hoursPerWeek)
     {
         var roleType = RoleTypeGuess.For(title);
         var missing = new List<string>();
@@ -138,6 +159,7 @@ public static partial class JobPostingExtractor
                 : organization with { Name = TypedText.Strip(organization.Name), Website = TypedText.Strip(organization.Website) },
             roleType is { } guessed ? JobPresentation.Token(guessed) : null,
             employment is { } kind ? JobPresentation.Token(kind) : null,
+            employment == JobEmployment.FullTime ? null : hoursPerWeek,
             isRemote,
             place is null ? null : place with { Town = TypedText.Strip(place.Town), State = TypedText.Strip(place.State) },
             pay,
@@ -251,6 +273,32 @@ public static partial class JobPostingExtractor
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// One plain weekly figure (<c>20 hours a week</c>, <c>25 hrs/week</c>). A range, a figure with a
+    /// qualifier (<c>up to 20</c>, <c>20+</c>) or two different figures are unclear, so none is read.
+    /// </summary>
+    public static int? ReadHoursPerWeek(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var figures = new HashSet<int>();
+        foreach (Match match in WeeklyHours().Matches(text))
+        {
+            if (match.Groups["hedge"].Success || match.Groups["range"].Success || match.Groups["plus"].Success
+                || !int.TryParse(match.Groups["hours"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var hours))
+            {
+                return null;
+            }
+
+            figures.Add(hours);
+        }
+
+        return figures.Count == 1 && figures.Single() is var only and >= 1 and <= JobPostingRules.MaxHoursPerWeek ? only : null;
     }
 
     private static JobPlaceRequest? ReadPlace(JsonElement posting)
@@ -434,9 +482,10 @@ public static partial class JobPostingExtractor
 
     // One description box: the page's duties and qualifications sections stay in page order under
     // their own heading line, their items as "- " bullets however the page drew them.
-    private static string? ReadDescription(string? description)
+    private static string? ReadDescription(string? description) => Describe(HtmlBlocks.Read(description));
+
+    private static string? Describe(IReadOnlyList<HtmlBlock> blocks)
     {
-        var blocks = HtmlBlocks.Read(description);
         var folded = new List<HtmlBlock>(blocks.Count);
         var listRank = (int?)null;
         foreach (var block in blocks)
@@ -577,11 +626,20 @@ public static partial class JobPostingExtractor
     [GeneratedRegex(@"<title\b[^>]*>(.*?)</title\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant, 2000)]
     private static partial Regex PageTitle();
 
+    [GeneratedRegex(@"<main\b[^>]*>(.*?)</main\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant, 2000)]
+    private static partial Regex MainRegion();
+
+    [GeneratedRegex(@"<(nav|header|footer|aside)\b[^>]*>.*?</\1\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant, 2000)]
+    private static partial Regex SiteChrome();
+
     [GeneratedRegex(@"<meta\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 2000)]
     private static partial Regex MetaTag();
 
     [GeneratedRegex(@"[\u0000-\u001F]", RegexOptions.CultureInvariant, 2000)]
     private static partial Regex RawControlCharacters();
+
+    [GeneratedRegex(@"(?<hedge>\b(?:up\s+to|about|around|approximately|approx\.?|roughly|at\s+least|(?:a\s+)?(?:minimum|maximum)\s+of|over|under|less\s+than|more\s+than|no\s+more\s+than|between)\s+|~\s*)?(?<![\d.,$])(?<hours>\d{1,3})(?<range>\s*(?:-|–|—|to|or)\s*\d{1,3})?(?<plus>\s*\+)?\s*(?:hours?|hrs?)\.?\s*(?:a|per|each|every|/)\s*(?:week|wk)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex WeeklyHours();
 
     [GeneratedRegex(@"\$?\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
     private static partial Regex MoneyFigure();

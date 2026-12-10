@@ -23,6 +23,7 @@ internal static class RoleFixtures
             RoleType: "youth",
             Employment: "fullTime",
             HoursNote: "Sundays and Wednesday nights.",
+            HoursPerWeek: null,
             Place: new JobPlaceDto("Arlington", "VA", 38.88, -77.1, "dc-metro"),
             IsRemote: false,
             Pay: new JobPayDto(52000m, 60000m, "year", "$52,000 to $60,000, depending on experience"),

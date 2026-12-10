@@ -2,6 +2,7 @@
 // the guard that keeps a driven page from opening the mail app. Read
 // tools/HARNESS.md first.
 
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,4 +65,86 @@ export async function blockExternalProtocols(page) {
       return open.call(window, url, ...rest);
     };
   });
+}
+
+// The one mail link the product draws (design §17.10): an applicant's address under "Roles you
+// posted", opening an email to them. Suites read its href and never press it.
+export const REPLY_HREF = String.raw`^mailto:[^?#\s]+\?subject=[^&#\s]+$`;
+
+/** The first mailto:, tel: or sms: in built code, past the reply link's one builder when `reply` allows it; null when there is none. */
+export function externalInBuild(code, reply) {
+  const rest = reply ? code.replace(/mailto:([`'"])\+encodeURIComponent\(/, '') : code;
+  return /\b(mailto|tel|sms):/i.exec(rest);
+}
+
+/* ── what a run made, removed from the database ─────────────────────── */
+
+// Deleting an account only closes its roles (jobs.md), so a run's roles stay in `jobs` unless they are deleted here.
+const BOARD_TABLES = ['job_applications', 'jobs', 'job_organizations', 'job_places'];
+
+/** The Postgres container behind the API the tools drive (`STEEPLE_JOBS_PG`, tools/HARNESS.md). */
+export const pgContainer = (api) => process.env.STEEPLE_JOBS_PG ?? (/:5301$/.test(api) ? 'steeple-jobs-dev-pg-b' : 'steeple-jobs-dev-pg');
+
+export function psql(container, sql) {
+  return execFileSync('/usr/local/bin/docker', ['exec', '-i', container, 'psql', '-U', 'steeple', '-d', 'steeple', '-v', 'ON_ERROR_STOP=1', '-At'],
+    { input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+}
+
+/** The ids in the job board's tables, read before a run. */
+export function boardRows(container) {
+  const rows = Object.fromEntries(BOARD_TABLES.map((table) => [table, []]));
+  const out = psql(container, BOARD_TABLES.map((table) => `select '${table}', "Id" from ${table};`).join('\n'));
+  for (const line of out.split('\n').filter(Boolean)) {
+    const [table, id] = line.split('|');
+    rows[table].push(id);
+  }
+  return rows;
+}
+
+/** Delete every job board row that is not in `before`, and answer how many each table held before and holds now. */
+export function removeMade(container, before) {
+  const kept = (table) => `array[${before[table].map((id) => `'${id}'`).join(',')}]::uuid[]`;
+  const made = (table) => `not ("Id" = any(${kept(table)}))`;
+  const out = psql(container, `begin;
+delete from job_applications where ${made('job_applications')};
+delete from jobs where ${made('jobs')};
+delete from job_organizations o where ${made('job_organizations')} and not exists (select 1 from jobs j where j."OrganizationId" = o."Id");
+delete from job_places p where ${made('job_places')} and not exists (select 1 from jobs j where j."PlaceId" = p."Id");
+commit;
+${BOARD_TABLES.map((table) => `select '${table}', count(*) from ${table};`).join('\n')}`);
+  const now = Object.fromEntries(out.split('\n').filter((line) => line.includes('|')).map((line) => line.split('|')).map(([table, n]) => [table, Number(n)]));
+  return BOARD_TABLES.map((table) => ({ table, before: before[table].length, after: now[table] }));
+}
+
+/**
+ * Read the board's rows now; the function this answers deletes what was made since, also when the run is
+ * interrupted. It answers a line for the report and whether the board was left as it was found.
+ */
+export function keepBoard(api) {
+  const container = pgContainer(api);
+  let before;
+  try {
+    before = boardRows(container);
+  } catch (err) {
+    throw new Error(`cannot read the database in container ${container} to remove what this run makes; set STEEPLE_JOBS_PG (tools/HARNESS.md): ${String(err.message).split('\n')[0]}`, { cause: err });
+  }
+  let done = null;
+  const restore = () => {
+    if (done) return done;
+    try {
+      const counts = removeMade(container, before);
+      const same = counts.every((one) => one.before === one.after);
+      done = { same, said: `the board as found: ${counts.map((one) => `${one.table} ${one.before} before, ${one.after} after`).join('; ')}` };
+    } catch (err) {
+      done = { same: false, said: `could not remove what this run made: ${String(err.message).split('\n')[0]}` };
+    }
+    return done;
+  };
+  const interrupted = (signal) => () => {
+    console.log(`\n${signal}: ${restore().said}`);
+    process.exit(130);
+  };
+  process.once('SIGINT', interrupted('SIGINT'));
+  process.once('SIGTERM', interrupted('SIGTERM'));
+  return restore;
 }

@@ -72,6 +72,11 @@
       "superseded",
       "lapsed"
     ],
+    "jobApplicationStatuses": [
+      "new",
+      "contacted",
+      "notAFit"
+    ],
     "jobEmployerKinds": [
       "church",
       "denomination",
@@ -134,6 +139,7 @@
       "occurrenceRefunded",
       "bookingReceived",
       "jobApplicationReceived",
+      "jobApplicationWithdrawn",
       "bookingReminder"
     ],
     "occurrenceStatuses": [

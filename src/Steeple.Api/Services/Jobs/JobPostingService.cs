@@ -118,12 +118,8 @@ public sealed class JobPostingService(
             return JobPostingResult<MyJobDto>.Fail(Invalid(errors));
         }
 
-        // The name is who the organization is and part of the role's address, so only its capitals may change here.
-        if (!string.Equals(draft.OrganizationName, job.Organization!.Name, StringComparison.OrdinalIgnoreCase))
-        {
-            return JobPostingResult<MyJobDto>.Fail(Invalid(
-                "organization.name", "A role keeps the employer it was posted for. To use another name, post the role again."));
-        }
+        var leaving = job.Organization!;
+        var renaming = !string.Equals(draft.OrganizationName, leaving.Name, StringComparison.OrdinalIgnoreCase);
 
         var (place, placeError) = await ResolvePlaceAsync(draft.Place, ct).ConfigureAwait(false);
         if (placeError is not null)
@@ -131,23 +127,59 @@ public sealed class JobPostingService(
             return JobPostingResult<MyJobDto>.Fail(placeError);
         }
 
-        await transactions.RunAsync(
+        var affirmed = false;
+        var refused = await transactions.RunAsync<JobPostingError?>(
             async () =>
             {
-                var stored = await StoreAsync(place, ct).ConfigureAwait(false);
-                var closingDateChanged = draft.ClosingDate != job.ClosingDate;
-                Describe(job.Organization, draft, now);
-                Write(job, draft, stored, now);
-
-                // An expired role stays off the board until it is reopened, which reads the new date then.
-                if (closingDateChanged && job.ExpiresAtUtc > now)
+                affirmed = false;
+                if (renaming)
                 {
-                    job.ExpiresAtUtc = JobListingRule.ExpiresAt(draft.ClosingDate, now);
+                    await jobs.LockOwnerAsync(callerId, ct).ConfigureAwait(false);
+                    var (renameError, affirming) = await RenameAsync(
+                        callerId, job, draft.OrganizationName, request.StatementVersion, now, ct).ConfigureAwait(false);
+                    if (renameError is not null)
+                    {
+                        return renameError;
+                    }
+
+                    affirmed = affirming;
                 }
 
+                // A changed closing date sets the expiry as reopening with it would, so an expired role is listed again.
+                if (draft.ClosingDate != job.ClosingDate)
+                {
+                    var expiresAt = JobListingRule.ExpiresAt(draft.ClosingDate, now);
+                    if (await RelistingRefusedAsync(callerId, job, expiresAt, now, ct).ConfigureAwait(false) is { } error)
+                    {
+                        return error;
+                    }
+
+                    job.ExpiresAtUtc = expiresAt;
+                }
+
+                var stored = await StoreAsync(place, ct).ConfigureAwait(false);
+                Describe(job.Organization!, draft, now);
+                Write(job, draft, stored, now);
                 await jobs.SaveChangesAsync(ct).ConfigureAwait(false);
+                if (job.OrganizationId != leaving.Id)
+                {
+                    await jobs.DeleteOrganizationIfUnusedAsync(leaving.Id, ct).ConfigureAwait(false);
+                }
+
+                return null;
             },
             ct).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            return JobPostingResult<MyJobDto>.Fail(refused);
+        }
+
+        if (affirmed)
+        {
+            await TrackSafelyAsync(
+                "organization_affirmed",
+                new { organizationId = job.OrganizationId, statementVersion = JobStatement.CurrentVersion }).ConfigureAwait(false);
+        }
 
         await TrackSafelyAsync("job_edited", new { jobId = job.Id }).ConfigureAwait(false);
         return JobPostingResult<MyJobDto>.Ok(await PresentAsync(job, now, ct).ConfigureAwait(false));
@@ -216,7 +248,7 @@ public sealed class JobPostingService(
 
         var organization = await jobs.FindOrganizationAsync(callerId, draft.OrganizationName, ct).ConfigureAwait(false);
         var affirming = organization is null || !JobStatement.HasConfirmed(organization);
-        if (affirming && StatementProblem(statementVersion) is { } statementProblem)
+        if (affirming && JobStatement.Problem(statementVersion, "Confirm the statement of faith to continue.") is { } statementProblem)
         {
             return new PublishOutcome(null, Created: false, Affirmed: false, statementProblem);
         }
@@ -230,10 +262,7 @@ public sealed class JobPostingService(
         Describe(organization, draft, now);
         if (affirming)
         {
-            organization.StatementVersion = JobStatement.CurrentVersion;
-            organization.AffirmedAtUtc = now;
-            organization.AffirmedByUserId = callerId;
-            organization.UpdatedAtUtc = now;
+            Affirm(organization, callerId, now);
         }
 
         var id = Guid.NewGuid();
@@ -298,6 +327,62 @@ public sealed class JobPostingService(
         return (job, null);
     }
 
+    /// <summary>
+    /// A new employer name on an edit (design §17.15, C2). The role moves to the caller's organization of
+    /// that name, which must then have confirmed the statement as a publish would; with none, the role's
+    /// own organization takes the name, unless another role is posted under it.
+    /// </summary>
+    private async Task<(JobPostingError? Error, bool Affirmed)> RenameAsync(
+        Guid callerId, Job job, string name, string? statementVersion, DateTimeOffset now, CancellationToken ct)
+    {
+        if (await jobs.FindOrganizationAsync(callerId, name, ct).ConfigureAwait(false) is not { } target)
+        {
+            return await jobs.HasOtherRolesAsync(job.OrganizationId, job.Id, ct).ConfigureAwait(false)
+                ? (Invalid(
+                    "organization.name",
+                    $"Your other roles are posted under {job.Organization!.Name}. To use another name, post a new role."), false)
+                : (null, false);
+        }
+
+        var affirming = !JobStatement.HasConfirmed(target);
+        if (affirming)
+        {
+            if (JobStatement.Problem(statementVersion, "Confirm the statement of faith to continue.") is { } problem)
+            {
+                return (problem, false);
+            }
+
+            Affirm(target, callerId, now);
+        }
+
+        job.OrganizationId = target.Id;
+        job.Organization = target;
+        return (null, affirming);
+    }
+
+    private static void Affirm(JobOrganization organization, Guid callerId, DateTimeOffset now)
+    {
+        organization.StatementVersion = JobStatement.CurrentVersion;
+        organization.AffirmedAtUtc = now;
+        organization.AffirmedByUserId = callerId;
+        organization.UpdatedAtUtc = now;
+    }
+
+    /// <summary>Why an edit may not put an expired role back on the board: the limit a reopen is held to.</summary>
+    private async Task<JobPostingError?> RelistingRefusedAsync(
+        Guid callerId, Job job, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken ct)
+    {
+        var relisting = job.Status == JobStatus.Open && job.TakenDownAtUtc is null
+            && !JobListingRule.IsListed(job, now) && expiresAt > now;
+        if (!relisting)
+        {
+            return null;
+        }
+
+        await jobs.LockOwnerAsync(callerId, ct).ConfigureAwait(false);
+        return await jobs.CountListedAsync(callerId, now, ct).ConfigureAwait(false) >= MaxListedRoles ? TooManyRoles() : null;
+    }
+
     private async Task<Job?> FindReplayAsync(Guid callerId, Guid? idempotencyKey, CancellationToken ct) =>
         idempotencyKey is { } key
         && await jobs.FindIdempotentJobIdAsync(callerId, key, ct).ConfigureAwait(false) is { } jobId
@@ -329,7 +414,7 @@ public sealed class JobPostingService(
             || found.Town.Length is 0 or > MaxTownLength
             || !TownMatch.Names(typed.Town, found.Town))
         {
-            var message = "We couldn't find that town. Check the spelling.";
+            var message = "Couldn’t find that town. Check the spelling and state.";
             return (null, new JobPostingError(JobPostingErrorCodes.PlaceNotFound, message, FieldErrors("place.town", message)));
         }
 
@@ -384,6 +469,7 @@ public sealed class JobPostingService(
         job.RoleType = draft.RoleType;
         job.Employment = draft.Employment;
         job.HoursNote = draft.HoursNote;
+        job.HoursPerWeek = draft.HoursPerWeek;
         job.IsRemote = draft.IsRemote;
         job.Place = place;
         job.PlaceId = place?.Id;
@@ -423,23 +509,6 @@ public sealed class JobPostingService(
         {
             return null;
         }
-    }
-
-    private static JobPostingError? StatementProblem(string? statementVersion)
-    {
-        var current = new Dictionary<string, object?> { ["statementVersion"] = JobStatement.CurrentVersion };
-        if (string.IsNullOrWhiteSpace(statementVersion))
-        {
-            return new JobPostingError(
-                JobPostingErrorCodes.AffirmationRequired, "Confirm the statement of belief before you publish.", current);
-        }
-
-        return statementVersion.Trim() == JobStatement.CurrentVersion
-            ? null
-            : new JobPostingError(
-                JobPostingErrorCodes.InvalidStatement,
-                "The statement of belief has changed. Reload the page and confirm it again.",
-                current);
     }
 
     private static JobPostingError TooManyRoles() =>

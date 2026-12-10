@@ -391,3 +391,104 @@ as built.
 `playtest-lite` (`../playtest-lite`) drives its stories with Codex models only, so it
 cannot honour "only use sonnet 5.5". The user story runs use a Sonnet 5.5 agent driving the
 site's own Playwright driver (`src/Steeple.Jobs.Web/tools/driver.mjs`) instead.
+
+## Whole-app review and polish — 9 December 2026
+
+Jeremy, verbatim:
+
+> review the app, polish it up, complete it, I want this fully working end to end for both
+> core user stories. It should be a completely seamless, intuitive experience. sweat every
+> detail. Every UI affordance, element, text must be justified. No clutter. Should be simple
+> to use, visually intuitive. Less is more. Use neon for any copy you need. If you find that
+> some helper text is needed to help explain something, then fix the thing instead of adding
+> helper / explanatory text. less clicks the better, less inputs the better, don't overload
+> the user, progressive dislosure, abide by the nn group usability rules. Mobile and desktop
+> resolutions, web app. thoroughly see that it's tested, all integrations working for log in,
+> posting, applying. No bugs, no data loss. db is the shared postgres in
+> ~../projects/postgres
+>
+> Use neon for any optimisation work, opu 5.5 is useful for implementation, fable 5.2 for
+> complex work. Test and iterate as you see fit using playwright or ../playtest-light using
+> opus 5.5. Can you use /council skill as well where needed to hill climb things.
+
+Read as:
+
+- The two core user stories are an employer posting a role and a seeker finding a role and
+  applying. Sign-in serves both.
+- "neon" is Gemini 4 Neon (the Antigravity provider in T3 Code). It drafts copy and does
+  optimisation work. Opus 5.5 implements; Fable 5.2 takes complex work. This replaces the
+  22 November "only use sonnet 5.5" rule for story runs.
+- Helper text is a defect in the thing it explains: fix the thing, then remove the text.
+- The council skill is written for games. Here it runs as two blind first-time users (Opus
+  and Sol) reading contact sheets of a walk through the site, with a brief written for a
+  website. The plan, the rounds and what changed are in
+  `docs/backlog/job-board/design.md` §17.
+
+### Rulings during the polish round — 10 December 2026
+
+Asked whether the job board had parallel work to speed it up: "We essentially have unlimited
+tokens to spend in the next 2 hours." Audits, playtests, the regression and the deploy
+preparation then ran side by side with the fix passes.
+
+**One statement of faith.** After three review rounds in which the statement of faith was the
+first complaint from both sides, Jeremy was asked whether the employer's link to their own
+statement should be required, with a tick on the apply form. His answers, verbatim:
+
+> Look, the actual statement of faith is going to be something that we're going to have to
+> tweak. Structurally though, I don't understand why you don't just show it to the applicant.
+
+and, asked which statement he meant (Steeple's two sentences, or each employer's own):
+
+> I thought you meant there's the statement of faith. Isn't that what we'll be talking about
+> or are you talking about something different?
+
+Ruling from that: the site has one statement of faith, Steeple's. Organizations confirm it;
+a role can ask applicants to agree with it (ticked by default, his 22 November ruling); the
+applicant is shown it in full and ticks that they agree. The employer's own statement and
+the link to it, which the build added on 9 December, were a second thing nobody asked for
+and are removed. The statement's wording will be tweaked later, so it lives in one place
+with a version.
+
+**A confirmation email to the applicant.** Asked whether Steeple should email the applicant
+when their application goes in: "Yes, add it now".
+
+What these change is `docs/backlog/job-board/design.md` §17.11.
+
+### Rulings after round 4 — 10 December 2026
+
+The round-4 report put the reviewers' remaining asks to Jeremy as decisions. His answer,
+verbatim:
+
+> What do you mean, the applicant agreement tick arrives ticked, then just don't leave it
+> ticked, then if that's the case? in terms of who receives applications. I think it would
+> just keep it to one person for organisation for now just to keep it simple. Obviously, the
+> website and about should be optional. I don't understand what you're talking about, the
+> organisations earn statement of faith, you remove the link on 10th of December, employer
+> reviewers, still expect one, like, what are you talking about? Obviously hours a week need
+> to be added. Why haven't you implemented withdrawing or correcting an application after
+> sending? Why haven't you implemented status for applicants? The whole point of doing the
+> play test was for you to discover these issues and fix them. What do you mean? address for
+> new role published email? Yes, of course, push it to GitHub. No, nothing order commits,
+> that's obviously why there's uncommitted changes, duh. What else do you need from me? I'll
+> let the recent DNS later. Why would you flag a known small fault, but then not fix it? Like
+> what do you expect me to do other than to say that you should fix it?
+
+Rulings from that:
+
+- The posting form's "applicants must agree" tick starts **unticked**. This replaces the
+  22 November ruling.
+- One person per organization receives applications, for now.
+- Website and About stay optional. (The report had described them wrongly; they were already
+  optional, behind a link. They are now shown on the Organization step, marked optional,
+  which is what the reviewers asked for.)
+- Hours a week is asked.
+- An applicant can withdraw an application and can change it after sending.
+- Applications have statuses.
+- Push to GitHub: yes. Nothing auto-commits in the infra repo.
+- **Standing rule:** what a playtest or review finds is to be fixed, not listed. A known
+  fault is never reported unfixed; only a real product decision goes back to him.
+
+The employer's own statement of faith was explained, not reopened: the ruling of 10 December
+(one statement, Steeple's) stands. Email alerts stay frozen (4 October).
+
+What these change is `docs/backlog/job-board/design.md` §17.15.

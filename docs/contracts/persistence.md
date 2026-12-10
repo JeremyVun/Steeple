@@ -42,7 +42,9 @@ users 1─* devices                                     venues 1─* venue_manag
 venues 1─* venue_verification_requests 1─* venue_verification_documents
 
 notification_outbox — durable email/push envelopes written atomically with inbox rows;
-  due-row partial index, lease attempts, delivered/terminal-failure stamps (020)
+  due-row partial index, lease attempts, delivered/terminal-failure stamps (020). An email
+  with no inbox row (kind `jobApplicationSent`) names what it is about in its payload's
+  `aboutId` instead of `notificationId`, so deleting that thing deletes the email
 
 users 1─* idempotency_records (016: PK (UserId, Scope, Key) → ResourceId, CreatedAtUtc;
   the spent-key ledger for manage creates)
@@ -216,6 +218,10 @@ Enforced by the database:
   first delete each stored file and its row together. `users → job_organizations → jobs`
   does cascade, so deleting an owner stops at the same guard.
 - **A used town stays:** `jobs.PlaceId` is `ON DELETE RESTRICT`.
+- **Hours a week are 1 to 80:** `CK_jobs_HoursPerWeek` (031). Nothing for a full-time role is
+  judged in the service.
+- **An application's status is a known mark:** `CK_job_applications_Status` holds `Status` to
+  0 new, 1 contacted, 2 not a fit (031).
 
 Judged in the service, not the database: whether a role is listed (`JobListingRule`; no
 worker flips `Status` at expiry), and a town's `AreaKey` (`JobAreas.KeyFor`, stored when the
@@ -231,6 +237,36 @@ declare them.
 qualifications and benefits into `jobs.Summary` (now at most 10,000), then dropped those
 columns and `Attendance`. A role has one description.
 
-`028-jobs-dev-seed.sql` is a fixture like `002-seed.sql`: applied locally and by the
-integration fixture, excluded from the deployment bundle. `/health/ready` selects from `jobs`,
+`030-jobs-application-statement.sql` (2026-12-10) added `job_applications."StatementVersion"`
+(`character varying(50)`, nullable, no default; the type of `job_organizations."StatementVersion"`):
+the version of Steeple's statement of faith the applicant agreed to, null when the role did not
+ask (`jobs.md`, Applying). Nullable with no default, so an image from before it runs against the
+table unchanged and a rollback is an image swap. (A different 030 and a 031, adding an employer's
+own statement link to `jobs`, were written on 9 December, never deployed, and deleted on
+10 December when design §17.11 removed the link.)
+
+`031-jobs-hours-and-application-state.sql` (2026-12-10, design §17.15; changeset id
+`steeple:031-jobs-hours-and-application-state`, not the deleted 031's) added
+`jobs."HoursPerWeek"` (`smallint`, nullable), `job_applications."Status"` (`integer NOT NULL
+DEFAULT 0`), `"OpenedAtUtc"` and `"UpdatedAtUtc"` (`timestamptz`, nullable), with the two checks
+above. Every column is nullable or defaulted, so an image from before it runs against the
+tables unchanged and a rollback is an image swap. An application row is now updated in place
+(a change, the owner's mark) and deleted by its sender (a withdrawal); those three take a row
+lock (`SELECT … FOR UPDATE`, `EfJobApplicationRepository`) so they apply one after another. An
+employer whose last role moved to another of the owner's employers is deleted
+(`jobs.md`, "Changing the employer's name"); it has no other dependents.
+
+`032-notifications-named-user.sql` (2026-12-10) added `notifications."NamedUserId"` (`uuid`,
+nullable, partial index where set, no foreign key: accounts are anonymized, never deleted). It
+is an account a row names other than its recipient, set through `NotificationRecipient`'s third
+field and never sent to a client (`NotificationService` maps the inbox explicitly). Only
+`jobApplicationWithdrawn` sets it, to the applicant who withdrew. `JobAccountCleanup` calls
+`INotificationRepository.DeleteInvolvingAsync`, which deletes the rows of that type sent to or
+naming the account being deleted and every `notification_outbox` row whose `notificationId` is
+one of them, in the deletion's transaction. Nullable, so an image from before it writes these
+rows unchanged.
+
+`028-jobs-dev-seed.sql` is a fixture like
+`002-seed.sql`: applied locally and by the integration fixture, excluded from the deployment
+bundle. `/health/ready` selects from `jobs`,
 so an API deployed ahead of 027 reports not ready.

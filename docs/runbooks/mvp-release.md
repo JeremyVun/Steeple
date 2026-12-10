@@ -166,3 +166,280 @@ npm run smoke:providers --prefix src/Steeple.Web.v2
 From `mobile/`, run `flutter analyze` and `flutter test --concurrency=1`. In the infra repo,
 run `sh stacks/postgres/scripts/test-pg-backup.sh`. Follow the existing provider runbooks
 and the deploy-stack workflow for the actual release after `main` is clean.
+
+## Job board polish deploy — prepared 10 December 2026 (not yet deployed)
+
+This deploy ships phases 15 to 19f of `docs/backlog/job-board/` (design §17) and one
+changeset after 029. Nothing has been deployed, committed or pushed. One change is
+uncommitted in the infra repo: `stacks/steeple/docker-compose.yml` and `config.env`, so that
+rate limits count the visitor, not Cloudflare (see "Visitor address" below).
+
+The migration bundle is not yet updated. The first 030 (`030-jobs-statement-link.sql`, the
+employer's statement link) was withdrawn on 10 December before it was ever deployed, and
+its fixture `031` with it. The 030 that ships is `030-jobs-application-statement.sql`: one
+nullable column on `job_applications`, the statement version the applicant agreed with, so
+rows already there need no default. The bundle is copied at deploy time (step 3 of
+"Deploy"). On 10 December the infra bundle ended at `029-jobs-one-description.sql`, and
+`tools/check-deploy-migrations.py` fails until 030 is copied, as it should.
+
+Checked on the finished source, 10 December, on databases recreated from the changelog:
+`dotnet test Steeple.slnx` 1,381 unit and 264 integration; `post-test` 38 groups (1,500),
+`apply-test` 20 groups (863), `browse-test` 22 groups (2,856) and its `image` group against
+the built image (237), `probe-test` 3 groups (179) and its `address` group against the image
+(29); lint and build. None failed.
+
+The uncommitted app work adds no environment variables, build arguments or images, and does
+not change health checks. `appsettings*.json`, `docker-compose.yml`, `.env.example`,
+`docker-bake.hcl` and both Dockerfiles match `ccafd98`. App and infra config still differ in
+three places, all older than this deploy and none needed by it: `Geocoding__LimitToCountries`
+(the app's compose sets US; production leaves it empty and relies on `Geocoding__Region=VA`),
+`manage.first_listing_review_required` (venue site only; infra's `FIRST_LISTING_REVIEW_REQUIRED`
+is never passed to the API) and `Payments__PublishableKey` (payments are off).
+
+### Visitor address
+
+Before this change, Caddy wrote the address of whatever connected to it into
+`X-Forwarded-For`. Behind Cloudflare that is a Cloudflare server, so the API's anonymous
+per-address limits put every visitor behind the same Cloudflare server in one shared bucket.
+These limits are: import 6/min, sign-in 10/min and the 300/min global ceiling.
+
+With the change:
+1. Cloudflare sets `CF-Connecting-IP` to the visitor's address and overwrites any copy the
+   visitor sent.
+2. Caddy checks the real network peer. If it is not in Cloudflare's published ranges
+   (`CLOUDFLARE_IP_RANGES` in infra `config.env`, from cloudflare.com/ips, checked 10 December),
+   Caddy overwrites `CF-Connecting-IP` with that peer's own address. The origin answers
+   direct HTTPS that skips Cloudflare (checked 10 December), so this is a real path.
+3. On the routes to the API and to the job site, Caddy replaces `X-Forwarded-For` with that
+   one address and drops anything the client sent.
+4. The API trusts `X-Forwarded-For` only from Docker's 172.16.0.0/12 and reads one hop
+   (`Program.cs`), so `RemoteIpAddress` is the visitor. The job site's nginx does the same
+   for `/role/*`, `/sitemap.xml` and `/robots.txt` and passes the address on.
+
+This follows `stacks/open-radio`. It changes only this stack's labels, not the shared edge
+proxy. Trusting Cloudflare in Caddy's global settings would not have been enough: Caddy then
+appends Cloudflare's address after the visitor's, and the API reads only the last address.
+
+Checked locally on 10 December:
+- The real `caddy-docker-proxy:2.12-alpine` (Caddy 2.11.3) loaded the rendered labels without
+  error.
+- A stand-in "Cloudflare" peer's `CF-Connecting-IP` reached the API, both directly and
+  through the job site's real `nginx.conf`.
+- A direct peer that forged `CF-Connecting-IP` and `X-Forwarded-For` reached the API as its
+  own address.
+- ASP.NET's middleware, with the API's options, turned the forwarded address into
+  `RemoteIpAddress`.
+- A Cloudflare request without the header falls back to Caddy's address, which is
+  harmless.
+
+Two things remain:
+- Cloudflare's ranges change rarely. Update both `config.env` lists if they do.
+- An IPv6 visitor can rotate addresses within their /64.
+
+### First
+
+1. Every session working on the job board has finished. App `main` is clean and committed:
+   `git status --short` is empty.
+2. Tests are green:
+   - `dotnet test Steeple.slnx` (Docker running; `BookingIntegrityTests` included).
+   - `npm run build` and `npm run lint` in `src/Steeple.Jobs.Web`.
+   - The job site's suites, as in `src/Steeple.Jobs.Web/tools/HARNESS.md`.
+   - Each correctness-audit probe group in `src/Steeple.Jobs.Web/runs/review-probes/` is
+     green.
+3. `db/changelog` and `db.changelog-master.yaml` no longer hold the withdrawn
+   `030-jobs-statement-link.sql` or `031-jobs-dev-seed-statement-links.sql`, and the fixture
+   list in `tools/check-deploy-migrations.py` names every dev fixture now in the folder.
+   A changeset must not change once it is applied in production, so whatever 030 is at
+   deploy time is final.
+4. App `main` is pushed, or the owner decides it stays local. On 10 December `origin/main` was
+   `7131e2a`, 7 commits behind: the job board has never been pushed.
+5. Browsers that visited before this deploy may keep the old `app.js` for up to 4 hours
+   (Cloudflare's browser lifetime on the old image's `no-cache`). The new image serves the
+   entry files `private, no-cache`; check it through Cloudflare after the deploy (owner list
+   below, item 5). To avoid the 4 hours on this one deploy, set the Cloudflare rule first.
+
+### Deploy
+
+1. Record the images now on `:latest` and tag them for rollback. The registry's garbage
+   collection deletes untagged manifests, so a digest alone may not survive.
+   ```sh
+   for i in steeple-api steeple-jobs-web; do
+     d=$(docker buildx imagetools inspect "registry.jeremyvun.com/${i}:latest" --format '{{json .Manifest}}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
+     echo "$i $d"
+     docker buildx imagetools create -t "registry.jeremyvun.com/${i}:pre-polish" "registry.jeremyvun.com/${i}@${d}"
+   done
+   ```
+   On 10 December `:latest` was:
+   - `steeple-api` `sha256:4c624a9492d2d43be27737b5baed6dee1e1edd80259b42fbd42fa0535cb39594`
+     (built 21 Nov 17:28 UTC, the 029 build)
+   - `steeple-jobs-web` `sha256:977a31b46dc7c006f0809ceec939f5357078733b245556ec2ff0e5caaf30198e`
+     (its `app.js` hashes the same as the live one)
+   - `steeple-admin` `sha256:92d6932a53b7fa5ca1b88f8f58c406b210cd3cfe4c7ffbf1f65f796d7e029743`
+     (built 5 Dec; not rebuilt here, because Admin only reads and counts job applications.
+     Rebuild it too if the new migration makes a column Admin reads required.)
+
+   These differ from the 22 November digests because the images were pushed again to the
+   rebuilt registry. `steeple-web:latest` is no longer in the registry, so the 21 November
+   rollback to the venue site would need a rebuild.
+2. Build and push only the two images. Name the targets: the default group also rebuilds
+   `steeple-web` and `steeple-admin`.
+   ```sh
+   docker buildx bake -f docker-bake.hcl -f versions.hcl --push steeple-api steeple-jobs-web
+   ```
+   Record both new digests with the `imagetools inspect` line above.
+3. Migrations:
+   - Copy every `db/changelog/0xx` file newer than the infra bundle into
+     `~/projects/projects/stacks/steeple/db/changelog/`, except the dev fixtures the check
+     script excludes (`002`, `012`, `018`, `028`, and any added to its list since).
+   - Add each one to that folder's `db.changelog-master.yaml`, in order, in the same
+     three-line `include` form as the entries above it.
+   - Run `python3 tools/check-deploy-migrations.py` until it prints PASS.
+   - For each new changeset, read its SQL. If it adds a required column to a table that
+     already holds rows, check it gives a default or a backfill.
+   - Optionally, apply the whole bundle to an empty Postgres 18 with
+     `liquibase/liquibase:4.31`, as on 10 December, when the bundle up to 029 plus the
+     first 030 applied cleanly.
+4. Infra repo: run `git status` (an auto-committer works in that tree). Commit exactly the
+   new changelog files, the master file and the two stack files. Then push and deploy:
+   ```sh
+   git add stacks/steeple/db/changelog/<each new file> stacks/steeple/db/changelog/db.changelog-master.yaml stacks/steeple/docker-compose.yml stacks/steeple/config.env
+   git commit -m "Ship Steeple job board polish: new changesets, visitor address behind Cloudflare"
+   git push
+   cli/deploy.sh steeple
+   ```
+   This is a hard redeploy. `steeple-migrate` applies the new changesets first. The API
+   waits until the migration has finished and starts only if it succeeded, and the web
+   container waits for the API to become healthy. The edge proxy reads the new labels from
+   the recreated `steeple-web` container, so `edge-proxy` is not redeployed. Keep the
+   deployctl job id.
+
+### Smoke checks, signed out (scriptable)
+
+```sh
+B=https://steeple.jeremyvun.com
+for p in / /post /api/v1/jobs /sitemap.xml /robots.txt; do curl -s -o /dev/null -w "%{http_code} $p\n" $B$p; done   # all 200
+curl -s -o /dev/null -w "%{http_code}\n" $B/role/does-not-exist     # 404
+curl -s -o /dev/null -w "%{http_code}\n" $B/admin                   # 302 to auth.jeremyvun.com
+curl -sI $B/app.js | grep -i cache-control                          # no-cache once the Cloudflare fix is in
+# The live bundle is the new image's bundle:
+docker run --rm --platform linux/amd64 --entrypoint cat registry.jeremyvun.com/steeple-jobs-web@<new digest> /usr/share/nginx/html/app.js | shasum -a 256
+curl -s $B/app.js | shasum -a 256
+```
+
+Then check that the visitor address is counted, from one machine over IPv4 within one minute.
+Requests 1–4 go through Cloudflare. Requests 5–7 go straight to the origin with a forged
+address. Each malformed import is refused with 400 and stores nothing.
+
+```sh
+O=$(dig +short registry.jeremyvun.com)    # the box; the registry is not behind Cloudflare
+for i in 1 2 3 4; do curl -4 -s -o /dev/null -w "%{http_code} " -X POST -H 'Content-Type: application/json' --data x $B/api/v1/jobs/import; done
+for i in 5 6 7; do curl -4 -s -o /dev/null -w "%{http_code} " --resolve steeple.jeremyvun.com:443:$O -H "CF-Connecting-IP: 198.51.100.$i" -X POST -H 'Content-Type: application/json' --data x $B/api/v1/jobs/import; done; echo
+```
+
+After the change this prints `400 400 400 400 400 400 429`. All seven count as one visitor.
+Before it, every request answered 400, because the Cloudflare requests were counted under a
+Cloudflare address.
+
+In headless Chrome on desktop and phone, `/` and `/post` show no page errors and no
+content-policy violations. `/post` shows only "Sign in to post a role" with the Google and
+Apple buttons.
+
+### Smoke checks, signed in (the owner)
+
+Use private windows and test data you will remove.
+
+Employer, with Google:
+1. Sign in at `/post` with Google. The account is created and reaches the agreements step.
+   Do the same with a second Google account that is not the developer's: this proves the
+   consent screen is published.
+2. Choose "Fill in from a link" with the JazzHR address in `audit-integrations.md` §6.
+   Then finish the steps:
+   - Leave the statement of faith ticked.
+   - Reload once mid-way; nothing typed is lost.
+3. Publish. Check:
+   - The role is on the board.
+   - Its `/role/<slug>` page shows the organization's website as its host.
+   - `sitemap.xml` lists it.
+   - Google's Rich Results Test passes.
+   - The operator email arrives, once `JOBS_OPERATOR_EMAIL` is set.
+4. Edit the role, reload while editing, then save. Close it, then reopen it.
+
+Seeker, with Apple:
+1. Sign in with Apple, choosing "Hide My Email". If no name came with the account, the form
+   asks "Your name".
+2. Apply with a note and a PDF. "Application sent" appears, and "Roles you applied for"
+   lists it.
+3. The applicant's confirmation email arrives at the hidden Apple address. This is the new,
+   third email type. It needs the Resend DNS records and the Apple relay registration. Check
+   that it names the role and the employer, that "Show original" reads `dkim=pass` and
+   `spf=pass`, and that any link in it opens the application under "Roles you applied for".
+4. Apply again from a third account, a Google one, with a `.docx`. Its confirmation email
+   arrives too.
+
+Back as the employer:
+1. The employer's application email arrives for each application (only after the Resend DNS
+   records exist). "Show original" reads `dkim=pass` and `spf=pass`. Its link opens the
+   application.
+2. The PDF opens inline and the `.docx` downloads.
+3. The same résumé address answers 404 signed out and for the third account.
+
+Finally, take the role down in Admin and remove the test data.
+
+### Rollback
+
+- Images: point `:latest` back at the tags from step 1, then redeploy.
+  ```sh
+  docker buildx imagetools create -t registry.jeremyvun.com/steeple-api:latest registry.jeremyvun.com/steeple-api:pre-polish
+  docker buildx imagetools create -t registry.jeremyvun.com/steeple-jobs-web:latest registry.jeremyvun.com/steeple-jobs-web:pre-polish
+  cli/deploy.sh steeple
+  ```
+- Database: leave the new changesets in place if they are additive (a nullable column or
+  one with a default), because the older API ignores columns it does not know about.
+  Dropping them would lose what applicants recorded. Check this when reading the SQL in
+  step 3; a changeset that is not additive needs its own rollback note here before deploying.
+- Visitor address: revert the infra commit, push, then `cli/deploy.sh steeple`. The same
+  revert drops the new changesets from the bundle. That is harmless, because Liquibase
+  ignores changesets that are applied but not listed.
+
+### Owed by the owner (from `audit-integrations.md`, checked 10 December)
+
+1. **Resend DNS records.** Without them the employer's application email and the
+   applicant's confirmation are refused and retried until they fail. Resend → Domains → add `jeremyvun.com`, then copy its records into
+   Cloudflare → `jeremyvun.com` → DNS → Records (`docs/runbooks/email.md` §2). *Still
+   missing:* `resend._domainkey`, and the TXT and MX for `send`, are NXDOMAIN on 1.1.1.1 and
+   8.8.8.8. The root SPF includes only Cloudflare, and DMARC is `p=none`.
+2. **Google consent screen out of Testing.** While it is in Testing, anyone not on the
+   test-user list is refused. Google Cloud Console → Google Auth Platform (project
+   825180596634):
+   - Audience → Publish app.
+   - Branding: name it Steeple, and add the home, privacy and terms links. The popup today
+     says "to continue to jeremyvun.com".
+
+   *Not checkable from outside.*
+3. **Apple email relay.** Employers who sign in with Apple and hide their email get no mail
+   until the sender is registered. Apple Developer → Certificates, Identifiers & Profiles →
+   Services → Sign in with Apple for Email Communication → add `jeremyvun.com` or
+   `admin@jeremyvun.com`. SPF must pass first, so do item 1 first. *Not checkable from
+   outside.*
+4. **`JOBS_OPERATOR_EMAIL`.** While it is blank, nobody is told when a role is published. Set
+   it in infra `stacks/steeple/config.env`; it is not a secret. It goes out with this deploy if
+   set first. *Still blank in infra `config.env`.*
+5. **Cloudflare browser TTL for `/app.js` and `/app.css`.** Cloudflare turned the origin's
+   `no-cache` into a 4-hour browser cache, so a returning visitor ran the old app against the
+   new API (both files answered `cache-control: max-age=14400` with
+   `cf-cache-status: REVALIDATED`). From this deploy the image serves the two files
+   `private, no-cache`, which Cloudflare should pass through untouched. Check after the
+   deploy: `curl -sI https://steeple.jeremyvun.com/app.js | grep -i -E "cache-control|cf-cache"`
+   must print `private, no-cache`. Only if it still prints `max-age=14400`, either:
+   - Cloudflare → `jeremyvun.com` → Caching → Configuration → Browser Cache TTL → "Respect
+     Existing Headers". This applies to the whole zone.
+   - A Cache Rule for host `steeple.jeremyvun.com` with Browser TTL set to respect origin.
+6. **Offsite backups of the shared Postgres.** Once real résumés and accounts exist, a lost
+   droplet loses them; the 5 December rebuild already did once. Break-glass on the box:
+   `docker exec postgres-pg-backup-1 tail -20 /var/log/pg_backup.log`. It shows either an
+   upload or `offsite upload skipped`. If skipped, seal `S3_ENDPOINT`, `BACKUP_S3_URI` and the
+   AWS keys into the postgres stack, then do one restore drill (gate 5). *Not checkable
+   read-only:* infra `stacks/postgres/config.env` has none of these, and its secrets are
+   sealed.
+7. Record what happened to Steeple's database in the 5 December rebuild: restored, or started
+   empty.

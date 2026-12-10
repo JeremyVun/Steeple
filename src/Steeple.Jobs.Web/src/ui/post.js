@@ -1,81 +1,91 @@
-// Posting a role, in steps (design §16): sign in, paste a link or start blank,
-// then Organization, The role, Pay and dates, Description and Review. The
-// same steps edit a role already posted, opening at Review.
+// Posting a role, in steps (design §16, §17.5): sign in, then Organization,
+// The role, Pay and dates, Description and Review. The first step can be filled
+// in from a link. The same steps edit a role already posted, opening at Review.
 
 import * as session from '@steeple-data/session.js';
 
-import { account, load as loadAccount, organizationNamed, roleById, statementConfirmed, tookJob } from '../data/account.js';
-import { addJob, forgetDetail, fromWire, keepDetail } from '../data/board.js';
+import {
+  account, jobsReadAt, load as loadAccount, organizationNamed, refreshJobs, roleById, statementConfirmed, tookJob,
+} from '../data/account.js';
+import { addJob, board, forgetDetail, fromWire, keepDetail } from '../data/board.js';
 import * as draftStore from '../data/draft.js';
 import * as events from '../data/events.js';
 import * as jobsApi from '../data/jobsApi.js';
-import { STATEMENT } from '../data/questions.js';
+import { STATEMENT, statementHTML } from '../data/questions.js';
 import {
-  HOURS_LABELS, KIND_LABELS, ROLE_LABELS, STATES, TRADITIONS, esc, labelOf, today,
+  HOURS_LABELS, KIND_LABELS, ROLE_LABELS, STATES, TRADITIONS, addressHTML, esc, labelOf,
 } from '../data/vocab.js';
 import * as router from '../core/router.js';
-import { S, job } from '../state.js';
+import { S, isPhone, job } from '../state.js';
 import * as botCheck from './botCheck.js';
 import * as combo from './combo.js';
 import { rowHTML, whoLine } from './browse.js';
 import { ICON } from './icons.js';
-import { bodyHTML, factsHTML } from './role.js';
+import { rolesLeft } from './posted.js';
+import { bodyHTML, factsHTML, webAddress } from './role.js';
 import * as signIn from './signIn.js';
 
 const { STEPS } = draftStore;
 const FORM_STEPS = STEPS.map(([id]) => id);
 
-const UNREADABLE = 'We couldn’t read that page. You can fill it in here.';
-const SOON = 'Try again in a minute.';
-const NOT_CHECKED = 'Steeple could not check that a person is sending this. Wait a moment and try again.';
+const UNREADABLE = 'Couldn’t read that page. Fill in the form below instead.';
+const SOON = 'Too many attempts. Try again in a minute.';
+const NOT_CHECKED = 'Couldn’t confirm you’re a person. Wait a moment and try again.';
+const UNREACHED = 'Couldn’t reach Steeple. Check your connection and try again.';
+const SLOW = 'Steeple took too long to respond. Try again in a moment.';
+const ELSEWHERE = 'This role was changed somewhere else while you were editing. Your unsaved changes are kept, so check the role before you save.';
 
 const COMBOS = {
-  kind: { field: 'kind', label: 'Kind of organization', options: KIND_LABELS, placeholder: 'Church, school, mission board…' },
+  kind: { field: 'kind', label: 'Kind of organization', options: KIND_LABELS, placeholder: 'Church, school, mission board' },
   tradition: {
-    field: 'tradition', label: 'Tradition (optional)', options: TRADITIONS.map((name) => [name, name]), open: true, max: 80,
-    placeholder: 'Start typing, for example Baptist',
+    field: 'tradition', label: 'Tradition (optional)', options: TRADITIONS.map((name) => [name, name]), open: true,
+    placeholder: 'For example, Baptist',
   },
-  roleType: { field: 'roleType', label: 'Kind of role', options: ROLE_LABELS, placeholder: 'Pastor, youth, worship…' },
+  roleType: { field: 'roleType', label: 'Kind of role', options: ROLE_LABELS, placeholder: 'Pastor, youth, worship' },
 };
 
-/* What Review lists when a required answer is missing, by form field. */
+/* What Review lists when a required answer is missing: the field's own label. */
 const NEEDS = {
-  employer: 'the organization’s name', kind: 'the kind of organization', confirm: 'the statement, confirmed',
-  title: 'a title', roleType: 'the kind of role', employment: 'the hours', city: 'the town', state: 'the state',
-  pay: 'the pay, as figures', closes: 'a closing date that has not passed', summary: 'a description',
+  employer: 'Organization name', kind: 'Kind of organization', confirm: 'Statement of faith',
+  title: 'Role title', roleType: 'Kind of role', employment: 'Employment', city: 'Town', state: 'State', summary: 'Description',
 };
+/* A text over its limit is listed by its field's name too. */
+const TOO_LONG = { tradition: 'Tradition', website: 'Website', about: 'About your organization' };
+
+/* What `install` gives the code that draws: the page's render, the draft's keeping, the way back to the role. */
+let host = { redraw() {}, keep() {}, toPosted() {} };
 
 function fresh() {
   return {
-    step: 'start', mode: 'blank', url: '', error: '', importing: false, draft: null, errors: {}, problem: '', said: '',
-    attempt: null, sending: false, pending: false, editId: null, made: null, first: false, discard: false,
-    linkCopied: false, seen: [], trail: [], shown: {}, reviewAt: 0, orgOpen: false, orgMore: false,
+    step: null, mode: 'blank', url: '', error: '', importing: false, draft: null, errors: {}, problem: '', said: '',
+    attempt: null, sending: false, pending: false, editId: null, made: null,
+    linkOpen: false, linkAsk: false, linkCopied: false, seen: [], trail: [], shown: {}, reviewAt: 0, drawn: 0,
+    orgOpen: false, kindOpen: false, statementOpen: false, base: null, orgBase: null,
+    owner: null, was: null, elsewhere: false, fresh: false, reading: false, openedAt: Date.now(), roleShown: false,
   };
 }
 
 function fromHeld(held) {
   return Object.assign(fresh(), {
-    mode: held.mode, step: held.step, url: held.url, draft: held.draft, editId: held.editId, attempt: held.attempt,
-    seen: held.seen ?? [],
+    mode: held.mode, step: held.step, url: held.url, draft: held.draft, editId: held.editId,
+    attempt: held.attempt && typeof held.attempt === 'object' ? held.attempt : null,
+    seen: held.seen ?? [], base: held.base ?? null, orgBase: held.orgBase ?? null, owner: held.owner ?? null, was: held.was ?? null,
+    elsewhere: held.elsewhere === true,
+    roleShown: held.roleShown === true,
   });
 }
 
 const kindOf = (p) => (p.mode === 'edit' ? 'edit' : 'new');
 
-function looksLikeLink(link) {
-  try {
-    const url = new URL(link);
-    return /^https?:$/.test(url.protocol) && url.hostname.indexOf('.') > 0;
-  } catch {
-    return false;
-  }
-}
 const isFormStep = (step) => FORM_STEPS.indexOf(step) !== -1;
 const stepName = (step) => (STEPS.find(([id]) => id === step) || [null, ''])[1];
 
 /* Whether the organization being posted for must confirm Steeple's statement. */
 const asksStatement = (d) => !statementConfirmed(d.employer);
-const ask = (d) => ({ statement: S.post?.mode !== 'edit' && asksStatement(d) });
+const ask = (d) => ({
+  statement: S.post?.mode !== 'edit' && asksStatement(d),
+  closes: S.post?.mode === 'edit' ? S.post.was?.closes : undefined,
+});
 
 /* The first time a step is drawn for a role, it is counted (design §16.9). */
 function viewed(stepId) {
@@ -85,25 +95,123 @@ function viewed(stepId) {
   events.postStepViewed(stepId);
 }
 
-/** The step the posting screen is on: 'start', a form step, or 'published'. */
+/* The session a reload restores is still being asked for. */
+const restoring = () => ['unknown', 'checking'].indexOf(signIn.state()) !== -1;
+
+/** The step the posting screen is on: 'signin', a form step, or 'published'. */
 export const step = () => {
-  if (!S.post) return 'start';
-  if (S.post.mode !== 'edit' && S.post.step === 'start' && signIn.state() !== 'in') return 'signin';
-  return S.post.step;
+  const p = S.post;
+  if (p && p.step === 'published' && p.made) return 'published';
+  if (!p) return 'signin';
+  // A step kept in the tab stays its step while a reload restores the session, rather than flashing the sign-in.
+  if (restoring() && isFormStep(p.step) && (p.draft || p.mode === 'edit')) return p.step;
+  // Changes not yet saved wait at the edit's own address for their owner to sign in again.
+  if (signIn.state() !== 'in') return 'signin';
+  return p.step || 'organization';
 };
 
 export const isEdit = () => !!S.post && S.post.mode === 'edit';
 
-/** On a phone a form step is the screen alone; Start and the published screen keep both columns. */
-export const phonePane = () => (S.post && isFormStep(S.post.step) ? 'right' : 'both');
+/** On a phone a form step is the screen alone; sign-in and the published screen keep both columns. */
+export const phonePane = () => (isFormStep(step()) ? 'right' : 'both');
 
-/* A role being edited is the caller's own, read with their other roles. */
-function resolveEdit() {
-  const p = S.post;
-  if (p.draft) return true;
+/* A new role's first step: The role when the account has one organization, confirmed and complete (design §16.12). */
+function firstStepFor(draft) {
+  const orgs = organizations();
+  return orgs.length === 1 && !!draft.kind && draft.pick === orgs[0].name && statementConfirmed(draft.employer) ? 'role' : 'organization';
+}
+
+/* The step this role began on, which carries "Fill in from a link" and has no Back. */
+function isFirst(p) {
+  if (p.mode === 'edit') return false;
+  return p.step === 'organization' || (p.step === 'role' && forWhom(p));
+}
+
+/* The role step names the organization when Organization was passed over on the way in. */
+const forWhom = (p) => p.mode !== 'edit' && !!p.draft.employer.trim() && p.trail.indexOf('organization') === -1;
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/* An edit starts from the role as the server has it now (`was`). Where this tab holds changes
+   it has not saved, they stay; every other answer follows the server, and Review says so once. */
+function takeServerRole(p) {
   const role = roleById(p.editId);
-  if (role) p.draft = draftStore.draftFromJob(role);
-  return !!role;
+  if (!role) return false;
+  const now = draftStore.draftFromJob(role);
+  if (!p.draft || (p.was && same(p.draft, p.was))) p.draft = draftStore.copyOf(now);
+  else if (p.was && !same(p.was, now)) {
+    Object.keys(now).forEach((key) => { if (same(p.draft[key], p.was[key])) p.draft[key] = draftStore.copyOf(now[key]); });
+    p.elsewhere = true;
+  }
+  p.was = now;
+  return true;
+}
+
+/* A new role holds only what the person changed about a known organization in it; the rest is the
+   account's organization as it is now, which a later edit of another role may have corrected (audit C1). */
+function followOrganization(p) {
+  const d = p.draft;
+  const org = d && p.mode !== 'edit' && p.orgBase && d.pick ? organizationNamed(d.pick) : null;
+  if (!org) return false;
+  const now = draftStore.orgOf(draftStore.useOrganization(draftStore.blankDraft(), org, null));
+  const moved = draftStore.ORG_FIELDS.filter((key) => d[key] === p.orgBase[key] && d[key] !== now[key]);
+  moved.forEach((key) => { d[key] = now[key]; });
+  p.orgBase = now;
+  return moved.length > 0;
+}
+
+function reopened(p) {
+  p.fresh = false;
+  p.openedAt = Date.now();
+}
+
+/* The role being edited is read again when the edit is opened. One that is not this account's is left for the list of posted roles to explain. */
+function readRole(p) {
+  if (p.reading) return;
+  p.reading = true;
+  // A read answered since the edit was opened (the one sign-in makes) is already the role as it is now.
+  const read = jobsReadAt() >= p.openedAt ? Promise.resolve() : refreshJobs();
+  void read.then(() => {
+    p.reading = false;
+    if (S.post !== p || S.screen !== 'post' || account.status !== 'ready') return;
+    p.fresh = true;
+    if (!takeServerRole(p)) { host.toPosted(p.editId); return; }
+    p.reviewAt = Date.now();
+    host.keep();
+    host.redraw();
+  });
+}
+
+/* A role being written is its writer's: one another account left in this tab is dropped unseen. */
+function claim() {
+  const p = S.post;
+  const me = session.currentUser()?.id ?? null;
+  if (!p || !me) return;
+  if (p.owner && p.owner !== me) {
+    draftStore.forget(kindOf(p), p.editId);
+    S.post = null;
+    arrive(p.mode === 'edit' ? p.editId : null);
+  }
+  S.post.owner = me;
+}
+
+/**
+ * What signing out here would throw away: 'new' for a role not yet published,
+ * 'edit' for changes to a posted role not yet saved, or null.
+ */
+export function unsaved() {
+  const live = S.post && S.post.draft && !S.post.made ? S.post : null;
+  const begun = live && kindOf(live) === 'new' ? live : draftStore.restore('new');
+  if (begun && (begun.mode === 'import' || begun.base !== draftStore.answersOf(begun.draft))) return 'new';
+  const liveEdit = live && kindOf(live) === 'edit' ? [live] : [];
+  const edits = liveEdit.concat(draftStore.edits().filter((held) => !liveEdit.some((one) => one.editId === held.editId)));
+  return edits.some((edit) => edit.was && Object.keys(draftStore.changes(edit.draft, edit.was)).length) ? 'edit' : null;
+}
+
+/** The person chose to sign out or to delete the account: none of their roles stays in this tab (design §14a). */
+export function discard() {
+  draftStore.forgetAll();
+  S.post = null;
 }
 
 /* The person's organizations, the one with the newest role first, then the rest by name. */
@@ -120,6 +228,25 @@ function organizations() {
 
 const newestRoleOf = (name) => account.jobs.find((one) => one.employer?.name?.toLowerCase() === String(name).toLowerCase()) ?? null;
 
+/* The state the board is showing, when the place it shows is in one state. */
+function boardState() {
+  const w = S.where;
+  const towns = (keys) => keys.map((key) => board.towns[key]?.state);
+  const states = w.kind === 'place' ? board.placeById[w.id]?.states ?? []
+    : w.kind === 'town' ? towns([w.townKey]) : w.kind === 'towns' ? towns(w.townKeys)
+      : w.kind === 'near' ? (w.townKey ? towns([w.townKey]) : [w.state]) : [];
+  const one = [...new Set(states.filter(Boolean))];
+  return one.length === 1 ? one[0] : '';
+}
+
+/* A new role's state: the last role's, or else the board's. */
+const usualState = () => account.jobs.find((one) => one.place?.state)?.place.state || boardState();
+
+/* The edit being left keeps its changes, however recently they were typed. */
+function leaveEdit() {
+  if (S.post && S.post.mode === 'edit' && S.post.draft) draftStore.save('edit', S.post);
+}
+
 /**
  * The screen is being shown: for a new role, or for changes to the role
  * `editId`. `wanted` is the step the history entry was made on, when it has one.
@@ -127,16 +254,21 @@ const newestRoleOf = (name) => account.jobs.find((one) => one.employer?.name?.to
 export function arrive(editId, wanted) {
   if (editId) {
     if (!(S.post && S.post.mode === 'edit' && S.post.editId === editId)) {
-      const held = session.isSignedIn() ? draftStore.restore('edit') : null;
-      S.post = held && held.editId === editId ? fromHeld(held) : Object.assign(fresh(), { mode: 'edit', editId });
+      leaveEdit();
+      // Kept whoever is signed in yet: a reload restores the session after the screen (`claim` checks whose it is).
+      const held = draftStore.restore('edit', editId);
+      S.post = held ? fromHeld(held) : Object.assign(fresh(), { mode: 'edit', editId });
       S.post.trail = ['review'];
-      resolveEdit();
     }
     const p = S.post;
-    p.step = isFormStep(wanted) ? wanted : isFormStep(p.step) ? p.step : 'review';
+    // Arriving by anything but a step's own history entry is opening the edit, and that reads the role again.
+    if (!isFormStep(wanted)) reopened(p);
+    p.step = isFormStep(wanted) ? wanted : 'review';
+    p.drawn += 1;
     return;
   }
   if (!S.post || S.post.mode === 'edit') {
+    leaveEdit();
     const held = draftStore.restore('new');
     S.post = held ? fromHeld(held) : fresh();
   }
@@ -146,37 +278,63 @@ export function arrive(editId, wanted) {
   if (t.length >= 2 && t[t.length - 2] === next) t.pop();
   // A role that has been published is not offered for publishing again.
   if (p.made && next !== 'published') { S.post = fresh(); return; }
-  if (next === 'published' && !p.made) next = p.draft ? 'review' : 'start';
-  if (isFormStep(next) && !p.draft) next = 'start';
-  if (!isFormStep(next) && next !== 'published') next = 'start';
-  p.step = next;
+  // The Published entry carries the role it shows, so a reload of it shows it again.
+  const shown = window.history.state?.made;
+  if (next === 'published' && !p.made && !p.draft && shown?.id) p.made = shown;
+  if (next === 'published' && !p.made) next = 'review';
+  if (!isFormStep(next) && next !== 'published') next = isFormStep(p.step) ? p.step : null;
+  // The steps of a role not yet begun are chosen when it begins (`begun`).
+  p.step = p.made ? 'published' : p.draft ? next || firstStepFor(p.draft) : null;
+  p.drawn += 1;
 }
 
 /** "Post a role" was pressed: a role already begun is picked up where it was left. */
 export function begin() {
   const p = S.post;
   if (p && p.mode !== 'edit' && p.draft && !p.made) return;
+  leaveEdit();
   const held = draftStore.restore('new');
   S.post = held ? fromHeld(held) : fresh();
 }
 
+/* A new role begins once the account is read, on the first step it needs. The
+   history entry it is drawn in becomes that step's entry, so Back from it leaves posting. */
+function begun() {
+  const p = S.post;
+  const draft = draftStore.blankDraft();
+  const orgs = organizations();
+  if (orgs.length) draftStore.useOrganization(draft, orgs[0], newestRoleOf(orgs[0].name));
+  if (!draft.state) Object.assign(draft, { state: usualState(), stateGuessed: true });
+  const first = firstStepFor(draft);
+  Object.assign(p, { mode: 'blank', draft, step: first, trail: [first], seen: first === 'role' ? ['organization'] : [] });
+  p.orgBase = orgs.length ? draftStore.orgOf(draft) : null;
+  p.owner = session.currentUser()?.id ?? null;
+  p.base = draftStore.answersOf(draft);
+  p.drawn += 1;
+  draftStore.save('new', p);
+  events.postStarted('blank');
+  try { window.history.replaceState(Object.assign({}, window.history.state || {}, { post: first }), ''); } catch { /* the address still reads */ }
+}
+
 /* ── pieces every step uses ─────────────────────────────────────────── */
 
+/* What a field says under it: what a check found, or how far its text is over the limit. */
+const wrongWith = (key) => S.post.errors[key] || draftStore.overLimit(key, S.post.draft[key]);
+
 function errorHTML(key) {
-  const text = S.post.errors[key];
+  const text = wrongWith(key);
   return '<p class="js-q__error" role="alert" id="js-err-' + key + '"' + (text ? '' : ' hidden') + '>' + esc(text || '') + '</p>';
 }
 
 function invalid(key) {
-  return S.post.errors[key] ? ' aria-invalid="true" aria-describedby="js-err-' + key + '"' : '';
+  return wrongWith(key) ? ' aria-invalid="true" aria-describedby="js-err-' + key + '"' : '';
 }
 
 function inputHTML(key, label, opts) {
   const o = opts || {};
   const value = S.post.draft[key] || '';
   const id = 'js-f-' + key;
-  const extra = (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : '') + (o.max ? ' maxlength="' + o.max + '"' : '')
-    + (o.attrs || '') + invalid(key);
+  const extra = (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : '') + (o.attrs || '') + invalid(key);
   return '<label class="js-label js-label--tight" for="' + id + '">' + esc(label) + '</label>'
     + (o.rows
       ? '<textarea class="js-input' + (o.cls ? ' ' + o.cls : '') + '" id="' + id + '" data-field="' + key + '" rows="' + o.rows + '"' + extra + '>'
@@ -192,6 +350,9 @@ function checkHTML(id, act, on, label) {
     + '" data-act="' + act + '"><span class="js-check__box">' + ICON.tick + '</span><span>' + esc(label) + '</span></button>';
 }
 
+/* One radio of a group is a Tab stop: the chosen one, or the first while none is. */
+const roving = (on, i, anyOn) => on || (!anyOn && i === 0);
+
 /* The text a combobox shows: a closed list's chosen label, or what was typed. */
 function comboShown(field) {
   const p = S.post;
@@ -201,7 +362,7 @@ function comboShown(field) {
   return d[field] ? labelOf(COMBOS[field].options, d[field]) : '';
 }
 
-const comboField = (field) => combo.comboHTML(COMBOS[field], comboShown(field), S.post.errors[field]);
+const comboField = (field) => combo.comboHTML(COMBOS[field], comboShown(field), wrongWith(field));
 
 /* ── Organization ───────────────────────────────────────────────────── */
 
@@ -209,49 +370,39 @@ function orgFieldsHTML(named) {
   const d = S.post.draft;
   const name = named
     ? '<p class="js-label js-label--tight">Organization name</p><p class="js-static" id="js-f-employer-static">' + esc(d.employer) + '</p>'
-    : inputHTML('employer', 'Organization name', { max: 200, attrs: ' autocomplete="organization"' });
-  return name + comboField('kind') + comboField('tradition');
+    : inputHTML('employer', 'Organization name', { attrs: ' autocomplete="organization"' });
+  return name + '<div class="js-pair js-pair--org"><div>' + comboField('kind') + '</div><div>' + comboField('tradition') + '</div></div>'
+    + inputHTML('website', 'Website (optional)', { type: 'url', placeholder: 'https://', attrs: ' inputmode="url" autocomplete="url"' })
+    + inputHTML('about', 'About your organization (optional)', { rows: 3 });
 }
 
-/* The website and the About text are optional, so they wait behind one press unless they hold something. */
-function orgExtrasHTML() {
-  const p = S.post;
-  const d = p.draft;
-  if (!(p.orgMore || d.website.trim() || d.about.trim() || p.errors.website || p.errors.about)) {
-    return '<div class="js-step__more"><button type="button" class="js-textbtn" id="js-org-more" data-act="post-org-more">'
-      + 'Add a website and a few lines about ' + esc(d.employer.trim() || 'the organization') + '</button></div>';
-  }
-  return '<div class="js-step__group">'
-    + inputHTML('website', 'Website (optional)', { type: 'url', placeholder: 'https://', max: 300, attrs: ' inputmode="url" autocomplete="url"' })
-    + inputHTML('about', 'About your organization (optional)', { rows: 4, max: 1500, note: 'Seekers read this under the role.' }) + '</div>';
-}
-
-function statementHTML(d) {
-  return '<div class="js-statement" id="js-statement"><p class="js-statement__why">' + esc(d.employer.trim() || 'Your organization')
-    + ' confirms this once, before its first role is published.</p>'
-    + '<blockquote class="js-statement__text">' + esc(STATEMENT.text) + '</blockquote>'
+function affirmHTML(d) {
+  return '<div class="js-affirm" id="js-affirm" role="group" aria-labelledby="js-affirm-label">'
+    + '<p class="js-label js-label--tight" id="js-affirm-label">Steeple’s statement of faith</p>'
+    + '<blockquote class="js-quote">' + esc(STATEMENT.text) + '</blockquote>'
     + '<button type="button" class="js-check" id="js-confirm" role="checkbox" aria-checked="' + !!d.confirmed
-    + '" data-act="confirm-toggle"' + invalid('confirm') + '><span class="js-check__box">' + ICON.tick + '</span><span>' + esc(STATEMENT.confirm)
-    + '</span></button>' + errorHTML('confirm')
-    + '<p class="js-statement__note">' + esc(STATEMENT.note) + '</p></div>';
+    + '" data-act="confirm-toggle"' + invalid('confirm') + '><span class="js-check__box">' + ICON.tick + '</span><span>Our organization agrees with this statement'
+    + '</span></button>' + errorHTML('confirm') + '</div>';
 }
 
 function organizationHTML() {
   const p = S.post;
   const d = p.draft;
   if (p.mode === 'edit') {
-    return '<p class="js-lead js-step__lead">A role keeps the organization it was posted for. Changes here reach its other roles too.</p>'
-      + orgFieldsHTML(true) + orgExtrasHTML();
+    return '<p class="js-lead js-step__lead">Changes here update all roles for ' + esc(d.employer) + '.</p>'
+      + orgFieldsHTML(true);
   }
   const orgs = organizations();
   let choices = '';
   if (orgs.length) {
-    const radio = (value, label, on) => '<button type="button" class="js-radio" role="radio" aria-checked="' + on + '" id="js-org-'
+    const anyOn = d.pick === '' || orgs.some((org) => org.name === d.pick);
+    const radio = (value, label, on, i) => '<button type="button" class="js-radio" role="radio" aria-checked="' + on
+      + '" tabindex="' + (roving(on, i, anyOn) ? 0 : -1) + '" id="js-org-'
       + (value === '' ? 'new' : orgs.findIndex((org) => org.name === value)) + '" data-act="post-org" data-org="' + esc(value) + '">'
       + '<span class="js-radio__dot"></span><span>' + esc(label) + '</span></button>';
     choices = '<div class="js-radios" role="radiogroup" aria-label="Which organization is hiring?">'
-      + orgs.map((org) => radio(org.name, org.name, d.pick === org.name)).join('')
-      + radio('', 'Another organization', d.pick === '') + '</div>';
+      + orgs.map((org, i) => radio(org.name, org.name, d.pick === org.name, i)).join('')
+      + radio('', 'Another organization', d.pick === '', orgs.length) + '</div>';
   }
   const chosen = orgs.length && d.pick;
   const ORG_FIELDS = ['employer', 'kind', 'tradition', 'website', 'about'];
@@ -259,131 +410,174 @@ function organizationHTML() {
   const folded = chosen && !p.orgOpen && !ORG_FIELDS.some((key) => p.errors[key]) && !!d.kind;
   const details = folded
     ? '<div class="js-orgcard" id="js-orgcard"><p class="js-orgcard__meta">'
-      + esc([labelOf(KIND_LABELS, d.kind), d.tradition.trim(), d.website.trim()].filter(Boolean).join(' · ')) + '</p>'
-      + '<button type="button" class="js-textbtn" id="js-org-details" data-act="post-org-details">Edit its details</button></div>'
+      + esc([labelOf(KIND_LABELS, d.kind), d.tradition.trim(), d.website.trim()].filter(Boolean).join(', ')) + '</p>'
+      + '<button type="button" class="js-textbtn" id="js-org-details" data-act="post-org-details">Edit details</button></div>'
     : orgFieldsHTML(!!chosen);
   return (orgs.length ? '<p class="js-label">Which organization is hiring?</p>' + choices : '')
     + '<div class="js-step__group">' + details + '</div>'
-    + (asksStatement(d) ? statementHTML(d) : '')
-    + (folded ? '' : orgExtrasHTML());
+    + (asksStatement(d) ? affirmHTML(d) : '');
 }
 
 /* ── The role ───────────────────────────────────────────────────────── */
 
+/* The title settles the kind of role when the kind is the one the title reads as. */
+const kindSettled = (p) => !p.kindOpen && !!p.draft.roleType && draftStore.guessRoleType(p.draft.title) === p.draft.roleType;
+
+function kindHTML() {
+  const p = S.post;
+  if (!kindSettled(p)) return comboField('roleType');
+  return '<p class="js-kindline" id="js-kind-line"><span id="js-kind-said">Listed under ' + esc(labelOf(ROLE_LABELS, p.draft.roleType)) + '.</span>'
+    + '<button type="button" class="js-textbtn" id="js-kind-change" data-act="post-kind-change" aria-describedby="js-kind-said">Change</button></p>';
+}
+
 function roleStepHTML() {
   const p = S.post;
   const d = p.draft;
-  const forWhom = p.mode !== 'edit' && d.employer.trim() && p.trail.indexOf('organization') === -1
+  const who = forWhom(p)
     ? '<div class="js-step__for" id="js-role-for"><p class="js-lead">For ' + esc(d.employer.trim()) + '</p>'
       + '<button type="button" class="js-textbtn" id="js-role-change-org" data-act="post-goto" data-step="organization">Change</button></div>'
     : '';
-  const hours = '<p class="js-label js-label--tight" id="js-hours-label">Hours</p><div class="js-seg" role="radiogroup" aria-labelledby="js-hours-label" id="js-f-employment">'
-    + HOURS_LABELS.map(([value, label]) => '<button type="button" class="js-seg__opt" role="radio" aria-checked="' + (d.employment === value)
+  const employment = '<p class="js-label js-label--tight" id="js-hours-label">Employment</p><div class="js-seg" role="radiogroup" aria-labelledby="js-hours-label" id="js-f-employment"'
+    + (p.errors.employment ? ' aria-describedby="js-err-employment"' : '') + '>'
+    + HOURS_LABELS.map(([value, label], i) => '<button type="button" class="js-seg__opt" role="radio" aria-checked="' + (d.employment === value)
+      + '" tabindex="' + (roving(d.employment === value, i, HOURS_LABELS.some(([one]) => one === d.employment)) ? 0 : -1)
       + '" id="js-hours-' + value + '" data-act="post-hours" data-value="' + value + '">' + esc(label) + '</button>').join('')
-    + '</div>' + errorHTML('employment');
-  const note = d.employment && d.employment !== 'fullTime'
-    ? inputHTML('hoursNote', 'Hours, in a few words (optional)', { placeholder: 'For example, 25 hours a week', max: 300 }) : '';
-  return forWhom + inputHTML('title', 'Role title', { max: 160, placeholder: 'For example, Youth Pastor' })
-    + comboField('roleType') + hours + note
-    + '<div class="js-pair js-pair--state"><div>' + inputHTML('city', 'Town', { max: 120, attrs: ' autocomplete="address-level2"' }) + '</div>'
-    + '<div><label class="js-label js-label--tight" for="js-f-state">State</label>'
+    + '</div>' + errorHTML('employment')
+    + (draftStore.asksHours(d) ? '<div class="js-hoursbox">' + inputHTML('hours', 'Hours a week (optional)', {
+      cls: 'js-input--hours', attrs: ' inputmode="numeric" autocomplete="off"',
+    }) + '</div>' : '');
+  return who + inputHTML('title', 'Role title', { placeholder: 'For example, Youth Pastor' })
+    + '<div class="js-kind" id="js-kind">' + kindHTML() + '</div>' + employment
+    + '<div class="js-pair js-pair--state"><div>' + inputHTML('city', d.remote ? 'Head office town (optional)' : 'Town', { attrs: ' autocomplete="address-level2"' }) + '</div>'
+    + '<div><label class="js-label js-label--tight" for="js-f-state">' + (d.remote ? 'State (optional)' : 'State') + '</label>'
     + '<select class="js-input js-select" id="js-f-state" data-field="state"' + invalid('state') + '><option value="">Choose</option>'
     + STATES.map(([code, name]) => '<option value="' + code + '"' + (code === d.state ? ' selected' : '') + '>' + esc(name) + '</option>').join('')
     + '</select>' + errorHTML('state') + '</div></div>'
     + checkHTML('js-f-remote', 'post-remote', d.remote, 'The role is remote')
-    + (d.remote ? '<p class="js-note">For a remote role the town is your head office, and you can leave it out.</p>' : '');
+    + checkHTML('js-f-sof', 'post-sof', d.sof, 'Applicants must agree with Steeple’s statement of faith')
+    + (d.sof ? statementHTML(d.employer, p.statementOpen) : '');
 }
 
 /* ── Pay and dates ──────────────────────────────────────────────────── */
 
 function payStepHTML() {
   const d = S.post.draft;
-  const p = S.post;
   const periods = [['year', 'a year'], ['hour', 'an hour'], ['month', 'a month']];
-  return '<p class="js-label" id="js-pay-label">Pay (optional)</p><p class="js-note js-field__note js-field__note--above">Seekers look at pay first.</p>'
+  return '<p class="js-label" id="js-pay-label">Pay (optional)</p><p class="js-note js-field__note js-field__note--above">Applicants look at pay first.</p>'
     + '<div class="js-payrow" role="group" aria-labelledby="js-pay-label">'
-    + '<input class="js-input js-input--num" id="js-pay-min" data-field="payMin" inputmode="numeric" aria-label="Lowest pay in dollars" placeholder="From $" value="'
-    + esc(d.payMin) + '"' + invalid('pay') + '>'
-    + '<input class="js-input js-input--num" id="js-pay-max" data-field="payMax" inputmode="numeric" aria-label="Highest pay in dollars (optional)" placeholder="To $" value="'
-    + esc(d.payMax) + '">'
+    + '<span class="js-money"><span class="js-money__sign" aria-hidden="true">$</span>'
+    + '<input class="js-input js-input--num" id="js-pay-min" data-field="payMin" inputmode="decimal" aria-label="Lowest pay in dollars" placeholder="From" value="'
+    + esc(d.payMin) + '"' + invalid('pay') + '></span>'
+    + '<span class="js-money"><span class="js-money__sign" aria-hidden="true">$</span>'
+    + '<input class="js-input js-input--num" id="js-pay-max" data-field="payMax" inputmode="decimal" aria-label="Highest pay in dollars (optional)" placeholder="To" value="'
+    + esc(d.payMax) + '"></span>'
     + '<select class="js-input js-select js-select--short" id="js-pay-period" data-field="payPeriod" aria-label="Pay period">'
     + periods.map(([value, label]) => '<option value="' + value + '"' + (value === d.payPeriod ? ' selected' : '') + '>' + label + '</option>').join('')
     + '</select></div>' + errorHTML('pay')
     + checkHTML('js-f-housing', 'post-housing', d.housing, 'Housing is provided')
-    + inputHTML('closes', 'Applications close (optional)', {
-      type: 'date', cls: 'js-input--date', attrs: ' min="' + today() + '" max="' + draftStore.latestClosing() + '"',
-      note: 'Leave it blank if the role is open until filled.',
-    })
-    + checkHTML('js-f-sof', 'post-sof', d.sof, 'Applicants must agree with ' + (d.employer.trim() || 'your organization') + '’s statement of faith')
-    + '<p class="js-note js-field__note js-field__note--check">' + (d.sof
-      ? 'Applicants say they agree when they apply. Untick this if the role does not ask it.'
-      : 'Applicants are not asked about a statement of faith.') + '</p>'
-    + (p.mode === 'edit' && p.draft.payText ? '<p class="js-note">Seekers also see “' + esc(p.draft.payText) + '” beside the pay.</p>' : '');
+    + closesHTML(d);
+}
+
+const CLOSES = [[false, 'Open until filled'], [true, 'On a date']];
+
+function closesHTML(d) {
+  return '<p class="js-label js-label--tight" id="js-closes-label">Applications close</p>'
+    + '<div class="js-seg" role="radiogroup" aria-labelledby="js-closes-label" id="js-f-closes-choice">'
+    + CLOSES.map(([dated, label]) => '<button type="button" class="js-seg__opt" role="radio" aria-checked="' + (d.closesOnDate === dated)
+      + '" tabindex="' + (d.closesOnDate === dated ? 0 : -1) + '" id="js-closes-' + (dated ? 'date' : 'open') + '" data-act="post-closes" data-dated="'
+      + dated + '">' + label + '</button>').join('')
+    + '</div>'
+    + (d.closesOnDate
+      ? '<input class="js-input js-input--date js-closes__date" id="js-f-closes" data-field="closes" type="date" aria-label="Closing date" value="'
+        + esc(d.closes) + '" min="' + draftStore.earliestClosing() + '" max="' + draftStore.latestClosing() + '"' + invalid('closes') + '>' + errorHTML('closes')
+      : '');
 }
 
 /* ── Description ────────────────────────────────────────────────────── */
 
 function descriptionHTML() {
   return inputHTML('summary', 'Describe the role', {
-    rows: 14, max: 10000, cls: 'js-input--desc',
-    note: 'Start a line with a dash (-) for a bullet point. A short line such as Responsibilities, just above bullet points, shows as their heading.',
+    rows: 14, cls: 'js-input--desc',
     placeholder: 'What the role is, what the person will do, who you are looking for, and what you offer.',
   });
 }
 
 /* ── Review ─────────────────────────────────────────────────────────── */
 
-/* The role as seekers will see it, from what the employer has written. */
+/* The role as seekers will see it, from what the employer has written. An edit is the stored role
+   with this tab's changes on it, so an answer the role never stated still reads "Not stated". */
 function jobFromDraft(d) {
+  const p = S.post;
+  const stored = p.mode === 'edit' && p.was ? roleById(p.editId) : null;
+  if (stored) {
+    const changed = draftStore.changes(d, p.was);
+    const { organization, ...rest } = changed;
+    const row = Object.assign(draftStore.copyOf(stored), rest, { publishedAtUtc: null });
+    if (organization) row.employer = Object.assign({}, stored.employer, organization);
+    return fromWire(row);
+  }
   const body = draftStore.requestBody(d);
   return {
     id: null, title: body.title, employer: body.organization.name, employerType: d.kind || null,
-    tradition: body.organization.tradition, roleType: d.roleType, employment: d.employment, hoursNote: body.hoursNote,
+    tradition: body.organization.tradition, roleType: d.roleType, employment: d.employment, hoursNote: body.hoursNote, hoursPerWeek: body.hoursPerWeek,
     city: body.place?.town || null, state: body.place?.state || null, noFixedPlace: d.remote || !body.place?.town,
     pay: body.pay, housing: body.housing, statementOfFaith: body.statementOfFaith === true, sofNotRequired: body.statementOfFaith === false,
     closingDate: body.closingDate, openUntilFilled: body.noClosingDate, postedDate: null,
-    summary: body.summary, aboutEmployer: body.organization.about,
+    summary: body.summary, aboutEmployer: body.organization.about, website: body.organization.website, full: true,
   };
 }
 
 function editLink(target, what) {
-  return '<button type="button" class="js-edit" id="js-review-' + target + '" data-act="post-goto" data-step="' + target + '">'
-    + 'Edit<span class="js-edit__what"> ' + esc(what) + '</span></button>';
+  return '<button type="button" class="js-edit" id="js-review-' + target + '" data-act="post-goto" data-step="' + target + '">' + esc(what) + '</button>';
 }
+
+/* One block of the role as seekers read it, with the link that edits it at its top right. */
+const reviewBlock = (inner, target, what, cls) => '<div class="js-review__block' + (cls ? ' ' + cls : '') + '">' + editLink(target, what) + inner + '</div>';
 
 function stillNeeded(d) {
   const missing = draftStore.allProblems(d, ask(d));
   return draftStore.FIELD_ORDER.filter((key) => missing[key]);
 }
 
-/* A missing answer is named; a wrong one (pay, a closing date) says what is wrong with it. */
+/* A missing answer is named by its field's label; a wrong one (pay, a date, a link) says what is wrong with it. */
 function neededLabel(d, key) {
-  if (key === 'pay' || key === 'closes') return draftStore.allProblems(d, ask(d))[key];
-  return NEEDS[key] ? NEEDS[key][0].toUpperCase() + NEEDS[key].slice(1) : key;
+  return NEEDS[key] ?? (draftStore.overLimit(key, d[key]) ? TOO_LONG[key] : null) ?? draftStore.allProblems(d, ask(d))[key];
 }
 
+/* The organization Review ends with: its name and kind, then what seekers read about it. Its tradition is one of the facts. */
+function organizationBlockHTML(d) {
+  const name = d.employer.trim();
+  const about = d.about.trim();
+  const site = webAddress(draftStore.webLink(d.website));
+  return '<h2 class="js-h2" id="js-review-org-name">' + esc(name) + '</h2>'
+    + '<p class="js-review__kind" id="js-review-org-kind">' + esc(labelOf(KIND_LABELS, d.kind)) + '</p>'
+    + (about ? '<p>' + esc(about) + '</p>' : '')
+    + (site ? '<p class="js-role__site"><a href="' + esc(site.href) + '" target="_blank" rel="noopener nofollow">'
+      + esc(site.hostname.replace(/^www\./i, '')) + '</a></p>' : '');
+}
+
+/* Where applications go, said before a new role is published and again once it is. */
+function applicationsGoHTML(id) {
+  const email = session.currentUser()?.email;
+  return '<p class="js-lead js-post__mail" id="' + id + '">' + (email ? 'When someone applies, Steeple emails ' + addressHTML(email) + ' a link to their note and résumé.'
+    : 'Applications appear under Roles you posted.') + '</p>';
+}
+
+/* Review draws the role through the seeker's own role module, so what it shows is what seekers read. */
 function reviewHTML() {
   const p = S.post;
   const d = p.draft;
   const j = jobFromDraft(d);
   const needed = stillNeeded(d);
   const go = goLabel(p);
-  const who = d.employer.trim() ? 'Posting for ' + d.employer.trim() : 'Posting for your organization';
-  return '<p class="js-lead js-step__lead">' + esc(who) + '. This is how seekers will read it.</p>'
-    + '<article class="js-role js-role--preview">'
-    + '<div class="js-sect__head js-review__block"><header class="js-role__head"><h2 class="js-role__title">' + esc(j.title || 'Untitled role') + '</h2>'
-    + '<p class="js-role__who">' + esc(whoLine(j)) + '</p></header>' + editLink('role', 'the role') + '</div>'
-    + '<div class="js-sect__head js-review__block">' + factsHTML(j) + editLink('pay', 'the pay and dates') + '</div>'
-    + '<div class="js-sect__head js-review__block"><div class="js-role__body">' + (j.summary ? bodyHTML(Object.assign({}, j, { aboutEmployer: null }))
-      : '<p class="js-note">No description yet.</p>') + '</div>' + editLink('description', 'the description') + '</div>'
-    + (j.aboutEmployer || d.website.trim()
-      ? '<div class="js-sect__head js-review__block js-review__block--about"><div class="js-role__body"><h3 class="js-h2">About ' + esc(d.employer.trim() || 'your organization') + '</h3>'
-        + (j.aboutEmployer ? '<p>' + esc(j.aboutEmployer) + '</p>' : '')
-        + (d.website.trim() ? '<p class="js-note">' + esc(d.website.trim()) + '</p>' : '') + '</div>' + editLink('organization', 'the organization') + '</div>'
-      : '')
+  return '<article class="js-role js-role--preview">'
+    + reviewBlock('<header class="js-role__head"><h2 class="js-role__title">' + esc(j.title || 'Untitled role') + '</h2>'
+      + '<p class="js-role__who">' + esc(whoLine(j)) + '</p></header>', 'role', 'Edit the role', 'js-review__block--head')
+    + reviewBlock(factsHTML(j), 'pay', 'Edit the pay and dates')
+    + reviewBlock('<div class="js-role__body">' + (j.summary ? bodyHTML(Object.assign({}, j, { aboutEmployer: null, website: null }))
+      : '<p class="js-note">No description yet.</p>') + '</div>', 'description', 'Edit the description')
+    + reviewBlock('<div class="js-role__body">' + organizationBlockHTML(d) + '</div>', 'organization', 'Edit the organization', 'js-review__block--about')
     + '</article>'
-    + (j.aboutEmployer || d.website.trim() ? '' : '<div class="js-step__more"><button type="button" class="js-textbtn" id="js-review-about" data-act="post-goto" data-step="organization" data-field="about">'
-      + 'Add a few lines about ' + esc(d.employer.trim() || 'your organization') + '</button></div>')
     + (needed.length
       ? '<div class="js-needs" id="js-needs" role="status"><p class="js-needs__say">Still needed</p><ul class="js-needs__list">'
         + needed.map((key) => '<li><button type="button" class="js-textbtn" id="js-need-' + key + '" data-act="post-goto" data-step="'
@@ -391,7 +585,7 @@ function reviewHTML() {
           + '</button></li>').join('') + '</ul></div>'
       : '')
     + '<div id="js-botcheck-slot"></div>'
-    + '<p class="js-q__error" role="alert" id="js-post-problem"' + (p.problem ? '' : ' hidden') + '>' + esc(p.problem) + '</p>'
+    + (p.mode === 'edit' ? '' : applicationsGoHTML('js-review-mail'))
     + goRow(go, needed.length > 0 || p.sending, 'post-publish');
 }
 
@@ -410,140 +604,123 @@ function syncReview(el) {
     problem.textContent = p.problem;
     problem.hidden = !p.problem;
   }
-  const quiet = el.querySelector('.js-step__quiet');
-  if (quiet) quiet.outerHTML = quietHTML();
 }
 
 /* ── the frame of a step ────────────────────────────────────────────── */
 
 function goRow(label, disabled, act) {
   const p = S.post;
-  // When editing, Review is where every change starts and ends, and each step can save.
+  // When editing, Review is where every change starts and ends, and each step can save. The first step's Back is the browser's.
   const back = p.mode === 'edit'
     ? (p.step === 'review' ? '' : '<button type="button" class="js-textbtn js-step__back" id="js-prev" data-act="post-prev">Back to review</button>')
-    : '<button type="button" class="js-textbtn js-step__back" id="js-prev" data-act="post-prev">Back</button>';
-  return '<div class="js-step__go" id="js-step-go"><button type="button" class="pill pill--primary" id="js-next" data-act="' + act + '"'
+    : isFirst(p) ? '' : '<button type="button" class="js-textbtn js-step__back" id="js-prev" data-act="post-prev">Back</button>';
+  // What stopped a publish or a save is said in the bar it was pressed in, which a phone keeps on screen.
+  const problem = p.step === 'review' || p.mode === 'edit'
+    ? '<p class="js-q__error js-step__problem" id="js-post-problem" tabindex="-1"' + (p.problem ? '' : ' hidden') + '>' + esc(p.problem) + '</p>' : '';
+  return '<div class="js-step__go" id="js-step-go">' + problem + '<button type="button" class="pill pill--primary" id="js-next" data-act="' + act + '"'
     + (disabled ? ' disabled' : '') + '>' + esc(label) + '</button>' + back + '</div>';
 }
 
 function quietHTML() {
+  if (S.post.mode !== 'edit') return '';
+  return '<div class="js-step__quiet"><button type="button" class="js-textbtn" id="js-edit-discard" data-act="post-edit-discard">Discard changes</button></div>';
+}
+
+/* Above the first step's heading, as it belongs to the posting: a text button that opens the link box in place. */
+function linkHTML() {
   const p = S.post;
-  if (p.mode === 'edit') {
-    return '<div class="js-step__quiet"><button type="button" class="js-textbtn" id="js-edit-discard" data-act="post-edit-discard">Discard changes</button></div>';
+  if (!isFirst(p)) return '';
+  if (!p.linkOpen) {
+    return '<div class="js-fill"><button type="button" class="js-textbtn js-fill__open" id="js-fill-open" data-act="post-link-open" aria-expanded="false">'
+      + 'Posted elsewhere? Fill in this form from a link</button></div>';
   }
-  return '<div class="js-step__quiet">' + (p.discard
-    ? '<p class="js-note js-step__ask" role="status">Discard this role and start again?</p>'
-      + '<button type="button" class="js-textbtn" id="js-restart-yes" data-act="post-restart-yes">Discard it</button>'
-      + '<button type="button" class="js-textbtn" id="js-restart-no" data-act="post-restart-no">Keep it</button>'
-    : '<button type="button" class="js-textbtn" id="js-restart" data-act="post-restart">Start again</button>') + '</div>';
+  const ask = p.linkAsk
+    ? '<div class="js-fill__ask" id="js-fill-ask" role="group" aria-labelledby="js-fill-ask-say"><p class="js-fill__say" id="js-fill-ask-say">Replace what you’ve entered with this link?</p>'
+      + '<div class="js-fill__row"><button type="button" class="pill js-pill" id="js-fill-replace" data-act="post-link-replace">Replace</button>'
+      + '<button type="button" class="js-textbtn" id="js-fill-keep" data-act="post-link-keep">Cancel</button></div></div>'
+    : '<div class="js-fill__row"><button type="button" class="pill js-pill" id="js-import" data-act="post-import"' + (p.importing ? ' disabled' : '') + '>'
+      + (p.importing ? 'Reading' : 'Fill in') + '</button>'
+      + '<button type="button" class="js-textbtn" id="js-fill-cancel" data-act="post-link-cancel">Cancel</button></div>';
+  return '<div class="js-fill is-open" id="js-fill"><label class="js-label js-label--tight" for="js-url">Link to where this role is posted</label>'
+    + '<input class="js-input" id="js-url" data-typed="url" type="url" inputmode="url" autocomplete="off" placeholder="https://" value="' + esc(p.url) + '"'
+    + (p.error ? ' aria-invalid="true" aria-describedby="js-url-error"' : '') + (p.importing ? ' readonly' : '') + '>'
+    + '<p class="js-q__error" role="alert" id="js-url-error"' + (p.error ? '' : ' hidden') + '>' + esc(p.error) + '</p>'
+    + '<div id="js-botcheck-slot"></div>' + ask + '</div>';
 }
 
 function stepHTML() {
   const p = S.post;
   const at = FORM_STEPS.indexOf(p.step);
   viewed(p.step);
-  const said = p.said ? '<p class="js-lead js-step__lead" role="status" id="js-post-said">' + esc(p.said) + '</p>' : '';
+  if (p.step === 'role') p.roleShown = true;
+  const told = p.step === 'review' && p.elsewhere ? ELSEWHERE : p.said;
+  const said = told ? '<p class="js-lead js-step__lead js-step__said" role="status" id="js-post-said">' + esc(told) + '</p>' : '';
   const body = p.step === 'organization' ? organizationHTML() : p.step === 'role' ? roleStepHTML()
     : p.step === 'pay' ? payStepHTML() : p.step === 'description' ? descriptionHTML() : reviewHTML();
-  const problem = p.step !== 'review' && p.mode === 'edit'
-    ? '<p class="js-q__error" role="alert" id="js-post-problem"' + (p.problem ? '' : ' hidden') + '>' + esc(p.problem) + '</p>' : '';
-  const go = p.step === 'review' ? '' : p.mode === 'edit' ? problem + goRow(goLabel(p), p.sending, 'post-publish') : goRow('Next', p.sending, 'post-next');
-  return '<div class="js-page js-page--top js-step" data-step="' + p.step + '">'
+  const go = p.step === 'review' ? '' : p.mode === 'edit' ? goRow(goLabel(p), p.sending, 'post-publish') : goRow('Next', p.sending, 'post-next');
+  return '<div class="js-page js-page--top js-step" data-step="' + p.step + '">' + linkHTML()
     + '<p class="js-step__count" id="js-step-count">Step ' + (at + 1) + ' of ' + FORM_STEPS.length + '</p>'
     + '<h1 class="js-h1 js-step__title" id="js-step-title" tabindex="-1">' + esc(stepName(p.step)) + '</h1>'
     + said + body + go + quietHTML() + '</div>';
 }
 
-/* Desktop: the steps, a visited one a link and the current one marked. */
-function stepListHTML() {
-  const p = S.post;
-  const reached = (id) => p.mode === 'edit' || p.seen.indexOf(id) !== -1;
-  return '<ol class="js-steps" aria-label="Steps">' + STEPS.map(([id, name], i) => {
-    const here = id === p.step;
+/* Desktop: the steps, a visited one a link and the current one marked. Before sign-in, none is either. */
+function stepListHTML(p) {
+  const reached = (id) => !!p && (p.mode === 'edit' || p.seen.indexOf(id) !== -1);
+  return '<nav aria-label="Steps"><ol class="js-steps">' + STEPS.map(([id, name], i) => {
+    const here = !!p && id === p.step;
     const inner = '<span class="js-steps__n">' + (i + 1) + '</span><span class="js-steps__name">' + esc(name) + '</span>';
-    return '<li class="js-steps__item' + (here ? ' is-current' : '') + '">' + (here
-      ? '<span class="js-steps__row" aria-current="step">' + inner + '</span>'
+    return '<li class="js-steps__item' + (here ? ' is-current' : '') + '"' + (here ? ' aria-current="step"' : '') + '>' + (here
+      ? '<span class="js-steps__row">' + inner + '</span>'
       : reached(id) ? '<button type="button" class="js-steps__row" id="js-goto-' + id + '" data-act="post-goto" data-step="' + id + '">' + inner + '</button>'
         : '<span class="js-steps__row is-ahead">' + inner + '</span>') + '</li>';
-  }).join('') + '</ol>';
+  }).join('') + '</ol></nav>';
 }
 
 /* ── the two columns ────────────────────────────────────────────────── */
 
-const INTRO = '<div class="js-prose"><p>Posting is free. There is no trial period and no card to enter.</p>'
-  + '<p>The role is public as soon as you publish it.</p>'
-  + '<p>The first time, you confirm a two-sentence statement of belief for your organization. It is asked once.</p></div>';
-
 /** @returns {{head:string, list:string, key?:string, sync?:(el:HTMLElement)=>void}} */
 export function postLeft() {
   const p = S.post;
-  const d = p.draft;
   if (p.mode === 'edit') {
-    return { head: '<p class="js-office__title">Edit the role</p>', list: d ? stepListHTML() : '' };
+    const shown = !!p.draft && (p.fresh || restoring()) && (signIn.ready() || restoring());
+    const tag = shown ? 'p' : 'h1';
+    return { head: '<' + tag + ' class="js-office__title">Edit the role</' + tag + '>', list: shown ? stepListHTML(p) : '' };
   }
-  if (p.step === 'start') {
-    return {
-      head: '<h1 class="js-office__title">Post a role</h1>',
-      list: INTRO + '<div class="js-office__go js-office__go--quiet"><button type="button" class="js-textbtn" id="js-already-posted" data-act="posted">'
-        + 'Already posted? See the roles you posted</button></div>',
-    };
+  if (p.step === 'published' && p.made) {
+    const made = roleById(p.made.id);
+    return made && !isPhone() ? rolesLeft(made) : { head: '<h1 class="js-office__title">' + esc(p.made.employer?.name ?? '') + '</h1>', list: '' };
   }
-  if (isFormStep(p.step) && signIn.ready()) return { head: '<p class="js-office__title">Post a role</p>', list: stepListHTML() };
-  if (p.step !== 'published' || !p.made) return { head: '<h1 class="js-office__title">Post a role</h1>', list: INTRO };
-  return {
-    head: '<h1 class="js-office__title">' + esc(d.employer) + '</h1>',
-    list: '<div class="js-office__go"><button type="button" class="pill js-pill" id="js-post-another" data-act="post">Post another role</button></div>',
-  };
-}
-
-function syncStart(el) {
-  const p = S.post;
-  const error = el.querySelector('#js-url-error');
-  if (!error) return;
-  error.textContent = p.error;
-  const go = el.querySelector('#js-import');
-  go.disabled = p.importing;
-  go.textContent = p.importing ? 'Reading the page' : 'Fill in from this link';
-  el.querySelector('#js-blank').disabled = p.importing;
+  if (p.draft && isFormStep(p.step) && (signIn.ready() || restoring())) return { head: '<p class="js-office__title">Post a role</p>', list: stepListHTML(p) };
+  return { head: '<h1 class="js-office__title">Post a role for free</h1>', list: isPhone() ? '' : stepListHTML(null) };
 }
 
 function publishedHTML() {
   const p = S.post;
   const j = job(p.made.slug) || fromWire(p.made);
   return '<div class="js-page js-page--top js-published"><h1 class="js-h1">Published</h1>'
-    + '<p class="js-lead">' + esc(j.title) + ' is public on Steeple now. This is how seekers see it in the list.</p>'
     + '<div class="js-preview">' + rowHTML(j) + '</div>'
-    + '<p class="js-label" id="js-link-label">The role’s address</p>'
-    + '<p class="js-link"><span class="js-link__url" id="js-role-link">' + esc(router.roleAddress(j.id)) + '</span>'
-    + '<button type="button" class="pill js-pill js-pill--said' + (p.linkCopied ? ' is-said' : '') + '" id="js-copy-link" data-act="post-copy-link">'
+    + '<p class="js-link"><button type="button" class="pill js-pill js-pill--said' + (p.linkCopied ? ' is-said' : '') + '" id="js-copy-link" data-act="post-copy-link">'
     + (p.linkCopied ? 'Link copied' : 'Copy link') + '</button></p>'
-    + (session.currentUser()?.email ? '<p class="js-lead">Applications arrive by email at ' + esc(session.currentUser().email)
-      + ', and under Roles you posted.</p>' : '')
-    + (p.first ? '<p class="js-lead">' + esc(j.employer) + ' has confirmed the statement, so later roles are published without that step.</p>' : '')
+    + applicationsGoHTML('js-published-mail')
     + '<div class="js-page__row js-page__row--pair">'
     + '<button type="button" class="pill pill--primary" id="js-see-role" data-act="row" data-role="' + esc(j.id) + '">See the role</button>'
-    + '<button type="button" class="js-textbtn" id="js-see-roles" data-act="posted">Roles you posted</button>'
+    + '<button type="button" class="pill js-pill" id="js-published-posted" data-act="post-published-posted">Roles you posted</button>'
     + '</div></div>';
 }
 
-/* Everything past the start needs an account; so does the start itself (design §16.1). */
+/* Every step needs an account (design §16.1). */
 function gateSheet() {
   const standing = signIn.state();
   if (standing === 'unknown' || standing === 'checking') return { key: 'post-wait', html: '' };
-  if (standing === 'out') {
-    return {
-      key: 'post-signin',
-      html: '<div class="js-page js-page--top"><h2 class="js-h1">Sign in to post a role</h2>'
-        + '<p class="js-lead">Applications for your roles come to the account you sign in with.</p><div id="js-signin-slot"></div></div>',
-    };
-  }
+  if (standing === 'out') return { key: 'post-signin', html: '<div class="js-page js-page--top js-page--signin"><div id="js-signin-slot"></div></div>' };
   if (standing === 'agree') {
     return { key: 'post-agree', html: '<div class="js-page js-page--top"><h2 class="js-h1">Agree to the terms</h2><div id="js-signin-slot"></div></div>' };
   }
   if (account.status === 'failed') {
     return {
       key: 'post-account-failed',
-      html: '<div class="js-page js-page--top"><p class="js-q__error" role="alert">Your organizations could not be read just now.</p>'
+      html: '<div class="js-page js-page--top"><p class="js-q__error" role="alert">Couldn’t load your organizations. Try again in a moment.</p>'
         + '<div class="js-page__row"><button type="button" class="pill js-pill" id="js-account-reload" data-act="account-reload">Try again</button></div></div>',
     };
   }
@@ -551,41 +728,41 @@ function gateSheet() {
   return null;
 }
 
-/** @returns {{key:string|null, html:string, sync?:(el:HTMLElement)=>void}} */
+/**
+ * A step stands while nothing in posting has asked for it to be drawn again
+ * (`drawn`), so a re-read of the account elsewhere never rebuilds a form being typed in.
+ * @returns {{key:string|null, html:string, sync?:(el:HTMLElement)=>void}}
+ */
 export function postSheet() {
-  const p = S.post;
-  if (p.step === 'published' && p.made) return { key: null, html: publishedHTML() };
+  if (S.post.step === 'published' && S.post.made) return { key: null, html: publishedHTML() };
   const gate = gateSheet();
   if (gate) return gate;
-  if (p.mode === 'edit' && !p.draft) {
+  claim();
+  const p = S.post;
+  if (p.mode === 'edit' && !p.fresh) {
+    readRole(p);
     return { key: 'post-edit-wait', html: '<div class="js-page js-page--top"><p class="js-lead" role="status">Loading the role</p></div>' };
   }
-  if (p.step === 'start') {
-    viewed('start');
-    return {
-      key: 'post-start',
-      sync: syncStart,
-      html: '<div class="js-page js-page--top"><h2 class="js-h1">Is the role already posted somewhere?</h2>'
-        + '<p class="js-lead">Paste its link and Steeple fills in the steps for you.</p>'
-        + '<label class="js-label" for="js-url">Link to the role</label>'
-        + '<input class="js-input" id="js-url" data-typed="url" type="url" inputmode="url" autocomplete="off" placeholder="https://" value="' + esc(p.url) + '">'
-        + '<p class="js-q__error js-note--slot" role="alert" id="js-url-error"></p>'
-        + '<div id="js-botcheck-slot"></div>'
-        + '<div class="js-page__row"><button type="button" class="pill pill--primary" id="js-import" data-act="post-import">'
-        + 'Fill in from this link</button></div>'
-        + '<p class="js-lead js-lead--second">Not posted anywhere yet?</p>'
-        + '<div class="js-page__row"><button type="button" class="pill js-pill" id="js-blank" data-act="post-blank">'
-        + 'Start with a blank role</button></div></div>',
-    };
+  if (!p.draft) begun();
+  else if (followOrganization(p)) {
+    p.drawn += 1;
+    p.reviewAt = Date.now();
+    host.keep();
   }
   if (p.step === 'review') return { key: 'post-review:' + p.reviewAt, html: stepHTML(), sync: syncReview };
-  return { key: null, html: stepHTML() };
+  return { key: 'post-step:' + p.step + ':' + p.drawn, html: stepHTML() };
 }
 
 /* ── what each press does ───────────────────────────────────────────── */
 
 export function install(page) {
   let saving = 0;
+
+  /* Draw the step again: a posting form stands through every other render (`postSheet`). */
+  function redraw() {
+    if (S.post) S.post.drawn += 1;
+    page.render();
+  }
 
   function keep() {
     window.clearTimeout(saving);
@@ -601,17 +778,38 @@ export function install(page) {
   // A tab closed or reloaded mid-word still keeps the word.
   window.addEventListener('pagehide', keep);
 
-  // Signing out, here or in another tab, leaves none of the person's roles in this tab (design §14a).
+  // On a phone the pinned way on steps aside only while the keyboard is up: the visual viewport is then shorter than the layout's.
+  const view = window.visualViewport;
+  const keyboard = () => {
+    document.documentElement.toggleAttribute('data-keyboard', !!view && view.height * view.scale < window.innerHeight - 120);
+  };
+  view?.addEventListener('resize', keyboard);
+  keyboard();
+
+  // The statement stays open through the redraws a choice on the step makes.
+  document.addEventListener('toggle', (event) => {
+    if (S.post && event.target.matches?.('.js-step[data-step="role"] .js-statement')) S.post.statementOpen = event.target.open;
+  }, true);
+
+  host = { redraw, keep, toPosted: page.toPosted };
+
+  // A session that ends without the person choosing it (it could not be renewed, or another tab signed
+  // out) leaves the role where it is, for its writer to sign in to again. Anyone else signing in drops it.
   let signedIn = session.isSignedIn();
   session.onSessionChange((held) => {
-    if (signedIn && !held) {
-      window.clearTimeout(saving);
-      draftStore.forget('new');
-      draftStore.forget('edit');
-      S.post = null;
-      if (S.screen === 'post') page.render();
-    }
+    const back = !signedIn && !!held;
     signedIn = !!held;
+    const me = session.currentUser()?.id ?? null;
+    if (!me) return;
+    draftStore.forgetOthers(me);
+    const p = S.post;
+    if (!p) return;
+    const theirs = !!p.owner && p.owner !== me;
+    if (theirs) {
+      window.clearTimeout(saving);
+      S.post = null;
+    } else if (p.mode === 'edit' && back) reopened(p);
+    if (S.screen === 'post' && (theirs || back)) redraw();
   });
 
   function focus(id) {
@@ -631,8 +829,9 @@ export function install(page) {
   function toStep(next, mode) {
     const p = S.post;
     if (mode === 'push') markEntry();
+    if (p.step === 'review' && next !== 'review') p.elsewhere = false;
     p.step = next;
-    p.discard = false;
+    p.drawn += 1;
     if (next === 'review') p.reviewAt = Date.now();
     if (mode === 'push') p.trail.push(next);
     keep();
@@ -649,10 +848,11 @@ export function install(page) {
       if (!p || !p.draft) return;
       p.draft[field] = value;
       if (field === 'roleType') p.draft.typeGuessed = false;
+      if (field === 'kind') p.draft.kindGuessed = false;
       p.shown[field] = field === 'tradition' ? value : label;
       delete p.errors[field];
       keep();
-      page.render();
+      redraw();
       document.getElementById('js-f-' + field)?.focus({ preventScroll: true });
     },
     (field, text) => {
@@ -660,6 +860,7 @@ export function install(page) {
       if (!p || !p.draft) return;
       p.shown[field] = text;
       if (field === 'roleType') p.draft.typeGuessed = false;
+      if (field === 'kind') p.draft.kindGuessed = false;
       if (field === 'tradition') p.draft.tradition = text;
       else {
         const hit = combo.exact(COMBOS[field].options, text);
@@ -670,11 +871,41 @@ export function install(page) {
         const slot = document.getElementById('js-err-' + field);
         if (slot) slot.hidden = true;
       }
+      sayOver(field, document.getElementById('js-f-' + field));
       keepSoon();
+    },
+    {
+      hold: (field) => {
+        const p = S.post;
+        return { value: p.draft[field], shown: p.shown[field], kindGuessed: p.draft.kindGuessed, typeGuessed: p.draft.typeGuessed };
+      },
+      putBack: (field, held) => {
+        const p = S.post;
+        Object.assign(p.draft, { [field]: held.value, kindGuessed: held.kindGuessed, typeGuessed: held.typeGuessed });
+        if (held.shown == null) delete p.shown[field]; else p.shown[field] = held.shown;
+        keep();
+        sayOver(field, document.getElementById('js-f-' + field));
+        return comboShown(field);
+      },
     },
   );
 
-  /* A kind of role read from the title fills the box until the person chooses one themselves. */
+  /* A text longer than the API stores is kept whole, and its field says how far over it is as it is typed. */
+  function sayOver(key, el) {
+    const slot = document.getElementById('js-err-' + key);
+    if (!slot || !el || !draftStore.LIMITS[key] || S.post.errors[key]) return;
+    const over = draftStore.overLimit(key, S.post.draft[key]);
+    if (slot.textContent !== over) slot.textContent = over;
+    slot.hidden = !over;
+    if (over) {
+      el.setAttribute('aria-invalid', 'true');
+      el.setAttribute('aria-describedby', slot.id);
+    } else el.removeAttribute('aria-invalid');
+  }
+
+  /* A kind of role read from the title fills in until the person chooses one themselves. When the
+     title settles it, the list gives way to one line; only that part of the step is written again, so
+     the title keeps its caret. */
   function guessType(title) {
     const p = S.post;
     const d = p.draft;
@@ -683,86 +914,115 @@ export function install(page) {
     d.roleType = guess;
     d.typeGuessed = !!guess;
     delete p.shown.roleType;
+    if (guess) delete p.errors.roleType;
+    const slot = document.getElementById('js-kind');
+    if (!slot) return;
     const box = document.getElementById('js-f-roleType');
-    if (box) box.value = guess ? labelOf(ROLE_LABELS, guess) : '';
-    if (guess && p.errors.roleType) {
-      delete p.errors.roleType;
-      const slot = document.getElementById('js-err-roleType');
-      if (slot) slot.hidden = true;
-    }
+    if (box && !kindSettled(p)) box.value = guess ? labelOf(ROLE_LABELS, guess) : '';
+    else slot.innerHTML = kindHTML();
+    const error = document.getElementById('js-err-roleType');
+    if (error && !p.errors.roleType) error.hidden = true;
+  }
+
+  /* The kind of organization read from its name, as the kind of role is read from the title, until the person chooses one.
+     It is written into the box as its value, so the name keeps its caret. */
+  function guessKind(name) {
+    const p = S.post;
+    const d = p.draft;
+    if (!d.kindGuessed && (d.kind || p.shown.kind)) return;
+    const guess = draftStore.guessKind(name);
+    d.kind = guess;
+    d.kindGuessed = !!guess;
+    delete p.shown.kind;
+    if (guess) delete p.errors.kind;
+    const box = document.getElementById('js-f-kind');
+    if (box) box.value = guess ? labelOf(KIND_LABELS, guess) : '';
+    const error = document.getElementById('js-err-kind');
+    if (error && !p.errors.kind) error.hidden = true;
   }
 
   /* The first step after `from` that still needs an answer, else Review. A
      page never says whether applicants must share its beliefs, so an imported
-     role is shown Pay and dates, where that choice is. */
+     role is shown The role, where that choice is. */
   function firstOpenAfter(from) {
     const p = S.post;
     const later = FORM_STEPS.slice(FORM_STEPS.indexOf(from) + 1, -1);
     return later.find((id) => Object.keys(draftStore.problems(p.draft, id, ask(p.draft))).length
-      || (p.mode === 'import' && id === 'pay' && p.seen.indexOf('pay') === -1)) || 'review';
+      || (p.mode === 'import' && id === 'role' && !p.roleShown)) || 'review';
   }
 
-  function startPost(mode, made, said) {
+  /* What a page read from a link becomes: the role it describes, with the person's own organization when it names one. */
+  function fromLink(made) {
     const p = S.post;
-    const draft = made || draftStore.blankDraft();
-    const orgs = organizations();
-    if (mode === 'import') {
-      const known = organizationNamed(draft.employer);
-      if (known) {
-        const website = draft.website;
-        draftStore.useOrganization(draft, known, null);
-        if (website && !draft.website) draft.website = website;
-      } else if (orgs.length) draft.pick = '';
-    } else if (orgs.length) {
-      draftStore.useOrganization(draft, orgs[0], newestRoleOf(orgs[0].name));
-    }
-    Object.assign(p, fresh(), { url: p.url, mode, draft, said: said || '', seen: ['start'], trail: ['start'] });
-    events.postStarted(mode === 'import' ? 'import' : 'blank');
-    // One organization, already confirmed and complete, is no choice to make: the role comes first.
-    const settled = mode === 'blank' && orgs.length === 1 && !!draft.kind && statementConfirmed(draft.employer);
-    if (settled) p.seen.push('organization');
-    toStep(settled ? 'role' : 'organization', 'push');
+    const known = organizationNamed(made.employer);
+    let orgBase = null;
+    if (known) {
+      const website = made.website;
+      draftStore.useOrganization(made, known, null);
+      orgBase = draftStore.orgOf(made);
+      if (website && !made.website) made.website = website;
+    } else if (organizations().length) made.pick = '';
+    made.typeGuessed = !!made.roleType && draftStore.guessRoleType(made.title) === made.roleType;
+    Object.assign(p, {
+      mode: 'import', draft: made, said: 'Filled in from ' + (made.host || 'your link') + '.', errors: {}, problem: '', attempt: null,
+      linkOpen: false, linkAsk: false, importing: false, error: '', shown: {}, orgOpen: false, kindOpen: false, roleShown: false,
+      orgBase,
+    });
+    p.base = draftStore.answersOf(made);
+    events.postStarted('import');
+    toStep('organization', p.step === 'organization' ? 'replace' : 'push');
   }
 
-  async function importLink() {
+  /* A link that is not read leaves every answer as it was, and says why beside the box. */
+  async function readLink() {
+    const p = S.post;
+    const token = botCheck.take();
+    p.importing = true;
+    p.linkAsk = false;
+    p.error = '';
+    redraw();
+    try {
+      const answer = await jobsApi.importJob(p.url, await token);
+      if (S.post !== p) return;
+      fromLink(draftStore.draftFromImport(answer, p.url));
+    } catch (error) {
+      if (S.post !== p) return;
+      p.importing = false;
+      p.error = error?.status === 429 ? SOON
+        : error?.code === 'turnstile_failed' ? NOT_CHECKED
+          : error?.status === 0 || error?.status >= 500 ? 'Couldn’t reach that page right now. Try again, or fill in the form below.'
+            : UNREADABLE;
+      redraw();
+      focus('js-url');
+    }
+  }
+
+  function importLink() {
     const p = S.post;
     if (p.importing) return;
     const typedLink = p.url.trim();
-    if (!typedLink) {
-      p.error = 'Paste a link first, or start with a blank role.';
-      page.render();
-      focus('js-url');
-      return;
-    }
     const link = /^[a-z][a-z0-9+.-]*:\/\//i.test(typedLink) ? typedLink : 'https://' + typedLink;
-    if (!looksLikeLink(link)) {
-      p.error = 'That is not a web address. Copy the link from the address bar of the role’s page.';
-      page.render();
+    p.error = !typedLink ? 'Paste a link first.'
+      : !draftStore.looksLikeLink(link) ? 'That isn’t a web address. Copy the link from the role’s page.' : '';
+    if (p.error) {
+      redraw();
       focus('js-url');
       return;
     }
     p.url = link;
-    p.error = '';
-    p.importing = true;
-    page.render();
-    try {
-      const answer = await jobsApi.importJob(link, botCheck.take());
-      if (S.post !== p) return;
-      const made = draftStore.draftFromImport(answer, link);
-      startPost('import', made, 'Filled in from ' + (made.host || 'your link') + '. Next takes you to what still needs you, then to Review.');
-    } catch (error) {
-      if (S.post !== p) return;
-      p.importing = false;
-      if (error?.status === 429) p.error = SOON;
-      else if (error?.code === 'turnstile_failed') p.error = NOT_CHECKED;
-      else if (error?.status === 0 || error?.status >= 500) {
-        p.error = 'Steeple could not read the page just now. Try again in a moment, or start with a blank role.';
-      } else {
-        startPost('blank', null, UNREADABLE);
-        return;
-      }
-      page.render();
+    // Answers the person gave are not replaced without a question.
+    if (p.base !== draftStore.answersOf(p.draft)) {
+      p.linkAsk = true;
+      redraw();
+      focus('js-fill-replace');
+      return;
     }
+    void readLink();
+  }
+
+  /* What stopped a publish or a save takes the keyboard, in the pinned bar where it is said. */
+  function sayProblem() {
+    document.getElementById('js-post-problem')?.focus({ preventScroll: true });
   }
 
   /* Show what is wrong beside each field, with the first in view. */
@@ -772,16 +1032,14 @@ export function install(page) {
     p.problem = (other || []).join(' ');
     const first = draftStore.FIELD_ORDER.find((key) => fields[key]);
     const owner = first ? draftStore.stepOf(first) : 'review';
-    if (p.step !== owner) toStep(owner, 'push'); else page.render();
+    if (p.step !== owner) toStep(owner, 'push'); else redraw();
     if (first) focus(first === 'confirm' ? 'js-confirm' : first === 'pay' ? 'js-pay-min' : first === 'employment' ? 'js-hours-fullTime' : 'js-f-' + first);
+    else if (p.problem) sayProblem();
   }
 
   function refused(error, verb) {
     const p = S.post;
     const problem = error?.problem ?? null;
-    // An answer that never arrived may still have published, so the same key
-    // asks again. A refusal made nothing, and the next attempt is a new one.
-    if (error?.status >= 400 && error?.status < 500) p.attempt = null;
     if (error?.status === 422 && problem?.errors) {
       const sorted = draftStore.fieldErrors(problem);
       showErrors(sorted.fields, sorted.other);
@@ -796,50 +1054,119 @@ export function install(page) {
     if (error?.code === 'affirmation_required' || error?.code === 'invalid_statement') {
       p.draft.confirmed = false;
       void loadAccount();
-      showErrors({ confirm: problem?.detail || 'Confirm the statement to go on.' });
+      showErrors({ confirm: problem?.detail || 'Confirm the statement of faith to continue.' });
       return;
     }
     p.problem = error?.status === 429 ? SOON
       : error?.code === 'turnstile_failed' ? NOT_CHECKED
-        : error?.code === 'not_found' ? 'This role could not be found. It may have been deleted.'
+        : error?.code === 'not_found' ? 'This role wasn’t found. It may have been deleted.'
           : error?.code === 'too_many_roles' && problem?.detail ? problem.detail
-            : error?.timedOut ? 'Steeple is taking longer than usual to answer. Try again in a moment.'
-              : error?.status === 0 ? 'Steeple could not be reached, so the role was not ' + verb + '. Try again in a moment.'
-                : 'The role could not be ' + verb + '. Try again in a moment.';
+            // The answer may have been lost after the role was written, so neither sentence says it was not.
+            : error?.timedOut ? SLOW
+              : error?.status === 0 ? UNREACHED
+                : verb === 'publish' ? 'Couldn’t publish the role. Try again.' : 'Couldn’t save your changes. Try again.';
     keep();
-    page.render();
+    redraw();
+    sayProblem();
   }
 
+  function published(made) {
+    const p = S.post;
+    p.sending = false;
+    draftStore.forget('new');
+    tookJob(made);
+    // A replay answered with the role as it is now: one closed since is not called published.
+    if (made.status && made.status !== 'open') {
+      S.post = null;
+      page.toPosted(made.id);
+      return;
+    }
+    p.made = made;
+    addJob(fromWire(made));
+    keepDetail(made);
+    void refreshJobs();
+    page.reloadBoard();
+    p.step = 'published';
+    page.commit('replace', { sheetTop: true, listTop: true }, { post: 'published', made });
+    window.scrollTo(0, 0);
+    document.getElementById('js-see-role')?.focus({ preventScroll: true });
+  }
+
+  /* The role an attempt made, when its answer never came: one the account did not have before it,
+     with the title of a role sent under its key, for that organization. Null when there is none. It
+     throws when the roles cannot be read. */
+  async function madeBy(attempt) {
+    const bodies = [attempt.sent].concat(attempt.tried ?? []).map((one) => JSON.parse(one));
+    const jobs = await jobsApi.myJobs();
+    return (jobs?.items ?? []).find((one) => attempt.known.indexOf(one.id) === -1 && bodies.some((sent) => one.title === sent.title
+      && one.employer?.name?.toLowerCase() === sent.organization.name.toLowerCase())) ?? null;
+  }
+
+  /* A role made from an earlier version of the draft, brought up to it, its organization's name included:
+     the API renames the employer or moves the role to the one named (jobs.md, "Changing the employer's name"). */
+  async function correct(role, d) {
+    const changed = draftStore.changes(d, draftStore.draftFromJob(role), { rename: true });
+    if (changed.organization && !sameName(role, d) && asksStatement(d)) changed.statementVersion = STATEMENT.version;
+    return Object.keys(changed).length ? jobsApi.editJob(role.id, changed) : role;
+  }
+
+  const answerLost = (error) => error?.status === 0 || error?.status >= 500;
+
+  const sameName = (role, d) => (role.employer?.name ?? '').toLowerCase() === draftStore.requestBody(d).organization.name.toLowerCase();
+
+  const newAttempt = (sent) => ({ key: window.crypto.randomUUID(), sent, known: account.jobs.map((one) => one.id), unsure: false });
+
+  /* `attempt` ties the Idempotency-Key to the role it was sent with. The same role asks again under
+     the same key, which cannot publish twice. When a changed role follows an attempt whose answer never
+     came, the person's roles are read first and the changes go to the role it made. When the read
+     does not find it, that attempt may still be on its way, so the changed role goes under the same
+     key: the API publishes whichever arrives first and answers the other with it, and a role made
+     from the earlier version is brought up to this one. After a refusal a changed role gets a new key. */
   async function publish() {
     const p = S.post;
     const d = p.draft;
     if (p.sending || stillNeeded(d).length) return;
-    const asks = asksStatement(d);
+    followOrganization(p);
+    const body = draftStore.requestBody(d);
+    const sent = JSON.stringify(body);
     p.sending = true;
     p.problem = '';
-    if (!p.attempt) p.attempt = window.crypto.randomUUID();
-    keep();
-    page.render();
+    redraw();
     try {
-      const made = await jobsApi.publishJob({
-        ...draftStore.requestBody(d), statementVersion: asks ? STATEMENT.version : null, turnstileToken: botCheck.take(),
-      }, p.attempt);
-      p.sending = false;
-      p.made = made;
-      p.first = asks;
-      draftStore.forget('new');
-      addJob(fromWire(made));
-      keepDetail(made);
-      tookJob(made);
-      void loadAccount();
-      page.reloadBoard();
-      p.step = 'published';
-      page.commit('replace', { sheetTop: true, listTop: true }, { post: 'published' });
-      window.scrollTo(0, 0);
-      document.getElementById('js-see-role')?.focus({ preventScroll: true });
+      let made = null;
+      if (p.attempt && p.attempt.sent !== sent) {
+        const earlier = p.attempt.unsure ? await madeBy(p.attempt) : null;
+        if (S.post !== p) return;
+        if (earlier) made = await correct(earlier, d);
+        else if (p.attempt.unsure) {
+          p.attempt.tried = (p.attempt.tried ?? []).concat(p.attempt.sent);
+          p.attempt.sent = sent;
+        } else p.attempt = null;
+      }
+      if (!made) {
+        if (!p.attempt) p.attempt = newAttempt(sent);
+        keep();
+        const send = async () => jobsApi.publishJob({
+          ...body, statementVersion: asksStatement(d) ? STATEMENT.version : null, turnstileToken: await botCheck.take(),
+        }, p.attempt.key);
+        made = await send();
+        if (p.attempt.tried?.length) made = await correct(made, d);
+      }
+      if (S.post === p) published(made);
     } catch (error) {
+      if (S.post !== p) return;
+      if (answerLost(error) && p.attempt) {
+        p.attempt.unsure = true;
+        keep();
+        // Before the page says anything, it looks for the role among the person's own.
+        const found = await madeBy(p.attempt).catch(() => undefined);
+        if (S.post !== p) return;
+        const current = found && p.attempt.sent === sent && sameName(found, d)
+          && (!p.attempt.tried?.length || !Object.keys(draftStore.changes(d, draftStore.draftFromJob(found))).length);
+        if (current) { published(found); return; }
+      }
       p.sending = false;
-      refused(error, 'published');
+      refused(error, 'publish');
     }
   }
 
@@ -850,24 +1177,32 @@ export function install(page) {
       showErrors(draftStore.allProblems(p.draft, ask(p.draft)));
       return;
     }
-    const role = roleById(p.editId);
+    const changed = draftStore.changes(p.draft, p.was);
+    const leave = (made, said) => {
+      draftStore.forget('edit', p.editId);
+      S.post = null;
+      page.toPosted(made.id, said);
+    };
+    if (!Object.keys(changed).length) { leave({ id: p.editId }); return; }
+    const listed = roleById(p.editId)?.status === 'open';
     p.sending = true;
     p.problem = '';
-    page.render();
+    redraw();
     try {
-      const body = draftStore.requestBody(p.draft);
-      if (role) body.organization.name = role.employer.name;
-      const made = await jobsApi.editJob(p.editId, body);
-      draftStore.forget('edit');
+      const made = await jobsApi.editJob(p.editId, changed);
       forgetDetail(made.slug);
       tookJob(made);
-      void loadAccount();
+      void refreshJobs();
       page.reloadBoard();
-      S.post = null;
-      page.toPosted(made.id, 'Your changes are saved.');
+      if (S.post !== p) {
+        draftStore.forget('edit', p.editId);
+        return;
+      }
+      leave(made, !listed && made.status === 'open' ? 'Your changes are saved. The role is back on the board.' : 'Your changes are saved.');
     } catch (error) {
       p.sending = false;
-      refused(error, 'saved');
+      if (S.post !== p) return;
+      refused(error, 'save');
     }
   }
 
@@ -878,13 +1213,14 @@ export function install(page) {
     if (Object.keys(wrong).length) {
       p.errors = wrong;
       keep();
-      page.render();
+      redraw();
       const first = draftStore.FIELD_ORDER.find((key) => wrong[key]);
       focus(first === 'confirm' ? 'js-confirm' : first === 'pay' ? 'js-pay-min' : first === 'employment' ? 'js-hours-fullTime' : 'js-f-' + first);
       return;
     }
     p.errors = {};
     p.said = '';
+    if (p.step === 'organization') p.draft.website = draftStore.webLink(p.draft.website);
     const at = FORM_STEPS.indexOf(p.step);
     const target = p.mode === 'import' ? firstOpenAfter(p.step) : FORM_STEPS[at + 1];
     toStep(target, 'push');
@@ -892,8 +1228,9 @@ export function install(page) {
 
   function prev() {
     const p = S.post;
+    if (isFirst(p)) return;
     const at = FORM_STEPS.indexOf(p.step);
-    const target = p.mode === 'edit' ? 'review' : at <= 0 ? 'start' : FORM_STEPS[at - 1];
+    const target = p.mode === 'edit' ? 'review' : FORM_STEPS[at - 1];
     p.errors = {};
     const t = p.trail;
     if (t.length >= 2 && t[t.length - 1] === p.step && t[t.length - 2] === target && page.depth() > 0) {
@@ -901,25 +1238,28 @@ export function install(page) {
       window.history.back();
       return;
     }
-    if (target === 'start') {
-      markEntry();
-      p.step = 'start';
-      keep();
-      page.commit('push', { sheetTop: true, listTop: true }, { post: 'start' });
-      window.scrollTo(0, 0);
-      return;
-    }
     toStep(target, 'push');
   }
 
-  /* The role being edited arrives with the account. Without one, or when it
-     is not this account's, the list of posted roles says so. */
+  /* The arrow keys choose the next or the previous radio of a group, as native radios do. */
+  function moveRadio(event) {
+    const el = event.target;
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    const group = by && el.getAttribute?.('role') === 'radio' ? el.closest('.js-step [role="radiogroup"]') : null;
+    if (!group) return false;
+    event.preventDefault();
+    const all = [...group.querySelectorAll('[role="radio"]')];
+    const to = all[(all.indexOf(el) + by + all.length) % all.length];
+    to.click();
+    document.getElementById(to.id)?.focus({ preventScroll: true });
+    return true;
+  }
+
+  /* Signed out with nothing of an edit held, the list of posted roles asks for the sign-in. */
   function settleEdit() {
     const p = S.post;
     if (S.screen !== 'post' || !p || p.mode !== 'edit') return;
-    if (signIn.state() === 'out') { page.toPosted(p.editId); return; }
-    if (p.draft || account.status !== 'ready') return;
-    if (resolveEdit()) page.render(); else page.toPosted(p.editId);
+    if (signIn.state() === 'out' && !p.draft) page.toPosted(p.editId);
   }
 
   return {
@@ -944,18 +1284,19 @@ export function install(page) {
       if (!key || !p.draft || el.tagName === 'BUTTON') return false;
       p.draft[key] = el.value;
       if (key === 'title') guessType(el.value);
+      if (key === 'employer' && !p.draft.pick) guessKind(el.value);
+      if (key === 'state') p.draft.stateGuessed = false;
       const shown = key === 'payMin' || key === 'payMax' ? 'pay' : key;
       if (p.errors[shown]) {
         delete p.errors[shown];
         const slot = document.getElementById('js-err-' + shown);
         if (slot) slot.hidden = true;
       }
-      if (el.tagName === 'SELECT' || key === 'employer') {
+      sayOver(key, el);
+      if (el.tagName === 'SELECT') {
         keep();
-        if (el.tagName === 'SELECT') page.render();
-        else document.querySelectorAll('.js-statement__why').forEach((why) => {
-          why.textContent = (el.value.trim() || 'Your organization') + ' confirms this once, before its first role is published.';
-        });
+        // Redrawing the state's box would end the browser's search by typing after its first letter.
+        if (key !== 'state') redraw();
       } else {
         keepSoon();
       }
@@ -964,6 +1305,7 @@ export function install(page) {
     keydown(event) {
       if (S.screen !== 'post') return false;
       if (comboUi.keydown(event)) return true;
+      if (moveRadio(event)) return true;
       if (event.key !== 'Enter') return false;
       const el = event.target;
       if (el.id === 'js-url') { void importLink(); event.preventDefault(); return true; }
@@ -976,15 +1318,34 @@ export function install(page) {
       return false;
     },
     actions: {
-      'post-import': () => { void importLink(); },
-      'post-blank': () => { startPost('blank'); },
+      'post-link-open': () => {
+        S.post.linkOpen = true;
+        redraw();
+        document.getElementById('js-url')?.focus({ preventScroll: true });
+      },
+      'post-link-cancel': () => {
+        Object.assign(S.post, { linkOpen: false, linkAsk: false, error: '' });
+        redraw();
+        document.getElementById('js-fill-open')?.focus({ preventScroll: true });
+      },
+      'post-import': importLink,
+      'post-link-replace': () => { void readLink(); },
+      'post-link-keep': () => {
+        S.post.linkAsk = false;
+        redraw();
+        document.getElementById('js-import')?.focus({ preventScroll: true });
+      },
+      'post-kind-change': () => {
+        S.post.kindOpen = true;
+        redraw();
+        document.getElementById('js-f-roleType')?.focus({ preventScroll: true });
+      },
       'post-next': next,
       'post-prev': prev,
       'post-goto': (el) => {
         const target = el.getAttribute('data-step');
         const field = el.getAttribute('data-field');
         const p = S.post;
-        if (field === 'about' || field === 'website') p.orgMore = true;
         // A "Still needed" item opens its field with the same sentence beside it.
         const wrong = field ? draftStore.allProblems(p.draft, ask(p.draft))[field] : null;
         if (wrong) p.errors = { [field]: wrong };
@@ -997,22 +1358,19 @@ export function install(page) {
         const name = el.getAttribute('data-org');
         const org = name ? organizations().find((one) => one.name === name) : null;
         draftStore.useOrganization(p.draft, org, org ? newestRoleOf(org.name) : null);
+        p.orgBase = org ? draftStore.orgOf(p.draft) : null;
+        p.draft.kindGuessed = false;
         p.shown = {};
         p.orgOpen = false;
         p.errors = {};
         keep();
-        page.render();
+        redraw();
         document.getElementById(el.id)?.focus({ preventScroll: true });
       },
       'combo-pick': (el) => { comboUi.pick(el); },
-      'post-org-more': () => {
-        S.post.orgMore = true;
-        page.render();
-        document.getElementById('js-f-website')?.focus({ preventScroll: true });
-      },
       'post-org-details': () => {
         S.post.orgOpen = true;
-        page.render();
+        redraw();
         document.getElementById('js-f-kind')?.focus({ preventScroll: true });
       },
       'post-hours': (el) => {
@@ -1020,8 +1378,17 @@ export function install(page) {
         p.draft.employment = el.getAttribute('data-value');
         if (!p.draft.payMin.trim() && !p.draft.payMax.trim()) p.draft.payPeriod = draftStore.usualPeriod(p.draft.employment);
         delete p.errors.employment;
+        if (!draftStore.asksHours(p.draft)) delete p.errors.hours;
         keep();
-        page.render();
+        redraw();
+      },
+      'post-closes': (el) => {
+        const p = S.post;
+        p.draft.closesOnDate = el.getAttribute('data-dated') === 'true';
+        delete p.errors.closes;
+        keep();
+        redraw();
+        if (p.draft.closesOnDate) document.getElementById('js-f-closes')?.focus({ preventScroll: true });
       },
       'post-remote': () => {
         const p = S.post;
@@ -1029,41 +1396,32 @@ export function install(page) {
         delete p.errors.city;
         delete p.errors.state;
         keep();
-        page.render();
+        redraw();
       },
-      'post-housing': () => { S.post.draft.housing = !S.post.draft.housing; keep(); page.render(); },
-      'post-sof': () => { S.post.draft.sof = !S.post.draft.sof; keep(); page.render(); },
+      'post-housing': () => { S.post.draft.housing = !S.post.draft.housing; keep(); redraw(); },
+      'post-sof': () => {
+        const p = S.post;
+        p.draft.sof = !p.draft.sof;
+        keep();
+        redraw();
+      },
       'confirm-toggle': () => {
         const p = S.post;
         p.draft.confirmed = !p.draft.confirmed;
         delete p.errors.confirm;
         keep();
-        page.render();
+        redraw();
       },
       'post-publish': () => { if (S.post.mode === 'edit') void saveEdit(); else void publish(); },
+      'post-published-posted': () => { page.toPosted(S.post.made.id); },
       'post-copy-link': () => {
         page.copy(router.roleAddress(S.post.made.slug));
         S.post.linkCopied = true;
-        page.render();
-      },
-      'post-restart': () => {
-        S.post.discard = true;
-        page.render();
-        const keepIt = document.getElementById('js-restart-no');
-        keepIt?.focus({ preventScroll: true });
-        keepIt?.scrollIntoView({ block: 'center' });
-      },
-      'post-restart-no': () => { S.post.discard = false; page.render(); document.getElementById('js-restart')?.focus({ preventScroll: true }); },
-      'post-restart-yes': () => {
-        draftStore.forget('new');
-        S.post = fresh();
-        page.commit('replace', { sheetTop: true, listTop: true }, { post: 'start' });
-        window.scrollTo(0, 0);
-        document.getElementById('js-url')?.focus({ preventScroll: true });
+        redraw();
       },
       'post-edit-discard': () => {
         const id = S.post.editId;
-        draftStore.forget('edit');
+        draftStore.forget('edit', id);
         S.post = null;
         page.toPosted(id);
       },

@@ -228,6 +228,82 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
     }
 
     [Fact]
+    public async Task Http_ALostPublishThenACorrectedName_EndsWithOneRoleUnderTheCorrectedName()
+    {
+        await using var host = await SocketHost.Start(database.ConnectionString);
+        var owner = await NewAccountAsync();
+        var token = host.Token(userId: owner);
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        using var created = await host.Send(HttpMethod.Post, "/api/v1/jobs", token, Role($"Grcae Chapel {suffix}"), Guid.NewGuid());
+        using var role = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var id = role.RootElement.GetProperty("id").GetGuid();
+        var slug = role.RootElement.GetProperty("slug").GetString();
+
+        using var corrected = await host.Send(HttpMethod.Patch, $"/api/v1/jobs/{id}", token, new
+        {
+            organization = new { name = $"Grace Chapel {suffix}", kind = "church", tradition = "PCA" },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, corrected.StatusCode);
+        using var after = JsonDocument.Parse(await corrected.Content.ReadAsStringAsync());
+        Assert.Equal($"Grace Chapel {suffix}", after.RootElement.GetProperty("employer").GetProperty("name").GetString());
+        Assert.Equal(slug, after.RootElement.GetProperty("slug").GetString());
+        using var mine = await host.Send(HttpMethod.Get, "/api/v1/me/jobs", token);
+        using var listed = JsonDocument.Parse(await mine.Content.ReadAsStringAsync());
+        var item = Assert.Single(listed.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(("open", $"Grace Chapel {suffix}"),
+            (item.GetProperty("status").GetString(), item.GetProperty("employer").GetProperty("name").GetString()));
+        var organization = Assert.Single(listed.RootElement.GetProperty("organizations").EnumerateArray());
+        Assert.Equal($"Grace Chapel {suffix}", organization.GetProperty("name").GetString());
+        Assert.True(organization.GetProperty("statementConfirmed").GetBoolean());
+        using var page = await host.Send(HttpMethod.Get, $"/api/v1/jobs/{slug}");
+        Assert.Contains($"\"name\":\"Grace Chapel {suffix}\"", await page.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Edit_ToANameTheOwnerAlreadyPostsUnder_MovesTheRole_AndRemovesTheEmptiedOrganization_OnlyForThatOwner()
+    {
+        var owner = await NewAccountAsync();
+        var stranger = await NewAccountAsync();
+        var grace = UniqueName("Grace Chapel");
+        var misspelt = UniqueName("Grcae Chapel");
+        await PublishAsync(owner, Role(grace));
+        await PublishAsync(stranger, Role(misspelt));
+        var lost = (await PublishAsync(owner, Role(misspelt) with { Title = "Organist" })).Value!.Resource;
+
+        var moved = await WithServiceAsync(service => service.EditAsync(owner, lost.Id, Json($$"""
+            { "organization": { "name": "{{grace.ToUpperInvariant()}}", "kind": "church" } }
+            """)));
+
+        Assert.Null(moved.Error);
+        await using var db = CreateContext();
+        var owned = await db.JobOrganizations.Where(o => o.OwnerUserId == owner).ToListAsync();
+        var kept = Assert.Single(owned);
+        Assert.Equal(grace.ToUpperInvariant(), kept.Name);
+        Assert.Equal(2, await db.Jobs.CountAsync(job => job.OrganizationId == kept.Id));
+        var theirs = await db.JobOrganizations.SingleAsync(o => o.OwnerUserId == stranger);
+        Assert.Equal(misspelt, theirs.Name);
+        Assert.Equal(1, await db.Jobs.CountAsync(job => job.OrganizationId == theirs.Id));
+    }
+
+    [Fact]
+    public async Task HoursAWeek_AreStoredForAPartTimeRole_ReadBack_AndHeldToOneToEightyByTheSchema()
+    {
+        var owner = await NewAccountAsync();
+        var role = (await PublishAsync(owner, Role(UniqueName("Hours Chapel")) with { Employment = "partTime", HoursPerWeek = 20 }))
+            .Value!.Resource;
+
+        Assert.Equal(20, role.HoursPerWeek);
+        Assert.Equal((short?)20, (await ListedAsync(role.Slug))!.HoursPerWeek);
+        var fullTime = await WithServiceAsync(service => service.EditAsync(owner, role.Id, Json("""{ "employment": "fullTime" }""")));
+        Assert.Null(fullTime.Value!.HoursPerWeek);
+        await using var db = CreateContext();
+        var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE jobs SET "HoursPerWeek" = 81 WHERE "Id" = {role.Id}"""));
+        Assert.Equal("CK_jobs_HoursPerWeek", refused.ConstraintName);
+    }
+
+    [Fact]
     public async Task Http_PostingNeedsAnAccountThatHasAcceptedTheCurrentAgreements()
     {
         await using var host = await SocketHost.Start(database.ConnectionString);
@@ -333,6 +409,36 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
     }
 
     [Fact]
+    public async Task Http_ARoleThatAsksForAgreement_PrintsSteeplesStatementOnItsPage_AndNoAnswerCarriesIt()
+    {
+        await using var host = await SocketHost.Start(database.ConnectionString);
+        var owner = host.Token(userId: await NewAccountAsync());
+
+        var name = UniqueName("Agreeing Chapel");
+        using var created = await host.Send(HttpMethod.Post, "/api/v1/jobs", owner, Role(name) with { StatementOfFaith = true });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var slug = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("slug").GetString();
+
+        using (var page = await host.Send(HttpMethod.Get, $"/role/{slug}"))
+        {
+            Assert.Contains(
+                $"<blockquote class=\"js-quote\">{JobStatement.Text}</blockquote><p class=\"js-statement__who\">Steeple’s statement of faith. "
+                + $"Every organization on Steeple agrees with it, and {name} asks applicants to agree too.</p></details>",
+                await page.Content.ReadAsStringAsync());
+        }
+
+        foreach (var path in new[] { "/api/v1/jobs", $"/api/v1/jobs/{slug}" })
+        {
+            using var read = await host.Send(HttpMethod.Get, path);
+            var body = await read.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("Father, Son", body);
+        }
+
+        using var mine = await host.Send(HttpMethod.Get, "/api/v1/me/jobs", owner);
+        Assert.DoesNotContain("Father, Son", await mine.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Http_RefusalsAreProblemDetailsWithACode_AndFieldErrorsByName()
     {
         await using var host = await SocketHost.Start(database.ConnectionString);
@@ -392,6 +498,7 @@ public sealed class JobPostingIntegrationTests(PostgresDatabaseFixture database)
             RoleType: "youth",
             Employment: "fullTime",
             HoursNote: "Sundays and Wednesday evenings.",
+            HoursPerWeek: null,
             IsRemote: false,
             // A seed town, so no test leaves a town behind or needs the geocoder.
             Place: new JobPlaceRequest("Arlington", "VA"),

@@ -23,6 +23,22 @@ public interface IJobApplicationRepository
     Task<(IReadOnlyList<JobApplication> Applications, int TotalCount)> GetForJobAsync(
         Guid jobId, int limit, CancellationToken ct = default);
 
+    Task<bool> IsSenderAsync(Guid applicationId, Guid applicantUserId, CancellationToken ct = default);
+
+    /// <summary>
+    /// The application <paramref name="applicantUserId"/> sent, tracked with its role, organization and
+    /// place, and locked until the transaction ends; null when there is none, or none left once the lock is held.
+    /// </summary>
+    Task<JobApplication?> LockSentAsync(Guid applicationId, Guid applicantUserId, CancellationToken ct = default);
+
+    /// <summary>
+    /// The application to role <paramref name="jobId"/>, when <paramref name="ownerUserId"/> owns that role,
+    /// tracked and locked until the transaction ends; otherwise null.
+    /// </summary>
+    Task<JobApplication?> LockReceivedAsync(Guid applicationId, Guid jobId, Guid ownerUserId, CancellationToken ct = default);
+
+    Task SaveChangesAsync(CancellationToken ct = default);
+
     /// <summary>The application, when <paramref name="userId"/> sent it or owns the role it is for; otherwise null.</summary>
     Task<JobApplication?> FindForPartyAsync(Guid applicationId, Guid userId, CancellationToken ct = default);
 

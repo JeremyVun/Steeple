@@ -3,11 +3,11 @@ using Microsoft.Extensions.Options;
 
 namespace Steeple.Api.Services.Notifications;
 /// <summary>
-/// Default <see cref="INotificationDispatcher"/>: atomically writes inbox rows (inbox = truth)
-/// and durable email/push work. Providers are called only by <see cref="NotificationOutboxWorker"/>
-/// in a worker-owned scope (SYSTEM_DESIGN §8).
+/// Default <see cref="INotificationDispatcher"/> and <see cref="IEmailOutbox"/>: atomically writes
+/// inbox rows (inbox = truth) and durable email/push work. Providers are called only by
+/// <see cref="NotificationOutboxWorker"/> in a worker-owned scope (SYSTEM_DESIGN §8).
 /// </summary>
-public sealed class NotificationDispatcher : INotificationDispatcher
+public sealed class NotificationDispatcher : INotificationDispatcher, IEmailOutbox
 {
     private static readonly JsonSerializerOptions PayloadJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -53,6 +53,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         {
             Id = Guid.NewGuid(),
             UserId = r.UserId,
+            NamedUserId = r.NamedUserId,
             Type = type,
             PayloadJson = payloadJson,
             CreatedAtUtc = now,
@@ -101,7 +102,22 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         // One SaveChanges call is the transaction boundary: an inbox row can never commit without
         // all delivery work decided for it, and failed provider calls happen later in the worker.
         await _repository.AddRangeAsync(rows, deliveries, ct).ConfigureAwait(false);
-        await _transactions.AfterCommitAsync(() => TrackSafelyAsync(type, recipients.Count, email is not null)).ConfigureAwait(false);
+        await _transactions.AfterCommitAsync(
+            () => TrackSafelyAsync(type, recipients.Count, email is not null ? "inbox+email+push" : "inbox+push")).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task EnqueueAsync(
+        string toEmail, NotificationType kind, EmailContent email, string deepLink, Guid aboutId, CancellationToken ct = default)
+    {
+        var composed = WithCallToAction(email, kind, deepLink);
+        var delivery = NewDelivery(
+            NotificationOutboxChannel.Email,
+            kind,
+            new EmailOutboxPayload(toEmail, composed.Subject, composed.TextBody, composed.HtmlBody, AboutId: aboutId.ToString()),
+            _clock.GetUtcNow());
+        await _repository.AddRangeAsync([], [delivery], ct).ConfigureAwait(false);
+        await _transactions.AfterCommitAsync(() => TrackSafelyAsync(kind, 1, "email")).ConfigureAwait(false);
     }
 
     private static NotificationOutbox NewDelivery(
@@ -155,7 +171,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
 
     private sealed record DeepLinkPayload(string? DeepLink);
 
-    private async Task TrackSafelyAsync(NotificationType type, int recipientCount, bool emailed)
+    private async Task TrackSafelyAsync(NotificationType type, int recipientCount, string channel)
     {
         try
         {
@@ -167,7 +183,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
                     // Push is enqueued for every recipient (delivery is a no-op when no device is
                     // registered). This event means the transaction committed, not that a remote
                     // provider acknowledged delivery; terminal failures are logged separately.
-                    channel = emailed ? "inbox+email+push" : "inbox+push",
+                    channel,
                     recipientCount,
                 }).ConfigureAwait(false);
         }

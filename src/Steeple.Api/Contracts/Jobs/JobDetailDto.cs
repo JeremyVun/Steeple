@@ -13,6 +13,7 @@ public record JobDetailDto(
     string RoleType,
     string Employment,
     string? HoursNote,
+    int? HoursPerWeek,
     JobPlaceDto? Place,
     bool IsRemote,
     JobPayDto? Pay,

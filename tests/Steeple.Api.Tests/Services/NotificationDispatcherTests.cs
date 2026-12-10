@@ -38,6 +38,23 @@ public class NotificationDispatcherTests
     }
 
     [Fact]
+    public async Task NotifyAsync_StoresTheAccountARowNames_OnThatRowAlone_AndNotInItsPayload()
+    {
+        var (dispatcher, repository, _) = CreateDispatcher();
+        var (named, other) = (Guid.NewGuid(), Guid.NewGuid());
+
+        await dispatcher.NotifyAsync(
+            [new NotificationRecipient(Guid.NewGuid(), "owner@example.com", named), new NotificationRecipient(other, null)],
+            NotificationType.JobApplicationWithdrawn,
+            new { deepLink = "/posted/1/applications" },
+            new EmailContent("Subject", "Body"));
+
+        Assert.Equal([named, null], repository.Added.Select(row => row.NamedUserId));
+        Assert.DoesNotContain(named.ToString(), string.Concat(
+            repository.Added.Select(row => row.PayloadJson).Concat(repository.Deliveries.Select(row => row.PayloadJson))));
+    }
+
+    [Fact]
     public async Task NotifyAsync_AlwaysEnqueuesPushSoWorkerCanResolveCurrentDevices()
     {
         var (dispatcher, repository, _) = CreateDispatcher();
@@ -179,6 +196,29 @@ public class NotificationDispatcherTests
             StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task EnqueueAsync_WritesOneEmailAndNothingElse_WithItsLinkAndWhatItIsAbout()
+    {
+        var (dispatcher, repository, analytics) = CreateDispatcher("https://jobs.steeple.example/");
+        var about = Guid.NewGuid();
+
+        await dispatcher.EnqueueAsync(
+            "ruth@example.org", NotificationType.JobApplicationSent, new EmailContent("Subject", "Body"), "/role/organist-abc123", about);
+
+        Assert.Empty(repository.Added);
+        var row = Assert.Single(repository.Deliveries);
+        Assert.Equal((NotificationOutboxChannel.Email, NotificationType.JobApplicationSent), (row.Channel, row.Kind));
+        var sent = Deserialize<EmailOutboxPayload>(row);
+        Assert.Equal(("ruth@example.org", "Subject", null, about.ToString()), (sent.ToEmail, sent.Subject, sent.NotificationId, sent.AboutId));
+        Assert.Equal(
+            "Body\n\nSee what you sent on Steeple: https://jobs.steeple.example/?goto=%2Frole%2Forganist-abc123",
+            sent.TextBody);
+        var tracked = Assert.Single(analytics.Events);
+        Assert.Equal("notification_sent", tracked.EventType);
+        Assert.Equal(("jobApplicationSent", "email", 1),
+            (GetProp(tracked.Payload, "type"), GetProp(tracked.Payload, "channel"), GetProp(tracked.Payload, "recipientCount")));
+    }
+
     private static (
         NotificationDispatcher Dispatcher,
         FakeNotificationRepository Repository,
@@ -234,6 +274,12 @@ public class NotificationDispatcherTests
 
         public Task DeleteAboutAsync(
             NotificationType type, string payloadProperty, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task DeleteEmailsAboutAsync(NotificationType kind, IReadOnlyCollection<Guid> aboutIds, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task DeleteInvolvingAsync(NotificationType type, Guid userId, CancellationToken ct = default) =>
             Task.CompletedTask;
 
         public Task RecordFailureAsync(

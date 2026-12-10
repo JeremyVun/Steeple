@@ -60,7 +60,7 @@ Not in this build (each was considered and left out; do not add):
 | Review before a role is public | Owner ruling 4 |
 | Passing the statement tick to a pastor by email | Owner ruling 4 |
 | Seeker profiles, saved searches, email alerts, follows, a second upload | Frozen since 4 October |
-| Application status, withdrawal, messages between seeker and employer | The employer replies by email; a status nobody updates is worse than none |
+| Messages between seeker and employer | The employer replies by email. (Status and withdrawal were here until the owner ruled them in on 10 December 2026: §17.15) |
 | A "report this role" form | The operator email on every new role covers moderation at launch volume |
 | Wording that states pay law | Not confirmed for clergy roles (`comps/MARKET.md`); the pay question keeps only "Seekers look at pay first." |
 | The job board in the phone app | The phone web layout is the phone product for now |
@@ -408,18 +408,25 @@ Behaviour that must survive the port (each was measured or ruled on; the build's
 suite asserts every one):
 
 1. Roles fully above the fold on arrival with the dev seed: at least 10 at 1440×900, 9 at
-   390×844, 7 at 360×740.
+   390×844, 7 at 360×740. *§17.13 (phase 19e-S): the narrower list keeps 10 at 1440×900
+   with a row's padding 8 px above and 9 below (was 10 and 11).*
 2. A press on a mark, band, row, pill, count link or the List and Map switch leaves the
    map's centre, zoom and marks unchanged. The map moves only on first show, a place chosen
    in the Where box, "Map and N roles nearby", a layout change, and Back across those.
-3. Desktop: list at the left in every state. A role opens in a panel beside the list (432px
-   at 1440 wide, map 463px) with the role's pin and name on the map; the map does not zoom
+3. Desktop: list at the left in every state. A role opens in a panel beside the list (606px
+   at 1440 wide, map 289px, since phase 19b-S; 432px and 463px before) with the role's pin and name on the map; the map does not zoom
    and shifts only by the least that brings a hidden or covered pin into view.
    As built (phase 6): the pin is drawn the least distance from its town that leaves every
    other mark's count readable, and between 861 and 1179px wide the role lies across the
    lower part of the map (which keeps its full width above it) instead of beside it.
    Where the pin's full name would cover another mark's count or be cut off, it shows the
    town alone.
+   *Superseded by §17.13 (phase 19e-S): the list is `clamp(360px, 30vw, 460px)`, so at
+   1440 the list is 432px, the role 660px and the map 347px; at 1280 384, 606 and 289; at
+   1920 460, 660 and 799. A row's title and pay are sized to the column as a phone's are
+   to its 358px, so they share a line wherever they do on a 390px phone (360px at 1280).
+   A mark the map's edge cuts can still be pressed but is out of the Tab order, since its
+   focus ring would be cut too.*
 4. Browser Back from a role restores place, filters, list or map, and scroll position.
 5. Phone: the selected role survives the List and Map switch both ways.
 6. Every press visibly responds; header items hold their coordinates on every screen.
@@ -429,8 +436,11 @@ suite asserts every one):
    As built (phase 8): the button stays on screen while a select has the focus (the
    prototype hid it for every focused field), because a phone leaves the focus on a
    select after a choice and the way on was gone until something else was pressed.
+   Superseded by §17.12: it hides only while the keyboard is up, read from the visual
+   viewport, so a box left focused after Android's Back still shows it.
 8. No `mailto:`, `tel:` or `sms:` links anywhere. "Email it" and "Reply by email" show the
    address and text with copy buttons.
+   Lifted by §17.10 for one link: the applicant's address under "Roles you posted".
 9. An empty board (production on day one) reads as intended: the heading, "No roles
    posted yet", and "Post a role for free"; the map shows the region with no marks.
 
@@ -547,6 +557,10 @@ lead on the three points it left open, each the more private reading:
 - **Signing out or deleting the account clears both drafts** kept in `sessionStorage` (the
   role being written and the role being edited), and an account screen never draws a held
   draft for someone who is not signed in as its owner.
+  *Narrowed by the fix for audit defect 2 (9 December 2026): this is the person's own
+  "Sign out" in this tab, which asks first when a role is half written. A session that
+  ends any other way (a refresh refused, a sign-out in another tab) keeps the draft in
+  the tab, stamped with its account's id, and gives it back to that account alone.*
 - **Deleting an application deletes every trace of the applicant the employer was sent**:
   the employer's inbox notification for it and any unsent email row. This holds on account
   deletion and on the retention sweep. An email already delivered cannot be recalled; the
@@ -590,6 +604,8 @@ browsing, applying and "Roles you posted" screens are unchanged.
 
 ### 16.1 Flow
 
+*Changed by §17.5: signed out, one heading, "Post a role for free", and the sign-in panel.*
+
 - **Signed out**, `/post` shows only this:
   - the heading "Post a role";
   - the existing three lines (free, public as soon as published, the statement asked
@@ -622,6 +638,8 @@ browsing, applying and "Roles you posted" screens are unchanged.
 
 ### 16.2 Start
 
+*Removed by §17.5: the first step opens, with "Fill in from a link" at its top.*
+
 Start is unchanged: "Is the role already posted somewhere?", the link box, "Fill in from this
 link" and "Start with a blank role".
 - An import fills every step it can, then opens Organization.
@@ -630,6 +648,8 @@ link" and "Start with a blank role".
 - A blank role walks every step.
 
 ### 16.3 Organization
+
+*Changed by §17.5: the statement's label and sentences; the About note removed. Changed by §17.11: the label is "Steeple’s statement of faith" and the tick "Our organization agrees with this statement". Changed by §17.15: Website and About are always shown, after Tradition and before the statement; on desktop Kind and Tradition share a row; About is three rows.*
 
 The account's organizations come from `GET /me/jobs` `organizations`.
 
@@ -646,7 +666,7 @@ The account's organizations come from `GET /me/jobs` `organizations`.
   - "Kind of organization": a combobox, closed list (16.6)
   - "Tradition": a combobox, open list (16.6)
   - "Website (optional)"
-  - "About your organization (optional)": four rows, 1,500 characters
+  - "About your organization (optional)": four rows (three since §17.15), 1,500 characters
 - **Steeple's statement** shows on this step when the chosen organization is new or has
   `statementConfirmed: false`. It is the statement text and its unticked confirm box, as
   built (`STATEMENT` in `data/questions.js`). Next waits for the tick. It moves here from
@@ -658,6 +678,8 @@ uses it, exactly as today. The steps only make the organization the first thing 
 
 ### 16.4 The role
 
+*Changed by §17.5: no employment chosen at first, "Listed under {kind}." with "Change", no hours note. Changed by §17.10: the step ends with the statement-of-faith tick and its link, after "The role is remote". Changed by §17.11: the tick is "Applicants must agree with Steeple’s statement of faith" and the link is gone; under the tick, while it is on, the control that opens Steeple's statement in place.*
+
 - "Role title"
 - "Kind of role": a combobox, closed list (`ROLE_LABELS`)
 - "Hours": one button per entry in `HOURS_LABELS`, in that order, one choice.
@@ -666,9 +688,13 @@ uses it, exactly as today. The steps only make the organization the first thing 
   week". Shown only when the hours are not Full-time.
 - "Town" and "State" on one row, and the checkbox "The role is remote" (as built).
   - A blank role starts with the town and state of the chosen organization's most
-    recent role, when it has one.
+    recent role, when it has one. Since §17.12 a role without one starts with the
+    state of the account's last role that had a place, or else the board's place when
+    that is one state; a state the person chose is never replaced.
 
 ### 16.5 Pay and dates
+
+*Changed by §17.5: the statement-of-faith tick's wording and its optional link; the notes removed. Changed by §17.10: the tick and its link moved to the end of The role (16.4); each pay box keeps a fixed "$" before the figure, with the placeholders "From" and "To". Changed by §17.11: the line under pay is "Applicants look at pay first." Changed by §17.14: the closing date is a choice of two pills, below.*
 
 - **"Pay (optional)"**, with the line "Seekers look at pay first.":
   - "From $", "To $" and the period select on one row. On a phone the period goes under
@@ -683,6 +709,13 @@ uses it, exactly as today. The steps only make the organization the first thing 
   - Blank sends `closingDate: null, noClosingDate: true`. The date rules in §6 hold.
   - The form never produces "closing date not stated". That state stays legal on the
     wire for roles that already have it.
+  - *Superseded by §17.14 (phase 19f): the group "Applications close" holds two pills,
+    "Open until filled" (chosen at first, and on an edit of a role with no date) and "On a
+    date"; the date box, named "Closing date" and with no label of its own, is drawn only
+    under "On a date" and takes the focus when it is pressed. "Open until filled" sends
+    `noClosingDate: true` and keeps a typed date in the draft, hidden and unsent; "On a
+    date" with the box empty is refused at Next with "Choose a date." beside it. An import
+    with a date arrives on "On a date". One Tab stop; the arrow keys choose.*
 - **"Applicants must agree with {organization}'s statement of faith"**: a checkbox.
   - Ticked for a new role.
   - An import that read `false` leaves it unticked. One that read nothing leaves it
@@ -692,16 +725,21 @@ uses it, exactly as today. The steps only make the organization the first thing 
 
 ### 16.6 The combobox (`ui/combo.js`, one component for the three lists)
 
+*Changed by §17.5: "Use" only when nothing matches; on a phone the open list keeps its label on screen.*
+
 - **Markup.** An input with `role="combobox"`, `aria-autocomplete="list"`,
   `aria-expanded` and `aria-controls`. Its listbox is drawn in the page flow directly under
   the input, never floating, so a phone keyboard cannot cover it. At most six rows are
   visible and the rest scroll.
 - **Behaviour.**
-  - Focus opens the whole list.
+  - Focus opens the whole list. Since §17.12 a press opens it when the press ends,
+    so nothing moves under the finger, and the caret is set in the box; the list
+    scrolls only itself and is not a Tab stop.
   - Typing keeps the entries with a word that starts with what was typed, ignoring case
     and accents.
   - Up and Down move the highlight, Enter chooses, Escape closes. A press or tap
-    chooses.
+    chooses. Since §17.13 Escape also puts back the answer the box had when the typing
+    began; half-typed text is never kept as the answer.
   - Rows are at least 44px tall on a phone.
 - **Closed lists** (kind of organization, kind of role) hold tokens.
   - Text that is not one of the entries stays in the box.
@@ -722,6 +760,8 @@ uses it, exactly as today. The steps only make the organization the first thing 
 
 ### 16.7 Description and Review
 
+*Changed by §17.5: no formatting sentences; Edit links at each block's top right; the published screen cut down. Changed by §17.11: the statement fact carries the control that opens the statement; text fades under the pinned Publish bar; Published prints no address. Changed by §17.13: every Edit link on its own line at its block's top right, one rule between blocks, Tradition printed once; Published ends with "See the role" and "Roles you posted".*
+
 - **Description**: one box, "Describe the role", with the line "Start a line with a dash
   (-) for a bullet point."
   - Required, 10,000 characters.
@@ -741,8 +781,8 @@ uses it, exactly as today. The steps only make the organization the first thing 
 | Step | Wire fields |
 |---|---|
 | Organization | `organization.*`, `affirmStatementVersion` |
-| The role | `title`, `roleType`, `employment`, `hoursNote`, `place.*`, `isRemote` |
-| Pay and dates | `pay.*`, `housing`, `closingDate`, `noClosingDate`, `statementOfFaith` |
+| The role | `title`, `roleType`, `employment`, `hoursNote`, `place.*`, `isRemote`, `statementOfFaith` (`statementOfFaithUrl` until §17.11 removed it) |
+| Pay and dates | `pay.*`, `housing`, `closingDate`, `noClosingDate` |
 | Description | `summary` |
 
 ### 16.9 Removed
@@ -789,6 +829,10 @@ of their steps. Analytics:
 
 At 390×844, with the keyboard closed:
 - The role, and Pay and dates, each fit on one screen, Next included.
+  - Since §17.10 The role may run a little past the pinned Next, and nothing ends behind it
+    once scrolled to the end. Measured 10 December 2026, blank role for a confirmed
+    organization: The role's last field ends at 763px (719px answered, the kind line in
+    place of the list) and Pay and dates at 460px, with the Next bar from 779px.
 - Description is its box.
 - Organization scrolls only when it carries the statement.
 
@@ -802,15 +846,16 @@ an import from a link, and editing pay.
 - **History.** The state key is `{ post: step }`, not `{ step }`. Before a step pushes a
   new entry, the current entry is stamped with its own step (`markEntry`). This makes
   Back to an address that was opened directly show the step it was on.
-- **Draft keys.** `steeple-jobs-draft-2` and `steeple-jobs-edit-2`. A draft from the old
-  one-page form is not read.
+- **Draft keys.** `steeple-jobs-draft-2` and `steeple-jobs-edit-2:{jobId}`, one edit per
+  role. A draft from the old one-page form is not read.
 - **Import, organization.** An import whose organization is not one of the account's
   preselects "Another organization", with the name filled in.
 - **Known organization.** A known organization folds to one line: kind · tradition ·
   website, with "Edit its details". It opens when asked, or when one of its fields has an
   error.
 - **Closing date.** A native date input, with `min` set to today and `max` to today plus
-  366 days.
+  366 days. Superseded by §17.12: today is New York's, as the API judges a closing date,
+  and the latest is the UTC day plus 366, as the API counts it.
 - **Review.** Publish is disabled while "Still needed" has items.
 - **Request body.** Housing left unticked sends `null`. The hours note is dropped for a
   full-time role.
@@ -854,7 +899,8 @@ an import from a link, and editing pay.
   "For {org}" with "Change", which opens Organization.
 - **Import routing.** An import always stops at Pay and dates, because a page never says
   whether applicants must agree with a statement of faith. Next then skips any later
-  step that is complete.
+  step that is complete. Since §17.10 it stops at The role, where the tick now is, until
+  The role has been shown for that import.
   - The opening line reads "Filled in from {host}. Next takes you to what still needs
     you, then to Review."
   - A link without a scheme gets `https://` added.
@@ -894,3 +940,878 @@ an import from a link, and editing pay.
 - the town is left out of the byline when the organization's name already holds it;
 - Back after publishing opens Start;
 - Kind of role stays required, because browse filters on it.
+
+## 17. Whole-app polish (owner brief, 9 December 2026)
+
+Jeremy's words are in `../../JOB_BOARD_DESIGN.md`, "Whole-app review and polish". The bar:
+both stories (a seeker applies; an employer posts and reads an application) work end to
+end on a phone and on a desktop with nothing on screen that is not needed. Helper text is a
+defect in the thing it explains: fix the thing and remove the text. Fewer presses, fewer
+inputs, progressive disclosure, Nielsen's ten heuristics. No bugs, no lost data.
+
+How it is judged: `tools/walk.mjs` photographs both stories at 1440×900 and 390×844;
+`tools/council.py` gives those frames to two blind first-time visitors (Opus and Sol) who
+score Clarity, Effort, Words, Look, Trust and Overall. Target: every Overall at least 9.
+Rounds and scores are in §17.9. Copy is drafted by Gemini 4 Neon and lives in
+`copy-deck.md` beside this file until it is built; the `user-facing-copy` skill's rules
+bind it.
+
+Where this section disagrees with §2, §9 or §16, this section is newer.
+
+### 17.1 Header and account
+
+Found: a signed-out visitor sees "Roles you applied for" and "Roles you posted" ("Applied"
+and "Posted" on a phone), which mean nothing to them. "Sign out" and "Delete account" are at
+the foot of those two lists, so a person with neither list has to open an empty list to
+sign out.
+
+- Signed out: the wordmark, a "Sign in" text link, and the "Post a role" pill. Nothing else.
+  *§17.12 (phase 19d) [U18]: on a screen that is itself the sign-in panel (applying,
+  posting, the two lists), "Sign in" keeps its room but is not drawn. Before all of them
+  in the Tab order is "Skip to content", which puts the keyboard on the Where box; then the
+  wordmark, "Sign in" or the account button, "Post a role", then the page [U3].*
+- Signed in: the wordmark, the "Post a role" pill, and one account button (a circle with
+  the person's initial; its name for assistive technology is "Account, {name}"). It opens
+  a menu: the person's name and email address as plain text, "Roles you applied for" (only
+  when they have applied to at least one), "Roles you posted" (only when they have posted
+  at least one), "Sign out", "Delete account". Escape and a press outside close it; focus
+  returns to the button.
+- The header's items sit at the same coordinates on every screen for a given sign-in state
+  (ruling 6 still holds within each state).
+- "Sign in" from the header shows the sign-in panel without leaving the screen the person
+  is on (no new address). After sign-in they are where they were. *§17.12 [U6]: with the
+  keyboard on that screen's heading or first field; on the way to applying, in the note.*
+  *§17.13: a heading or line the page focuses for a screen reader (the board's count after
+  a place is chosen, "Application sent", a list's title) draws no ring; a control keeps
+  its ring.*
+- The foot of "Roles you applied for" and "Roles you posted" loses "Signed in as", "Sign
+  out" and "Delete account". The delete-account dialog itself is unchanged.
+- `/applied` and `/posted` visited signed out still ask for sign-in, as now.
+
+### 17.2 Sign-in
+
+Found: after Google or Apple, a new person meets a second screen, "Agree and continue".
+
+- The panel is the provider buttons and one line under them: "By continuing you agree to
+  Steeple's Terms and Privacy policy", with the two links. Signing in while that line is on
+  screen accepts the current documents: the page posts the acceptance itself as soon as the
+  session exists (`agreements.accept`), and the person goes straight on. If recording it
+  fails, the existing "Agree and continue" screen is the fallback, and it also remains for
+  a returning person whose restored session owes a newer version.
+- Removed: "Steeple takes your name and email address from Google or Apple. There is
+  nothing more to set up."
+- The words above the panel shrink to one heading per place: "Sign in to apply", "Sign in
+  to post a role", "Sign in". No sentence under it.
+
+### 17.3 The role page
+
+- The apply button says "Apply". The sentence under it ("You sign in, write a short
+  note…") is removed.
+- "Send to someone" and its menu (Copy link, Print, Email it, the paste-this draft) become
+  one button. Where the browser has `navigator.share` and the layout is the phone's, it
+  says "Share" and opens the system sheet with the role's title and address. Elsewhere it
+  says "Copy link", and reads "Link copied" for two seconds after a press.
+- The statement-of-faith fact is one line, "Applicants must agree", under the
+  label "Statement of faith", followed by a link, "Read it", when the employer gave one
+  (§17.5). Its three-line explanation is removed, here, on Review and in the
+  server-rendered page (`RoleDocumentRenderer`). All eight baseline reviews named the
+  unreadable statement as their first or second problem. *Superseded by §17.11 (phase
+  19c): no "Read it" and no employer's link; "Read Steeple’s statement" opens Steeple's
+  statement in place under the row.* *Superseded by §17.13 (phase 19e): the control reads
+  "Read the statement" and "Hide the statement", and the opened statement ends with
+  "Every organization on Steeple agrees with this statement." in the small face.*
+  *Superseded by §17.14 (phase 19f): that line is "Steeple’s statement of faith. Every
+  organization on Steeple agrees with it, and {Organization} asks applicants to agree
+  too.", here, on the server-rendered page, on Review, on The role and on the apply form.*
+- Apply stays reachable. On a phone the Apply bar is pinned to the foot of the role from
+  the moment it opens, and the button in the text is not drawn there, so there is one
+  Apply, always in the same place. On desktop the role's head (Close, title, employer
+  line, Apply and the share button) stays at the top of the panel while the text scrolls
+  under it. *§17.11: so does the head of a role applied for, with "You applied on {date}"
+  where Apply was.* *§17.13: text passing under the pinned head fades over a row's height
+  (`--fade`, 44px; was 18px), so no line shows sliced.* *Superseded by §17.14: the fade
+  under the head is 18 px again (`--fade-under-head`); Filters' foot on a phone keeps 44 px
+  (`--fade-over-foot`).*
+- A role the person has applied for says "Applied" at the start of its row's second line,
+  in sage, and keeps its pay where it was; the row is the height of its neighbours
+  (round 1, §17.10). The tint alone did not read as "applied". *Superseded by §17.11:
+  "Applied" sits at the right of the second line, under the pay, and the employer line
+  wraps.*
+- The place box does not offer a town beside an area of the same name ("Richmond area" and
+  "Richmond, VA"): when an area's name begins with a town's name and holds every role the
+  town would show, only the area is offered. Choosing a place takes the focus out of the
+  box. *§17.12 [U9, P3]: the open box is a combobox with its highlighted option; each
+  offer's count is the count under the filters that are on, and an offer with none is
+  not made.*
+- Small things the reviewers saw: the employer line wraps only when it must; a long title
+  does not leave one syllable on a line (`text-wrap: pretty`); on a phone the open place
+  list covers the row of buttons under the box.
+- The description recognises a pasted list without being told how: a line that starts
+  with `-`, `–`, `—`, `•`, `·`, `*`, or a number and `.` or `)`, is a list item, and the
+  short-line-above-a-list heading rule of §16.12 holds for all of them. Client
+  (`role.js`) and server (`RoleDocumentRenderer`) stay in step, with tests on both.
+
+### 17.4 Applying
+
+Found: three inputs and four blocks of explanation; the send button is below the fold at
+1440×900; the button is disabled with a sentence beside it saying why.
+
+- The form is: the role's title and employer line, the note, the résumé, one line saying
+  whose name and which address go with it, and Send. *§17.11: for a role that asks, after
+  the résumé, Steeple's statement and the tick "I agree with this statement".* *§17.13:
+  its label is "Statement of faith required by {Organization}", wrapping whole however
+  long the name; the line about every organization is not repeated here.* *Superseded by
+  §17.14: the label is "Statement of faith", and the role page's line, naming the
+  organization and wrapping whole, sits between the quotation and the tick.*
+  - Note: one short label and one short placeholder that says how much to write.
+  - Résumé: "Choose a file" with "PDF or Word" beside it. Once chosen, the file's name in
+    the form's own text size, and "Remove". *§17.12 [U8, P6]: a file over 5 MB, or not a
+    PDF or Word file by its first bytes, is refused as it is chosen, beside the résumé, in
+    copy-deck §0 "Audit pass" words, and is not kept: "Choose a file" is back.*
+  - One sentence above Send that says exactly what the employer receives and names the
+    address: "{employer} sees your name, {email}, your note and résumé. Nothing else.",
+    with a "Use another email for this application" text button (round 1, §17.10) that
+    turns the address into the input the form has today (the reply address). The name is not editable. Every baseline seeker review
+    marked "Nothing else." as the line that earned the résumé, so it stays; the separate
+    reply-address question does not.
+  - Removed: "Applying as {name}.", the statement-of-faith notice and its paragraph, and
+    "Add a note and a résumé to send."
+- Send is always enabled. Pressed with something missing, it marks each missing thing
+  beside its field ("Write a note", "Add your résumé"), moves focus to the first, and
+  sends nothing. *§17.12 [C4]: when the answer is lost and the re-read fails too, the form
+  says "Couldn’t reach Steeple. Check your connection and try again." and keeps what was
+  typed; a second Send that the API answers "already applied" shows "Application sent".*
+- The note survives a reload and a phone's app switch: it is kept in `sessionStorage` per
+  role while it is being written, with the changed reply address (*§17.12 [C3]: and the
+  name, where the form asks for one*), and removed when the
+  application is sent (it is neither a token nor a profile; same rule as the posting
+  draft). A chosen file cannot be kept by a browser; after a reload the form asks for it
+  again and says nothing else.
+- "Application sent": the role block, one sentence ("{employer} has your note and résumé.
+  If they want to talk, they will email {address}."), and one button, "Back to roles",
+  which returns to the board as it was. The "Roles you applied for" item is in the account
+  menu from then on. *Superseded by §17.11 and copy-deck §0 "Round 2": two sentences (the
+  second names the account's address the confirmation went to), then the note and the
+  file's name in the "You applied on…" box, then "Back to all roles". A reload of the
+  screen shows it again, from `GET /me/job-applications`.* *Phase 19d (copy-deck §0
+  "Audit pass"): when the reply address is the account's own (trimmed, any case), the
+  second sentence is "Steeple sent a confirmation to the same address."; with no account
+  address it is left out. "Back to all roles", and the wordmark, return the list to the
+  place it was left in while the place and filters are unchanged.* *§17.13: the button is
+  "Browse roles", as is the back link above "Roles you applied for"; they go where they
+  went. Phase 19e-S: the form waits for the account's reads after a sign-in and, when it
+  arrives, is a new screen, so the keyboard goes to the note (on a slow connection it was
+  left nowhere).*
+- "Roles you applied for": the rows. The paragraph under them and "Browse roles" go; the
+  empty state keeps one sentence and "Browse roles". *§17.12 [U24, P11]: a role that has
+  closed is a row like the others, ending "No longer listed."; it opens to "This role is
+  no longer listed." with what was sent under it.*
+- An applied role shows what was sent: under "You applied on {day}", the note as it was
+  written and the résumé's file name. `GET /me/applications` returns `note` to its sender
+  for this (a change to `docs/contracts/jobs.md`, which said it was not returned). The box
+  sits where Apply would be, under the title and employer line, on both layouts.
+  *§17.11: on a phone still; on desktop the pinned head says "You applied on {date}"
+  beside "Copy link" and the box leads the text under it.*
+
+### 17.5 Posting
+
+Found: a Start screen every poster must pass; the same three paragraphs on the sign-in
+screen and again under Start; a sentence of explanation under most questions; "Start
+again" on every step; a line under the statement tick that the apply form contradicts.
+
+- Signed out, `/post` is the heading "Post a role for free" and the sign-in panel.
+  Removed: the three paragraphs, "Already posted? See the roles you posted", and
+  "Applications for your roles come to the account you sign in with."
+- **The Start step is removed.** Signing in (or pressing "Post a role" signed in) opens
+  the first step the person needs: Organization, or The role when §16.3's skip applies.
+  At the top of that first step is one text button, "Fill in from a link". It opens the
+  link box and its button in place; a link that reads fills the steps as §16.2 describes
+  and a link that cannot be read says so beside the box and leaves the step as it was. The
+  steps are numbered 1 to 5 as now. Since §17.10 the button is "Already posted this role?
+  Paste its link", above the step's heading (on a phone above "Step 1 of 5"), and the box
+  it opens is labelled "Link to this role’s page". Since §17.11 the button is "Posted
+  elsewhere? Fill in from its link"; the box keeps its label. Since §17.13 the button is
+  "Posted elsewhere? Fill in this form from a link" and the box "Link to where this role
+  is posted".
+- "Start again" is removed from every step and from Review. Using "Fill in from a link"
+  again replaces what was filled in, after the existing question when answers would be
+  lost.
+- Organization: name, kind, tradition (optional), then Steeple's two sentences under a
+  label that says whose they are and that every organization confirms them, then the tick.
+  The words "statement of faith" are never used for these two sentences: on this site
+  they mean the employer's own document and nothing else (three of four baseline employer
+  reviews could not tell the two apart). Removed: "{Organization} confirms this once,
+  before its first role is published." and "Employers confirm this themselves. Steeple
+  does not review or certify any employer's beliefs." (the terms carry that). "Add a
+  website and a few lines about {organization}" stays as the one progressive disclosure
+  on the step (superseded by §17.15: the two boxes are shown and the link is gone). Superseded by §17.11: the employer's own statement is gone and "statement of
+  faith" names Steeple's sentences; the label is "Steeple’s statement of faith" and the
+  tick "Our organization agrees with this statement". Since §17.12 Kind of organization is
+  filled in from the name as it is typed (`draft.js` `guessKind`), shown as the field's
+  value and replaced by what is typed when the box is opened; a kind the person chose is
+  never replaced. The website is checked at this step's Next: a bare address gets
+  `https://`, anything else is refused beside the box with "Enter a web address, for
+  example https://example.org."
+- The role: title, the five employment pills under the label "Employment" (it is the role
+  page's own word) with none chosen until the person chooses, town and state, "The role is
+  remote". Kind of role is asked only when the title does not settle it: when the title
+  fills it in, the step shows one quiet line under the title, "Listed under {kind}", with
+  a "Change" text button that opens the list; when it cannot, the list is shown as now. "Hours, in a few words (optional)" is no longer asked; a value
+  that an import or an existing role already carries is kept and sent back unchanged.
+  Since §17.10 the step ends with the statement-of-faith tick and its link, as the next
+  bullet describes them, the tick reading "Applicants must agree with {Organization}’s
+  statement of faith" (a name ending in "s" takes the apostrophe alone). Since §17.11 the
+  tick reads "Applicants must agree with Steeple’s statement of faith" and has no link;
+  while it is on, the control that opens the statement in place sits directly under it.
+  Since §17.12 the employment pills, and the organization radios above the step, are a
+  radio group with one Tab stop that the arrow keys move along. The state's box does not
+  redraw the step when it changes, so typing a state's name chooses it.
+- Pay and dates: pay with "Seekers look at pay first." (kept: it is the reason to answer
+  an optional question, and §2 kept it deliberately), "Housing is provided", "Applications
+  close (optional)", and the tick "Applicants must agree with our statement of faith",
+  on by default (owner ruling, 22 November; superseded by §17.15, unticked for a new role). Since §17.10 the tick and its link are on The
+  role, not here. While it is ticked, one optional input sits
+  under it: a link to that statement (`statementOfFaithUrl`, new; http or https, at most
+  500 characters; cleared when the tick is). A second role for the same organization
+  starts with the link the last one had. Removed: "Leave it blank if the role is open
+  until filled." and "Applicants say they agree when they apply. Untick this if the role
+  does not ask it." (the apply form never asked them to). Superseded by §17.11: the line
+  under pay is "Applicants look at pay first."; the link, its check and the second role's
+  carried link are removed. Since §17.12 the pay boxes are `inputmode="decimal"` and take
+  commas ("42,000"). Since §17.14 "Applications close" is a choice of "Open until filled"
+  and "On a date", the date box drawn only under the second (§16.5).
+- Description: the box. Removed: the two formatting sentences under it (§17.3 makes them
+  unnecessary).
+- Review: the role as seekers read it, with the Edit links. Removed: "Posting for {org}.
+  This is how seekers will read it.", "Add a few lines about {org}" and "Start again".
+  The statement-of-faith fact is the one line of §17.3. Since §17.10 Review always ends
+  with the organization (its name, then kind and tradition, then About and the website
+  when given) under "Edit the organization", and for a new role its last line, in the
+  page directly above the Publish bar, is "When someone applies, Steeple emails {address}
+  a link to their note and résumé." ("Applications appear under Roles you posted." for an
+  account with no address). Editing a posted role does not show it. The facts' "Edit the
+  pay and dates" still leads to Pay and dates; the statement-of-faith fact is edited on
+  The role, which "Edit the role" and a "Still needed" item for its link open. Since §17.11
+  the fact carries the control that opens Steeple's statement (the role page's own), there
+  is no link to need, and text scrolling under the pinned Publish bar fades into it as under
+  the role's pinned head. Since §17.12 a refused Publish or save says why inside the pinned
+  bar, above its button, and the sentence takes the focus ("Couldn’t publish the role. Try
+  again." / "Couldn’t save your changes. Try again." when the API gave no field); on the
+  desktop, text scrolling under the site's header fades out at the pane's top. An
+  organization picked from the account follows the account's current website and About,
+  except for what the person changed in this role (audit C1). Since §17.13 each block's Edit
+  link sits on its own line at the block's top right, the role's head included (it was
+  beside the title), the same distance from the block's top and right edges at every size;
+  one rule separates two blocks (the last fact draws none); the organization block is its
+  name and kind, Tradition being printed once, in the facts; and the control that opens the
+  statement, on Review and on The role, is drawn as the form's other text links (green,
+  underlined). Since §17.14 the opened statement ends, on Review and on The role, with the
+  role page's line naming the organization.
+- Published: the heading "Published", the role's row as the board shows it, its address
+  with "Copy link", one sentence ("Applications will be emailed to {address}."; since
+  §17.10 Review's sentence above), and two buttons: "See the role" and "Post another role" (since §17.13 "See the role" and "Roles you posted", below). Removed: "This is how seekers see it in
+  the list.", "The role's address" as a label, and the paragraph about the statement.
+  Since §17.11 the address is not printed; "Copy link" still copies it whole. Since §17.12 a
+  reload of Published shows Published again, and a publish replayed after a lost answer
+  that comes back as a role since closed opens that role under "Roles you posted" instead.
+  After a lost answer and a corrected organization name, the role made under the old name
+  is closed and the role is published again under the new one (the API keeps a role's
+  organization and has no delete, so the closed role stays in the list). *Superseded by §17.15
+  (phase 19g-P): the role the lost attempt made is renamed by `PATCH /jobs/{id}` carrying the
+  organization, so nothing is closed or posted again.* Since §17.13 the two
+  buttons are "See the role" and "Roles you posted", which opens the new role under "Roles
+  you posted" (on a phone its own page, on desktop the list with it current; Back returns to
+  Published), and the header's "Post a role" is drawn on Published.
+
+### 17.6 Roles you posted
+
+- **Defect:** a role's line and its page say "No applications yet" while an application
+  is listed under it. The counts were read when the page loaded. Every visit to "Roles you
+  posted", to one role, and every return to the tab after a minute away, reads them again;
+  the role page's sentence is counted from the applications it lists.
+- The left column's "Post another role" goes (the header has it). The sign-out block goes
+  (§17.1).
+- "A résumé is the file its sender chose. Steeple does not open or check it." is removed.
+  §7 asked that the screen say the file came from the applicant; the button under the
+  applicant's name that carries the file's own name says so, and three of four baseline
+  reviews read the sentence as a warning about something unnamed.
+- "Reply by email" and its panel are removed: all four baseline reviews expected the
+  button to open an email and got a panel instead. The applicant's address is already on
+  the application; it gains a "Copy" text button beside it. (Whether the address should
+  also be a real mail link is an owner question: his 21 November words were about test
+  presses opening drafts, and the product rule against `mailto:` was drawn from them.)
+  Since §17.10 it is: `mailto:{address}?subject=Your application for {Role title} at
+  {Organization}`, "Copy" beside it. Since §17.13 the address is plain text with "Copy"
+  beside it, and that `mailto:` is the pill "Reply by email" after "Open {file}" under the
+  note. The application pane is the posting pages' column (36rem), no wider than the role's
+  head.
+- Since §17.10 the role's actions are the pills "See the role" and "Edit the role", then
+  "Close the role" as a quiet text button (on a phone under the pills). The list, on a
+  phone and at the top of the desktop's left column, begins with "Back to roles", which
+  does what the wordmark does. Since §17.11 it reads "Back to all roles"; since §17.13
+  "Browse roles".
+- The résumé viewer shows one toolbar: the PDF is framed with the browser's own toolbar
+  hidden where the browser allows it (`#toolbar=0`), under the site's file name,
+  "Download" and "Close". Since §17.11 that is the desktop's alone: on a phone (`isPhone()`)
+  the press opens a new tab at once and points it at the file's blob address when the fetch
+  answers, so the browser's own viewer shows it; a failed fetch closes the tab and says so
+  under the button. A Word file is a download on both.
+- Since §17.11 the application an emailed link points to is marked by a current row's bar at
+  its left, with no ground and no word; it is still scrolled into view. Since §17.13 the bar
+  is drawn only when the role has more than one application, and the application's name
+  takes the focus (no ring) with one or several. *Superseded by §17.15 (phase 19g-P): the
+  applications are rows and the linked one is shown alone, so there is no bar; its name
+  still takes the focus.*
+- The searchable lists: "Use “{typed}”" is offered only when nothing matches, and on a
+  phone an open list leaves its question's label on screen.
+- Since §17.12: closing or reopening a role says so once, in the role's status line, which
+  takes the focus ("The role is closed and off the board." and "The role is back on the
+  board." are gone); a closed role with no applications says only "No one applied while
+  this role was listed.", the status line dropping "No applications yet." (Since §17.13 its
+  row in the list says "Closed. No applications.", and an expired or taken-down role's row
+  the same way.) A role this
+  account did not post, such as an emailed link followed on another account, is "Not on
+  this account", "You’re signed in as {email}. Sign in with the account that posted this
+  role." and "Sign out", in place of "Role not found" (on a phone it has the pane to
+  itself, under "Roles you posted" as its way back); signing in with the right account
+  lands on the link's application. A long organization name in the back link is one line,
+  cut with "…". Closing a role while its applications are read lists them when the read
+  answers; a slow "Save changes" leaves the person in whatever edit they have since opened.
+
+### 17.7 Not changed, and why
+
+- Five steps, not fewer: Jeremy asked for steps on 22 November because one long page was
+  the problem, and each step fits a phone screen.
+- Town and state stay two inputs: one box would lean on the place search, which
+  production runs on a third-party geocoder that can fail.
+- The filter panel's Tradition stays a native select: it is one optional filter with a
+  short list.
+- Email notifications keep their structure; their words are in the copy deck.
+- No confirmation email to the applicant (one baseline review asked): the sent screen and
+  "Roles you applied for" are the record, and a third email type is a later call.
+- The statement-of-faith tick stays on by default (owner ruling); three baseline reviews
+  would rather choose it. The link beside it is what makes it a deliberate answer.
+- The apply form does not ask the seeker to tick agreement with the employer's statement,
+  and the application does not show one: the role states the requirement, with the
+  statement when the employer linked it.
+
+### 17.8 Integrations and data, to be proven
+
+Each is checked against a production-shaped stack, and in production as far as can be
+done without Jeremy's own Google and Apple accounts; the record goes in
+`docs/runbooks/mvp-release.md`.
+
+- Sign-in: Google and Apple client ids, origin and return address, Turnstile; a new
+  account, a returning account, sign-out, delete account.
+- Posting: import from a real listing's link, publish, edit, close, reopen; the operator
+  email; the role's server-rendered page and `sitemap.xml`.
+- Applying: the upload to the private store, the employer's email with its link, the
+  résumé opened by the employer, "Roles you applied for".
+- Data: the production database is the shared Postgres; migrations applied; nothing a
+  person typed is lost by a reload, a sign-in, a failed request or a second tab.
+
+### 17.8a Defects the audits proved, and what was decided
+
+`audit-correctness.md` (17 defects, each with a probe in
+`src/Steeple.Jobs.Web/runs/review-probes/`; a defect is fixed when its probe group is
+green) and `audit-integrations.md`. Numbers are the correctness audit's.
+
+Seeker's story (phase 17):
+- 1: an unsent application belongs to the person who wrote it. The kept note is stamped
+  with the account's id; a different person, or sign-out, drops the note, the reply
+  address and the chosen file.
+- 4: "Back to the role" then "Apply" keeps the note and the file.
+- 9: a résumé upload is given five minutes, not thirty seconds, and Send reads "Sending".
+- 11: after an answer that never arrived, the page reads the person's applications again
+  before it says anything: if the application is there it shows "Application sent".
+- 14: when the account's name is empty or is the part of its email address before the
+  `@`, the form asks "Your name" and sends it (`name`, new on the wire).
+- 16: "Application sent" takes the focus and is announced.
+
+Employer's story (phase 18):
+- 2: a session that cannot be renewed does not delete a role being written or edited.
+  Drafts are stamped with the account's id and survive until a different person signs in.
+  Choosing "Sign out" with a role half written asks first.
+- 3: a reload while editing a posted role keeps the unsaved changes.
+- 5: gone with the Start step; "Fill in from a link" asks before it replaces answers, and
+  a link that cannot be read leaves them alone.
+- 6: a publish whose answer was lost is looked for under the person's roles before the
+  page says anything. A changed role is sent under the old key only while that attempt
+  may still be in flight (no answer, and the read did not find it); the role made is then
+  brought up to the changed one. After a refusal a changed role gets a new key.
+- 7: an edit starts from the role as the server has it now, not from this tab's copy.
+- 8: nothing typed or pasted is cut. A text longer than its limit is kept whole and the
+  step says by how much it is over.
+- 10: an expired role can be edited; a new closing date in the future lists it again.
+- 12: §17.6, and the list of applications is read again on every visit. The re-read
+  must not swap the screen for "Loading" or lose focus, and one failed read must not
+  replace a good list.
+- 13: the organization's website is shown to seekers, on the role and on the
+  server-rendered page, as a link that reads as its host.
+- 15: saving an edit sends back unchanged every field the form does not show.
+
+API (phase 15, second pass): 10 and 13 on the server, 14's `name`, 17 (done), the copy
+deck's server sentences, and import answering "could not be read" for a page that gave
+only a title.
+
+Owner's, outside the code: Resend's DNS records for `jeremyvun.com`; Google's consent
+screen out of "Testing" and named Steeple; the domain registered with Apple's email
+relay; `JOBS_OPERATOR_EMAIL`; Cloudflare's "Respect Existing Headers" for `/app.js` and
+`/app.css`; offsite backups of the shared Postgres. To go with the deploy, in the infra
+repo: the edge proxy trusting Cloudflare's addresses so rate limits count visitors.
+
+### 17.9 Rounds
+
+| Round | Date | Seek phone | Seek desktop | Post phone | Post desktop |
+|---|---|---|---|---|---|
+| 0, as deployed | 9 Dec | Opus 8, Sol 7 | Opus 7, Sol 7 | Opus 6, Sol 7 | Opus 7, Sol 6 |
+| 1, after phases 15 to 18 | 9 Dec | Opus 8, Sol 7 | Opus 8, Sol 7 | Opus 6, Sol 7 | Opus 8, Sol 7 |
+| 2, after phases 19a and 19b | 10 Dec | Opus 8, Sol 8 | Opus 8, Sol 8 | Opus 8, Sol 7 | Opus 8, Sol 7 |
+| 3, after phases 19c and 19d | 10 Dec | Opus 8, Sol 8 | Opus 8, Sol 8 | Opus 8, Sol 8 | Opus 8, Sol 8 |
+| 4, after phase 19e | 10 Dec | Opus 8, Sol 8 | Opus 8, Sol 8 | Opus 8, Sol 8 | Opus 8, Sol 8 |
+
+Overall scores. Each round's reviews, sheets and findings are in `src/Steeple.Jobs.Web/runs/council/round-N/` (not committed); round 0's findings are summarised in §17.1 to §17.7 where each change cites them.
+
+Round 1: Effort rose to 8 or 9 in seven of eight reviews; Trust (5 to 7) holds every
+Overall down. Post phone's 6 rests on a stale count the walk itself caused (findings,
+"What the instrument got wrong"). What round 1 changes is §17.10.
+
+### 17.10 What round 1 changes (phase 19b)
+
+From `runs/council/round-1/findings.md`; numbers in brackets are its findings. Words not
+given here are in `copy-deck.md` §0 under "Round 1". These override §17.1 to §17.6 where
+they differ. Phase 19a's ten items (build plan) stand beside them.
+
+The statement of faith [1]:
+- The tick and its link move from Pay and dates to the end of The role, after "The role is
+  remote". Three of four employer reviews did not expect a hiring requirement under pay.
+  An import now stops at The role, for the reason it stopped at Pay and dates.
+- The tick's label names the organization, so it cannot be read as Steeple's two
+  sentences. It stays on by default (owner ruling). The link stays optional and stays in
+  view while the tick is on: it is what lets a seeker read what they are asked to agree
+  with, and a hidden box would be filled in less often.
+- Review and the role page are unchanged from 19a: "Applicants must agree", then "Read
+  it" when there is a link.
+
+Where applications go [2]:
+- Review says it, as its last line above Publish; Published says the same sentence. The
+  sentence says an email tells you someone applied, not that the application is emailed.
+- No second address is asked for: the email only links to the signed-in account's page.
+
+Replying [4]:
+- Under "Roles you posted" the applicant's address is a link that opens an email to them
+  (`mailto:`, with a subject naming the role), and "Copy" stays beside it. This lifts the
+  product rule of §9 item 8 for this one link. Jeremy's ruling of 21 November was that no
+  instrument may open his mail app; the rule against the links themselves was drawn from
+  it by the build. Eight of eight employer reviews over two rounds expected the address
+  to open an email. The suites still block every `mailto:` navigation and never press
+  this link; they check its `href`. Jeremy can veto it: the link goes back to plain text.
+
+Posting, smaller things:
+- "Fill in from a link" says what the link is to, sits above the step's heading, and the
+  box it opens has a label [3].
+- Review always ends with the organization (its name, kind and tradition, then About and
+  the website when given) and "Edit the organization" [11].
+- The dollar sign stays in the pay boxes once a number is typed [7].
+- On desktop the sign-in step of posting shows the five steps in the left column, none
+  current, as the steps show them after sign-in [16].
+- The searchable lists (kind of organization, tradition, kind of role) carry the same
+  chevron as the state select, so they read as lists before they open [15].
+- "Close the role" stands apart from "See the role" and "Edit the role", as a quiet text
+  button after them [17].
+- The phone's sign-in and Published screens are one colour to the foot of the screen [7].
+
+Applying and the role page:
+- The foot of the apply form keeps its sentence; the text button under it says it changes
+  the address for this application only [6]. An address never breaks at a hyphen: it
+  stays on one line where it fits and breaks anywhere where it cannot [7].
+- A role applied for keeps its pay where it was. "Applied" leads the row's second line,
+  and the row is the height of its neighbours [7]. This replaces §17.3's "the pay moves
+  to the line below".
+- "Posted {date}" is a fact beside "Closes", in the app and in the server-rendered page,
+  and leaves the foot of the role [14].
+- A town and its state never part at a line break [7].
+- On desktop the role's text column is at least 540 px wide at 1440; the map gives up the
+  width and the list column does not move [8].
+- Nothing shows between the pinned head of a role and its rule [7].
+- As built (phase 19b-S): the panel is the window less the list and 290 px of map, between
+  400 and 660 px. Its text column is 449 px at 1280, 549 at 1440 and 603 at 1920. The
+  browse pill is not drawn beside an open role on desktop, where the narrow map would
+  break it over two lines. A role's phone back link on the server page names the board
+  the app shows cold: "Virginia, DC and Maryland" for a remote role or one in those
+  states, else "United States".
+
+Around both stories:
+- "Roles you applied for" and "Roles you posted" begin with a back link to the board as
+  it was left, on a phone and in the desktop's left column [9]. The map's browse pill is
+  not drawn on those screens or while posting.
+- The account menu: "Delete account" is in the menu's own quiet colour, below a rule that
+  parts it from "Sign out". The menu draws over the map's controls with none showing [7].
+- Filters: the two teaching roles and the denominational employer are renamed [10];
+  "Clear filters" is not drawn when no filter is set.
+
+Not changed: the note and the résumé are both required and nothing on the apply form is
+optional, so nothing is marked [13]; no email copy, status or withdrawal for applicants
+(§17.7); the résumé viewer's page size on a phone is the browser's.
+
+### 17.11 What round 2 and the owner's rulings of 10 December change (phase 19c)
+
+Round 2 (`runs/council/round-2/findings.md`): every Overall is 7 or 8. The statement of
+faith was again the first ask in seven of eight reviews, from both sides. Jeremy's rulings
+of 10 December (`docs/JOB_BOARD_DESIGN.md`, "Rulings during the polish round") settle it,
+and add an email. Words are in `copy-deck.md` §0 "Round 2". This section overrides
+§17.3 to §17.6 and §17.10 where they differ.
+
+**One statement of faith.** The site has one, Steeple's: the sentences an organization
+confirms on the Organization step. "Statement of faith" means that text everywhere, which
+reverses §17.5's rule that the words were never used for it. The employer's own statement
+and its link (`statementOfFaithUrl`, §17.5, phase 15) are removed whole: the column, the
+wire field, the form's box, the role page's link, the import's reading of it, the seed
+links. It was never deployed, so migrations 030 and 031 are deleted, not reversed.
+- The text has one home on each side, `JobStatement` in the API beside `CurrentVersion`
+  and `STATEMENT` in `data/questions.js`, and a test fails when they differ. Jeremy will
+  change the wording later; that is a new version, which organizations confirm again as
+  they do today.
+- Organization step: the statement under a label that names it, then the organization's
+  tick.
+- The role step: the tick that asks applicants to agree, on by default (owner ruling, 22
+  November). The link box under it is gone; in its place is the same control that opens
+  the statement, because a returning poster skips the Organization step and a first one
+  is two screens past it.
+- The role page and Review: the fact "Statement of faith" with a control that opens the
+  statement in place under the row. It is a native `<details>`, so the server-rendered
+  page and the app print the same thing and it opens without script. Markup, both sides:
+  `<dd>{value} <details class="js-statement"><summary><span
+  class="js-statement__show">{label}</span><span class="js-statement__hide">{label while
+  open}</span></summary><blockquote class="js-quote">{text}</blockquote></details></dd>`;
+  the style sheet shows one span or the other.
+- The apply form, for a role that asks: the statement in full, then one required tick by
+  which the applicant agrees. It is kept with the note if they leave and return. Sending
+  carries `statementVersion`. The API refuses an application to such a role without it
+  (`422 affirmation_required`) or with another version (`400 invalid_statement`), the
+  codes posting already uses, and stores the version on the application
+  (`job_applications."StatementVersion"`, null for a role that does not ask; migration
+  030). The employer's view of an application does not show it: every application to
+  that role has it.
+
+**A confirmation email to the applicant** (owner ruling). Written in the same transaction
+as the application, like the employer's. It goes to the account's address, which the
+sign-in provider vouches for, not to the reply address the applicant typed; no email when
+the account has none. It names the role, the organization and the date, and links to the
+role on Steeple, where "You applied on…" shows what was sent. It never carries the note,
+the reply address or the résumé. §17.7's "No confirmation email" is withdrawn.
+
+**After applying.** "Application sent" also shows what was sent, the note and the file's
+name, in the box the role page uses for "You applied on…".
+
+**The seeker's side, smaller things** (round 2):
+- A role applied for: "Applied" sits at the right of the row's second line, under the
+  pay, and the employer line wraps instead of ending in "…".
+- Desktop: the role's head stays pinned for every role. For one applied for, the head
+  holds the line "You applied on {date}" where Apply was, and the box with the note and
+  file is the first thing in the text that scrolls.
+- Phone: the facts come directly under the employer line. The box that names the town
+  and offers the map leaves the head; "Show on the map" becomes a quiet button beside
+  "Share", under the facts.
+
+**The employer's side, smaller things** (round 2):
+- The link button says both which link and what it does.
+- "Seekers" is not a word the employer is shown.
+- Published does not print the role's address; "Copy link" is the affordance.
+- The application an emailed link points to is marked as the site marks a current row,
+  with the bar at its left, not a pink ground. *Superseded by §17.15 (phase 19g-P): it is
+  shown alone.*
+- Review: text does not show cut in half above the pinned Publish bar; the short fade the
+  role's head uses.
+- Phone: a résumé opens in the browser's own viewer, in a new tab, where it can be
+  zoomed; the in-page viewer is the desktop's. A framed PDF on a phone is small, and
+  iOS shows only its first page.
+- The back link on the two account lists says where it goes.
+
+Not taken from round 2: more addresses for the application email (the email links to the
+signed-in account's page, which another address cannot open; sharing a role with a
+colleague is a later feature); withdrawing or correcting an application; a "seen" state;
+hours a week as a question; nearby areas under a short list; not pre-ticking the
+applicant tick (owner ruling).
+
+### 17.12 What the audits and the playtests change (phase 19d)
+
+From `audit-usability.md` (numbers as "U3"), `playtest-findings.md` ("P2") and
+`audit-correctness-2.md` ("C1", added when it reports). Built after phase 19c, in the same
+two web parcels.
+
+Both sides:
+- Keyboard and screen reader. A skip link and a `<main>`; "Sign in" and "Post a role" come
+  before the list in the Tab order, as they do on screen [U3]. Whatever is covered is
+  inert: the page behind Filters, the map and its controls behind the posting form and
+  the account screens [U4, U5, P7]. After a screen changes, the focus goes to its heading
+  or its first field, and after sign-in on the way to applying it goes to the note
+  [U6]. Each screen has its own page title, the five steps included [U15].
+- Field borders and placeholders meet 3:1 and 4.5:1, through the tokens [U10, U22].
+- No "Sign in" in the header above a screen that is itself the sign-in panel [U18].
+
+The seeker's side:
+- A phone's map: pressing a pin shows that pin's roles in a sheet at the foot of the map.
+  The map does not move. Today the press changes the place and shows nothing [P2].
+  *§17.13 (phase 19e-S): only a press draws it, never a place chosen in the Where box; it
+  shows whole rows up to two fifths of the map's height and scrolls its own list beyond.
+  The mark pressed is kept in the history entry, so Back to it shows the sheet again.*
+- The Where box is announced as the searchable list it is, with its highlighted option,
+  as the posting form's lists are [U9]. A suggestion's count is the count under the
+  filters that are on, and a suggestion with none is not offered [P3].
+- A résumé is checked when it is chosen: over 5 MB, or not a PDF or Word file by its
+  first bytes, it is refused there, with the sentence the API would give, and is not kept
+  as the chosen file [U8, P6].
+- A role that has closed stays pressable under "Roles you applied for" and shows what was
+  sent, under a line that says the role is closed [U24, P11].
+- The pay fact does not repeat its figures in a second line [U20]. The line under the
+  figures is what the employer's sentence adds to them: its words after the figures it
+  opens with, capitalised and unquoted ("$52,000 to $60,000, depending on experience"
+  gives "Depending on experience"). A sentence with figures further in, or one that does
+  not open with a figure, is printed whole. The rule is written twice and tested on both
+  sides: `RoleText.PayQualifier` and `payQualifier` in `vocab.js`.
+
+The employer's side:
+- A failed Publish, or a failed save of an edit, says so inside the pinned bar, where it
+  can be seen, and the sentence takes the focus [U1].
+- The searchable lists scroll their own list, never the page, and never lose what is
+  typed [U2]; Tab from an open list goes to the next field [U13].
+- The pinned Next bar on a phone hides only while the keyboard is up (the visual
+  viewport is shorter than the layout's), not whenever a box has the focus [P4].
+- The organization's website is checked on its own step, not at Publish [U7, P5].
+- Pay takes cents and thousands on a phone's keyboard (`inputmode="decimal"`, commas
+  accepted) [U11].
+- Employment pills answer the arrow keys, as radios do [U12]; the desktop's step list is
+  a list with its current step marked [U14]; `/post?edit=` signed out on a phone has its
+  heading [U16].
+- Kind of organization is filled in from the name as the role's kind is from its title
+  ("… Church", "… Christian School", "… Seminary"), shown as that field's value and open
+  to change; State starts as the last role's, or else the board's place when that is one
+  state [U17]. Posting falls from 17 presses to 13.
+- Closing or reopening a role says so once [U19].
+- A long organization name in a back link is one line, cut with "…" [U23].
+
+From the second correctness audit (ten defects, each with a probe in
+`runs/review-probes-2/`; a defect is fixed when its probe is green and the probe has moved
+into a suite):
+- C1, data loss: finishing a role begun earlier must not put back the organization's old
+  website and About over a later correction. The role being written holds only what the
+  person changed about the organization in this draft; the rest is read when it is sent.
+- C2: after a publish whose answer and re-read were both lost, a corrected organization
+  name is sent, not dropped, and the page does not say "Published" for a role still under
+  the old name.
+- C3: a name typed on the apply form is kept with the note through a reload. It is the
+  person's own answer on this form, stamped and dropped as the note is.
+- C4: when an application's answer and the re-read both fail, the page does not say it
+  was not sent. It says it could not reach Steeple, and a second Send that the API answers
+  "already applied" shows "Application sent".
+- C5: the owner's own role page counts its applications from what "Roles you posted"
+  reads, never "No applications yet" beside one.
+- C6: closing a role while its applications load does not leave "Loading applications".
+- C7: a slow "Save changes" that answers after the person has opened another role's edit
+  does not pull them out of it.
+- C8 is U8. C9: reloading "Published" shows Published again, not an empty new role.
+- C10: an emailed link followed on an account that does not own the role says so, with
+  the address signed in, instead of an empty "Roles you posted".
+- Its suspicions to prove or dismiss: a replayed publish of a role since closed shown as
+  "Published"; closing dates judged by the browser's day where the API judges by New
+  York's.
+
+Not taken: a mark in place of the sentence about remote roles on the desktop map (a
+round 0 reviewer singled the sentence out as a help) [U21]; keeping a half-written note
+after the tab is closed (it would put the note in storage that outlives the session)
+[P8]; dropping a first description line that repeats the title [P9]; a Remote filter
+chip (the Where box already offers "Remote roles") [P3]. The emailed link going to the
+venue site's dev server [P1] is the local setup: production's `EMAIL_WEB_BASE_URL` is
+the address the job board is served at.
+
+### 17.13 What round 3 changes (phase 19e)
+
+Round 3 (all eight Overall scores 8; findings in `runs/council/round-3/findings.md`). Words
+in `copy-deck.md` §0 "Round 3". Two web parcels, as before; the server-rendered role page
+follows the seeker's parcel.
+
+Both sides:
+- Whose statement it is. The control that opens the statement reads "Read the statement"
+  and "Hide the statement" wherever it is drawn, and the opened statement ends with one
+  line in the small face: "Every organization on Steeple agrees with this statement." On
+  the apply form the label above the quotation names who asks: "Statement of faith
+  required by {Organization}". The Organization step keeps "Steeple’s statement of faith"
+  and the role step's tick keeps its words: there the person agreeing is the organization.
+- The control that leaves an account screen or "Application sent" for the public list reads
+  "Browse roles". It goes where it went: the list as last filtered.
+- Desktop proportions. The list column is `clamp(360px, 30vw, 460px)` (432 px at 1440, was
+  545). An open role keeps its 400 to 660 px text column and the map takes the rest, so at
+  1440 the map beside a role is about 350 px, not 290. Posting's step list sits in the same
+  narrower column.
+- Focus put on a heading or a count by the page, for a screen reader, draws no ring; a
+  control keeps its ring.
+
+The seeker's side:
+- A phone's map shows no sheet until a pin is pressed. The sheet never cuts a row in half:
+  it shows whole rows up to about two fifths of the map's height and scrolls its own list
+  beyond that.
+- Text passing under the pinned head of a role and under Filters' pinned foot fades out
+  over a row's height, so a row is never sliced.
+
+The employer's side:
+- Published ends with "See the role" and "Roles you posted", which opens the new role there,
+  where its applications will be. "Post another role" goes; the header's "Post a role" pill
+  is drawn on Published as on every screen that is not the form.
+- An application: the applicant's address is plain text with "Copy" beside it, and the
+  buttons under the note are "Open {file}" and "Reply by email" (the `mailto:` the address
+  was, with its subject). No instrument presses it.
+- The bar at the left of the application an emailed link points to is drawn only when the
+  role has more than one application.
+- Review: one rule between blocks; each block's Edit link in the same place; Tradition
+  printed once, in the facts; an application is no wider than the role's head.
+- The link button: "Posted elsewhere? Fill in this form from a link", its box "Link to where
+  this role is posted".
+- Escape in a searchable list puts back the answer it had; it never keeps half-typed text.
+- A closed role with no applications says "Closed. No applications." in its row.
+
+Not taken, and why: leaving the applicant tick off (the owner's ruling of 22 November
+stands until he changes it); Send disabled until the tick, and marks on required fields
+(the site never disables a button, and says what is missing when it is pressed); the
+website and About asked for in the open on the Organization step (fewer inputs, the
+owner's brief; put to him with the reviewers' words); statuses for applications, a second
+address for the emails, withdrawing an application, alerts for new roles, hours a week and
+a start date (features, listed for the owner).
+
+### 17.14 What round 4 changes (phase 19f), and where the rounds stop
+
+Round 4: all eight Overall scores are 8 again (findings in
+`runs/council/round-4/findings.md`). Nothing a reviewer names as broken is left; what every
+review now asks for is a decision or a feature that is the owner's (the list is in the
+findings and was put to him). The rounds stop here until he rules. Three small things are
+taken first:
+
+- The statement of faith says one thing in both places. Round 3's wording made the role
+  page say "Every organization on Steeple agrees…" and the apply form say "required by
+  {Organization}", and all four seeker reviews read that as a contradiction. Under the
+  quotation, wherever a role's statement is drawn (role page, server-rendered page, Review,
+  the role step, the apply form), the one line is: "Steeple’s statement of faith. Every
+  organization on Steeple agrees with it, and {Organization} asks applicants to agree too."
+  The apply form's label above the quotation is "Statement of faith".
+- The closing date is a choice, so that leaving it out is something the person did. Pay and
+  dates shows "Applications close" with two pills, "Open until filled" (chosen at first)
+  and "On a date"; the date box is drawn only under "On a date". Three of four employer
+  reviews, two rounds running, did not know what an empty date box meant. Nothing on the
+  wire changes: the first is `noClosingDate`, the second `closingDate`.
+- The fade under a role's pinned head goes back to 18 px. At a row's height (phase 19e) both
+  desktop reviewers read it as half-visible text; at 18 px one of four had read it as a cut
+  row. Filters' foot keeps the longer fade.
+- A row the page scrolls to (by the keyboard, or by a press from a script) stops clear of
+  the pinned area heading, never under it.
+
+### 17.15 What the owner's rulings after round 4 change (phase 19g)
+
+Owner rulings of 10 December 2026, verbatim in `docs/JOB_BOARD_DESIGN.md` ("Rulings after
+round 4"). They replace §2's "Not in this build" row for application status and withdrawal,
+§17.5's "Hours … is no longer asked", §17.10's ticked-by-default tick, and `jobs.md`'s
+"Once … cannot be edited, withdrawn". Final words are in copy deck §0, "Round 5"; the words
+below are the meaning, not the copy.
+
+**Schema** (`db/changelog/031-jobs-hours-and-application-state.sql`, new changeset; EF by hand):
+`jobs."HoursPerWeek"` smallint null; `job_applications."Status"` int not null default 0
+(0 new, 1 contacted, 2 not a fit), `"OpenedAtUtc"` timestamptz null, `"UpdatedAtUtc"`
+timestamptz null.
+
+**Hours a week.**
+- Wire: `hoursPerWeek`, an integer 1 to 80 or null, directly after `hoursNote` in
+  `JobSummary`, `JobDetail`, `MyJob` and the role a request carries, and directly after
+  `employment` in what import returns (import has no `hoursNote`; corrected in the build).
+  Stored as nothing for a full-time role: the API drops it (the hours note is not dropped, as
+  this line first said). `hoursNote` stays for imported and older roles and is shown as it is
+  today.
+- Import reads a plain figure ("20 hours a week", "25 hrs/week", "20 hours per week") into
+  `hoursPerWeek`; a range or anything unclear is not read, and stays in the summary only.
+- Posting, The role step: when the employment chosen is anything but Full-time, one number
+  box, "Hours a week", optional, directly under the employment pills. No box for Full-time.
+- Reading: the employment fact gains the figure, "Part-time, 20 hours a week", on the role
+  page, on Review, and in the server-rendered role document (`RoleText`/`RoleDocumentRenderer`
+  and the `vocab.js` mirror, one rule in both). When a role has both a figure and an hours
+  note that only repeats the figure, the note is not printed a second time.
+
+**The tick on posting** ("Applicants must agree with the statement of faith") starts
+unticked for a new role. A role being edited and an imported draft keep what they hold.
+
+**Website and About** are two visible boxes on the Organization step, marked optional in the
+form's existing way, after Tradition. The link that used to reveal them is removed, and so
+are Review's "Add a website and a few lines about {org}" / "Add a few lines about {org}"
+links' reveal step (the links stay and land on the visible box). The role page already
+prints both when given.
+
+**Changing an application.** `PUT /api/v1/me/job-applications/{id}`, its sender only,
+`multipart/form-data` with the same parts and rules as applying, except: `resume` is
+optional (absent keeps the stored file; present replaces it and the old file is deleted
+after the save), and `statementVersion` and `turnstileToken` are not read. Rate policy
+`jobs-apply`. It sets `UpdatedAtUtc`, clears `OpenedAtUtc` (the employer has not read the new
+words) and leaves `Status` alone. `200` with the `MyJobApplication`. No email and no
+notification. Allowed whatever the role's status. Anyone else: `404 not_found`.
+
+**Withdrawing.** `DELETE /api/v1/me/job-applications/{id}`, its sender only, rate policy
+`jobs-apply`, `204`. The application, its file, and its notification and outbox rows are
+removed exactly as account deletion removes them (`JobApplicationRemoval`). In the same
+transaction the role's owner is sent one notification (`jobApplicationWithdrawn`) and one
+plain-text email built the way `jobApplicationReceived`'s is: who withdrew and from which
+role, linking to `/posted/{jobId}/applications`. Never the note, the reply address or the
+résumé. After it the person may apply again: "once" now means one application at a time,
+and `409 already_applied` is still the answer while one exists.
+
+**Opened, and the employer's mark.** `PATCH /api/v1/me/jobs/{id}/applications/{applicationId}`,
+the role's owner only, rate policy `manage`, body `{ "opened": true }` and/or
+`{ "status": "new" | "contacted" | "notAFit" }` (`jobApplicationStatuses`, a new vocabulary
+with the usual mirrors). `opened: true` sets `OpenedAtUtc` if it is null and never moves it
+back; setting a status also marks it opened. `200` with the `ReceivedJobApplication`.
+- `ReceivedJobApplication` gains, after `resume`: `status`, `openedAtUtc`, `updatedAtUtc`.
+- `MyJobApplication` gains, after `resume`: `openedAtUtc`, `updatedAtUtc`; and, after
+  `appliedAtUtc`, `applicantName` (added in the build: "Change" fills the name as sent, which
+  the wire did not carry). It never carries `status`: the mark is the employer's own note, and an applicant is never told "not a fit"
+  by a press the employer made for themselves.
+- Analytics (server): `job_application_changed`, `job_application_withdrawn`,
+  `job_application_status_set` (`status`), added to the taxonomy.
+
+**What the applicant sees.** On a role they applied for (the "You applied on {day}" block,
+§17.4) and in "Roles you applied for": one status line, "Sent" until the employer opens it,
+then "Opened by {Organization} on {day}"; after a change, "Changed on {day}" and back to
+not opened. Two actions under what they sent: "Change" reopens the apply form in place,
+filled with the note, the reply address and the name as sent, the stored résumé named with
+a way to choose another, and one button that saves; "Withdraw" asks once, in place, saying
+the employer will no longer have the note or résumé, then returns the role page to its
+Apply state. Neither is a dialog over the page. A half-made change survives a reload the
+way a half-written application does. *Superseded in its words by copy deck §0 Round 5 (phase 19g-S): the
+line is "Not opened yet", "Opened {day}" (on the role page "Opened by {Organization} on {day}",
+ruled in 10 December 2026) and "Updated {day}, not opened yet"; the actions are
+"Edit" and "Withdraw". As built, "Application sent" also offers Edit and Withdraw under what
+was sent, without the line (it would only repeat the heading), and the rows of "Roles you
+applied for" carry the line but no actions: a row opens the role, where both are.*
+
+**What the employer sees.** On an application: three pills, New, Contacted, Not a fit, one
+chosen, saved on press with no Save button; the press cannot fail silently (a refused save
+puts the pill back and says so). Showing an application on screen marks it opened (one
+`PATCH`, once). In the list of a role's applications: an unopened one is set apart the way
+the inbox sets apart unread mail (weight, not a badge), each row carries its mark when it
+is not New, "Changed on {day}" when the applicant changed it, and Not a fit sinks below the
+rest. A link to an application that is gone (withdrawn, or removed with its account) lands
+on the role's applications with one plain line saying it is no longer there.
+
+**Faults fixed in the same phase** (each was listed as known in the round-4 report):
+- C2 (§17.12): a lost publish followed by a corrected organization name ends with one role
+  under the corrected name, none closed under the old. `PATCH /jobs/{id}` accepts
+  `organization` and applies it to the role's own organization record; the web patches the
+  role it finds instead of closing it and posting a second. As built (`jobs.md`, "Changing the
+  employer's name"): when the owner already posts under the new name the role moves to that
+  employer (with `statementVersion` if it has not confirmed) and the emptied one is deleted;
+  otherwise the role's own employer is renamed when no other role is posted under it, and the
+  rename is refused when one is. The slug keeps the old spelling.
+- Phone: the filter chips are no longer cut under Filters' pinned head at the top.
+- 1024 wide: the count line does not break as "38 in / the United States".
+- Phone: a row reached with the arrow keys in the Where box is never hidden under its
+  pinned head.
+- The `rolepage` phone scroll check passes every run, by fixing what races, not by a retry.
+- The suites remove the roles and applications they make.
+
+Not taken, with the reason: email alerts (frozen 4 October); search by distance (one
+reviewer, and the Where box and map already narrow by place); a "saved" mark while writing
+(the form already keeps every keystroke; a mark would be a sentence explaining that).

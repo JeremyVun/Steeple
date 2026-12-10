@@ -23,6 +23,7 @@ public sealed class EfJobRepository(SteepleDbContext db) : IJobRepository
                 job.RoleType,
                 job.Employment,
                 job.HoursNote,
+                job.HoursPerWeek,
                 job.Place == null
                     ? null
                     : new ListedJobPlace(job.Place.Town, job.Place.State, job.Place.Latitude, job.Place.Longitude, job.Place.AreaKey),

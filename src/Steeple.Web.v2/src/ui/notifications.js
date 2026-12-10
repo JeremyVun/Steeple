@@ -64,6 +64,8 @@ export function lineFor(row) {
       return `${at.organizerName ?? 'A group'} booked ${at.roomName ?? 'a space'}${at.localDate ? ` from ${shortDate(at.localDate)}` : ''}.`;
     case 'jobApplicationReceived':
       return `${at.applicantName ?? 'Someone'} applied for ${at.jobTitle ?? 'a role you posted'}.`;
+    case 'jobApplicationWithdrawn':
+      return `${at.applicantName ?? 'Someone'} withdrew their application for ${at.jobTitle ?? 'a role you posted'}.`;
     case 'listingApproved':
       return `Your listing is live — ${where || 'your space'} can now be found and booked.`;
     case 'applicationMessage':

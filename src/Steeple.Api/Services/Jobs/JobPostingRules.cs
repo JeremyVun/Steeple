@@ -15,6 +15,7 @@ public sealed record JobDraft(
     JobRoleType RoleType,
     JobEmployment Employment,
     string? HoursNote,
+    short? HoursPerWeek,
     bool IsRemote,
     JobDraftPlace? Place,
     decimal? PayMin,
@@ -46,6 +47,8 @@ public static partial class JobPostingRules
     public const int MaxClosingDaysAhead = 366;
 
     private const decimal MaxPayFigure = 9_999_999_999.99m;
+
+    public const int MaxHoursPerWeek = 80;
 
     private static readonly HashSet<string> States = new(StringComparer.Ordinal)
     {
@@ -110,7 +113,7 @@ public static partial class JobPostingRules
                 || uri.Scheme is not ("http" or "https")
                 || !uri.Host.Contains('.'))
             {
-                Problem(field, "Enter a web address, such as https://www.example.org.");
+                Problem(field, "Enter a web address, for example https://example.org.");
             }
             else if (address.Length > max)
             {
@@ -122,14 +125,18 @@ public static partial class JobPostingRules
 
         var title = Required("title", request.Title, 160, "Give the role a title.");
         var organization = request.Organization;
-        var organizationName = Required("organization.name", organization?.Name, 200, "Name the employer.");
-        var organizationKind = Choice<JobEmployerKind>("organization.kind", organization?.Kind, "Choose the kind of employer.");
+        var organizationName = Required("organization.name", organization?.Name, 200, "Enter the organization name.");
+        var organizationKind = Choice<JobEmployerKind>("organization.kind", organization?.Kind, "Choose a kind of organization from the list.");
         var tradition = Optional("organization.tradition", organization?.Tradition, 80);
         var website = WebAddress("organization.website", organization?.Website, 300);
         var about = Optional("organization.about", organization?.About, 1500);
-        var roleType = Choice<JobRoleType>("roleType", request.RoleType, "Choose the kind of role.");
-        var employment = Choice<JobEmployment>("employment", request.Employment, "Choose the hours.");
+        var roleType = Choice<JobRoleType>("roleType", request.RoleType, "Choose a kind of role from the list.");
+        var employment = Choice<JobEmployment>("employment", request.Employment, "Choose an employment type.");
         var hoursNote = Optional("hoursNote", request.HoursNote, 300);
+        if (request.HoursPerWeek is < 1 or > MaxHoursPerWeek)
+        {
+            Problem("hoursPerWeek", $"Enter a whole number from 1 to {MaxHoursPerWeek}.");
+        }
         var summary = Required("summary", request.Summary, 10000, "Describe the role.");
         var sourceUrl = WebAddress("sourceUrl", request.SourceUrl, 500);
 
@@ -162,15 +169,15 @@ public static partial class JobPostingRules
         {
             if (payMin is not { } lowest)
             {
-                Problem("pay", "Give the lowest figure the role pays, or leave pay out.");
+                Problem("pay", "Enter the lowest pay as well, or leave both blank.");
             }
             else if (lowest <= 0 || payMax <= 0)
             {
-                Problem("pay", "Enter pay as a figure above zero.");
+                Problem("pay", "Enter a pay amount above zero.");
             }
             else if (lowest > MaxPayFigure || payMax > MaxPayFigure)
             {
-                Problem("pay", "That pay figure is too large.");
+                Problem("pay", "That pay amount is too large.");
             }
             else if (payPeriod is null)
             {
@@ -178,7 +185,7 @@ public static partial class JobPostingRules
             }
             else if (payMax < lowest)
             {
-                Problem("pay", "The highest figure can't be lower than the lowest.");
+                Problem("pay", "The highest pay can’t be less than the lowest.");
             }
             else if (payText?.Length > 200)
             {
@@ -207,6 +214,7 @@ public static partial class JobPostingRules
 
         return (new JobDraft(
             title, organizationName, organizationKind, tradition, website, about, roleType, employment, hoursNote,
+            employment == JobEmployment.FullTime ? null : (short?)request.HoursPerWeek,
             request.IsRemote, place,
             payStated ? payMin : null,
             payStated ? payMax : null,
@@ -271,7 +279,7 @@ public static partial class JobPostingRules
 
         if (date > DateOnly.FromDateTime(now.UtcDateTime).AddDays(MaxClosingDaysAhead))
         {
-            return "Choose a closing date within the next year.";
+            return "Choose a closing date within a year.";
         }
 
         return JobListingRule.ExpiresAt(date, now) > now ? null : "Choose a closing date that hasn't passed.";

@@ -1,26 +1,39 @@
 // "Roles you applied for": each role with the day the application was sent.
-// A row opens the role; a role that has left the board is shown from the
-// application's own copy of it and opens nothing.
+// A row opens the role; a role that has left the board opens the
+// application's own copy of it, with what was sent.
 
 import { account } from '../data/account.js';
 import { fromWire } from '../data/board.js';
 import { dateShort, esc, localDay } from '../data/vocab.js';
-import { job } from '../state.js';
-import { accountHTML } from './accountPanel.js';
+import { S, job } from '../state.js';
 import { rowHTML, whoLine } from './browse.js';
+import { ICON } from './icons.js';
+import { statusLine, withdrawnCopy } from './sent.js';
 
-const TITLE = '<h1 class="js-office__title">Roles you applied for</h1>';
+const BACK = '<div class="js-backrow js-backrow--office"><button type="button" class="js-back" id="js-applied-back" data-act="home">'
+  + ICON.back + '<span>Browse roles</span></button></div>';
+const TITLE = BACK + '<h1 class="js-office__title">Roles you applied for</h1>';
 const BROWSE = '<div class="js-office__go"><button type="button" class="pill js-pill" id="js-applied-browse" data-act="home">Browse roles</button></div>';
 
 const appliedOn = (application) => 'Applied ' + dateShort(localDay(application.appliedAtUtc));
 
 function rowFor(application) {
   const listed = application.listed ? job(application.job.slug) : null;
-  if (listed) return rowHTML(listed, { right: appliedOn(application) });
+  const state = statusLine(application);
+  if (listed) return rowHTML(listed, { right: appliedOn(application), under: state });
   const gone = fromWire(application.job);
-  return '<div class="js-row js-row--static"><span class="js-row__title">' + esc(gone.title) + '</span>'
+  const current = S.open && S.selectedId === gone.id;
+  return '<button type="button" class="js-row js-row--gone' + (current ? ' is-current' : '') + '" data-act="row" data-role="' + esc(gone.id) + '"'
+    + (current ? ' aria-current="true"' : '') + '><span class="js-row__title">' + esc(gone.title) + '</span>'
     + '<span class="js-row__pay is-none">' + esc(appliedOn(application)) + '</span>'
-    + '<span class="js-row__meta">' + esc(whoLine(gone).replace(/\.$/, '')) + '. No longer listed.</span></div>';
+    + '<span class="js-row__meta">' + esc(whoLine(gone).replace(/\.$/, '')) + '. No longer listed.</span>'
+    + '<span class="js-row__under">' + esc(state) + '</span></button>';
+}
+
+/** The application for a role that has left the board, or null; once withdrawn here, its copy, for the line that says so. */
+export function gone(slug) {
+  return account.applications.find((application) => application.job.slug === slug && !(application.listed && job(slug)))
+    ?? (job(slug) ? null : withdrawnCopy(slug));
 }
 
 /** The roles a row can open, newest application first. */
@@ -31,13 +44,13 @@ export function openable() {
 
 export function appliedLeft(signedIn) {
   if (!signedIn) {
-    return { head: TITLE, list: '<div class="js-prose"><p>Each role you apply for on Steeple is listed here, with the day you sent it.</p></div>' };
+    return { head: TITLE, list: '' };
   }
   if (account.status === 'failed') {
     return {
       head: TITLE,
-      list: '<div class="js-empty" role="alert"><p class="js-empty__say">Your applications could not be loaded.</p>'
-        + '<button type="button" class="pill js-pill" data-act="account-reload">Try again</button></div>' + accountHTML(),
+      list: '<div class="js-empty" role="alert"><p class="js-empty__say">Couldn’t load your applications.</p>'
+        + '<button type="button" class="pill js-pill" data-act="account-reload">Try again</button></div>',
     };
   }
   if (account.status !== 'ready') {
@@ -46,15 +59,11 @@ export function appliedLeft(signedIn) {
   if (!account.applications.length) {
     return {
       head: TITLE,
-      list: '<div class="js-prose"><p>You have not applied for a role yet. When you do, it is listed here with the day you sent it.</p></div>'
-        + BROWSE + accountHTML(),
+      list: '<div class="js-prose"><p>Roles you apply for appear here with the date you applied.</p></div>' + BROWSE,
     };
   }
   return {
     head: TITLE,
-    list: '<ul class="js-list">' + account.applications.map((application) => '<li class="js-item">' + rowFor(application) + '</li>').join('') + '</ul>'
-      + '<div class="js-prose js-prose--after"><p>Each employer has your note and résumé, and writes to the email address you gave'
-      + ' if they want to talk. Steeple does not show them anything else about you.</p></div>'
-      + BROWSE + accountHTML(),
+    list: '<ul class="js-list">' + account.applications.map((application) => '<li class="js-item">' + rowFor(application) + '</li>').join('') + '</ul>',
   };
 }

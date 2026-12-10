@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { EXPECTED_401, FRAMES, ROOT, blockExternalProtocols, loadPuppeteer } from './driver.mjs';
+import { EXPECTED_401, FRAMES, REPLY_HREF, ROOT, blockExternalProtocols, keepBoard, loadPuppeteer } from './driver.mjs';
 
 export const BASE = (process.env.STEEPLE_JOBS_BASE ?? 'http://localhost:5174').replace(/\/$/, '');
 export const API = (process.env.STEEPLE_API_ORIGIN ?? 'http://localhost:5300').replace(/\/$/, '');
@@ -99,13 +99,18 @@ export async function api(method, route, { token = null, body, client = clientAd
   }
 }
 
+/* Cloudflare's test secrets accept this token and an API with the bot check off ignores it, so the suite's own
+   sign-ins work beside a page whose bot check is on (tools/HARNESS.md, The bot check). */
+export const DUMMY_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+const devSignIn = (email, name) => ({ provider: 'dev', idToken: `${email}|${name}`, turnstileToken: DUMMY_TOKEN });
+
 /* Everyone a run signs in, so that the run can delete them when it ends. */
 const people = new Map();
 
 /** A dev person signed in over the API, with the current agreements accepted. */
 export async function person(email, name) {
   people.set(email, name);
-  const session = await api('POST', '/auth/sessions', { body: { provider: 'dev', idToken: `${email}|${name}` } });
+  const session = await api('POST', '/auth/sessions', { body: devSignIn(email, name) });
   if (session.status >= 300) throw new Error(`dev sign-in for ${email} answered ${session.status}`);
   const token = session.body.accessToken;
   const me = await api('GET', '/me', { token });
@@ -116,12 +121,19 @@ export async function person(email, name) {
   return { email, name, token };
 }
 
+/** What `GET /me` says a dev person has accepted, read beside the page: `[docType, …]` at the current version. */
+export async function agreementsOf(email, name) {
+  const session = await api('POST', '/auth/sessions', { body: devSignIn(email, name) });
+  const me = await api('GET', '/me', { token: session.body?.accessToken });
+  return (me.body?.agreements ?? []).filter((one) => one.version === '2026-11-21').map((one) => one.docType).sort();
+}
+
 /* Deleting an account takes its roles and applications with it (DELETE /me), so
    the board is left as the seed made it and the next suite reads the same rows. */
 async function forgetPeople() {
   for (const [email, name] of people) {
     try {
-      const session = await api('POST', '/auth/sessions', { body: { provider: 'dev', idToken: `${email}|${name}` } });
+      const session = await api('POST', '/auth/sessions', { body: devSignIn(email, name) });
       if (session.status < 300) await api('DELETE', '/me', { token: session.body.accessToken });
     } catch { /* the API has gone; the people stay */ }
   }
@@ -350,7 +362,7 @@ export class Screen {
 
   /* Run after every press: what no screen may contain, whatever is being tested. */
   async inspect() {
-    const found = await this.page.evaluate((minTap, phone) => {
+    const found = await this.page.evaluate((minTap, phone, replyHref) => {
       const shown = (el) => {
         const style = getComputedStyle(el);
         if (style.display === 'none' || style.visibility === 'hidden') return false;
@@ -359,7 +371,9 @@ export class Screen {
       };
       const say = (el) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}.${String(el.className).split(/\s+/)[0]} "${(el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 30)}"`;
       const html = document.documentElement.outerHTML;
-      const external = /\b(mailto|tel|sms):/i.exec(html);
+      const replies = [...document.querySelectorAll('a.js-app__reply')].filter((a) => new RegExp(replyHref).test(a.getAttribute('href') || '')).length;
+      const all = [...html.matchAll(/\b(mailto|tel|sms):/gi)];
+      const external = all.find((m) => m[1].toLowerCase() !== 'mailto') ?? all.filter((m) => m[1].toLowerCase() === 'mailto')[replies] ?? null;
       const small = [];
       const bare = [];
       const foreign = (el) => !!el.closest('.js-sso__google, .js-signin__check, .js-botcheck, .leaflet-control-attribution');
@@ -376,7 +390,7 @@ export class Screen {
         if (r.width < minTap - 0.5 || r.height < minTap - 0.5) small.push(`${say(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
       }
       return { external: external ? html.slice(Math.max(0, external.index - 60), external.index + 40) : null, small, bare };
-    }, MIN_TAP, this.phone);
+    }, MIN_TAP, this.phone, REPLY_HREF);
     if (found.external) this.external.push(`${this.where}: ${found.external}`);
     found.small.forEach((item) => this.smallTaps.add(item));
     found.bare.forEach((item) => this.unlabelled.add(item));
@@ -532,9 +546,13 @@ export class Screen {
     });
   }
 
-  /* Sign in through the panel's development form, accepting the terms when asked. */
+  /* Sign in through the panel's development form. A sign-in under the panel's
+     terms line accepts them itself; "Agree and continue" is pressed only when
+     the page falls back to it. With no panel on the screen, the header's
+     "Sign in" opens one. */
   async signIn(email, name) {
     people.set(email, name);
+    if (!await this.exists('#js-devsign-email') && await this.exists('.js-acct__signin')) await this.press('.js-acct__signin', { wait: 200 });
     await this.until('#js-devsign-email', 'the sign-in panel');
     await this.type('#js-devsign-email', email);
     await this.type('#js-devsign-name', name);
@@ -544,6 +562,42 @@ export class Screen {
     if (await this.exists('#js-agree')) await this.press('#js-agree', { wait: 300 });
     await this.until(() => document.getElementById('js').dataset.account === 'in', 'the page to say signed in');
     await this.settle(300);
+  }
+
+  /** Every value the root's `data-account` takes from now on, in `window.__accountSeen`. */
+  watchAccount() {
+    return this.page.evaluate(() => {
+      const root = document.getElementById('js');
+      window.__accountSeen = [root.dataset.account];
+      new MutationObserver(() => {
+        const now = root.dataset.account;
+        if (window.__accountSeen.at(-1) !== now) window.__accountSeen.push(now);
+      }).observe(root, { attributes: true, attributeFilter: ['data-account'] });
+    });
+  }
+
+  accountSeen() { return this.page.evaluate(() => window.__accountSeen ?? []); }
+
+  /* The header's account menu: open it, and press one of its items when named:
+     `applied`, `posted`, `signout` or `delete` (ids `#js-acct-<item>`). */
+  async accountMenu(item) {
+    if (!await this.exists('#js-acct-menu')) await this.press('.js-acct__btn', { wait: 120 });
+    await this.until('#js-acct-menu', 'the account menu');
+    if (item) await this.press(`#js-acct-${item}`, { wait: 300 });
+  }
+
+  /** The items the account menu offers, by id, with the menu left as it was found. */
+  async accountItems() {
+    const open = await this.exists('#js-acct-menu');
+    if (!open) await this.accountMenu();
+    const ids = await this.page.evaluate(() => [...document.querySelectorAll('#js-acct-menu .js-acct__item')].map((el) => el.id.replace('js-acct-', '')));
+    if (!open) await this.key('Escape');
+    return ids;
+  }
+
+  async signOut() {
+    await this.accountMenu('signout');
+    await this.until(() => document.getElementById('js').dataset.account === 'out', 'the page to say signed out');
   }
 
   /* The analytics events the page has posted, once its batcher has had time to send them. */
@@ -579,7 +633,8 @@ export class Screen {
 
 /**
  * A new browser profile at one frame size. `rules` answer requests before they
- * leave the page: `{match(url, request), answer}` with `once` to answer one only.
+ * leave the page: `{match(url, request), answer}` with `once` to answer one only,
+ * `abort` to fail it, and `delay` (ms) to hold it back first.
  */
 export async function open(frameName, address, group, options = {}) {
   const frame = FRAMES[frameName];
@@ -614,7 +669,13 @@ export async function open(frameName, address, group, options = {}) {
     if (rule) {
       if (rule.once) screen.rules.splice(screen.rules.indexOf(rule), 1);
       if (rule.seen) rule.seen(req);
-      if (rule.abort) req.abort('failed'); else req.respond(rule.answer);
+      const settle = () => {
+        if (rule.abort) req.abort('failed');
+        else if (rule.answer) req.respond(rule.answer);
+        else req.continue({ headers: { ...req.headers(), 'x-forwarded-for': screen.client } });
+      };
+      // `delay` holds the request back; with no `answer` it then goes on to the API.
+      if (rule.delay) setTimeout(settle, rule.delay); else settle();
       return;
     }
     if (/^https?:\/\/localhost[:/]/.test(url) && /\/api\//.test(url)) req.continue({ headers: { ...req.headers(), 'x-forwarded-for': screen.client } });
@@ -653,8 +714,10 @@ export async function run(name, groups) {
 
   const tally = [];
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'steeple-jobs-suite-'));
+  let restore = null;
   try {
     await ensureServers();
+    restore = keepBoard(API);
     browser = await loadPuppeteer().launch({ headless: true, userDataDir: profile, args: ['--hide-scrollbars'] });
     for (const one of names) {
       await ensureServers();
@@ -673,6 +736,13 @@ export async function run(name, groups) {
   } finally {
     if (browser) await browser.close().catch(() => {});
     await forgetPeople();
+    if (restore) {
+      const board = restore();
+      const group = new Group('board');
+      group.ok(board.same, 'the run removes the roles and applications it made', board.said);
+      console.log(`board\n  ${board.said}`);
+      tally.push(group);
+    }
     fs.rmSync(profile, { recursive: true, force: true });
     stopStarted();
   }

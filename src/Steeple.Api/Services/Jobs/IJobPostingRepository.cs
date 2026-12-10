@@ -18,6 +18,12 @@ public interface IJobPostingRepository
     /// <summary>The owner's organization of this name, whatever its capitals.</summary>
     Task<JobOrganization?> FindOrganizationAsync(Guid ownerUserId, string name, CancellationToken ct = default);
 
+    /// <summary>Whether a role other than <paramref name="exceptJobId"/> is posted under the organization.</summary>
+    Task<bool> HasOtherRolesAsync(Guid organizationId, Guid exceptJobId, CancellationToken ct = default);
+
+    /// <summary>Deletes the organization when no role is posted under it.</summary>
+    Task DeleteOrganizationIfUnusedAsync(Guid organizationId, CancellationToken ct = default);
+
     Task<IReadOnlyList<JobOrganization>> GetOrganizationsAsync(Guid ownerUserId, CancellationToken ct = default);
 
     /// <summary>How many of the owner's roles <see cref="JobListingRule"/> counts as listed at <paramref name="now"/>.</summary>

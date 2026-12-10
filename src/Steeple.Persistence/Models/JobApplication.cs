@@ -29,7 +29,19 @@ public class JobApplication
     /// <summary>JSON object of answers to apply questions that have no column, keyed by question id.</summary>
     public string Extra { get; set; } = "{}";
 
+    /// <summary>The statement of faith's version the applicant agreed to; null when the role did not ask.</summary>
+    public string? StatementVersion { get; set; }
+
+    /// <summary>The employer's own mark; never shown to the applicant.</summary>
+    public JobApplicationStatus Status { get; set; }
+
+    /// <summary>When the role's owner first opened it since it was sent or last changed.</summary>
+    public DateTimeOffset? OpenedAtUtc { get; set; }
+
     public DateTimeOffset CreatedAtUtc { get; set; }
+
+    /// <summary>When its sender last changed it; null until then.</summary>
+    public DateTimeOffset? UpdatedAtUtc { get; set; }
 
     public Job? Job { get; set; }
 

@@ -58,7 +58,7 @@ export function activeFilters(f) {
     out.push(['employer', k, label]);
   });
   if (f.pay) out.push(['pay', '', 'Pay stated']);
-  if (f.housing) out.push(['housing', '', 'Housing offered']);
+  if (f.housing) out.push(['housing', '', 'Housing provided']);
   if (f.tradition) out.push(['tradition', '', f.tradition]);
   return out;
 }
@@ -164,49 +164,66 @@ export function traditions() {
   return Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1));
 }
 
-/* What the Where box offers for the text typed. Text that matches nothing on
-   the page gets one offer to look the town up (GET /jobs/where). */
-export function suggestions(query) {
+/* "Richmond area" says all that "Richmond, VA" would: an area named from the
+   town's name that holds every role near the town stands for it. */
+function areaCovers(town, key) {
+  const name = town.name.toLowerCase();
+  const near = board.jobs.filter((job) => inWhere(job, whereNearTown(key)));
+  return board.places.some((p) => p.id !== REGION_ID && p.name.toLowerCase().indexOf(name) === 0
+    && near.every((job) => inWhere(job, wherePlace(p.id))));
+}
+
+/* What the Where box offers for the text typed, each place with its count
+   under the filters that are on; a place with none is not offered. Text that
+   matches no place on the page gets one offer to look the town up
+   (GET /jobs/where). */
+export function suggestions(query, filters) {
   const q = query.trim().toLowerCase();
   const out = [];
-  const none = emptyFilters();
   const roles = (n) => plural(n, 'role');
   const hit = (text) => {
     const t = text.toLowerCase();
     return t.indexOf(q) === 0 || t.indexOf(' ' + q) !== -1;
   };
-  const nation = { where: NATION, name: 'Anywhere in the United States', note: roles(countIn(NATION, none)) };
+  let named = false;
+  const offer = (where, name, n, note) => {
+    named = true;
+    if (n) out.push({ where, name, note: note || roles(n) });
+  };
+  const place = (p) => offer(wherePlace(p.id), p.name, countIn(wherePlace(p.id), filters));
+  const nation = () => offer(NATION, 'Anywhere in the United States', countIn(NATION, filters));
 
   if (!q) {
-    out.push(nation);
-    board.places.map((p) => ({ p, n: countIn(wherePlace(p.id), none) }))
+    nation();
+    board.places.map((p) => ({ p, n: countIn(wherePlace(p.id), filters) }))
       .filter((r) => r.n > 1)
       .sort((a, b) => b.n - a.n)
-      .forEach((r) => { out.push({ where: wherePlace(r.p.id), name: r.p.name, note: roles(r.n) }); });
+      .forEach((r) => { place(r.p); });
     return out;
   }
 
-  if (hit('anywhere') || hit('united states') || hit('usa')) out.push(nation);
+  if (hit('anywhere') || hit('united states') || hit('usa')) nation();
   if (/^(rem|work from|from home|home$|no fixed)/.test(q)) {
-    const n = board.jobs.filter((job) => job.noFixedPlace).length;
-    out.push({ remote: true, name: 'Remote roles', note: roles(n) + ', at the end of the list' });
+    named = true;
+    const n = board.jobs.filter((job) => job.noFixedPlace && matches(job, filters)).length;
+    if (n) out.push({ remote: true, name: 'Remote roles', note: roles(n) });
   }
   board.places.forEach((p) => {
-    if (hit(p.name) || p.states.some((s) => s.toLowerCase() === q)) {
-      out.push({ where: wherePlace(p.id), name: p.name, note: roles(countIn(wherePlace(p.id), none)) });
-    }
+    if (hit(p.name) || p.states.some((s) => s.toLowerCase() === q)) place(p);
   });
   Object.keys(board.towns).forEach((key) => {
     const t = board.towns[key];
-    if (hit(t.name)) {
-      out.push({ where: whereNearTown(key), name: t.name + ', ' + t.state, note: roles(countIn(whereNearTown(key), none)) + ' nearby' });
+    if (hit(t.name) && !areaCovers(t, key)) {
+      const n = countIn(whereNearTown(key), filters);
+      offer(whereNearTown(key), t.name + ', ' + t.state, n, roles(n) + ' nearby');
     }
   });
   INSTITUTIONS.forEach((inst) => {
     if (hit(inst.name)) {
-      out.push({ where: whereInstitution(inst.name), name: inst.name, note: inst.city + ', ' + inst.state });
+      const where = whereInstitution(inst.name);
+      offer(where, inst.name, countIn(where, filters), inst.city + ', ' + inst.state);
     }
   });
-  if (!out.length && q.length >= 2) out.push({ lookup: query.trim(), name: query.trim(), note: 'Find this town' });
+  if (!named && q.length >= 2) out.push({ lookup: query.trim(), name: query.trim(), note: 'Find this town' });
   return out.slice(0, 8);
 }
