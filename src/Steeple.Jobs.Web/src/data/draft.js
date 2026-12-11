@@ -159,6 +159,16 @@ export const webLink = (typed) => {
 };
 
 /** An http or https address with a dotted host, as the API takes for a website. */
+/** A web address to a name on the person's own network ("http://localhost/job"), which the import never reads. */
+export function localLink(link) {
+  try {
+    const url = new URL(link);
+    return /^https?:$/.test(url.protocol) && !!url.hostname && url.hostname.indexOf('.') <= 0 && !url.hostname.startsWith('[');
+  } catch {
+    return false;
+  }
+}
+
 export function looksLikeLink(link) {
   try {
     const url = new URL(link);

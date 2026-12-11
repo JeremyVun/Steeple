@@ -29,6 +29,7 @@ import * as applied from './ui/applied.js';
 import * as apply from './ui/apply.js';
 import * as sent from './ui/sent.js';
 import * as botCheck from './ui/botCheck.js';
+import { LANDING_MS } from './ui/combo.js';
 import { officeLeft, officePane, officeSheet, officeStep } from './ui/office.js';
 import * as post from './ui/post.js';
 import * as posted from './ui/posted.js';
@@ -190,7 +191,7 @@ function titleFor() {
   if (S.screen === 'post') return postTitle() + ' | Steeple';
   if (S.screen === 'posted') return 'Roles you posted | Steeple';
   if (S.screen === 'applied') return 'Roles you applied for | Steeple';
-  if (S.screen === 'apply' && open) return (apply.step() === 'sent' ? 'Application sent' : 'Apply: ' + open.title + ' at ' + open.employer) + ' | Steeple';
+  if (S.screen === 'apply' && open) return (apply.step() === 'sent' ? apply.sentTitle() : 'Apply: ' + open.title + ' at ' + open.employer) + ' | Steeple';
   if (S.missingId && S.screen === 'browse') return 'Role no longer listed | Steeple';
   return open ? open.title + ' at ' + open.employer + ' | Steeple' : 'Steeple: ministry roles ' + inPhrase(S.where);
 }
@@ -783,6 +784,8 @@ function copyText(text) {
   try { if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {}); } catch { /* no clipboard here */ }
 }
 
+let suggestedAt = 0;
+
 function redrawSuggestions() {
   const box = document.querySelector('.js-where.is-open');
   if (box) syncSuggest(box);
@@ -893,6 +896,8 @@ const ACT = {
     render();
   },
   'where-pick': (el) => {
+    // Rows the typing has just drawn or replaced take no press for 400 ms (E1): it was aimed at what they landed over.
+    if (performance.now() - suggestedAt < LANDING_MS) return;
     const item = suggestions(S.whereQuery, S.filters)[Number(el.getAttribute('data-i'))];
     if (item) pickSuggestion(item);
   },
@@ -1093,6 +1098,7 @@ function listen() {
     S.whereBusy = null;
     S.whereMiss = null;
     redrawSuggestions();
+    suggestedAt = performance.now();
   });
 
   root.addEventListener('change', (event) => {
@@ -1132,6 +1138,15 @@ function listen() {
     if (postUi.keydown(event) || postedUi.keydown(event)) return;
     if (event.key === 'Tab' && S.filtersOpen) { holdInFilters(event); return; }
     if (event.target.id !== 'js-where-input') return;
+    if (event.key === 'Tab') {
+      // The list closes once the keyboard has gone on, so Tab lands where it would with the list shut.
+      window.setTimeout(() => {
+        if (!S.whereOpen || document.activeElement?.closest('.js-where')) return;
+        closeTransient();
+        render();
+      }, 0);
+      return;
+    }
     const items = suggestions(S.whereQuery, S.filters);
     if (event.key === 'Enter' && items[S.whereActive]) {
       event.preventDefault();
@@ -1182,6 +1197,7 @@ function listen() {
   onAccountChange(() => {
     render();
     applyUi.settle();
+    sentUi.settle();
     postUi.accountChanged();
     settleApplied();
   });

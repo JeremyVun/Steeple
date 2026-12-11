@@ -200,7 +200,7 @@ async function pinnedApplied(s, t, f) {
     };
   });
   t.eq(head, { parts: ['js-back', 'js-role__title', 'js-role__who', 'js-role__on', 'pill'], apart: true, noBoxInHead: true, first: [NOTE, 'Suite Resume.pdf'] },
-    `${f}: the head holds Close with "Copy link" on its line, the title, the employer line and "You applied on"; the note and file lead the text`);
+    `${f}: the head holds Close with "Copy link" on its line, the title, the employer line and "Applied {day}"; the note and file lead the text`);
   await s.save('applied');
   // A window short enough that any role's page scrolls.
   await s.page.setViewport({ width: 1440, height: 560, deviceScaleFactor: 1 });
@@ -395,7 +395,7 @@ async function journey(t, frame) {
     await s.until('.js-applied', 'the role beside the list');
     p = await s.probe();
     t.eq([p.screen, p.openId, p.address], ['applied', role.slug, `/applied?role=${role.slug}`], `${f}: a row opens the role, and the address says so`);
-    t.eq(await s.text(appliedSay(s)), `You applied on ${today()}`, `${f}: the role says "You applied on" and the day`);
+    t.eq(await s.text(appliedSay(s)), `Applied ${today()}`, `${f}: the role says "Applied {day}" and the day`);
     t.eq(await s.page.evaluate(() => document.querySelector('.js-applied__note')?.innerText), NOTE, `${f}: then the note as it was written, line breaks and all`);
     t.eq(await s.text('.js-applied__file'), 'Suite Resume.pdf', `${f}: then the résumé's file name`);
     t.ok(!await s.exists('.js-applied__more') && !await s.exists('#js-to-applied'), `${f}: no sentence about what the employer has, and no "Roles you applied for" button`);
@@ -408,7 +408,7 @@ async function journey(t, frame) {
         return { inHead: !!document.querySelector('#js-sheet .js-role__top .js-applied'), gap: Math.round(sent.top - who.bottom), aboveFacts: sent.bottom <= box('.js-facts').top };
       });
       t.ok(placed.inHead && placed.gap >= 0 && placed.gap <= 32 && placed.aboveFacts,
-        `${f}: "You applied on" is at the top of the role, under the title and employer line, where Apply would be`, placed);
+        `${f}: "Applied {day}" is at the top of the role, under the title and employer line, where Apply would be`, placed);
       await s.save('applied');
     } else {
       await pinnedApplied(s, t, f);
@@ -419,8 +419,8 @@ async function journey(t, frame) {
     await s.until(() => !!document.querySelector('#js-listwrap .js-row .js-row__tag'), 'the board to mark the role applied for');
     t.eq(await s.page.evaluate((slug) => document.querySelector(`#js-listwrap .js-row[data-role="${slug}"] .js-row__tag`)?.innerText, role.slug), 'Applied', `${f}: after a reload the board still says "Applied"`);
     await s.goto(`/role/${role.slug}`);
-    await s.until('.js-applied', '"You applied" after a reload');
-    t.eq(await s.text(appliedSay(s)), `You applied on ${today()}`, `${f}: a reload still says "You applied"`);
+    await s.until('.js-applied', '"Applied {day}" after a reload');
+    t.eq(await s.text(appliedSay(s)), `Applied ${today()}`, `${f}: a reload still says "Applied {day}"`);
     t.ok(!await s.exists('#js-apply') && !await s.exists('#js-apply-foot'), `${f}: after a reload there is still no apply`);
     await s.goto(`/role/${role.slug}/apply`);
     await s.until(isSent, '"Application sent" at the apply address after a reload');
@@ -1434,7 +1434,7 @@ async function agreeFallback(t) {
   }
 }
 
-/* ── Phase 19g-S (design §17.15): hours, the line under "You applied on", Edit and Withdraw ── */
+/* ── Phase 19g-S (design §17.15): hours, the line under "Applied {day}", Edit and Withdraw ── */
 
 const SAVED = 'Your changes were sent.';
 /* Copy deck §0, Round 9: the sentence above "Send changes" for a version not opened and one opened, then with the address box open. */
@@ -1465,7 +1465,7 @@ const changing = (url, req) => req.method() === 'PUT' && mine(url);
 const withdrawing = (url, req) => req.method() === 'DELETE' && mine(url);
 const problemJson = (status, body) => ({ status, contentType: 'application/problem+json', body: JSON.stringify(body) });
 const dayIn = (instant, timeZone) => new Intl.DateTimeFormat('en-US', { timeZone, month: 'long', day: 'numeric' }).format(new Date(instant));
-/* The line under "You applied on": in the phone's box, or under the day in the desktop's pinned head. */
+/* The line under "Applied {day}": in the phone's box, or under the day in the desktop's pinned head. */
 const pins = (s) => s.page.evaluate(() => document.querySelectorAll('#js-map .js-mk.is-pinned').length);
 /* Each fact of the state as its own line: the texts of its lines when every one starts below the one before, or what was drawn instead. */
 const linesIn = (s, selector) => s.page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().height > 0).map((el) => {
@@ -1546,7 +1546,7 @@ async function markOpened(owner, role, id) {
   return answer.body;
 }
 
-/* Every text the line under "You applied on" and the rows' lines ever show, from the page's first paint. */
+/* Every text the line under "Applied {day}" and the rows' lines ever show, from the page's first paint. */
 async function watchStates(s) {
   await s.page.evaluateOnNewDocument(() => {
     window.__states = [];
@@ -1603,7 +1603,7 @@ GROUPS.hours = async (t) => {
   }
 };
 
-/* Design §17.15 to §17.18: the lines under "You applied on" in every state, one fact to a line: "Not opened yet"; "Opened by
+/* Design §17.15 to §17.18: the lines under "Applied {day}" in every state, one fact to a line: "Not opened yet"; "Opened by
    {Organization} on {day}"; after a change the opening kept, then "Changes sent {day}, not opened yet" on a line of its own, straight
    after "Send changes" and after a reload; opened again, the later day; changed and never opened, "Changes sent {day}, not opened
    yet". A row in "Roles you applied for" is three lines and its status the latest fact alone: "Applied {day}, not opened yet",
@@ -1627,9 +1627,9 @@ GROUPS.status = async (t) => {
     await watchStates(s);
     await s.goto(`/role/${role.slug}`);
     await s.signIn(seeker.email, seeker.name);
-    await s.until('#js-sheet .js-applied__state', 'the line under "You applied on"');
+    await s.until('#js-sheet .js-applied__state', 'the line under "Applied {day}"');
     t.eq(await stateLine(s), ['Not opened yet'], `${frame}: an application nobody has opened says "Not opened yet"`);
-    t.eq(await s.text(appliedSay(s)), `You applied on ${on(made.appliedAtUtc)}`, `${frame}: under "You applied on {day}"`);
+    t.eq(await s.text(appliedSay(s)), `Applied ${on(made.appliedAtUtc)}`, `${frame}: under "Applied {day}"`);
     t.ok(await s.page.evaluate(() => {
       const line = [...document.querySelectorAll('#js-sheet .js-applied__state')].find((el) => el.getBoundingClientRect().height > 0);
       const look = getComputedStyle(line);
@@ -1701,7 +1701,7 @@ GROUPS.status = async (t) => {
     await s.close();
   }
 
-  // The day is the reader's own, as "You applied on" is.
+  // The day is the reader's own, as "Applied {day}" is.
   const nyHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
   const zone = nyHour >= 5 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
   const seeker = { email: `${unique('status-zone')}@example.org`, name: 'Zone Seeker' };
@@ -1715,7 +1715,7 @@ GROUPS.status = async (t) => {
   await s.goto(`/role/${role.slug}`);
   await s.signIn(seeker.email, seeker.name);
   await s.until('#js-sheet .js-applied__state', 'the line');
-  t.eq([await s.text('.js-role__day'), await stateLine(s)], [`You applied on ${dayIn(made.appliedAtUtc, zone)}`, openedBy(local)], `in ${zone}, the days are the reader's own`);
+  t.eq([await s.text('.js-role__day'), await stateLine(s)], [`Applied ${dayIn(made.appliedAtUtc, zone)}`, openedBy(local)], `in ${zone}, the days are the reader's own`);
   const changed = await changeOverApi(who, made.id, 'Changed in another zone.');
   await s.reload();
   await s.until('#js-sheet .js-applied__state', 'the line after a change');
@@ -2594,7 +2594,7 @@ GROUPS.hold = async (t) => {
     t.ok(frames.filter((one) => one.role).every((one) => one.apply), `${frame}: and in every frame after it`);
     t.eq(await hintOf(fresh), null, `${frame}: nothing is kept in storage for a visitor`);
     await fresh.signIn(seeker.email, seeker.name);
-    await fresh.until('#js-sheet .js-applied__state', 'the line under "You applied on"');
+    await fresh.until('#js-sheet .js-applied__state', 'the line under "Applied {day}"');
     t.eq(await hintOf(fresh), '1', `${frame}: signing in keeps one flag, "1", and nothing else`);
     t.eq(await fresh.page.evaluate(() => Object.keys(window.localStorage)), [HINT], `${frame}: the flag is the only thing in local storage`);
 
@@ -2613,7 +2613,7 @@ GROUPS.hold = async (t) => {
     t.ok(!drawn.some((one) => one.apply), `${frame}: a signed-in reload of a role applied for never paints an Apply that can be seen or pressed`,
       drawn.find((one) => one.apply));
     t.ok(heldFrames.every((one) => one.kept || !one.role), `${frame}: while held, Apply keeps its place`, heldFrames.find((one) => !one.kept));
-    t.ok(drawn.at(-1).applied && !drawn.at(-1).held, `${frame}: and the page ends at "You applied on", no longer held`);
+    t.ok(drawn.at(-1).applied && !drawn.at(-1).held, `${frame}: and the page ends at "Applied {day}", no longer held`);
     const printed = frames.filter((one) => !one.app && one.role);
     t.note(`${frame}: frames of the API's printed role before the app ran: ${printed.length}, until ${printed.at(-1)?.at} ms; first app frame at ${drawn[0]?.at} ms`);
     t.ok(printed.length > 0 && printed.every((one) => one.printed && !one.apply && one.kept), `${frame}: the API's printed page holds its Apply in place from its first frame, before the app runs`,
@@ -2657,7 +2657,7 @@ GROUPS.hold = async (t) => {
     t.ok(!!offered && offered.at > 6000 && offered.at < 10000, `${frame}: a restore that takes too long falls back to Apply after about 8 s`, offered?.at);
     slow.rules.splice(slow.rules.indexOf(stuck), 1);
     await slow.until('#js-sheet .js-applied__state', 'the line once the restore answers', 15000);
-    t.ok(!await slow.exists(applyButton(slow)), `${frame}: and when it does answer, "You applied on" replaces it`);
+    t.ok(!await slow.exists(applyButton(slow)), `${frame}: and when it does answer, "Applied {day}" replaces it`);
 
     await slow.signOut();
     t.eq(await hintOf(slow), null, `${frame}: signing out clears the flag`);
@@ -2704,7 +2704,7 @@ async function holdOnImage(t, role, frame) {
   })).status, `${seeker.email}|${seeker.name}`);
   t.eq(signedIn, 200, `${f}: a session is made through the image's /api/, leaving only its cookie`);
   await load(s);
-  await s.until('#js-sheet .js-applied__state', 'the line under "You applied on"');
+  await s.until('#js-sheet .js-applied__state', 'the line under "Applied {day}"');
   t.eq(await hintOf(s), '1', `${f}: the restored session keeps the flag`);
 
   const late = { match: (url) => /\/api\/v1\/(auth\/refresh|me)(\?|$)/.test(url), delay: 1200 };
@@ -2722,7 +2722,7 @@ async function holdOnImage(t, role, frame) {
     roleFrames(frames).find((one) => one.apply));
   t.ok(printed.every((one) => one.printed && one.kept), `${f}: before the app runs the printed Apply is held in its place`, printed.find((one) => !one.kept));
   t.eq([...new Set(frames.filter((one) => one.kept).map((one) => one.kept))].length, 1, `${f}: the printed hold and the app's hold keep Apply in one place`);
-  t.ok(frames.at(-1).applied && !frames.at(-1).held, `${f}: and the page ends at "You applied on", no longer held`);
+  t.ok(frames.at(-1).applied && !frames.at(-1).held, `${f}: and the page ends at "Applied {day}", no longer held`);
   t.eq(await violationsOf(s), [], `${f}: the held page reports no policy violation`);
 
   const cdp = await s.page.createCDPSession();

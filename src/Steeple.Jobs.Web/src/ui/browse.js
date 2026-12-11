@@ -220,10 +220,10 @@ function placeRowsHTML(items) {
 function emptyHTML(m) {
   const filtered = filterCount(S.filters) > 0;
   const total = countIn(S.where, emptyFilters());
-  let say;
+  let say = '';
   let act = '';
+  // The count above already says "No roles" (design §17.28, Q10).
   if (!m.total) {
-    say = 'No roles match your filters.';
     act = '<button type="button" class="pill js-pill" data-act="filters-clear">Clear filters</button>';
   } else if (filtered && total) {
     say = total === 1 ? '1 role ' + inPhrase(S.where) + ' doesn’t match your filters.'
@@ -232,7 +232,7 @@ function emptyHTML(m) {
   } else {
     say = 'No roles ' + inPhrase(S.where) + ' yet.';
   }
-  return '<div class="js-empty" role="status"><p class="js-empty__say">' + esc(say) + '</p>' + act + '</div>';
+  return '<div class="js-empty" role="status">' + (say ? '<p class="js-empty__say">' + esc(say) + '</p>' : '') + act + '</div>';
 }
 
 function outRowHTML() {

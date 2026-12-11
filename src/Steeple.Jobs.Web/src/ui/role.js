@@ -188,9 +188,9 @@ function actHTML(j, own, phone) {
   return phone ? '<div class="js-act"><div class="js-act__row">' + shareHTML(j) + nearHTML(j, phone) + '</div></div>' : '';
 }
 
-const appliedOn = (applied) => 'You applied on ' + dateShort(localDay(applied.appliedAtUtc));
+const appliedOn = (applied) => 'Applied ' + dateShort(localDay(applied.appliedAtUtc));
 
-/* "You applied on {day}", whether it has been opened, and what was sent with Edit and Withdraw. */
+/* "Applied {day}", whether it has been opened, and what was sent with Edit and Withdraw. */
 function appliedBoxHTML(applied) {
   return '<div class="js-applied' + (sent.editing(applied) ? ' is-editing' : '') + '">'
     + '<p class="js-applied__say">' + appliedOn(applied) + '</p>' + sent.stateHTML(applied) + sent.whatHTML(applied) + '</div>';

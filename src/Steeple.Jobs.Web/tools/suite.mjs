@@ -195,8 +195,11 @@ export const locationRows = (s) => s.page.evaluate(() => {
   return list && !list.hidden ? [...list.children].map((row) => row.innerText.trim()) : null;
 });
 
+/* Rows a search has drawn take no press for 400 ms (design §17.28, Q11), so a person's press comes after they have stood. */
+export const LANDING = 450;
+
 export const rowsHold = (s, label) => s.page.waitForFunction((want) => [...document.querySelectorAll('#js-f-location-list .js-combo__opt')]
-  .some((row) => row.innerText.trim() === want), { timeout: 10000 }, label).then(() => s.settle(60));
+  .some((row) => row.innerText.trim() === want), { timeout: 10000 }, label).then(() => s.settle(LANDING));
 
 /* Answer Location as a person does: type, wait for the rows, press the one that reads `label`. */
 export async function chooseLocation(s, typed, label = typed) {
