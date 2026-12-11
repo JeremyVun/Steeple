@@ -661,4 +661,75 @@ GROUPS.arriveTitle = async (t) => {
   }
 };
 
+/* ── the third hands-on pass (design §17.28, `runs/qa3/faults.md`) ─────── */
+
+/* The headings a person can see, with whether each is in the right-hand pane and above the sign-in form. */
+const headings = (s) => s.page.evaluate(() => {
+  const form = document.getElementById('js-devsign-email')?.getBoundingClientRect();
+  return [...document.querySelectorAll('#js h1')].filter((h) => h.getBoundingClientRect().height > 0)
+    .map((h) => ({ text: h.innerText, sheet: !!h.closest('#js-sheet'), over: !!form && h.getBoundingClientRect().bottom <= form.top }));
+});
+
+/* Q2: `/post?edit=` signed out keeps its address and its title over the sign-in, and opens the edit once signed in. */
+GROUPS.editAddress = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const { owner, role } = await roleWith([], { title: 'Sexton' });
+    const s = await open(frame, null, t);
+    try {
+      // "Signed out" learnt after the edit is drawn, as on the tester's machine, is what sent the page to "Roles you posted".
+      s.rules.push({ match: (url) => /\/auth\/refresh$/.test(url), delay: 1200, once: true });
+      await s.goto(`/post?edit=${role.id}`);
+      await s.until('#js-devsign-email', 'the sign-in form');
+      await sleep(1500);
+      await s.settle(200);
+      t.eq(await s.page.evaluate(() => window.location.pathname + window.location.search), `/post?edit=${role.id}`, `${frame}: Q2, signed out the address stays the edit's`);
+      t.eq(await headings(s), [{ text: 'Edit the role', sheet: true, over: true }], `${frame}: Q2, "Edit the role" is the one title, over the sign-in`);
+      await signIn(s, owner);
+      await s.until(() => window.__probe().step === 'review', 'the edit', 10000).catch(() => {});
+      t.eq([await s.page.evaluate(() => window.location.pathname + window.location.search), (await s.probe()).step],
+        [`/post?edit=${role.id}`, 'review'], `${frame}: Q2, signed in, the edit form opens at the same address`);
+    } finally { await s.close(); }
+  }
+};
+
+/* Q5: each screen that asks for sign-in has its own title over the panel, as Apply does. */
+GROUPS.signInTitles = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    for (const [address, title] of [['/post', 'Post a role for free'], ['/posted', 'Roles you posted'], ['/applied', 'Roles you applied for']]) {
+      const s = await open(frame, address, t);
+      try {
+        await s.until('#js-devsign-email', 'the sign-in form');
+        t.eq(await headings(s), [{ text: title, sheet: true, over: true }], `${frame} ${address}: Q5, "${title}" is the one title, over the sign-in`);
+      } finally { await s.close(); }
+    }
+  }
+};
+
+/* Q7, Q8: "Close the role" says "Closing" while it runs; a failed reopen says the site's own sentence for the cause. */
+GROUPS.closeSays = async (t) => {
+  const { owner, role } = await roleWith([], { title: 'Verger' });
+  const s = await open('desktop', `/posted/${role.id}`, t);
+  try {
+    await signIn(s, owner);
+    await s.until('#js-posted-shut', 'Close the role');
+    s.rules.push({ match: (url, req) => req.method() === 'POST' && /\/close$/.test(url), delay: 2500, once: true });
+    await s.press('#js-posted-shut', { wait: 400 });
+    t.eq(await s.text('#js-posted-shut'), 'Closing', 'Q8: "Close the role" reads "Closing" while it runs');
+    await s.until('#js-posted-reopen', 'Reopen the role', 8000);
+    t.eq(await s.text('#js-posted-reopen'), 'Reopen the role', 'Q8: and the role is closed');
+
+    s.expect(/reopen|ERR_FAILED|status of 429/);
+    s.rules.push({ match: (url, req) => req.method() === 'POST' && /\/reopen$/.test(url), abort: true, once: true });
+    // A press in the first 400 ms after the change lands on nothing (design §17.24, E1).
+    await sleep(500);
+    await s.press('#js-posted-reopen', { wait: 600 });
+    await s.until('#js-posted-problem', 'the sentence', 5000).catch(() => {});
+    t.eq(await s.text('#js-posted-problem'), 'Couldn’t reach Steeple. Check your connection and try again.', 'Q7: a reopen that never reaches Steeple says so in the site\'s words');
+    s.rules.push({ match: (url, req) => req.method() === 'POST' && /\/reopen$/.test(url), once: true,
+      answer: { status: 429, headers: { 'retry-after': '30' }, contentType: 'application/json', body: '{}' } });
+    await s.press('#js-posted-reopen', { wait: 600 });
+    t.eq(await s.text('#js-posted-problem'), 'Too many attempts. Try again in a minute.', 'Q7: answered 429 it says "Too many attempts"');
+  } finally { await s.close(); }
+};
+
 main('press-posted-test', GROUPS);

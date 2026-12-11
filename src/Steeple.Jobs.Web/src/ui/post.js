@@ -11,6 +11,7 @@ import * as draftStore from '../data/draft.js';
 import * as events from '../data/events.js';
 import * as jobsApi from '../data/jobsApi.js';
 import { HOURS_LABELS, KIND_LABELS, ROLE_LABELS, TRADITIONS, addressHTML, esc, labelOf } from '../data/vocab.js';
+import { NOT_CHECKED, TOO_MANY, UNREACHED, trouble } from '../data/trouble.js';
 import * as router from '../core/router.js';
 import { S, isPhone, job } from '../state.js';
 import * as botCheck from './botCheck.js';
@@ -26,10 +27,6 @@ draftStore.ownedBy(() => session.currentUser()?.id ?? null);
 const FORM_STEPS = STEPS.map(([id]) => id);
 
 const UNREADABLE = 'Couldn’t read that page. Fill in the form below instead.';
-const SOON = 'Too many attempts. Try again in a minute.';
-const NOT_CHECKED = 'Couldn’t confirm you’re a person. Wait a moment and try again.';
-const UNREACHED = 'Couldn’t reach Steeple. Check your connection and try again.';
-const SLOW = 'Steeple took too long to respond. Try again in a moment.';
 const ELSEWHERE = 'This role was changed somewhere else while you were editing. Your unsaved changes are kept, so check the role before you save.';
 
 /* What the Location box last found, and the text it was for. */
@@ -57,7 +54,7 @@ const COMBOS = {
     chosen: () => !!S.post?.draft?.location,
     nothing: (text) => 'Nothing found for “' + text + '”. Try the street address, or the town and state.',
     searching: 'Searching',
-    failed: (error) => (error?.status === 429 ? SOON : UNREACHED),
+    failed: (error) => (error?.status === 429 ? TOO_MANY : UNREACHED),
   },
 };
 
@@ -792,7 +789,12 @@ function publishedHTML() {
 function gateSheet() {
   const standing = signIn.state();
   if (standing === 'unknown' || standing === 'checking') return { key: 'post-wait', html: '' };
-  if (standing === 'out') return { key: 'post-signin', html: '<div class="js-page js-page--top js-page--signin"><div id="js-signin-slot"></div></div>' };
+  if (standing === 'out') {
+    return {
+      key: isEdit() ? 'post-signin:edit' : 'post-signin',
+      html: '<div class="js-page js-page--top js-page--signin"><h1 class="js-h1">' + (isEdit() ? 'Edit the role' : 'Post a role for free') + '</h1><div id="js-signin-slot"></div></div>',
+    };
+  }
   if (standing === 'agree') {
     return { key: 'post-agree', html: '<div class="js-page js-page--top"><h2 class="js-h1">Agree to the terms</h2><div id="js-signin-slot"></div></div>' };
   }
@@ -1212,13 +1214,14 @@ export function install(page) {
     p.error = '';
     redraw();
     try {
-      const answer = await jobsApi.importJob(p.url, await token);
+      // The import reads https alone, and a page given as http is almost always there as https too.
+      const answer = await jobsApi.importJob(p.url.replace(/^http:\/\//i, 'https://'), await token);
       if (!mine()) return;
       fromLink(draftStore.draftFromImport(answer, p.url));
     } catch (error) {
       if (!mine()) return;
       p.importing = false;
-      p.error = error?.status === 429 ? SOON
+      p.error = error?.status === 429 ? TOO_MANY
         : error?.code === 'turnstile_failed' ? NOT_CHECKED
           : error?.status === 0 ? UNREACHED
             : error?.status >= 500 ? 'Couldn’t reach that page right now. Try again, or fill in the form below.'
@@ -1232,9 +1235,11 @@ export function install(page) {
     const p = S.post;
     if (p.importing) return;
     const typedLink = p.url.trim();
-    const link = /^[a-z][a-z0-9+.-]*:\/\//i.test(typedLink) ? typedLink : 'https://' + typedLink;
+    const schemed = /^[a-z][a-z0-9+.-]*:\/\//i.test(typedLink);
+    const link = schemed ? typedLink : 'https://' + typedLink;
     p.error = !typedLink ? 'Paste a link first.'
-      : !draftStore.looksLikeLink(link) ? 'That isn’t a web address. Copy the link from the role’s page.' : '';
+      : schemed && draftStore.localLink(link) ? 'Steeple can’t read that address. Fill in the form below.'
+        : !draftStore.looksLikeLink(link) ? 'That isn’t a web address. Copy the link from the role’s page.' : '';
     if (p.error) {
       redraw();
       focus('js-url');
@@ -1283,14 +1288,12 @@ export function install(page) {
       return;
     }
     if (error?.status === 401) return;
-    p.problem = error?.status === 429 ? SOON
+    p.problem = error?.status === 429 ? TOO_MANY
       : error?.code === 'turnstile_failed' ? NOT_CHECKED
         : error?.code === 'not_found' ? 'This role wasn’t found. It may have been deleted.'
           : error?.code === 'too_many_roles' && problem?.detail ? problem.detail
             // The answer may have been lost after the role was written, so neither sentence says it was not.
-            : error?.timedOut ? SLOW
-              : error?.status === 0 ? UNREACHED
-                : verb === 'publish' ? 'Couldn’t publish the role. Try again.' : 'Couldn’t save your changes. Try again.';
+            : trouble(error, verb === 'publish' ? 'Couldn’t publish the role. Try again.' : 'Couldn’t save your changes. Try again.');
     keep();
     redraw();
     sayProblem();
@@ -1519,20 +1522,11 @@ export function install(page) {
     document.getElementById('js-fill-open')?.focus({ preventScroll: true });
   }
 
-  /* Signed out with nothing of an edit held, the list of posted roles asks for the sign-in. */
-  function settleEdit() {
-    const p = S.post;
-    if (S.screen !== 'post' || !p || p.mode !== 'edit') return;
-    if (signIn.state() === 'out' && !p.draft) page.toPosted(p.editId);
-  }
-
   return {
     accountChanged() {
-      settleEdit();
       if (S.screen === 'post') page.render();
     },
     signInChanged() {
-      settleEdit();
       const p = S.post;
       if (S.screen === 'post' && p && p.pending && signIn.ready()) {
         p.pending = false;

@@ -77,6 +77,7 @@ export function exact(options, typed) {
 export const SEARCH_FROM = 3;
 const SEARCH_WAIT = 250;
 const SLOW_AFTER = 400;
+export const LANDING_MS = 400;
 
 function rows(spec, typed) {
   const found = matching(spec.options, typed);
@@ -141,6 +142,7 @@ export function install(root, specOf, picked, typed, answer) {
   // `down`: a press is under way, so the page is not scrolled under it; `raise` is the box whose question waits for the press to end.
   const state = {
     field: null, active: -1, quiet: null, whole: false, pressing: null, held: null, found: null, asked: 0, timer: 0, slow: 0, down: false, raise: null,
+    landedAt: 0,
   };
 
   const phone = () => window.matchMedia('(max-width: 860px)').matches;
@@ -252,6 +254,7 @@ export function install(root, specOf, picked, typed, answer) {
       if (!mine()) return;
       state.found = found;
       state.active = found.rows.length && !state.whole ? 0 : -1;
+      state.landedAt = performance.now();
       draw(field);
     };
     state.timer = window.setTimeout(() => {
@@ -406,6 +409,8 @@ export function install(root, specOf, picked, typed, answer) {
       return false;
     },
     pick(el) {
+      // Rows a search has just drawn or replaced take no press for 400 ms (E1): it was aimed at what they landed over.
+      if (specOf(el.getAttribute('data-combo'))?.search && performance.now() - state.landedAt < LANDING_MS) return;
       chooseRow(el);
     },
     /** The focus the form gives `field` next does not open its list; a press or typing still does. */

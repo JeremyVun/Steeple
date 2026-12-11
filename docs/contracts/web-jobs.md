@@ -91,6 +91,7 @@ src/data/questions.js the apply questions
 src/data/account.js   what the signed-in person holds: roles applied for, roles posted, applications received (one changed in place by tookReceived); reads shared while in flight, read again quietly (`refreshJobs`, `refreshApplications`)
 src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role and kind-of-organization guesses, each step's checks (the website on Organization's), New York's day for closing dates, length limits, the request body, what an edit changed, field errors, the drafts in localStorage, the postings published in the tab
 src/data/events.js    the analytics events
+src/data/trouble.js   the one sentence for each failure met anywhere (429, no connection, too slow, a refused bot check), `trouble(error, otherwise)` (design §17.28, Q7)
 src/ui/browse.js      the wordmark, Where box, count line, filters, rows, list
 src/ui/header.js      the header's items: "Sign in" or the account button and its menu, and "Post a role"
 src/ui/role.js        the role panel: its head, the facts, the description and its lists, the share button
@@ -349,7 +350,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   ("in Virginia, DC and Maryland", "near Alexandria, VA"; S5), a
   role "{title} at {employer} | Steeple", "Role no longer listed | Steeple", "Apply:
   {title} at {employer}", "Application sent", "Roles you applied for", "Roles you
-  posted", "Sign in to post a role", "{Step}, step n of 5" (from `STEPS` in
+  posted", "Sign in to post a role", "Edit your application", "{Step}, step n of 5" (from `STEPS` in
   `data/draft.js` and `post.step()`), "Edit the role: {Step}", "Published", each ending
   " | Steeple".
 - **The Where box is a combobox** (U9): `#js-where-input` has `role="combobox"`,
@@ -360,7 +361,10 @@ Shared with the venue site, imported through the alias `@steeple-data`
   count under the filters that are on: "No roles" ("No roles nearby" for a town) when none
   pass, as the count line says it. Choosing one keeps the filters, so the board may be the
   empty one with "Clear filters"; "No matching place" is said only when no place with roles
-  matches the text. With nothing typed the box still lists "Anywhere in the United States"
+  matches the text. A town typed as the site writes it ("Arlington, VA", any case, with or
+  without the comma or state) is offered as that town, or as the area that stands for it
+  (Q3). Tab or Shift+Tab out of the box closes the list once the keyboard has moved on,
+  keeping the place (Q4). With nothing typed the box still lists "Anywhere in the United States"
   and the places with more than one role under the filters. "Remote roles" is offered
   whenever the board has a remote role, with its count under the filters ("No roles" when
   none passes, design §17.25); choosing it shows the region's list, where the Remote band
@@ -526,7 +530,12 @@ Shared with the venue site, imported through the alias `@steeple-data`
     desktop so the next Tab is Apply. From "Application sent" the role page takes the
     screen's place first. A role no longer listed stays open beside the list from its
     withdrawn copy (`withdrawnCopy`, read by `applied.gone`), saying so. Failures are said in
-    the question, in the deck's words.
+    the question, in the deck's words. "Application sent" draws from the screen's own copy
+    (`S.apply.sent`); once the account's read no longer holds that application (withdrawn in
+    another tab, read again on a return to the tab), `sent.settle()` turns the screen into the
+    role with "Your application is no longer on Steeple." and Apply, as does an Edit or
+    Withdraw pressed on it (`lostHere`, design §17.28 Q1). While its form is open the screen is
+    headed "Edit your application" (`apply.sentTitle()`, Q6).
   - One request at a time: "Send changes" and "Withdraw application" are `aria-disabled` while out and
     a second press sends nothing. Apply, change and withdraw share the API's five a minute
     per account; a 429 says "Too many attempts. Try again in a minute."
@@ -639,7 +648,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
   post screen's form steps and its sign-in "Post a role" is drawn `.is-away` (hidden, its
   room kept): posting already, it would only start again. On Published (`post.step()` is
   `published`) it is drawn, as on every screen that is not the form (design §17.13). Signed out, "Sign in" is `.is-away` on every screen but the
-  board, since each of them is the sign-in panel itself (U18). The
+  board, since each of them is the sign-in panel itself (U18). Signed out, each of those
+  screens heads the panel with its own title, as Apply does: "Post a role for free" ("Edit
+  the role" at `/post?edit=`), "Roles you posted", "Roles you applied for"; on desktop the
+  left column drops its copy of it (`.js-page--signin > .js-h1` in `app.css`, design §17.28
+  Q5). `/post?edit=` signed out keeps its address and opens the edit once signed in (Q2). The
   header is drawn twice (`#js-top` for a phone, `#js-nav` for desktop) and the menu only in
   the one showing (`accountButtonId()`).
 - **The account menu** (`#js-acct-menu`, `S.accountOpen`): name and email as text, then
@@ -881,7 +894,10 @@ Shared with the venue site, imported through the alias `@steeple-data`
   follows what is seen (Back then Next on a phone); the step is keyed by size, so a change of
   size draws the bar again. **One press, one step** (E1): Next, Back and Publish do nothing
   within 400 ms of a step being drawn (`tooSoon`, `post.shownAt`), so a double tap moves one
-  step. A new role's step opened from Review's "Edit", or by a Publish the API refused for a
+  step. The same 400 ms holds for rows a search or typing has just drawn or replaced, in
+  Location (`combo.js` `landedAt`, `LANDING_MS`) and the Where box (`suggestedAt` in
+  `app.js`), so a press aimed at Next as rows land over it chooses nothing; a list opened by
+  the person's own press, and Enter, answer at once (Q11). A new role's step opened from Review's "Edit", or by a Publish the API refused for a
   field, names its main button **Back to review** and returns there with one press (E8, `fromReview`; Back in history when Review is the
   entry before). Whatever takes the keyboard's focus on a step is scrolled clear of the pinned
   bar (E9: a `focusin` on the sheet scrolls the window on a phone, the sheet on desktop, by

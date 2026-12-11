@@ -11,7 +11,7 @@
  *   node tools/press-post-test.mjs --list             the group names
  */
 
-import { api, main, open as openPage, person, publish, roleBody, sleep, unique } from './suite.mjs';
+import { LANDING, api, main, open as openPage, person, publish, roleBody, sleep, unique } from './suite.mjs';
 
 // The dev server reloads every open page whenever another session saves a file, which would empty a form mid-test.
 const VITE_CLIENT_STUB = 'export const createHotContext = () => ({ accept() {}, dispose() {}, prune() {}, invalidate() {}, on() {}, off() {}, send() {}, data: {} });'
@@ -224,7 +224,7 @@ async function chooseRow(h, sel, typed, label) {
   const list = `${sel}-list`;
   await h.page.waitForFunction((one, want) => [...document.querySelectorAll(`${one} [role="option"]`)].some((row) => row.innerText.trim() === want),
     { timeout: 10000 }, list, label);
-  await h.s.settle(80);
+  await h.s.settle(LANDING);
   const at = await h.page.evaluate((one, want) => [...document.querySelectorAll(`${one} [role="option"]`)].findIndex((row) => row.innerText.trim() === want), list, label);
   await h.press(`${list} [role="option"]`, { nth: at, wait: 300 });
 }
@@ -945,6 +945,7 @@ const groups = {
       await h.type('lees');
       await h.s.until(() => document.querySelectorAll('#js-f-location-list [role="option"]').length === 3, 'the rows with the keyboard up');
       t.eq(await lie(h), { rows: 3, hidden: [], box: false }, `${frame}: with 300 px gone to a keyboard, they still are`);
+      await sleep(LANDING);
       await h.press('#js-f-location-list [role="option"]', { nth: 2, wait: 300, scroll: false });
       t.eq([await h.value('#js-f-location'), await h.errors()], ['Leesburg, VA', []], `${frame}: a tap on the last row, where it is drawn, chooses it`);
       await h.close();
@@ -1266,6 +1267,70 @@ const groups = {
       t.eq(await h.focused(), '#js-url', `${frame}: with the keyboard in the link box`);
       await h.close();
     }
+  },
+  /* Q11 (design §17.28): rows a search has just drawn take no press for 400 ms, so a press aimed at what they landed over chooses nothing. */
+  async locationLands(t) {
+    const places = (url) => /\/api\/v1\/jobs\/place-suggestions/.test(url);
+    const h = await atPost('desktop', t, await newcomer('press-lands'));
+    await h.fill('#js-f-employer', `${unique('Lands')} Church`);
+    await h.next();
+    await h.onStep('role');
+    h.s.rules.push({ match: places, delay: 1200 });
+    await h.press('#js-f-location', { wait: 100 });
+    await h.page.keyboard.type('Leesburg', { delay: 10 });
+    await h.page.waitForFunction(() => document.querySelectorAll('#js-f-location-list [role="option"]').length > 0, { timeout: 10000, polling: 'mutation' });
+    await h.press('#js-f-location-list [role="option"]', { wait: 100, scroll: false });
+    t.eq([await h.value('#js-f-location'), await expanded(h, '#js-f-location')], ['Leesburg', 'true'], 'Q11: a press on a row as it lands chooses nothing and the list stays');
+    await sleep(450);
+    const label = await h.page.evaluate(() => document.querySelector('#js-f-location-list [role="option"]').getAttribute('data-label'));
+    await h.press('#js-f-location-list [role="option"]', { wait: 300 });
+    t.eq(await h.value('#js-f-location'), label, 'Q11: pressed once it has stood, the row is chosen');
+    h.s.rules.pop();
+    await h.close();
+  },
+
+  /* Q12 (design §17.28): an address on the person's own network is refused in its own words; a link given as http is read as https. */
+  async importLocal(t) {
+    const h = await atPost('desktop', t, await newcomer('press-local'));
+    const asked = [];
+    h.s.expect(/status of 422/);
+    h.s.rules.push({
+      match: (url, req) => /\/api\/v1\/jobs\/import$/.test(url) && req.method() === 'POST',
+      seen: (req) => { asked.push(JSON.parse(req.postData() ?? '{}').url); },
+      answer: { status: 422, contentType: 'application/problem+json', body: JSON.stringify({ status: 422, detail: 'Couldn’t read that page.', code: 'import_unreadable' }) },
+    });
+    await h.press('#js-fill-open', { wait: 200 });
+    await h.type('http://localhost:1/job');
+    await h.press('#js-import', { wait: 400 });
+    t.eq([await h.errors(), asked.length], [['Steeple can’t read that address. Fill in the form below.'], 0], 'Q12: http://localhost:1/job is refused as an address Steeple can’t read, without asking the API');
+    for (const typed of ['ftp://example.org/job', 'not a link']) {
+      await h.fill('#js-url', typed);
+      await h.press('#js-import', { wait: 400 });
+      t.eq(await h.errors(), ['That isn’t a web address. Copy the link from the role’s page.'], `Q12: "${typed}" is still no web address`);
+    }
+    await h.fill('#js-url', 'http://listing.example.org/job/director');
+    await h.press('#js-import', { wait: 600 });
+    await h.s.until('#js-url-error:not([hidden])', 'the read to be answered');
+    t.eq(asked, ['https://listing.example.org/job/director'], 'a link given as http is read as https, the one scheme the import reads');
+    await h.close();
+  },
+
+  /* Q4 (design §17.28): Tab and Shift+Tab out of a list box close its list, as they close the Where box's. */
+  async listTab(t) {
+    const h = await atPost('desktop', t, await newcomer('press-listtab'));
+    await h.fill('#js-f-employer', `${unique('Tab')} Church`);
+    await h.next();
+    await h.onStep('role');
+    for (const key of ['Tab', 'Shift+Tab']) {
+      await h.press('#js-f-roleType', { wait: 200 });
+      t.eq(await expanded(h, '#js-f-roleType'), 'true', `${key}: Kind of role is open`);
+      if (key === 'Shift+Tab') await h.page.keyboard.down('Shift');
+      await h.page.keyboard.press('Tab');
+      if (key === 'Shift+Tab') await h.page.keyboard.up('Shift');
+      await h.s.settle(200);
+      t.eq([await expanded(h, '#js-f-roleType'), await h.page.evaluate(() => document.getElementById('js-f-roleType-list').hidden)], ['false', true], `Q4: ${key} closes Kind of role's list`);
+    }
+    await h.close();
   },
 };
 

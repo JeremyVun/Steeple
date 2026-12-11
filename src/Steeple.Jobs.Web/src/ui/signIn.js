@@ -16,6 +16,7 @@ import * as session from '@steeple-data/session.js';
 import * as turnstile from '@steeple-data/turnstile.js';
 
 import { esc } from '../data/vocab.js';
+import { trouble } from '../data/trouble.js';
 import * as botCheck from './botCheck.js';
 import { ICON } from './icons.js';
 
@@ -87,11 +88,8 @@ async function arrive(work, signingIn = false) {
     consenting = false;
     // Closing the provider's own window is not a failure and gets no sentence.
     if (!(error instanceof SignInCancelled)) {
-      problem = error?.timedOut ? 'Steeple took too long to respond. Try again in a moment.'
-        : error?.status === 0 ? 'Couldn’t reach Steeple. Check your connection and try again.'
-          : error?.status === 409 ? 'This email already has an account with another sign-in option. Use the one you used before.'
-            : error?.code === 'turnstile_failed' ? 'Couldn’t confirm you’re a person. Wait a moment and try again.'
-              : 'Sign-in didn’t go through. Try again.';
+      problem = error?.status === 409 ? 'This email already has an account with another sign-in option. Use the one you used before.'
+        : trouble(error, 'Sign-in didn’t go through. Try again.');
     }
   } finally {
     busy = false;

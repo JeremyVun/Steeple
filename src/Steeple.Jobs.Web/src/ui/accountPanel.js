@@ -6,6 +6,8 @@ import * as session from '@steeple-data/session.js';
 
 import { account } from '../data/account.js';
 import * as jobsApi from '../data/jobsApi.js';
+import { trouble } from '../data/trouble.js';
+import { esc } from '../data/vocab.js';
 import { S } from '../state.js';
 import { accountButtonId, signInLinkId, standing } from './header.js';
 import { ICON } from './icons.js';
@@ -39,7 +41,7 @@ export function dialogLayer() {
       + '<li>the roles you posted' + (posted ? ', which come off the board' : '') + '</li>'
       + '<li>the applications sent to those roles, with their résumés</li></ul>'
       + '<p class="js-dialog__say">This cannot be undone.</p>'
-      + (d.status === 'failed' ? '<p class="js-q__error" role="alert">Your account could not be deleted. Try again in a moment.</p>' : '')
+      + (d.status === 'failed' ? '<p class="js-q__error" role="alert">' + esc(d.said) + '</p>' : '')
       + '<div class="js-dialog__acts"><button type="button" class="pill pill--primary" id="js-delete-confirm" data-act="account-delete-confirm"'
       + (busy ? ' disabled' : '') + '>' + (busy ? 'Deleting' : 'Delete account') + '</button>'
       + '<button type="button" class="js-textbtn" id="js-delete-cancel" data-act="dialog-close"' + (busy ? ' disabled' : '') + '>Keep account</button></div>'),
@@ -162,8 +164,8 @@ export function install(page) {
           await session.signOut();
           page.reloadBoard();
           focus('js-delete-done');
-        } catch {
-          S.dialog = { status: 'failed' };
+        } catch (error) {
+          S.dialog = { status: 'failed', said: trouble(error, 'Your account could not be deleted. Try again in a moment.') };
           page.render();
           focus('js-delete-confirm');
         }

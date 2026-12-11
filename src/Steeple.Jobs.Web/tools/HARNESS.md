@@ -122,13 +122,16 @@ What it needs and what it does about it:
 ## The pressing suite
 
 ```bash
-npm run test:press-post                                  # 33 groups, about 10 minutes: run it in two --group calls
+npm run test:press-post                                  # 36 groups, about 10 minutes: run it in two --group calls
 node tools/press-post-test.mjs --group draftKept,published
 ```
 
 It runs against the dev server as the post suite does, and every group starts from a new
 account. Its `Hand` presses where a control is drawn and fails when something covers that
 point; `next()` waits 450 ms first, as a step takes no press in its first 400 ms (E1).
+Rows a search or typing has just drawn take no press for 400 ms either (Q11): `rowsHold`
+(`suite.mjs`) and `chooseRow` wait `LANDING` (450 ms) before pressing a Location row, and
+the browse and press suites wait it before pressing a Where row they typed for.
 `press(sel, { hold })` keeps the mouse button down that long: a press of no length does not
 show what Chrome does to a text selection when a real press ends (`pressThenType`). The
 groups from `pressThenType` down are the second hands-on pass's (design §17.27); each was
@@ -169,6 +172,9 @@ red on the commit before its fix, run against a second worktree's dev server.
 | `periodFollows` | §17.27, pay period: a part-time role on "Per hour" with 28,000 typed keeps "Per hour" while typing and moves to "Per year" when a press leaves "From", which Next then takes; once "Per hour" is pressed it stays; on a full-time role 25 left by Tab moves to "Per hour", and a press on "Per month" that leaves the box chooses "Per month" |
 | `importOffline` | §17.27: a link read whose request never reaches Steeple says "Couldn’t reach Steeple. Check your connection and try again." with the keyboard in the link box |
 | `titleStill` | Nothing below the title moves while it is typed; "Listed under …" takes the list's place once the title is left, a press on Employment then lands on its pill, and Tab goes on to the list when it comes back |
+| `locationLands` | Q11 (design §17.28): a press on a Location row as the search's rows land chooses nothing and the list stays; pressed 450 ms later the row is chosen |
+| `importLocal` | Q12: `http://localhost:1/job` says "Steeple can’t read that address. Fill in the form below." without asking the API; `ftp://…` and plain text keep "That isn’t a web address. …"; a link given as `http://` is read as `https://` |
+| `listTab` | Q4: Tab and Shift+Tab out of Kind of role close its list |
 
 ## The apply and post suites
 
@@ -410,6 +416,12 @@ fault gets a group here, named for what it holds, and the group says the fault's
 | `closedBehind` | T8 a role closed over the API behind the open page: pressed, it says no longer listed and leaves the board on Close; applied for, Send says so, keeps the note, and "Back to the role" offers no Apply | desktop, phone |
 | `fileName` | T10 a file name that wraps leaves "Remove" on the gutter, 44 px tall | phone |
 | `sendingHeld` | T11 with Send held back 2.5 s the note takes no typing and the file stays; what is sent is what was shown | desktop |
+| `sentGone` | Q1, Q6, Q9 (design §17.28): Edit heads "Application sent" and the tab "Edit your application"; withdrawn over the API and the tab shown again (after the 3 s a read stays fresh), the screen becomes the role with "Your application is no longer on Steeple.", Apply and the keyboard on the sentence; the role says "Applied {day}" | desktop |
+| `whereTyped` | Q3: "Arlington, VA", "arlington va", "ARLINGTON, va", "Alexandria, VA" and "Leesburg VA" offer first the row the town's name alone does | desktop |
+| `whereTab` | Q4: Tab and Shift+Tab out of the open Where box close its list, keep the place and put the keyboard on the next stop | desktop |
+| `whereLanding` | Q11: a row of the list a press opened is chosen at once; a row typing just drew takes no press for 400 ms, then is chosen | desktop |
+| `noneOnce` | Q10: an empty filtered board says "No roles" in the count alone, with "Clear filters" and no map sentence | desktop |
+| `signInSaid` | Q7: the panel's sign-in answered 429 says "Too many attempts. …", and with no connection "Couldn’t reach Steeple. …" | desktop |
 
 The whole suite runs in about five minutes; split it with `--group` if a tool call is
 shorter. `whereStill` needs the dev seed's institution "Reformed Theological Seminary,
@@ -419,7 +431,7 @@ for a name on two lines.
 ## The roles-posted press suite
 
 ```bash
-npm run test:press-posted                                      # 13 groups, about 4 minutes
+npm run test:press-posted                                      # 17 groups, about 4 minutes
 node tools/press-posted-test.mjs --group address,deleted       # some groups
 ```
 
@@ -450,6 +462,9 @@ group does not depend on the posting form.
 | `editFocus` | F14 (design §17.27), 1440 and 390: after "Save changes" ("Your changes are saved.") and after "Discard changes" the focus is on the role's title |
 | `resumeFails` | F19, 1440: a résumé answered 500 is said once, in the viewer; closed, the application says nothing and the focus is on the résumé's button, which opens the file on the next press |
 | `arriveTitle` | §17.27, 1440 and 390: "Roles you posted" and "Roles you applied for" pressed in the account menu put the focus on the screen's title; "Not on this account" opened by its address puts it on its title |
+| `editAddress` | Q2 (design §17.28), 1440 and 390: `/post?edit=` signed out, with the session restore held back 1.2 s (the order that redirected), keeps its address with "Edit the role" the one title, over the sign-in; signed in, the edit opens there |
+| `signInTitles` | Q5, 1440 and 390: `/post`, `/posted` and `/applied` signed out have one visible title, the screen's own, in the right-hand pane over the sign-in form |
+| `closeSays` | Q7, Q8, 1440: "Close the role" held back reads "Closing"; a reopen that never reaches Steeple says "Couldn’t reach Steeple. …", one answered 429 "Too many attempts. …" (each press waits out E1's 400 ms) |
 
 The API's `jobs-account` limit is 120 reads and marks a minute per account (it was the
 shared `manage` 30, which a quick hand-made run met within 40 seconds). Each group makes its

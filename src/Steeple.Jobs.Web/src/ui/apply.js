@@ -15,6 +15,7 @@ import * as events from '../data/events.js';
 import * as jobsApi from '../data/jobsApi.js';
 import { APPLY_QUESTIONS, asked, fill } from '../data/questions.js';
 import { addressHTML, esc } from '../data/vocab.js';
+import { trouble } from '../data/trouble.js';
 import { S, job } from '../state.js';
 import * as botCheck from './botCheck.js';
 import { whoLine } from './browse.js';
@@ -269,13 +270,15 @@ function syncForm(el) {
 
 const sameAddress = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
+export const sentTitle = () => (sent.editing(appliedTo(S.applyId) ?? S.apply.sent) ? 'Edit your application' : 'Application sent');
+
 function sentHTML(j, first) {
   // A change made on this screen is read from the account, which holds the application as it now stands.
   const made = appliedTo(j.id) ?? first;
   const mine = session.currentUser()?.email;
   const confirmed = !mine ? '' : sameAddress(mine, made.replyEmail) ? ' Steeple sent a confirmation to the same address.'
     : ' Steeple sent a confirmation to ' + addressHTML(mine, '.');
-  return '<h1 class="js-h1" id="js-sent-title" tabindex="-1">Application sent</h1>' + whoHTML(j)
+  return '<h1 class="js-h1" id="js-sent-title" tabindex="-1">' + sentTitle() + '</h1>' + whoHTML(j)
     + '<p class="js-lead">' + esc(j.employer) + ' has your application and will email ' + addressHTML(made.replyEmail)
     + ' if they want to talk.' + confirmed + '</p>'
     + '<div class="js-applied js-apply__sent' + (sent.editing(made) ? ' is-editing' : '') + '">' + sent.whatHTML(made, true) + '</div>'
@@ -493,11 +496,8 @@ export function install(page) {
     if (error?.status === 401) return;
     if (error?.code === 'not_found') page.roleGone(a.roleId);
     a.problem = error?.code === 'not_found' ? 'This role is no longer listed, so it can’t take applications.'
-        : error?.status === 429 ? 'Too many attempts. Try again in a minute.'
-          : error?.code === 'turnstile_failed' ? 'Couldn’t confirm you’re a person. Wait a moment and try again.'
-            : error?.timedOut ? 'Steeple took too long to respond. Check Roles you applied for before sending again.'
-              : error?.status === 0 ? 'Couldn’t reach Steeple. Check your connection and try again.'
-                : 'Couldn’t send your application. Try again in a moment.';
+        : error?.timedOut ? 'Steeple took too long to respond. Check Roles you applied for before sending again.'
+          : trouble(error, 'Couldn’t send your application. Try again in a moment.');
     page.render();
   }
 

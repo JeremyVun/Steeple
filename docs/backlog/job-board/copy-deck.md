@@ -502,6 +502,25 @@ Kept on purpose:
 - In the Reopen prompt the button is "Reopen" under the question it answers; "Reopen the
   role" is the button that opens the prompt.
 
+**Round 17 (the third hands-on pass) (design §17.28).**
+
+- Editing a sent application is headed "Edit your application" (was "Application sent").
+- The role page's line is "Applied {day}" (was "You applied on {day}"), as the list's rows say.
+- Sign-in answered 429 says "Too many attempts. Try again in a minute." (was "Sign-in didn’t
+  go through. Try again."). Close, reopen, a mark, a résumé and delete account say "Couldn’t
+  reach Steeple. Check your connection and try again." with no connection, "Too many
+  attempts. Try again in a minute." on a 429, and their own sentence otherwise.
+- While they run: "Closing" and "Reopening" (were "Close the role" and "Reopen the role",
+  faded).
+- An empty filtered board: the count's "No roles" alone. "No roles match your filters." under
+  the chips and "No roles here match your filters. Outlined places have roles outside your
+  filters." over the map are removed.
+- Import of an address on the person's own network: "Steeple can’t read that address. Fill in
+  the form below." (was "That isn’t a web address. Copy the link from the role’s page.",
+  which malformed text keeps).
+- Signed out, "Post a role for free", "Edit the role", "Roles you posted" and "Roles you
+  applied for" head the sign-in panel itself (no new words).
+
 **Round 16 (the second hands-on pass, employer's side) (design §17.27).**
 
 - The sign-in line names each document by its own title: "By continuing you agree to
@@ -689,7 +708,7 @@ One thing has one name everywhere on the site.
 | `role.js` `actHTML` (own role `.js-applied__say`) | This is your role | (unchanged) | |
 | `role.js` `actHTML` (own role `.js-applied__more`) | {n} application(s) so far. Seekers see the role as it is on this page. / No applications yet. Seekers see the role as it is on this page. | (unchanged) | Second sentence listed in Proposed cuts. |
 | `role.js` `#js-own-applications` | See its applications | See applications | 2 words; drops unnecessary pronoun. |
-| `role.js` `actHTML` (applied `.js-applied__say`) | You applied on {dateShort} | (unchanged) | |
+| `role.js` `actHTML` (applied `.js-applied__say`) | You applied on {dateShort} | Applied {dateShort} | Round 17: the words the list's rows use. |
 | `role.js` `actHTML` (applied `.js-applied__more`) | {j.employer} has your note and {applied.resume.fileName}. If they want to talk, they will email {applied.replyEmail}. | (unchanged) | Matches the Application sent screen (§17.4). |
 | `role.js` `#js-to-applied` | Roles you applied for | (unchanged) | Also listed in Proposed cuts (now in account menu). |
 | `role.js` `bodyHTML` `.js-h2` | About {full.employer} | (unchanged) | |

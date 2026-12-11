@@ -26,6 +26,8 @@ import {
 } from './suite.mjs';
 
 const REGION = ['VA', 'DC', 'MD'];
+// Rows the typing has just drawn take no press for 400 ms (design §17.28, Q11): a person's press comes after that.
+const LANDING = 450;
 const ASK_APPLY = 'You have an application you haven’t sent. Sign out and discard it?';
 const EMPTY_FILE = 'That file is empty. Choose another file.';
 
@@ -387,7 +389,7 @@ groups.emailLink = async (t) => {
       t.eq(await h.address(), `/applied?role=${role.slug}`, `${frame}: opened signed out, the address is the application's`);
       t.ok(await h.exists('#js-devsign-email'), `${frame}: and the screen asks the person to sign in`);
       await h.signIn(who.email, who.name);
-      await h.until(() => /You applied on/.test(document.getElementById('js-sheet')?.innerText ?? ''), 'what was sent');
+      await h.until(() => /Applied [A-Z]/.test(document.getElementById('js-sheet')?.innerText ?? ''), 'what was sent');
       t.match(await h.text('#js-sheet'), /Sent by a suite\./, `${frame}: signed in, it shows the note that was sent`);
       t.eq(await h.address(), `/applied?role=${role.slug}`, `${frame}: at the same address`);
     } finally {
@@ -424,6 +426,7 @@ groups.title = async (t) => {
     await h.s.settle(200);
     const at = await h.page.evaluate(() => [...document.querySelectorAll('#js-suggest-list [role="option"]')]
       .findIndex((li) => /^Near Alexandria|Alexandria, VA/.test(li.innerText)));
+    await sleep(LANDING);
     await h.press('#js-suggest-list [role="option"]', { nth: Math.max(0, at), wait: 500 });
     const p = await h.probe();
     t.eq(p.placeKind, 'near', 'Alexandria is chosen as a place near it');
@@ -433,6 +436,7 @@ groups.title = async (t) => {
     await h.s.settle(200);
     const area = await h.page.evaluate(() => [...document.querySelectorAll('#js-suggest-list [role="option"]')].findIndex((li) => / area/.test(li.innerText)));
     if (area >= 0) {
+      await sleep(LANDING);
       await h.press('#js-suggest-list [role="option"]', { nth: area, wait: 500 });
       t.match(await h.page.title(), /^Steeple: ministry roles in the .+ area$/, 'an area reads "ministry roles in the … area"');
     }
@@ -470,6 +474,7 @@ async function filterBackOn(t, frame) {
     await h.press('#js-where');
     await h.page.keyboard.type('balt', { delay: 20 });
     await h.s.settle(200);
+    await sleep(LANDING);
     await h.press('#js-suggest-list [role="option"]', { wait: 500 });
     const place = (await h.probe()).place;
     await h.press('#js-filters-open', { wait: 300 });
@@ -626,6 +631,7 @@ groups.sheetMark = async (t) => {
     await h.page.keyboard.type('alex', { delay: 20 });
     await h.s.settle(200);
     const at = await h.page.evaluate(() => [...document.querySelectorAll('#js-suggest-list [role="option"]')].findIndex((li) => /Alexandria/.test(li.innerText)));
+    await sleep(LANDING);
     await h.press('#js-suggest-list [role="option"]', { nth: Math.max(0, at), wait: 500 });
     const place = (await h.probe()).place;
     await h.press('#js-view-map', { wait: 600 });
@@ -769,6 +775,7 @@ groups.whereAny = async (t) => {
       const at = offers.rows.findIndex((row) => /^Alexandria/.test(row));
       if (!t.ok(at !== -1 && !offers.none, `${frame}: with "Senior pastor" on, "Alex" offers Alexandria`, offers)) continue;
       t.match(offers.rows[at], /No roles nearby$/, `${frame}: its count is the count under the filter`);
+      await sleep(LANDING);
       await h.press('#js-suggest-list [role="option"]', { nth: at, wait: 600 });
       const p = await h.probe();
       t.eq([p.place, p.filters, p.rolesHere], ['Near Alexandria, VA', ['Senior pastor'], 0], `${frame}: choosing it shows the place with the filter kept`);
@@ -1286,6 +1293,157 @@ groups.sendingHeld = async (t) => {
   } finally {
     await h.close();
     files.remove();
+  }
+};
+
+/* ── the third hands-on pass (design §17.28, `runs/qa3/faults.md`) ─────── */
+
+const TOO_MANY = 'Too many attempts. Try again in a minute.';
+const UNREACHED = 'Couldn’t reach Steeple. Check your connection and try again.';
+
+/* Q1, Q6, Q9: "Application sent" edited and then withdrawn in another tab. */
+groups.sentGone = async (t) => {
+  const { role } = await ownRole('Organist');
+  const files = fixtures();
+  const who = seeker();
+  const h = await open('desktop', `/role/${role.slug}/apply`, t);
+  try {
+    await h.signIn(who.email, who.name);
+    await h.until('#js-q-note', 'the form');
+    await h.typeIn('#js-q-note', 'I have played for twenty years.');
+    await h.choose('#js-file', files.pdf);
+    await h.press('#js-send-application', { wait: 300 });
+    await h.until(() => window.__probe().step === 'sent', '"Application sent"', 15000);
+    t.eq(await h.text('#js-sent-title'), 'Application sent', 'the screen is headed "Application sent"');
+    await h.press('#js-sent-edit', { wait: 300 });
+    t.eq([await h.text('#js-sent-title'), (await h.page.title()).split(' | ')[0]], ['Edit your application', 'Edit your application'],
+      'Q6: Edit heads the screen and the tab "Edit your application"');
+    await h.press('#js-sent-cancel', { wait: 300 });
+    t.eq(await h.text('#js-sent-title'), 'Application sent', 'Q6: Cancel heads it "Application sent" again');
+
+    const me = await person(who.email, who.name);
+    const [mine] = (await api('GET', '/me/job-applications', { token: me.token })).body.items;
+    t.ok((await api('DELETE', `/me/job-applications/${mine.id}`, { token: me.token })).status < 300, 'the application is withdrawn in another tab');
+    await sleep(3200);
+    await otherTab(h);
+    await h.until('#js-sent-notice', 'the screen to say the application has gone', 6000).catch(() => {});
+    t.eq(await h.text('#js-sent-notice'), 'Your application is no longer on Steeple.', 'Q1: back at the tab, the screen says the application has gone');
+    t.ok(!await h.exists('#js-sent-edit') && !await h.exists('#js-sent-title'), 'Q1: no "Application sent", and no Edit or Withdraw that would do nothing');
+    t.ok(await h.exists('#js-apply'), 'Q1: Apply is offered again');
+    t.eq(await h.focus(), '#js-sent-notice', 'Q1: the keyboard is on the sentence');
+
+    await applyOverApi(me, role.slug, pdfBytes(), 'cv.pdf');
+    await h.s.goto(`/role/${role.slug}`);
+    await h.until('.js-role__day', 'the role with the application on it');
+    const row = await h.page.evaluate(() => document.querySelector('.js-role__day')?.innerText ?? '');
+    t.match(row, /^Applied [A-Z][a-z]+ \d+$/, 'Q9: the role says "Applied {day}", as the list of roles applied for does');
+  } finally {
+    await h.close();
+    files.remove();
+  }
+};
+
+const whereRows = (h) => h.page.evaluate(() => [...document.querySelectorAll('#js-suggest-list li')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()));
+
+/* Q3: a town typed as the site writes it is offered as that town. */
+groups.whereTyped = async (t) => {
+  const h = await open('desktop', '/', t);
+  try {
+    for (const [town, typed] of [['Arlington', ['Arlington, VA', 'arlington va', 'ARLINGTON, va']], ['Alexandria', ['Alexandria, VA']], ['Leesburg', ['Leesburg VA']]]) {
+      await h.press('#js-where', { wait: 300 });
+      await h.page.keyboard.type(town, { delay: 5 });
+      await h.s.settle(200);
+      const [first] = await whereRows(h);
+      for (const words of typed) {
+        await h.keys('Backspace', 20, 60);
+        await h.page.keyboard.type(words, { delay: 5 });
+        await h.s.settle(200);
+        const rows = await whereRows(h);
+        t.eq(rows[0], first, `Q3: "${words}" offers the row "${town}" does first`, rows);
+      }
+      await h.keys('Escape', 1, 300);
+    }
+  } finally {
+    await h.close();
+  }
+};
+
+/* Q4: Tab and Shift+Tab out of the Where box close its list. */
+groups.whereTab = async (t) => {
+  const h = await open('desktop', '/', t);
+  try {
+    for (const key of ['Tab', 'Shift+Tab']) {
+      const label = await h.text('.js-where__label');
+      await h.press('#js-where', { wait: 300 });
+      t.ok(await h.exists('#js-suggest-list li'), `${key}: the Where box is open with its list`);
+      await h.keys(key, 1, 300);
+      t.ok(!await h.exists('.js-where.is-open') && !await h.exists('#js-suggest-list'), `Q4: ${key} closes the list`);
+      const at = await h.focus();
+      t.ok(at !== 'body' && !await h.page.evaluate(() => !!document.activeElement.closest('.js-where')), `Q4: ${key} puts the keyboard on the next stop`, at);
+      t.eq(await h.text('.js-where__label'), label, `Q4: ${key} keeps the place`);
+    }
+  } finally {
+    await h.close();
+  }
+};
+
+/* Q11: rows the typing has just drawn take no press for 400 ms; the list opened by a press answers at once. */
+groups.whereLanding = async (t) => {
+  const h = await open('desktop', '/', t);
+  try {
+    await h.press('#js-where', { wait: 300 });
+    const offered = await h.box('#js-suggest-list li', 2);
+    await h.pressAt(offered.x, offered.y);
+    await h.s.settle(300);
+    t.ok(!await h.exists('.js-where.is-open') && /[?&]at=/.test(await h.address()), 'Q11: a row of the list the press opened is chosen at once', await h.address());
+
+    const before = await h.address();
+    await h.press('#js-where', { wait: 300 });
+    await h.page.keyboard.type('Lee');
+    const b = await h.box('#js-suggest-list li');
+    await h.pressAt(b.x, b.y);
+    await h.s.settle(200);
+    t.ok(await h.exists('.js-where.is-open') && await h.address() === before, 'Q11: a press on a row just drawn by typing chooses nothing');
+    await sleep(300);
+    await h.press('#js-suggest-list li', { wait: 400 });
+    t.ok(!await h.exists('.js-where.is-open') && await h.address() !== before, 'Q11: pressed once it has stood, the row is chosen');
+  } finally {
+    await h.close();
+  }
+};
+
+/* Q10: an empty filtered board says "No roles" once. */
+groups.noneOnce = async (t) => {
+  const h = await open('desktop', '/?r=seniorPastor,interimPastor&h=fullTime&pay=1&housing=1', t);
+  try {
+    t.eq(await h.text('#js-count'), 'No roles', 'the count says "No roles"');
+    t.ok(!await h.exists('.js-empty__say'), 'Q10: the list adds no sentence');
+    t.ok(!await h.exists('#js-mapnote'), 'Q10: nor does the map');
+    t.ok(await h.exists('.js-empty [data-act="filters-clear"]'), 'Q10: "Clear filters" is offered');
+    await h.press('.js-empty [data-act="filters-clear"]', { wait: 400 });
+    t.ok(!/No roles/.test(await h.text('#js-count')), 'and it brings the roles back');
+  } finally {
+    await h.close();
+  }
+};
+
+/* Q7: sign-in answered 429, or never reaching Steeple, says what every other send says. */
+groups.signInSaid = async (t) => {
+  for (const [kind, rule, said] of [['429', { answer: { status: 429, headers: { 'retry-after': '30' }, contentType: 'application/json', body: '{}' } }, TOO_MANY],
+    ['offline', { abort: true }, UNREACHED]]) {
+    const h = await open('desktop', '/posted', t);
+    try {
+      h.s.rules.push({ match: (url, req) => /\/auth\/sessions$/.test(url) && req.method() === 'POST', ...rule });
+      h.s.expect(kind === 'offline' ? /auth\/sessions|ERR_FAILED/ : /status of (429|401)/);
+      await h.until('#js-devsign-email', 'the sign-in form');
+      await h.typeIn('#js-devsign-email', `${unique('said')}@example.org`);
+      await h.typeIn('#js-devsign-name', 'Pat');
+      await h.press('#js-devsign-go', { wait: 600 });
+      await h.until('.js-signin .js-q__error, #js-sheet .js-q__error', 'the sentence', 6000).catch(() => {});
+      t.eq(await h.text('#js-sheet .js-q__error'), said, `Q7: sign-in ${kind} says "${said}"`);
+    } finally {
+      await h.close();
+    }
   }
 };
 

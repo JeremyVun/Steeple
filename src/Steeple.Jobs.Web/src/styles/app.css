@@ -303,8 +303,9 @@
     margin-bottom: var(--space-6);
   }
 
-  /* The list's own column names the screen beside the sign-in panel. */
-  .js-page--signin > .js-h1 {
+  /* Signed out, the screen's title stands over the sign-in panel, as Apply's does. */
+  .js:has(.js-page--signin > .js-h1) .js-head--office .js-office__title,
+  .js:has(.js-page--signin > .js-h1) .js-head--office:not(:has(> .js-backrow--office)) {
     display: none;
   }
 
@@ -2737,6 +2738,7 @@ select.js-input {
   }
 
   .js[data-screen='post'][data-step='published'] .js-left,
+  .js[data-screen='post'][data-step='signin'] .js-left,
   .js[data-screen='posted'][data-step='signin'] .js-left,
   .js[data-screen='applied'][data-step='signin'] .js-left {
     display: none;

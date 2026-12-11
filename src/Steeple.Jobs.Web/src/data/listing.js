@@ -166,12 +166,14 @@ export function traditions() {
 
 /* "Richmond area" says all that "Richmond, VA" would: an area named from the
    town's name that holds every role near the town stands for it. */
-function areaCovers(town, key) {
+function areaCovering(town, key) {
   const name = town.name.toLowerCase();
   const near = board.jobs.filter((job) => inWhere(job, whereNearTown(key)));
-  return board.places.some((p) => p.id !== REGION_ID && p.name.toLowerCase().indexOf(name) === 0
-    && near.every((job) => inWhere(job, wherePlace(p.id))));
+  return board.places.find((p) => p.id !== REGION_ID && p.name.toLowerCase().indexOf(name) === 0
+    && near.every((job) => inWhere(job, wherePlace(p.id)))) ?? null;
 }
+
+const plain = (text) => text.toLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
 
 /* What the Where box offers for the text typed: every place that has roles,
    whatever the filters, with its count under them. Text that matches no place
@@ -190,7 +192,12 @@ export function suggestions(query, filters) {
     named = true;
     if (countIn(where, all)) out.push({ where, name, note: note(countIn(where, filters)) });
   };
-  const place = (p) => offer(wherePlace(p.id), p.name);
+  const placed = new Set();
+  const place = (p) => {
+    if (placed.has(p.id)) return;
+    placed.add(p.id);
+    offer(wherePlace(p.id), p.name);
+  };
   const nation = () => offer(NATION, 'Anywhere in the United States');
 
   if (!q) {
@@ -211,11 +218,15 @@ export function suggestions(query, filters) {
   board.places.forEach((p) => {
     if (hit(p.name) || p.states.some((s) => s.toLowerCase() === q)) place(p);
   });
+  // A town is found as the site writes it too: "Arlington, VA", "arlington va".
+  const typed = plain(query);
   Object.keys(board.towns).forEach((key) => {
     const t = board.towns[key];
-    if (hit(t.name) && !areaCovers(t, key)) {
-      offer(whereNearTown(key), t.name + ', ' + t.state, (n) => roles(n) + ' nearby');
-    }
+    const byName = hit(t.name);
+    if (!byName && plain(t.name + ' ' + t.state).indexOf(typed) !== 0) return;
+    const area = areaCovering(t, key);
+    if (!area) offer(whereNearTown(key), t.name + ', ' + t.state, (n) => roles(n) + ' nearby');
+    else if (!byName) place(area);
   });
   INSTITUTIONS.forEach((inst) => {
     if (hit(inst.name)) {

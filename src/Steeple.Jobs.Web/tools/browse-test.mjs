@@ -32,6 +32,8 @@ const NEAR_KM = 50;
 const MIN_TAP = 44;
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+// Rows the typing has just drawn take no press for 400 ms (design §17.28, Q11): a person's press comes after that.
+const LANDING = 450;
 
 /* The API limits anonymous reads to 120 a minute for each client address and
    trusts X-Forwarded-For from this machine, so each page the suite opens is a
@@ -1386,7 +1388,8 @@ GROUPS.filters = async (t) => {
       await s.press('#js-filters [data-act="filter-flag"][data-key="housing"]', { scroll: true });
       t.eq((await s.rows()).length, 0, 'desktop, filters nothing matches: no rows');
       t.eq(await s.text('#js-count'), 'No roles', 'desktop, filters nothing matches: the count says so');
-      t.eq(await s.text('.js-empty__say'), 'No roles match your filters.', 'desktop, filters nothing matches: the list says so');
+      t.ok(!await s.exists('.js-empty__say'), 'desktop, filters nothing matches: the count alone says "No roles" (design §17.28, Q10)');
+      t.ok(!await s.exists('#js-mapnote'), 'desktop, filters nothing matches: the map adds no sentence');
       t.eq(await s.text('#js-filters-done'), 'No roles match', 'desktop, filters nothing matches: the panel\'s button says so');
       await s.press('#js-filters [data-act="filters-close"]');
       await s.press('.js-empty [data-act="filters-clear"]');
@@ -1568,6 +1571,7 @@ GROUPS.where = async (t) => {
     const word = area.name.split(' ')[0];
     const areaOffers = await typeWhere(s, word.slice(0, 4).toLowerCase());
     t.ok(areaOffers.some((o) => o[0] === area.name && o[1] === rolesWord(areaCount(area.key))), `${frame}: typing "${word.slice(0, 4).toLowerCase()}" offers ${area.name} with its count`, areaOffers);
+    await sleep(LANDING);
     await s.press(`#js-suggest .js-suggest__item:nth-of-type(1)`, { nth: areaOffers.findIndex((o) => o[0] === area.name), wait: 400 });
     const inArea = await s.probe();
     t.eq(inArea.placeId, area.key, `${frame}: choosing it makes it the place`);
@@ -1606,6 +1610,7 @@ GROUPS.where = async (t) => {
     const townName = `${town.place.town}, ${town.place.state}`;
     const nearTown = near(town.place);
     t.ok(townOffers.some((o) => o[0] === townName && o[1] === `${rolesWord(nearTown.length)} nearby`), `${frame}: typing a town offers it with the roles nearby`, townOffers);
+    await sleep(LANDING);
     await s.press('#js-suggest .js-suggest__item', { nth: townOffers.findIndex((o) => o[0] === townName), wait: 400 });
     const atTown = await s.probe();
     t.eq(atTown.placeId, `near:town:${townKeyOf(town)}`, `${frame}: choosing the town makes "near it" the place`);
@@ -1622,6 +1627,7 @@ GROUPS.where = async (t) => {
     const inState = wire.areas.filter((a) => a.states.includes('MD')).map((a) => a.name).concat(['Virginia, DC and Maryland']);
     t.eq(stateOffers.map((o) => o[0]).sort(), inState.slice().sort(), `${frame}: typing a state offers the places in it`);
     const maryland = wire.areas.filter((a) => a.states.length === 1 && a.states[0] === 'MD')[0];
+    await sleep(LANDING);
     await s.press('#js-suggest .js-suggest__item', { nth: stateOffers.findIndex((o) => o[0] === maryland.name), wait: 400 });
     t.eq((await s.probe()).placeId, maryland.key, `${frame}: choosing one makes it the place`);
     t.ok((await s.rows()).every((slug) => wire.bySlug[slug].place.state === 'MD'), `${frame}: every row is in Maryland`);
@@ -1629,6 +1635,7 @@ GROUPS.where = async (t) => {
     const inst = INSTITUTIONS.map((i) => ({ i, n: near(i).length })).filter((c) => c.n > 0)[0].i;
     const instOffers = await typeWhere(s, inst.name.split(' ')[0].toLowerCase());
     t.ok(instOffers.some((o) => o[0] === inst.name && o[1] === `${inst.city}, ${inst.state}`), `${frame}: typing a college offers it with its town`, instOffers);
+    await sleep(LANDING);
     await s.press('#js-suggest .js-suggest__item', { nth: instOffers.findIndex((o) => o[0] === inst.name), wait: 400 });
     t.eq(await s.text('#js-where'), `Near ${inst.name}`, `${frame}: the heading says near the college`);
     t.eq((await s.rows()).sort(), slugs(near(inst)), `${frame}: the list is the roles within 50 km of it`);
@@ -2936,6 +2943,7 @@ GROUPS.lists = async (t) => {
       const typed = await offers(s);
       const at = typed?.findIndex((name) => name.startsWith(town)) ?? -1;
       if (!t.ok(at >= 0, `${frame}: typing "${town.slice(0, 4).toLowerCase()}" offers ${town}`, typed)) continue;
+      await sleep(LANDING);
       await s.press('#js-suggest .js-suggest__item', { nth: at, wait: 500 });
       const answer = await s.text('#js-where');
       t.ok(!await s.exists('#js-where-input') && answer.includes(town), `${frame}: a press on that offer makes it the answer and closes the box`, answer);
@@ -3017,6 +3025,7 @@ GROUPS.combo = async (t) => {
     if (t.ok(!!name, `${frame}: a place is offered with the filter on`)) {
       await s.page.evaluate((want) => [...document.querySelectorAll('#js-suggest .js-suggest__item')].find((el) => el.children[0].innerText === want)?.scrollIntoView({ block: 'center' }), name);
       const at = await s.page.evaluate((want) => [...document.querySelectorAll('#js-suggest .js-suggest__item')].findIndex((el) => el.children[0].innerText === want), name);
+      await sleep(LANDING);
       await s.press(`#js-suggest-${at}`, { wait: 400 });
       t.eq((await s.count()).n, Number(/^\d+/.exec(note)[0]), `${frame}: "${name}" offered with ${note} shows that many roles once chosen`);
     }

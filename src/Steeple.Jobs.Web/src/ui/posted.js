@@ -14,6 +14,7 @@ import { closingProblem, datePassed, earliestClosing, editUnsaved, latestClosing
 import * as jobsApi from '../data/jobsApi.js';
 import { APPLY_QUESTIONS, fill } from '../data/questions.js';
 import { addressHTML, dateLong, dateShort, esc, localDay, plural } from '../data/vocab.js';
+import { trouble } from '../data/trouble.js';
 import { S, isPhone } from '../state.js';
 import { ICON } from './icons.js';
 import { backRow } from './role.js';
@@ -220,7 +221,7 @@ function reopenHTML(u) {
     + '<div class="js-q__fields"><input class="js-input js-input--date" id="js-reopen-date" data-reopen="date" type="date" min="' + earliestClosing()
     + '" max="' + latestClosing() + '" aria-label="New closing date"' + (u.reopen.error ? ' aria-invalid="true" aria-describedby="js-reopen-error"' : '')
     + ' value="' + esc(u.reopen.typed) + '">'
-    + '<button type="button" class="pill js-pill" id="js-reopen-go" data-act="posted-reopen-date"' + (u.busy ? ' disabled' : '') + '>Reopen</button>'
+    + '<button type="button" class="pill js-pill" id="js-reopen-go" data-act="posted-reopen-date"' + (u.busy ? ' disabled' : '') + '>' + (u.busy ? 'Reopening' : 'Reopen') + '</button>'
     + '<button type="button" class="pill js-pill" id="js-reopen-none" data-act="posted-reopen-none"' + (u.busy ? ' disabled' : '') + '>No closing date</button>'
     + '<button type="button" class="js-textbtn js-q__leave" id="js-reopen-cancel" data-act="posted-reopen-cancel">Cancel</button></div></div>';
 }
@@ -232,9 +233,9 @@ function actsHTML(role, u) {
   const edit = '<button type="button" class="pill js-pill" id="js-posted-edit" data-act="posted-edit" data-id="' + esc(role.id) + '">'
     + (editUnsaved(role.id, S.post) ? 'Continue editing' : 'Edit the role') + '</button>';
   const turn = role.status === 'open'
-    ? '<button type="button" class="js-textbtn js-inbox__shut" id="js-posted-shut" data-act="posted-shut"' + off + '>Close the role</button>'
+    ? '<button type="button" class="js-textbtn js-inbox__shut" id="js-posted-shut" data-act="posted-shut"' + off + '>' + (u.busy ? 'Closing' : 'Close the role') + '</button>'
     : role.status === 'takenDown' ? ''
-      : '<button type="button" class="pill js-pill" id="js-posted-reopen" data-act="posted-reopen" aria-describedby="js-posted-status"' + off + '>Reopen the role</button>';
+      : '<button type="button" class="pill js-pill" id="js-posted-reopen" data-act="posted-reopen" aria-describedby="js-posted-status"' + off + '>' + (u.busy ? 'Reopening' : 'Reopen the role') + '</button>';
   return '<div class="js-app__act js-inbox__acts">' + see + edit + turn + '</div>'
     + (u.reopen ? reopenHTML(u) : '')
     + (u.problem ? '<p class="js-q__error" role="alert" id="js-posted-problem">' + esc(u.problem) + '</p>' : '');
@@ -255,8 +256,8 @@ function resumeHTML(a, u) {
     + (file === 'loading' ? ' disabled' : '') + '>Download ' + name + '</button>';
 }
 
-const fileProblem = (a, u) => (u.files[a.id] === 'failed'
-  ? '<p class="js-q__error js-app__problem" role="alert">Couldn’t open that file. Try again in a moment.</p>' : '');
+const fileProblem = (a, u) => (u.files[a.id]?.failed
+  ? '<p class="js-q__error js-app__problem" role="alert">' + esc(u.files[a.id].failed) + '</p>' : '');
 
 function extraHTML(a) {
   return Object.entries(a.extra || {}).map(([id, answer]) => {
@@ -304,7 +305,7 @@ function marksHTML(a) {
     + MARKS.map(([value, label]) => '<button type="button" class="js-marks__opt" role="radio" aria-checked="' + (now === value)
       + '" tabindex="' + (now === value ? 0 : -1) + '" id="js-mark-' + value + '" data-act="posted-mark" data-id="' + a.id + '" data-value="' + value + '">'
       + label + '</button>').join('') + '</div>' + marksWhoHTML(m) + '</div>'
-    + (m?.failed ? '<p class="js-q__error" role="alert" id="js-mark-problem">Couldn’t save your change. Try again.</p>' : '');
+    + (m?.failed ? '<p class="js-q__error" role="alert" id="js-mark-problem">' + esc(m.failed) + '</p>' : '');
 }
 
 /* The bar above one application: the way back to the role's applications, and the previous and next of them. */
@@ -419,7 +420,7 @@ export function viewerLayer() {
   const url = blobs.get(v.id);
   const inner = v.status === 'ready' && url
     ? '<iframe class="js-viewer__frame" id="js-viewer-frame" title="' + name + '" src="' + esc(url + '#toolbar=0') + '"></iframe>'
-    : v.status === 'failed' ? '<p class="js-viewer__wait" role="alert">Couldn’t open the résumé. Try again in a moment.</p>'
+    : v.status === 'failed' ? '<p class="js-viewer__wait" role="alert">' + esc(v.said) + '</p>'
       : '<p class="js-viewer__wait" role="status">Opening the résumé</p>';
   return {
     key: 'viewer:' + v.id + ':' + v.status,
@@ -469,9 +470,8 @@ export function install(page) {
       return;
     }
     if (error?.code === 'not_found') { void loadAccount(); return; }
-    u.problem = error?.status === 429 ? 'Too many attempts. Try again in a minute.'
-      : (error?.code === 'taken_down' || error?.code === 'too_many_roles') && error.problem?.detail ? error.problem.detail
-        : 'Couldn’t ' + verb + ' the role. Try again in a moment.';
+    u.problem = (error?.code === 'taken_down' || error?.code === 'too_many_roles') && error.problem?.detail ? error.problem.detail
+      : trouble(error, 'Couldn’t ' + verb + ' the role. Try again in a moment.');
     page.render();
   }
 
@@ -510,7 +510,7 @@ export function install(page) {
       tab?.close();
       if (blobsFor !== role.id) return;
       readGone(error, role.id);
-      u.files[id] = 'failed';
+      u.files[id] = { failed: trouble(error, 'Couldn’t open that file. Try again in a moment.') };
     }
     page.render();
   }
@@ -538,10 +538,11 @@ export function install(page) {
         readGone(error, role.id);
         // The open viewer says so itself; the application says it only when the viewer was closed while the file was on its way.
         const shown = u.viewer && u.viewer.id === id;
+        const said = trouble(error, shown ? 'Couldn’t open the résumé. Try again in a moment.' : 'Couldn’t open that file. Try again in a moment.');
         if (shown) {
-          u.viewer.status = 'failed';
+          Object.assign(u.viewer, { status: 'failed', said });
           delete u.files[id];
-        } else u.files[id] = 'failed';
+        } else u.files[id] = { failed: said };
         page.render();
         return;
       }
@@ -621,7 +622,7 @@ export function install(page) {
     } catch (error) {
       m.busy = false;
       m.want = null;
-      m.failed = !readGone(error, jobId);
+      m.failed = readGone(error, jobId) ? false : trouble(error, 'Couldn’t save your change. Try again.');
     }
     page.render();
   }

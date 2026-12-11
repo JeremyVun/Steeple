@@ -13,6 +13,7 @@ import {
   account, applicationsReadAt, appliedTo, changedApplication, droppedApplication, load as loadAccount, refreshApplications,
 } from '../data/account.js';
 import * as jobsApi from '../data/jobsApi.js';
+import { trouble } from '../data/trouble.js';
 import { APPLY_QUESTIONS } from '../data/questions.js';
 import { addressHTML, dateShort, esc, localDay } from '../data/vocab.js';
 import { S } from '../state.js';
@@ -327,13 +328,6 @@ function focus(id) {
   el.focus({ preventScroll: true });
 }
 
-function trouble(error, otherwise) {
-  return error?.status === 429 ? 'Too many attempts. Try again in a minute.'
-    : error?.timedOut ? 'Steeple took too long to respond. Try again in a moment.'
-      : error?.status === 0 ? 'Couldn’t reach Steeple. Check your connection and try again.'
-        : otherwise;
-}
-
 export function install(page) {
   const draw = () => {
     page.render();
@@ -468,9 +462,20 @@ export function install(page) {
     }
   }
 
+  /* "Application sent" shows the screen's own copy, which outlives an application withdrawn in another tab. */
+  function lostHere(id) {
+    const made = S.screen === 'apply' ? S.apply?.sent : null;
+    if (!made || (id && made.id !== id) || account.status !== 'ready' || find(made.id)) return false;
+    gone(made, GONE);
+    return true;
+  }
+
   function entry(el) {
     const application = find(el.getAttribute('data-id'));
-    if (!application) return null;
+    if (!application) {
+      lostHere(el.getAttribute('data-id'));
+      return null;
+    }
     let e = open.get(application.id);
     if (!e) {
       e = blank(application, session.currentUser());
@@ -485,6 +490,7 @@ export function install(page) {
   };
 
   return {
+    settle() { lostHere(null); },
     input(el) {
       const id = el.getAttribute('data-change');
       const e = id && editOf(el);

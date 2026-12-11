@@ -2461,3 +2461,50 @@ Found in the same pass and fixed after it (copy deck Round 16):
   the account menu start at the screen's title; "Not on this account" opened by its
   address starts at its title.
 - F3 holds on the page the API prints: it was checked there, and needed no change in C#.
+
+### 17.28 The third hands-on pass
+
+The tester's report is `src/Steeple.Jobs.Web/runs/qa3/faults.md` (ids Q1 to Q13). Nothing
+blocked either story at 1440×900, 390×844 or 360×740. Every fault but Q13 is fixed, each
+with a press check in `tools/press-test.mjs`, `press-post-test.mjs` or
+`press-posted-test.mjs` that was red on 7ded8ee (`tools/HARNESS.md` names the groups).
+
+- **Q1** "Application sent" reads the application again when it comes back into view, as
+  "Roles you applied for" does. One withdrawn elsewhere turns the screen into the role with
+  "Your application is no longer on Steeple." and Apply offered again; an Edit or Withdraw
+  pressed on one the account no longer holds does the same, never nothing.
+- **Q2** `/post?edit={id}` signed out keeps its address, shows "Edit the role" over the
+  sign-in, and opens the edit once signed in. The redirect to "Roles you posted" fired only
+  when "signed out" was learnt after the screen was drawn, which is why the suite's
+  `editSignedOut` passed on a fast restore; `editAddress` holds the restore back.
+- **Q3** A town typed as the site writes it ("Arlington, VA", any case, with or without the
+  comma or state) is offered as that town first, as its name alone is. A town an area
+  stands for offers the area.
+- **Q4** Tab and Shift+Tab out of the Where box close its list and keep the place. The
+  posting form's list boxes already closed on leaving.
+- **Q5** "Post a role for free" (copy deck §0), "Roles you posted" and "Roles you applied
+  for" signed out stand over the sign-in panel as the screen's title, as Apply's does; on
+  desktop the left column drops its copy of it. `/post?edit=` has "Edit the role" there.
+- **Q6** Editing a sent application is headed "Edit your application", in the tab's title too.
+- **Q7** One sentence per cause everywhere: 429 "Too many attempts. Try again in a minute.",
+  no connection "Couldn’t reach Steeple. Check your connection and try again.", too slow
+  "Steeple took too long to respond. Try again in a moment.", a refused bot check its own.
+  They live in `src/data/trouble.js`; sign-in, close and reopen, the marks, the résumé and
+  delete account now use them. Apply keeps its own slow sentence, which says more.
+- **Q8** Close and reopen say "Closing" and "Reopening" on their buttons while they run.
+- **Q9** The role page says "Applied {day}", as "Roles you applied for" does. "Post a role
+  for free" stays where copy deck §0 names it; "Share" and "Copy link" stay.
+- **Q10** An empty filtered board says "No roles" once, in the count. The list keeps only
+  "Clear filters" and the map adds no sentence.
+- **Q11** Rows a search or typing has just drawn or replaced take no press for 400 ms (E1's
+  rule), in Location and the Where box, so a press aimed at Next as the list lands chooses
+  nothing. A list the person's own press opened answers at once, and so does Enter.
+- **Q12** A link typed with its scheme to a name with no dot ("http://localhost:1/job")
+  says "Steeple can’t read that address. Fill in the form below." without asking the API.
+  Malformed text keeps "That isn’t a web address. Copy the link from the role’s page."
+  Refusals the API makes on looking the name up still say "Couldn’t read that page", so the
+  answer never tells a stranger what a name resolves to.
+- **Q13** Not a fault: a browser cannot keep a chosen file across a reload.
+
+Found on the way and fixed: a link given as `http://` was refused by the import's own rule
+(https on 443 only); the page now sends it as `https://`.
