@@ -1318,8 +1318,11 @@ groups.sentGone = async (t) => {
     await h.press('#js-sent-edit', { wait: 300 });
     t.eq([await h.text('#js-sent-title'), (await h.page.title()).split(' | ')[0]], ['Edit your application', 'Edit your application'],
       'Q6: Edit heads the screen and the tab "Edit your application"');
+    const sentParts = () => h.page.evaluate(() => [!!document.querySelector('.js-lead'), !!document.querySelector('#js-apply-done')]);
+    t.eq(await sentParts(), [false, false], 'Q6: the edit form has no "has your application" line and no way out but Cancel');
     await h.press('#js-sent-cancel', { wait: 300 });
     t.eq(await h.text('#js-sent-title'), 'Application sent', 'Q6: Cancel heads it "Application sent" again');
+    t.eq(await sentParts(), [true, true], 'Q6: Cancel brings the line and the ways out back');
 
     const me = await person(who.email, who.name);
     const [mine] = (await api('GET', '/me/job-applications', { token: me.token })).body.items;

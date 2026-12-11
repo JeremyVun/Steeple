@@ -278,10 +278,12 @@ function sentHTML(j, first) {
   const mine = session.currentUser()?.email;
   const confirmed = !mine ? '' : sameAddress(mine, made.replyEmail) ? ' Steeple sent a confirmation to the same address.'
     : ' Steeple sent a confirmation to ' + addressHTML(mine, '.');
-  return '<h1 class="js-h1" id="js-sent-title" tabindex="-1">' + sentTitle() + '</h1>' + whoHTML(j)
+  const head = '<h1 class="js-h1" id="js-sent-title" tabindex="-1">' + sentTitle() + '</h1>' + whoHTML(j);
+  if (sent.editing(made)) return head + '<div class="js-applied js-apply__sent is-editing">' + sent.whatHTML(made, true) + '</div>';
+  return head
     + '<p class="js-lead">' + esc(j.employer) + ' has your application and will email ' + addressHTML(made.replyEmail)
     + ' if they want to talk.' + confirmed + '</p>'
-    + '<div class="js-applied js-apply__sent' + (sent.editing(made) ? ' is-editing' : '') + '">' + sent.whatHTML(made, true) + '</div>'
+    + '<div class="js-applied js-apply__sent">' + sent.whatHTML(made, true) + '</div>'
     + '<div class="js-page__row js-page__row--go"><button type="button" class="pill js-pill" id="js-apply-done" data-act="apply-done">'
     + 'Browse roles</button><button type="button" class="js-textbtn" id="js-sent-applied" data-act="applied">Roles you applied for</button></div>';
 }

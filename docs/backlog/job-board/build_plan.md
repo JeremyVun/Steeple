@@ -1424,7 +1424,7 @@ Two agents, one after the other, both Opus (visual work).
 - **Then:** all gates on fresh databases, the orchestrator's own review of every frame of
   both walks, phase 19n's second pass, the captures to the owner, and a deploy on his word.
 
-Done: [ ]
+Done: [x] 11 December 2026 (gate green on a fresh database at `main` b8ce276)
 
 ## Phase 19m — What the owner found on the live posting form (design §17.21)
 
@@ -1464,7 +1464,13 @@ that its `resultTypeFilter=address` search also answers a bare town.
 - **Fixes**: every fault fixed with a test that presses as the tester did.
 - **Second pass** on the finished site (after 19l-B): both come back clean.
 
-Done: [ ]
+- **What happened** (11 December): the second pass found 30 more (design §17.26, §17.27),
+  a third pass by Sonnet 5.5 found 13 (§17.28, `runs/qa3/faults.md`), and the closing check
+  (`runs/qa4/`) repeated each by hand: all gone but the edit-application screen, fixed after
+  it, and the open Location list over Next, ruled intended (§17.28 Q11). Both stories were
+  pressed end to end at 1440×900 and 390×844 with nothing wrong.
+
+Done: [x] 11 December 2026
 
 ## Phase 20 — Integrations proven, then ship
 

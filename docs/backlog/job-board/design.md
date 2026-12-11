@@ -2486,6 +2486,9 @@ with a press check in `tools/press-test.mjs`, `press-post-test.mjs` or
   for" signed out stand over the sign-in panel as the screen's title, as Apply's does; on
   desktop the left column drops its copy of it. `/post?edit=` has "Edit the role" there.
 - **Q6** Editing a sent application is headed "Edit your application", in the tab's title too.
+  While it is being edited the screen holds the form alone: the "has your application"
+  line and the "Browse roles" and "Roles you applied for" exits come back with Cancel or
+  "Send changes". The reply address is said once, where it can be changed.
 - **Q7** One sentence per cause everywhere: 429 "Too many attempts. Try again in a minute.",
   no connection "Couldn’t reach Steeple. Check your connection and try again.", too slow
   "Steeple took too long to respond. Try again in a moment.", a refused bot check its own.
@@ -2499,6 +2502,8 @@ with a press check in `tools/press-test.mjs`, `press-post-test.mjs` or
 - **Q11** Rows a search or typing has just drawn or replaced take no press for 400 ms (E1's
   rule), in Location and the Where box, so a press aimed at Next as the list lands chooses
   nothing. A list the person's own press opened answers at once, and so does Enter.
+  A list that has stood open over Next takes a press like any open list (ruled 11 December
+  after the closing check): Location must be chosen from it, so its rows belong there.
 - **Q12** A link typed with its scheme to a name with no dot ("http://localhost:1/job")
   says "Steeple can’t read that address. Fill in the form below." without asking the API.
   Malformed text keeps "That isn’t a web address. Copy the link from the role’s page."
