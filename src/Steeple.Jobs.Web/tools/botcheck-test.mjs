@@ -379,7 +379,7 @@ GROUPS.pages = async (t) => {
       await toApply(s);
       t.eq(await s.text('#js-sheet .js-h1') ?? await s.text('.js-h1'), 'Sign in to apply', `${f}: Apply on a role asks to sign in`);
       await widgetAnswers(t, s, '.js-signin__check', 'the sign-in panel\'s bot check answers');
-      await widgetPlaced(t, s, '.js-signin__check', ['#js-sso-apple', '#js-signin-terms a', '#js-devsign-email']);
+      await widgetPlaced(t, s, '.js-signin__check', ['#js-sso-apple', '#js-signin-terms a:last-of-type', '#js-devsign-email']);
       await s.save('19g-t-signin');
       await pageClean(t, s, 'the sign-in to apply');
 
@@ -425,7 +425,7 @@ GROUPS.pages = async (t) => {
       try {
         await other.press('.js-acct__signin', { wait: 400 });
         await widgetAnswers(t, other, '.js-signin__check', 'the header\'s sign-in panel\'s bot check answers');
-        await widgetPlaced(t, other, '.js-signin__check', ['#js-sso-apple', '#js-signin-terms a', '#js-devsign-email']);
+        await widgetPlaced(t, other, '.js-signin__check', ['#js-sso-apple', '#js-signin-terms a:last-of-type', '#js-devsign-email']);
         await other.save('19g-t-signpop');
         await pageClean(t, other, 'the header\'s sign-in');
       } finally {
@@ -701,7 +701,7 @@ GROUPS.blocked = async (t) => {
       await toApply(s);
       await sleep(4000);
       t.eq(await tokenIn(s, '.js-signin__check'), null, `${f}: the blocking key's widget gives no token`);
-      await widgetPlaced(t, s, '.js-signin__check', ['#js-sso-apple', '#js-signin-terms a', '#js-devsign-email']);
+      await widgetPlaced(t, s, '.js-signin__check', ['#js-sso-apple', '#js-signin-terms a:last-of-type', '#js-devsign-email']);
       await s.save('19g-t-blocked-signin');
       if (await s.exists('#js-devsign-email')) {
         const who = await newPerson('bc-bs', 'Blocked Signer');
