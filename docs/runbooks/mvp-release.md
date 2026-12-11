@@ -467,3 +467,36 @@ Finally, take the role down in Admin and remove the test data.
    sealed.
 7. Record what happened to Steeple's database in the 5 December rebuild: restored, or started
    empty.
+
+## Job board hands-on fixes — deployed 11 December 2026
+
+What shipped: Steeple `0e94b62`, infra `05e6dab`. Changeset 034 (no statement of faith; a
+role's own street address), the three hands-on passes' fixes (design §17.22 to §17.28), type
+and spacing on the design system's scales, agreements at version 2026-12-11.
+`check-deploy-migrations.py` printed PASS for 29 migrations. The API, job site and Admin
+images were rebuilt together, since all three map the dropped columns.
+
+Rolling back: 034 drops columns, so the earlier images need them re-added first (the
+changeset's own `--rollback` lines). Images before this deploy, also tagged
+`rollback-2026-12-10` in the registry:
+- `steeple-api` `sha256:d598bbdaf023dbb05f3159e4c7521f7b2fb98eb8f073c76fb5a20acdf7a02f2d`
+- `steeple-jobs-web` `sha256:e18fb792769afb34e5386b2d7f0620a7b6f9140b9b8a4aac9fe1288afdc75a92`
+- `steeple-admin` `sha256:92d6932a53b7fa5ca1b88f8f58c406b210cd3cfe4c7ffbf1f65f796d7e029743`
+
+Images deployed:
+- `steeple-api` `sha256:186310f74bd50e094e222512fc5d7240ac1d2efd0c0e91fe29acffd2260cedb7`
+- `steeple-jobs-web` `sha256:a8e8ece0f0cb5d327f8b1e7c6c52bd45a3bd943fb21783dc9a8a2613880f932b`
+- `steeple-admin` `sha256:94ac99f71f44a0fc06656b099c4b68332a18d8a43268f91ecf445feb5cafbafe`
+
+Checked in production, signed out:
+- `/`, `/post`, `/posted`, `/terms.html`, `/privacy.html` and `/sitemap.xml` answer 200, an
+  unknown address 404, `/admin` redirects to Authelia.
+- `GET /api/v1/jobs` answers, so 034 is applied (the API starts only after the migration).
+- `app.js` is the new build. The Terms page reads "Version 2026-12-11" with no statement of
+  faith.
+- In headless Chrome at 1440×900 and 390×844 the board, `/post`, `/posted` and `/applied`
+  load with no page errors; the three signed-out screens show their title over the sign-in.
+
+Still owed, with the owner signed in: the list under "Job board front door" above, plus a
+role posted with a street address chosen from Apple's live suggestions, and the agreement
+step every existing account now meets once.
