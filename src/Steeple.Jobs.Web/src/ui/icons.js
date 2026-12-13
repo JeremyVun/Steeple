@@ -1,4 +1,8 @@
 export const ICON = {
+  search: '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5" stroke-linecap="round"/></svg>',
+  down: '<svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke-linejoin="round"/></svg>',
+  filters: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M1 4h3m4 0h7M1 12h7m4 0h3"/><circle cx="6" cy="4" r="2"/><circle cx="10" cy="12" r="2"/></svg>',
+  document: '<svg width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 1h7l5 5v13H3zM10 1v5h5M6 10h6m-6 4h4"/></svg>',
   steeple: '<svg viewBox="0 0 14 20" width="13" height="19" aria-hidden="true"><path fill="currentColor" d="M7 0l2.1 5.6h1.7l1.7 4.6V20H8.7v-4.6a1.7 1.7 0 0 0-3.4 0V20H1.5v-9.8l1.7-4.6h1.7z"/></svg>',
   pin: '<svg class="js-ico-pin" viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M8 18.4s6-5.8 6-10.4A6 6 0 1 0 2 8c0 4.6 6 10.4 6 10.4z"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg>',
   back: '<svg class="js-ico-back" viewBox="0 0 10 16" width="9" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 1.5L1.8 8 8 14.5"/></svg>',

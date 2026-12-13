@@ -167,8 +167,27 @@
   color: var(--ink);
 }
 
+.js .js-wordmark {
+  font-family: var(--serif);
+  font-size: var(--text-headline);
+  line-height: var(--lead-headline);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
 .js .js-navpost {
   margin-left: var(--space-2);
+}
+
+.js[data-kind='browse'] .js-navpost {
+  background: var(--terracotta-strong);
+  border-color: var(--terracotta-strong);
+  color: var(--card);
+}
+
+.js[data-kind='browse'] .js-navpost:hover {
+  background: var(--terracotta-deep);
+  border-color: var(--terracotta-deep);
 }
 
 .js .js-navpost.is-away,
@@ -405,7 +424,7 @@
 .js-head {
   position: relative;
   z-index: 5;
-  padding: 0 var(--gutter) var(--space-3);
+  padding: 0 var(--gutter) var(--space-2);
 }
 
 .js-where {
@@ -431,11 +450,66 @@
 }
 
 .js-where__rest {
+  padding: var(--space-3) 0;
+  gap: var(--space-2);
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 
-.js-where__rest:hover {
-  border-color: var(--ink-faint);
+.js-where__rest:hover,
+.js-where__rest svg:last-child {
+  color: var(--sage-deep);
+}
+
+.js-where__rest svg {
+  flex: none;
+}
+
+.js-search {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius-input);
+  background: var(--card);
+  color: var(--ink-faint);
+}
+
+.js-search label {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+  padding-left: var(--space-3);
+  cursor: text;
+}
+
+.js-search input {
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--control-height) - 2px);
+  border: none;
+  background: none;
+  padding: 0 var(--space-3);
+  font-size: var(--text-body);
+  color: var(--ink);
+}
+
+.js-search input::placeholder {
+  color: var(--ink-faint);
+}
+
+.js-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.js-search:has(input:focus-visible) {
+  border-color: var(--sage-deep);
+  outline: 2px solid var(--sage-deep);
+  outline-offset: 2px;
+}
+
+.js .js-search input:focus {
+  outline: none;
 }
 
 .js-where__box .js-ico-pin {
@@ -443,15 +517,10 @@
   color: var(--terracotta-strong);
 }
 
-.js-where__label,
-.js-where__input {
-  font-family: var(--serif);
-  font-size: var(--text-title-lg);
-  line-height: var(--lead-title-lg);
-  color: var(--ink);
-}
-
 .js-where__label {
+  font-size: var(--text-title);
+  line-height: var(--lead-title);
+  font-weight: 500;
   text-wrap: balance;
 }
 
@@ -548,7 +617,7 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--touch-target);
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .js .js-count {
@@ -578,8 +647,15 @@
   color: var(--ink);
 }
 
-.js-filterbtn {
+.js .js-filterbtn {
   gap: var(--space-2);
+  padding-inline: var(--space-3);
+}
+
+@media (max-width: 389px) {
+  .js-filterbtn svg {
+    display: none;
+  }
 }
 
 .js .js-filterbtn.is-set {
@@ -633,7 +709,7 @@
 }
 
 .js-switch__option.is-on span {
-  background: var(--ink);
+  background: var(--sage-deep);
   color: var(--paper);
 }
 
@@ -890,6 +966,11 @@
   border-top: 1px solid var(--line);
 }
 
+.js[data-screen='browse'] .js-listwrap:has(.js-list),
+.js[data-screen='apply'] .js-listwrap {
+  background: var(--sheet);
+}
+
 .js-list {
   list-style: none;
 }
@@ -905,7 +986,7 @@
   z-index: 2;
   height: var(--band);
   border-bottom: 1px solid var(--line);
-  background: var(--paper-deep);
+  background: var(--sage-tint);
 }
 
 /* A row the keyboard or a script scrolls to stops below its place's pinned heading, not under it. */
@@ -937,9 +1018,10 @@
 }
 
 .js-band__name {
-  font-family: var(--serif);
-  font-size: var(--text-title-lg);
-  line-height: var(--lead-title-lg);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
+  font-weight: 600;
+  color: var(--sage-deep);
 }
 
 button.js-band:hover .js-band__name {
@@ -960,7 +1042,7 @@ button.js-band:hover .js-disc {
   height: 22px;
   padding: 0 var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--ink);
+  background: var(--sage-deep);
   color: var(--paper);
   font-family: var(--sans);
   font-size: var(--text-label);
@@ -1006,13 +1088,16 @@ button.js-band:hover .js-disc {
 }
 
 .js-row__title {
-  font-family: var(--serif);
-  font-size: var(--text-title-lg);
-  line-height: var(--lead-title-lg);
+  letter-spacing: -0.012em;
+  font-size: var(--text-title);
+  line-height: var(--lead-title);
+  font-weight: 600;
   text-wrap: pretty;
 }
 
 .js-row__pay {
+  color: var(--sage-deep);
+  font-weight: 500;
   font-size: var(--text-body-sm);
   line-height: var(--lead-body-sm);
   text-align: right;
@@ -1043,7 +1128,7 @@ button.js-band:hover .js-disc {
   line-height: var(--lead-body-sm);
 }
 
-.js-row--status .js-row__title {
+.js-row:not(:has(.js-row__pay)) .js-row__title {
   grid-column: 1 / -1;
 }
 
@@ -1080,7 +1165,86 @@ button.js-band:hover .js-disc {
   color: var(--ink-soft);
 }
 
-.js-empty .pill {
+#js[data-welcome] :is(.js-navpost, .js-right, .js-head) {
+  display: none;
+}
+
+.js[data-welcome] .js-left {
+  grid-column: 1 / -1;
+}
+
+.js[data-welcome] .js-nav--pane {
+  border-color: transparent;
+}
+
+.js[data-welcome] .js-acct__signin {
+  padding-inline: var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+}
+
+.js[data-welcome] .js-acct__signin:hover {
+  border-color: var(--sage);
+}
+
+.js[data-welcome] .js-listwrap {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - var(--bar));
+  padding-bottom: 0;
+  border: none;
+}
+
+.js[data-welcome] .js-listwrap::after {
+  content: '';
+  flex: none;
+  height: clamp(21.1vw, 41svh, 33vw);
+  background: url('./valley.svg') center bottom / cover no-repeat;
+}
+
+.js .js-welcome {
+  margin: auto;
+  padding: var(--space-10) var(--gutter);
+  text-align: center;
+}
+
+.js .js-welcome__place {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--sage-deep);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
+  font-weight: 600;
+}
+
+.js .js-welcome h1 {
+  margin-block: var(--space-4);
+  font-family: var(--serif);
+  font-size: var(--text-welcome);
+  line-height: var(--lead-welcome);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.js .js-welcome .js-empty__say {
+  margin-inline: auto;
+  max-width: 27rem;
+  text-wrap: balance;
+}
+
+.js-welcome .pill {
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 860px) {
+  .js[data-welcome] .js-listwrap::after {
+    height: clamp(22vw, 36svh, 58vw);
+  }
+}
+
+.js-empty .pill:not(:first-child) {
   margin-top: var(--space-4);
 }
 
@@ -1189,7 +1353,7 @@ button.js-band:hover .js-disc {
   padding: 0 var(--space-1);
   border: 2px solid var(--paper);
   border-radius: var(--radius-pill);
-  background: var(--ink);
+  background: var(--sage-deep);
   color: var(--paper);
   box-shadow: 0 2px 6px -2px rgba(42, 38, 32, 0.6);
   font-family: var(--sans);
@@ -1217,7 +1381,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-mk__name {
-  font-family: var(--serif);
+  font-weight: 500;
   font-size: var(--text-body-sm);
   line-height: var(--lead-body-sm);
 }
@@ -1456,6 +1620,7 @@ button.js-band:hover .js-disc {
 }
 
 .js .js-role__title {
+  font-weight: 600;
   max-width: 21em;
   font-family: var(--serif);
   font-size: var(--text-display);
@@ -1517,9 +1682,9 @@ button.js-band:hover .js-disc {
 }
 
 .js-fact__value {
-  font-family: var(--serif);
-  font-size: var(--text-title-lg);
-  line-height: var(--lead-title-lg);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
+  font-weight: 500;
 }
 
 .js-fact__value.is-none {
@@ -1714,6 +1879,7 @@ button.js-band:hover .js-disc {
 }
 
 .js .js-h1 {
+  font-weight: 600;
   font-family: var(--serif);
   font-size: var(--text-headline);
   line-height: var(--lead-headline);
@@ -1880,10 +2046,26 @@ select.js-input {
   color: var(--ink-soft);
 }
 
+.js-file:has(.js-file__name) {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-input);
+  background: var(--sage-tint);
+}
+
 .js-file__name {
-  margin-right: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  margin-right: auto;
+  padding-block: var(--space-2);
+  color: var(--sage-deep);
   font-size: var(--text-body);
   line-height: var(--lead-body);
+}
+
+.js-file__name svg {
+  flex: none;
 }
 
 /* Sent to a line of its own by a long file name, the button's words keep to the gutter. */
@@ -2373,13 +2555,13 @@ select.js-input {
   .js-head {
     position: sticky;
     top: 0;
-    padding: var(--space-2) var(--gutter);
+    padding: 0 var(--gutter) var(--space-2);
     border-bottom: 1px solid var(--line);
     background: var(--paper);
   }
 
   /* The open place list lies over the row of buttons under the box, not between them. */
-  .js-head:has(.js-where.is-open) :is(.js-controls, .js-active) {
+  .js-head:has(.js-where.is-open) :is(.js-search, .js-controls, .js-active) {
     visibility: hidden;
   }
 
@@ -3182,8 +3364,19 @@ a.js-viewer__save {
   margin-top: var(--space-2);
 }
 
-.js .js-field__note--above {
-  margin: calc(-1 * var(--space-1)) 0 var(--space-2);
+.js-progress {
+  display: none;
+}
+
+.js-progress i {
+  flex: 1;
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+
+.js-progress .is-on {
+  background: var(--sage);
 }
 
 .js-steps {
@@ -3230,6 +3423,16 @@ button.js-steps__row:hover .js-steps__name {
   font-size: var(--text-body-sm);
   line-height: var(--lead-body-sm);
   font-weight: 600;
+}
+
+.js-steps__item.is-current {
+  background: var(--sage-tint);
+  box-shadow: inset 3px 0 var(--sage-deep);
+}
+
+button.js-steps__row .js-steps__n {
+  color: var(--sage-deep);
+  border-color: var(--sage);
 }
 
 .js-steps__item.is-current .js-steps__n {
@@ -3365,6 +3568,12 @@ button.js-steps__row:hover .js-steps__name {
     right: 0;
     left: 0;
     box-shadow: var(--shadow-sheet);
+  }
+
+  .js-combo__list.is-above {
+    top: auto;
+    bottom: 100%;
+    margin: 0 0 var(--space-1);
   }
 
   /* The one line saying nothing was found stays in the page's flow, so it never lies over the step's way on. */
@@ -3590,6 +3799,15 @@ button.js-steps__row:hover .js-steps__name {
 
   .js-root[data-keyboard] .js[data-screen='post'] .js-step__go {
     display: none;
+  }
+
+  .js-progress {
+    display: flex;
+    flex: 1;
+    gap: var(--space-1);
+    align-self: center;
+    max-width: 8rem;
+    margin: 0 auto var(--space-1) 0;
   }
 
   .js .js-step__count,

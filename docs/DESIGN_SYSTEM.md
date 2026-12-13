@@ -128,6 +128,7 @@ Type scale (sizes in logical px/sp at 1.0 text scale; must survive user text sca
 
 | Token | Face / weight | Size / line | Flutter `TextTheme` slot | Use |
 |---|---|---|---|---|
+| `welcomeSerif` | serif 400 | 38–72 / 1.07 | web only | Job board introduction, only when there are no listings |
 | `displaySerif` | serif 600 | 28 / 34 | `headlineMedium` | Screen heroes, listing detail title |
 | `headlineSerif` | serif 600 | 22 / 28 | `headlineSmall` | Section heads, card-stack titles |
 | `titleLg` | sans 600 | 18 / 24 | `titleLarge` | App-bar titles, dialog titles |

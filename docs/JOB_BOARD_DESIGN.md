@@ -545,3 +545,17 @@ What these rule:
   council rounds had passed.
 
 What these change is `docs/backlog/job-board/design.md` §17.21 and §17.22.
+
+## Board and forms — 13 December 2026
+
+Jeremy, verbatim:
+
+> Take over from the previous session `/var/folders/2w/krx53_8d0wz9bnc02rvllb8w0000gn/T/steeple-job-board-handoff-2026-12-13.md`. You have creative ownership to redesign, change, polish, uplift anything you think makes the web app better. Keep in mind the users, what they are trying to do.
+
+> Just for context, I know that you're really good at web design. So if you think that there's actually a better approach to this, a better way to design it, make it look better, more professional. Feel free to do so.
+
+Keep the list beside the map, the compact phone switch and the two paths through the site.
+Give a seeker who knows the title or organization a direct way to find it. Make the first
+posting, a scan of the board and the final check before sending easier. See
+[the design](backlog/job-board/design.md#1729-board-and-forms) and phase 19o of
+[the plan](backlog/job-board/build_plan.md).

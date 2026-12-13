@@ -39,6 +39,7 @@ Query string, on `/` and `/role/{slug}`:
 | `r`, `e`, `g`, `h` | Role, employer, grades and employment filters, comma-separated wire tokens |
 | `pay`, `housing` | `1` when set |
 | `t` | Tradition |
+| `q` | Search terms for role title and organization, up to 100 characters |
 | `role` | The selected role when it is not the open one |
 | `view` | `map` on a phone showing the map. Absent means the list |
 
@@ -92,7 +93,7 @@ src/data/account.js   what the signed-in person holds: roles applied for, roles 
 src/data/draft.js     the role being written: the steps and which owns each field, blank / from an import / from a posted role, pay figures, the kind-of-role and kind-of-organization guesses, each step's checks (the website on Organization's), New York's day for closing dates, length limits, the request body, what an edit changed, field errors, the drafts in localStorage, the postings published in the tab
 src/data/events.js    the analytics events
 src/data/trouble.js   the one sentence for each failure met anywhere (429, no connection, too slow, a refused bot check), `trouble(error, otherwise)` (design §17.28, Q7)
-src/ui/browse.js      the wordmark, Where box, count line, filters, rows, list
+src/ui/browse.js      the wordmark, place selector, role search, count, filters, rows and empty board
 src/ui/header.js      the header's items: "Sign in" or the account button and its menu, and "Post a role"
 src/ui/role.js        the role panel: its head, the facts, the description and its lists, the share button
 src/ui/map.js         Leaflet: marks by zoom, joined marks, name placement, the pin
@@ -146,8 +147,17 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - Between 861 and 1179px the open role lies across the lower part of the map instead of
   beside it (`isStacked()`, and the matching media query in `app.css`). The map box is
   not resized. The note at the map's foot is not drawn there, so names may use that strip.
-- A board with no role fits the map to `REGION.bounds` (`board.js`), so the whole region
-  shows at every size.
+- **An empty board** (`data-welcome`) has one posting action, the region and the account
+  control. The map and search controls wait for the first role. This uses the unfiltered
+  listing count. A search with no matches keeps the controls and the map. The map starts
+  after the board read, with its tiles installed before the first view is set.
+- **Search** narrows the same jobs as the filters, including in place counts and on the
+  map. All terms must occur in the title or organization name, in any order, ignoring
+  case, accents and apostrophes. The field stays mounted during input. The first edit
+  pushes history and subsequent edits replace that entry until blur. Escape and the
+  clear button clear only the query. Clear filters leaves it intact. Application links
+  and Back keep the board state. Copy link shares the clean role address.
+  Analytics receives only the group `query` and count, never the terms.
 - **A whole-region or nation view shows every mark whole** (design §17.23 S17): after its
   fit, `wholeMarks()` in `ui/map.js` moves the map by the least that brings inside the
   marks its edges cut, and only when no move fits them all zooms out about the centre by
@@ -212,10 +222,11 @@ Shared with the venue site, imported through the alias `@steeple-data`
   role's employer line, an application's address, a posted role's status); a group under a
   rule starts 24 below the rule and the rule 24 below the words above it (Review's blocks, the
   organization choice). A row is 12 above and below with the gutter at its sides and 4 between its
-  lines; its title is serif 18/24 and its pay sans 14/20. The Where box is 48 tall with its
-  place in serif 18/24; a long place, and the count line, wrap balanced (`text-wrap:
+  lines. Its title is sans 16/22, the pay when given is sans 14/20, and a title with
+  no figure has the whole width. The place selector is 48 tall with its
+  place in sans 16/22, followed by the 48-tall search field. On narrow screens a long place, and the count line, wrap balanced (`text-wrap:
   balance`) and the box grows. A role's title is 28/34 on desktop and 22/28 on a phone. The
-  serif is used only at 28, 22 and 18. Form fields: label, 8, a 48-tall control (12 by 16
+  empty board alone uses the responsive welcome title from the design system. Form fields: label, 8, a 48-tall control (12 by 16
   inside), 24 between fields, 32 between groups and to the step's buttons; ticks, pills and
   the organization radios count as fields, an error is 8 under its control, a note above a
   control 4 under its label and 8 over the control. There is no tight label. On a phone the
@@ -333,7 +344,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `main#js-main.js-main` (`display: contents`, so the grid is unchanged), and puts the
   "Skip to content" button (`.js-skip`, `data-act="skip"`, drawn only while it has the
   keyboard) first. Tab order: skip, wordmark, "Sign in" or the account button, "Post a
-  role", the Where box.
+  role", place, search. The welcome screen has one posting button in the main content
+  and Skip goes to the page heading.
 - **What is covered is inert** (U4, U5, P7, design §17.24 E15/E16): every child of `#js`
   but `#js-layer` (the skip button, `#js-top`, `#js-main`) while anything is in the layer:
   a dialog, the header's sign-in panel, Filters or the résumé viewer (a press outside
@@ -566,6 +578,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   tick, and the request carries `note`, `replyEmail`, `resume`, `extra` and, where asked,
   `name` and `turnstileToken`.
   The file is never stored.
+  The file picker names the formats and 5 MB limit. A chosen file appears in a sage
+  row with its full name and the action to remove or replace it.
   A chosen file is checked at once (`refusal()`): empty ("That file is empty. Choose another file.", S15), over
   `MAX_BYTES` (5 MB), or whose first
   bytes are not a PDF, a .docx (zip) or a .doc (OLE) (`KINDS`), it is refused beside the
@@ -897,7 +911,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   step. The same 400 ms holds for rows a search or typing has just drawn or replaced, in
   Location (`combo.js` `landedAt`, `LANDING_MS`) and the Where box (`suggestedAt` in
   `app.js`), so a press aimed at Next as rows land over it chooses nothing; a list opened by
-  the person's own press, and Enter, answer at once (Q11). A new role's step opened from Review's "Edit", or by a Publish the API refused for a
+  the person's own press, and Enter, answer at once (Q11). Desktop Location opens
+  above the input when the list fits there, leaving Next clear. A new role's step opened from Review's "Edit", or by a Publish the API refused for a
   field, names its main button **Back to review** and returns there with one press (E8, `fromReview`; Back in history when Review is the
   entry before). Whatever takes the keyboard's focus on a step is scrolled clear of the pinned
   bar (E9: a `focusin` on the sheet scrolls the window on a phone, the sheet on desktop, by

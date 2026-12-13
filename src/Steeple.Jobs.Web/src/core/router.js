@@ -50,6 +50,7 @@ export function read(location = window.location) {
     filters: {
       role: list('r'), employer: list('e'), grades: list('g'), hours: list('h'),
       pay: p.get('pay') === '1', housing: p.get('housing') === '1', tradition: p.get('t') || '',
+      query: (p.get('q') || '').trim().slice(0, 100).toWellFormed(),
     },
     selected: p.get('role'),
     edit: p.get('edit'),
@@ -85,6 +86,7 @@ export function write(s) {
   if (f.pay) add('pay', '1');
   if (f.housing) add('housing', '1');
   if (f.tradition) add('t', f.tradition);
+  if (f.query) add('q', f.query);
   if (s.selectedId && s.selectedId !== s.openId && s.selectedId !== s.applyId) add('role', s.selectedId);
   if (s.view === 'map') add('view', 'map');
   return path + (p.length ? '?' + p.join('&') : '');

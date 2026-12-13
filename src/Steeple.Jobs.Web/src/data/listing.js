@@ -13,7 +13,7 @@ import {
 const PASTOR_TYPES = ['seniorPastor', 'associatePastor'];
 
 export function emptyFilters() {
-  return { role: [], employer: [], grades: [], hours: [], pay: false, housing: false, tradition: '' };
+  return { role: [], employer: [], grades: [], hours: [], pay: false, housing: false, tradition: '', query: '' };
 }
 
 /* "Interim pastor" is a role a seeker names: a pastor's post held for a term.
@@ -32,7 +32,14 @@ function matchesEmployer(job, key, grades) {
   return grades.some((g) => GRADE_TYPES[g].indexOf(job.employerType) !== -1);
 }
 
+const searchWords = (value) => value.normalize('NFD').toLowerCase()
+  .replace(/[\p{M}’']/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
 export function matches(job, f) {
+  if (f.query) {
+    const words = searchWords(job.title + ' ' + job.employer);
+    if (!searchWords(f.query).split(' ').every((term) => words.includes(term))) return false;
+  }
   if (f.role.length && !f.role.some((k) => matchesRole(job, k))) return false;
   if (f.employer.length && !f.employer.some((k) => matchesEmployer(job, k, f.grades))) return false;
   if (f.hours.length && f.hours.indexOf(job.employment) === -1) return false;

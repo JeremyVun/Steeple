@@ -138,7 +138,7 @@ GROUPS.longwords = async (t) => {
     extra: { relocation: LINK },
   }));
   const unbroken = 'Kirchengemeindeverwaltungsmitarbeiter'.repeat(4).slice(0, 140);
-  const wordy = await publish(owner, roleBody(employer, unbroken));
+  const wordy = await publish(owner, roleBody(employer, unbroken, { pay: { min: 52000, period: 'year' } }));
   const sent = await applyOverApi(seeker, linked.slug, pdfBytes(), `${'Resume'.repeat(20)}.pdf`);
 
   for (const frame of ['phone', 'narrow', 'laptop', 'desktop']) {

@@ -19,8 +19,8 @@ import * as jobsApi from './data/jobsApi.js';
 import { STEPS } from './data/draft.js';
 import { emptyFilters, filterCount, matches, placed, suggestions } from './data/listing.js';
 import { EMPLOYER_LABELS, GRADE_LABELS, HOURS_LABELS, ROLE_LABELS } from './data/vocab.js';
-import { S, isFocused, isPhone, isStacked, isTowns, job, model } from './state.js';
-import { filtersHTML, headHTML, listHTML, syncSuggest, wordmarkHTML } from './ui/browse.js';
+import { S, boardEmpty, isFocused, isPhone, isStacked, isTowns, job, model } from './state.js';
+import { countHTML, filtersHTML, headHTML, listHTML, syncSuggest, wordmarkHTML } from './ui/browse.js';
 import { accountButtonId, headerHTML, signInLinkId } from './ui/header.js';
 import * as mapView from './ui/map.js';
 import { leftOut, mapOverHTML } from './ui/mapOver.js';
@@ -65,6 +65,7 @@ let listYBeforeMap = 0;
 export function roleBeside() { return !isPhone() && root.getAttribute('data-kind') === 'role'; }
 
 export function mapVisible() {
+  if (root.hasAttribute('data-welcome') || board.status === 'loading') return false;
   if (isPhone()) return root.getAttribute('data-pane') === 'left' && root.getAttribute('data-view') === 'map';
   return root.getAttribute('data-sheet') !== '1' || roleBeside();
 }
@@ -143,7 +144,7 @@ const keptOpen = (id) => S.screen === 'applied' && (account.status !== 'ready' |
 function normalize() {
   // A role that closed while the page was open stays for as long as it is on screen, then leaves the board (design §17.26, T8).
   dropGone(S.screen === 'apply' ? S.applyId : S.open ? S.selectedId : null);
-  if (board.status === 'failed') S.filtersOpen = false;
+  if (board.status === 'failed' || boardEmpty()) S.filtersOpen = false;
   if (S.selectedId && !job(S.selectedId) && !keptOpen(S.selectedId)) {
     S.selectedId = null;
     // An address naming an application the account does not hold opens nothing, never another row.
@@ -233,7 +234,7 @@ let shown = null;
 let armed = false;
 
 function landings() {
-  if (S.screen === 'browse') return S.open ? ['#js-back'] : S.missingId ? ['#js-sheet h1'] : ['#js-count', '#js-where'];
+  if (S.screen === 'browse') return S.open ? ['#js-back'] : S.missingId ? ['#js-sheet h1'] : ['#js-welcome-title', '#js-count', '#js-where'];
   if (S.screen === 'apply') return ['#js-sheet [data-land]', '#js-sheet h1'];
   if (S.screen === 'post') return ['#js-sheet h1', '#js-head h1'];
   return ['#js-head h1', '#js-sheet h1'];
@@ -245,7 +246,7 @@ function land(force) {
   const at = document.activeElement;
   if (!force && at && at !== document.body && root.contains(at) && seen(at)) return;
   const browsing = S.screen === 'browse' && !S.open && !S.missingId;
-  for (const selector of force && browsing ? ['#js-where'] : landings()) {
+  for (const selector of force && browsing ? ['#js-welcome-title', '#js-where'] : landings()) {
     const el = [...root.querySelectorAll(selector)].find(seen);
     if (!el) continue;
     if (!el.matches('a[href], button, input, select, textarea, [tabindex]')) el.tabIndex = -1;
@@ -304,8 +305,10 @@ function render(opts) {
   sent.tidy();
   const sheet = sheetContent();
   const browsing = S.screen === 'browse' || S.screen === 'apply';
+  const welcome = S.screen === 'browse' && !sheet && boardEmpty();
+  root.toggleAttribute('data-welcome', welcome);
   root.setAttribute('data-screen', S.screen);
-  root.setAttribute('data-view', S.screen === 'browse' ? S.view : 'list');
+  root.setAttribute('data-view', S.screen === 'browse' && !welcome ? S.view : 'list');
   root.setAttribute('data-pane', officePane(!!sheet));
   root.setAttribute('data-step', stepFor());
   root.setAttribute('data-sheet', sheet ? '1' : '0');
@@ -320,7 +323,10 @@ function render(opts) {
   if (browsing) {
     m = model();
     headEl.className = 'js-head';
-    headEl.innerHTML = headHTML(m);
+    if (opts.search) {
+      headEl.querySelector('#js-count').innerHTML = countHTML(m);
+      headEl.querySelector('[data-act="search-clear"]').hidden = !opts.search.value;
+    } else headEl.innerHTML = welcome ? '' : headHTML(m);
     fill(listEl, { html: listHTML(m) });
   } else {
     const left = officeLeft();
@@ -440,7 +446,7 @@ function fromAddress() {
   S.filters = {
     role: known(ROLE_LABELS, a.filters.role), employer: known(EMPLOYER_LABELS, a.filters.employer),
     grades: known(GRADE_LABELS, a.filters.grades), hours: known(HOURS_LABELS, a.filters.hours),
-    pay: a.filters.pay, housing: a.filters.housing, tradition: a.filters.tradition,
+    pay: a.filters.pay, housing: a.filters.housing, tradition: a.filters.tradition, query: a.filters.query,
   };
   if (S.filters.employer.indexOf('school') === -1) S.filters.grades = [];
   S.view = a.view;
@@ -660,6 +666,22 @@ let filtersBefore = null;
 let schoolByGrade = false;
 const sameFilters = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sheetFlags = () => (S.mapSheet ? { sheet: true, sheetFrom: S.sheetFrom } : null);
+
+// Keep the input mounted for composition, and group a stretch of typing into one Back step.
+function search(input) {
+  const query = input.value.trim().toWellFormed();
+  if (query === S.filters.query) {
+    headEl.querySelector('[data-act="search-clear"]').hidden = !input.value;
+    return;
+  }
+  S.filters.query = query;
+  dropFiltered();
+  const first = !input.dataset.editing;
+  input.dataset.editing = 'true';
+  commit(first ? 'push' : 'replace', { listTop: true, search: input }, sheetFlags());
+  if (isPhone() && S.view === 'list') window.scrollTo(0, 0);
+  if (first) events.filterChanged('query', filterCount(S.filters) + Number(!!query));
+}
 
 function openFilters() {
   S.filtersOpen = true;
@@ -919,11 +941,17 @@ const ACT = {
     events.whereChanged(parent.kind, 'out');
     setWhere(parent);
   },
+  'search-clear': () => {
+    const input = document.getElementById('js-search');
+    input.value = '';
+    search(input);
+    input.focus({ preventScroll: true });
+  },
   'filters-open': () => { if (S.filtersOpen) closeFilters(); else openFilters(); },
   'filters-close': () => { closeFilters(); },
   'filters-clear': () => {
     const inside = S.filtersOpen;
-    S.filters = emptyFilters();
+    S.filters = { ...emptyFilters(), query: S.filters.query };
     schoolByGrade = false;
     changeFilters('all');
     focusOn(inside ? '#js-filters [data-act="filters-close"]' : '#js-filters-open');
@@ -1088,7 +1116,15 @@ function listen() {
   listEl.addEventListener('scroll', noteBoard, { passive: true });
   window.addEventListener('scroll', noteBoard, { passive: true });
 
+  headEl.addEventListener('focusout', (event) => {
+    if (event.target.id === 'js-search') delete event.target.dataset.editing;
+  });
+
   root.addEventListener('input', (event) => {
+    if (event.target.id === 'js-search') {
+      search(event.target);
+      return;
+    }
     if (event.target.id !== 'js-where-input') {
       if (!applyUi.input(event.target) && !sentUi.input(event.target) && !postUi.input(event.target)) postedUi.input(event.target);
       return;
@@ -1116,6 +1152,19 @@ function listen() {
       event.preventDefault();
       focusLayerEnd(!event.shiftKey);
       return;
+    }
+    if (event.target.id === 'js-search' && !event.isComposing) {
+      if (event.key === 'Escape' && event.target.value) {
+        event.preventDefault();
+        ACT['search-clear']();
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.target.blur();
+        land();
+        return;
+      }
     }
     if (accountUi.keydown(event) || sentUi.keydown(event)) return;
     // An open list in the posting form takes its own Escape first.
@@ -1203,8 +1252,7 @@ function listen() {
   });
 }
 
-/* Read the board, then show what the address asks for. The frame and the map
-   are drawn first, so the map has its tiles before any role arrives. */
+/* Wait for the board before requesting tiles. An empty board has no map. */
 async function boot() {
   const slug = router.read().route?.slug;
   const reading = load();

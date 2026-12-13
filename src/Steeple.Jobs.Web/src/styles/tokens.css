@@ -26,6 +26,8 @@
   --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
     Arial, sans-serif;
 
+  --text-welcome: clamp(2.375rem, 5vw, 4.5rem);
+  --lead-welcome: 1.07;
   --text-display: 28px;
   --lead-display: 34px;
   --text-headline: 22px;

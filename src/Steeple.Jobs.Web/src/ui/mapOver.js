@@ -12,7 +12,7 @@ import { ICON } from './icons.js';
    draws them in outline rather than going blank. */
 export function leftOut(m) {
   if (m.hidden.length) return m.hidden;
-  if (m.here.length || !filterCount(S.filters) || S.where.kind === 'nation') return [];
+  if (m.here.length || (m.remote.length && !isFocused()) || (!filterCount(S.filters) && !S.filters.query) || S.where.kind === 'nation') return [];
   const frameWhere = isTowns() ? parentOf(S.where) : S.where;
   return board.jobs.filter((j) => !j.noFixedPlace && !matches(j, S.filters) && inWhere(j, frameWhere));
 }
@@ -56,15 +56,15 @@ export function mapOverHTML(m) {
     note = '';
   } else if (m.hidden.length) {
     note = '<p class="js-mapnote js-mapnote--keyed" id="js-mapnote"><span class="js-mapnote__key"></span><span>Outlined places have roles outside your filters.</span></p>';
-  } else if (!m.here.length && filterCount(S.filters)) {
-    // The count already says "No roles"; the outlined places need no caption.
-    note = '';
-  } else if (!m.here.length && m.total) {
-    note = '<p class="js-mapnote" id="js-mapnote">No roles ' + esc(inPhrase(S.where)) + ' yet.</p>';
   } else if (m.remote.length && !isFocused() && S.screen === 'browse') {
     note = '<p class="js-mapnote" id="js-mapnote">' + plural(m.remote.length, 'remote role') + (m.remote.length === 1 ? ' is' : ' are')
       + ' not on the map. <a href="' + esc(window.location.pathname + window.location.search) + '#js-remote" data-act="show-remote">See '
       + (m.remote.length === 1 ? 'it' : 'them') + ' in the list</a></p>';
+  } else if (!m.here.length && (filterCount(S.filters) || S.filters.query)) {
+    // The count already says "No roles"; the outlined places need no caption.
+    note = '';
+  } else if (!m.here.length && m.total) {
+    note = '<p class="js-mapnote" id="js-mapnote">No roles ' + esc(inPhrase(S.where)) + ' yet.</p>';
   }
   return html + '<div class="js-mapfoot">' + (card && !keyed ? '' : note) + card + '</div>';
 }

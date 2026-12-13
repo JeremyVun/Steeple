@@ -199,6 +199,10 @@ export function install(root, specOf, picked, typed, answer) {
     // The one line saying nothing was found is drawn in the page's flow, so it never lies over the step's way on.
     list.classList.toggle('is-none', !!spec.search && !state.found.rows.length && !state.found.passing);
     list.hidden = false;
+    if (spec.search && !phone()) {
+      const room = input.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      list.classList.toggle('is-above', room >= list.offsetHeight + 8);
+    }
     input.setAttribute('aria-expanded', 'true');
     holdFloor();
     // A searched box's rows come after the box was opened, and may be the first thing under it.

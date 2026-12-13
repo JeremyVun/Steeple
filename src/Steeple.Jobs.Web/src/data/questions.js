@@ -20,7 +20,7 @@ export const APPLY_QUESTIONS = [
     id: 'note', kind: 'longText', ask: 'Your note', hint: 'A few lines on why this role and what you would bring.',
     missing: 'Write a note.',
   },
-  { id: 'resume', kind: 'file', ask: 'Résumé', hint: 'PDF or Word', accept: '.pdf,.doc,.docx', missing: 'Add your résumé.' },
+  { id: 'resume', kind: 'file', ask: 'Résumé', hint: 'PDF or Word, up to 5 MB', accept: '.pdf,.doc,.docx', missing: 'Add your résumé.' },
   {
     id: 'replyEmail', kind: 'email', ask: 'Reply email', from: 'accountEmail',
     missing: 'Enter an email address for replies.', invalid: 'Enter a valid email address.',

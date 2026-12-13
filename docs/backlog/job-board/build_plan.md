@@ -1472,6 +1472,19 @@ that its `resultTypeFilter=address` search also answers a bare town.
 
 Done: [x] 11 December 2026
 
+## Phase 19o — Board and forms (§17.29)
+
+Jobs.Web listing, router, browse and map views, application and posting components and
+styles. Keep sign-in, draft storage, submissions and the map camera contract intact.
+Check search, history, filters, no results, density, real input through both stories,
+lint and build. Production checks stay in phase 20.
+
+Done: [x] 13 December 2026. Lint and production build passed, as did 1,461 API unit
+tests and 280 integration tests. Both local stories ran at desktop and phone sizes.
+Targeted browser checks covered the first post, search and map, keyboard focus,
+history, filters, long text, attachments, posting and editing. Captures are local
+under Jobs.Web in runs/walk/polish-1213 and runs/shots/polish-1213.
+
 ## Phase 20 — Integrations proven, then ship
 
 `audit-integrations.md` worked through; a production-shaped local run of both stories

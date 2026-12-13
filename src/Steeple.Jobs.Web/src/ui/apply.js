@@ -18,6 +18,7 @@ import { addressHTML, esc } from '../data/vocab.js';
 import { trouble } from '../data/trouble.js';
 import { S, job } from '../state.js';
 import * as botCheck from './botCheck.js';
+import { ICON } from './icons.js';
 import { whoLine } from './browse.js';
 import { backRow } from './role.js';
 import * as sent from './sent.js';
@@ -173,10 +174,14 @@ function shownOnce(slug, id) {
   events.questionShown('apply', id);
 }
 
+export function attachmentHTML(name) {
+  return '<span class="js-file__name">' + ICON.document + '<span>' + esc(name) + '</span></span>';
+}
+
 function fileRowHTML(q) {
   const a = S.apply;
   return a.file
-    ? '<span class="js-file__name">' + esc(a.file.name) + '</span>'
+    ? attachmentHTML(a.file.name)
       + '<button type="button" class="js-textbtn" id="js-file-remove" data-act="file-remove" data-q="' + q.id + '">Remove</button>'
     : '<button type="button" class="pill js-pill" id="js-file" data-act="file-choose" data-q="' + q.id
       + '" aria-describedby="js-q-' + q.id + '-label js-file-kinds js-err-' + q.id + '">Choose a file</button>'

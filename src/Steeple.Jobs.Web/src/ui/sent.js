@@ -158,9 +158,9 @@ const held = (e) => (e.busy ? ' readonly' : '');
 
 function fileRowHTML(application, e) {
   return e.file
-    ? '<span class="js-file__name">' + esc(e.file.name) + '</span><button type="button" class="js-textbtn" id="js-c-file-remove" '
+    ? apply.attachmentHTML(e.file.name) + '<button type="button" class="js-textbtn" id="js-c-file-remove" '
       + 'data-act="sent-file-remove"' + of(e) + '>Remove</button>'
-    : '<span class="js-file__name">' + esc(application.resume?.fileName ?? '') + '</span><button type="button" class="js-textbtn" '
+    : apply.attachmentHTML(application.resume?.fileName ?? '') + '<button type="button" class="js-textbtn" '
       + 'id="js-c-file" data-act="sent-file"' + of(e) + ' aria-describedby="js-c-resume-label js-c-err-resume">Choose another file</button>';
 }
 

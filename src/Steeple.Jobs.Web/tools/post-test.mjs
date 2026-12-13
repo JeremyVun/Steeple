@@ -478,7 +478,7 @@ async function journey(t, frame) {
 
     // Pay and dates.
     t.ok(!await s.exists('#js-f-sof') && !await saysStatement(s), `${f}: Pay and dates asks nothing about a statement`);
-    t.match(await s.text('.js-step'), /Applicants look at pay first\./, `${f}: pay says "Applicants look at pay first."`);
+    t.eq(await s.text('#js-pay-label'), 'Pay (optional)', f + ': pay is marked optional');
     t.ok(!/Seekers/.test(await s.text('.js-step')), `${f}: and "Seekers" is not a word the employer is shown`);
     t.eq(await shown(s, GONE.pay), [], `${f}: and every other sentence on the step is gone`);
     t.eq(await periodNow(s), 'hour', `${f}: a part-time role's pay is by the hour to begin with`);
@@ -643,7 +643,7 @@ async function journey(t, frame) {
 
     // Published.
     t.eq(await s.text('#js-sheet .js-h1'), 'Published', `${f}: Publish ends on "Published"`);
-    t.match(await s.text('.js-preview .js-row'), /^Director of Children’s Ministry \(Suite\) Pay not stated Part-time at /, `${f}: with the role's row as the board shows it`);
+    t.match(await s.text('.js-preview .js-row'), /^Director of Children’s Ministry \(Suite\) Part-time at /, `${f}: with the role's row as the board shows it`);
     t.eq([await s.text('#js-copy-link'), /\/role\//.test(await s.text('#js-sheet'))], ['Copy link', false], `${f}: "Copy link", and the role's address is not printed`);
     await s.press('#js-copy-link');
     t.eq([await s.text('#js-copy-link'), await s.page.evaluate(() => navigator.clipboard.readText())], ['Link copied', `${new URL(s.page.url()).origin}/role/${first.slug}`],
@@ -1091,6 +1091,40 @@ const countReads = (s) => {
 };
 
 const GROUPS = {};
+
+GROUPS.first = async (t) => {
+  for (const frame of ['desktop', 'phone']) {
+    const s = await open(frame, null, t);
+    s.rules.push({
+      match: (url) => url.endsWith('/api/v1/jobs'), once: true,
+      answer: { status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], areas: [], totalCount: 0 }) },
+    });
+    try {
+      await s.goto('/');
+      await s.until('#js-empty-post', 'the empty board');
+      await s.press('#js-empty-post');
+      await s.signIn(unique('first') + '@example.org', 'First Employer');
+      await s.type('#js-f-employer', unique('Valley') + ' Church');
+      await next(s);
+      await s.type('#js-f-title', 'Worship Leader');
+      await s.press('#js-hours-fullTime');
+      await chooseLocation(s, 'Leesburg, VA');
+      await next(s);
+      await next(s);
+      await s.type('#js-f-summary', 'Lead music for Sunday worship and rehearse with the choir on Wednesday nights.');
+      await next(s);
+      t.eq(await stepNow(s), 'review', frame + ': the first posting reaches Review with no pay');
+      await next(s);
+      await s.until(() => window.__probe().step === 'published', 'the first posting');
+      await s.press('.js-wordmark', { wait: 600 });
+      await s.until('#js-search', 'the searchable board after publication');
+      t.ok(!await s.exists('.js-welcome'), frame + ': the welcome leaves when there is a listing');
+      t.ok((await s.texts('#js-listwrap .js-row__title')).includes('Worship Leader'), frame + ': the role is on the board');
+    } finally {
+      await s.close();
+    }
+  }
+};
 
 GROUPS.desktop = (t) => journey(t, 'desktop');
 GROUPS.phone = (t) => journey(t, 'phone');

@@ -1279,6 +1279,11 @@ const groups = {
     await h.press('#js-f-location', { wait: 100 });
     await h.page.keyboard.type('Leesburg', { delay: 10 });
     await h.page.waitForFunction(() => document.querySelectorAll('#js-f-location-list [role="option"]').length > 0, { timeout: 10000, polling: 'mutation' });
+    t.ok(await h.page.evaluate(() => {
+      const list = document.getElementById('js-f-location-list').getBoundingClientRect();
+      const next = document.getElementById('js-next').getBoundingClientRect();
+      return list.bottom <= next.top && list.top >= 0;
+    }), 'Location suggestions fit above the field and leave Next clear');
     await h.press('#js-f-location-list [role="option"]', { wait: 100, scroll: false });
     t.eq([await h.value('#js-f-location'), await expanded(h, '#js-f-location')], ['Leesburg', 'true'], 'Q11: a press on a row as it lands chooses nothing and the list stays');
     await sleep(450);

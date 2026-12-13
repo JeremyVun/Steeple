@@ -488,7 +488,7 @@ const PERIODS = [['year', 'Per year'], ['month', 'Per month'], ['hour', 'Per hou
 
 function payStepHTML() {
   const d = S.post.draft;
-  return '<p class="js-label" id="js-pay-label">Pay (optional)</p><p class="js-note js-field__note js-field__note--above">Applicants look at pay first.</p>'
+  return '<p class="js-label" id="js-pay-label">Pay (optional)</p>'
     + '<div class="js-payrow" role="group" aria-labelledby="js-pay-label">'
     + '<span class="js-money"><span class="js-money__sign" aria-hidden="true">$</span>'
     + '<input class="js-input js-input--num" id="js-pay-min" data-field="payMin" inputmode="decimal" aria-label="Lowest pay in dollars" placeholder="From" value="'
@@ -732,6 +732,7 @@ function stepHTML() {
   const go = p.step === 'review' ? '' : p.mode === 'edit' ? goRow(goLabel(p), p.sending, 'post-publish') : goRow('Next', p.sending, 'post-next');
   return '<div class="js-page js-page--top js-step" data-step="' + p.step + '">' + linkHTML()
     + (p.mode === 'edit' ? '' : '<div class="js-step__top"><p class="js-step__count" id="js-step-count">Step ' + (at + 1) + ' of ' + FORM_STEPS.length + '</p>'
+      + '<span class="js-progress" aria-hidden="true">' + FORM_STEPS.map((_, i) => '<i' + (i <= at ? ' class="is-on"' : '') + '></i>').join('') + '</span>'
       + savedHTML('count') + '</div>')
     + '<h1 class="js-h1 js-step__title" id="js-step-title" tabindex="-1">' + esc(stepName(p.step)) + '</h1>'
     + said + body + go + quietHTML() + '</div>';

@@ -3,7 +3,7 @@
 // (docs/backlog/job-board/comps/s/js-app.js).
 
 import { appliedTo } from '../data/account.js';
-import { REGION_ID, board, inPhrase, parentOf, theName } from '../data/board.js';
+import { REGION, REGION_ID, board, inPhrase, parentOf, theName } from '../data/board.js';
 import {
   activeFilters, countIn, emptyFilters, filterCount, nearestPlaces, suggestions, traditions,
 } from '../data/listing.js';
@@ -71,7 +71,7 @@ function whereHTML() {
   if (!S.whereOpen) {
     return '<div class="js-where"><h1 class="js-where__h"><button type="button" class="js-where__box js-where__rest" id="js-where" '
       + 'data-act="where-open" aria-label="Ministry roles ' + esc(inPhrase(S.where)) + '. Change place">'
-      + ICON.pin + '<span class="js-where__label">' + esc(S.where.label) + '</span></button></h1></div>';
+      + ICON.pin + '<span class="js-where__label">' + esc(S.where.label) + '</span>' + ICON.down + '</button></h1></div>';
   }
   const { items, say } = offered();
   const active = items[S.whereActive] ? ' aria-activedescendant="js-suggest-' + S.whereActive + '"' : '';
@@ -84,9 +84,19 @@ function whereHTML() {
     + '<p class="js-suggest__none" id="js-suggest-say" role="status">' + esc(say) + '</p></div></div>';
 }
 
-function countHTML(m) {
+function searchHTML() {
+  if (board.status !== 'ready' || boardEmpty()) return '';
+  const label = 'Search roles or organizations';
+  return '<div class="js-search" role="search"><label for="js-search">' + ICON.search + '</label>'
+    + '<input id="js-search" type="search" autocomplete="off" maxlength="100" aria-label="' + label
+    + '" placeholder="' + label + '" value="' + esc(S.filters.query) + '">'
+    + '<button type="button" class="js-iconbtn" data-act="search-clear" aria-label="Clear search"'
+    + (S.filters.query ? '' : ' hidden') + '>' + ICON.x + '</button></div>';
+}
+
+export function countHTML(m) {
   if (board.status !== 'ready') return '';
-  if (boardEmpty()) return 'No roles posted yet';
+  if (boardEmpty()) return 'No open roles';
   const n = m.here.length;
   // The remote group is listed below an unfocused list, so its roles are what this list holds.
   if (!n && m.remote.length && !isFocused()) return plural(m.remote.length, 'remote role');
@@ -102,10 +112,10 @@ function countHTML(m) {
 export function headHTML(m) {
   const n = filterCount(S.filters);
   const active = activeFilters(S.filters);
-  return whereHTML()
-    + '<div class="js-controls"><p class="js-count" id="js-count">' + countHTML(m) + '</p>'
+  return whereHTML() + searchHTML()
+    + '<div class="js-controls"><p class="js-count" id="js-count" aria-live="polite" aria-atomic="true">' + countHTML(m) + '</p>'
     + '<button type="button" class="pill js-pill js-filterbtn' + (n ? ' is-set' : '') + '" id="js-filters-open" '
-    + 'data-act="filters-open" aria-expanded="' + S.filtersOpen + '"' + (boardEmpty() || board.status === 'failed' ? ' hidden' : '') + '>Filters'
+    + 'data-act="filters-open" aria-expanded="' + S.filtersOpen + '"' + (boardEmpty() || board.status === 'failed' ? ' hidden' : '') + '>' + ICON.filters + 'Filters'
     + (n ? '<span class="js-filterbtn__n">' + n + '</span>' : '') + '</button>'
     + '<div class="js-switch" role="group" aria-label="View">'
     + ['list', 'map'].map((v) => '<button type="button" class="js-switch__option' + (S.view === v ? ' is-on' : '') + '" id="js-view-' + v
@@ -146,6 +156,7 @@ export function filtersHTML(m) {
   const chips = (group, pairs) => pairs.map((p) => chipHTML(group, p[0], p[1])).join('');
   // Before the roles have been read there is no count to give, and "No roles match" would be untrue (design §17.26, T7).
   const done = board.status === 'loading' ? 'Loading roles' : m.here.length ? 'Show ' + plural(m.here.length, 'role')
+    : m.remote.length && !isFocused() ? 'Show ' + plural(m.remote.length, 'remote role')
     : m.total ? 'Show ' + m.total + ' elsewhere' : 'No roles match';
   return '<div class="js-filters" id="js-filters" role="dialog" aria-label="Filters">'
     + '<div class="js-filters__head"><h2 class="js-filters__title">Filters</h2>'
@@ -179,7 +190,7 @@ export function rowHTML(j, opts) {
   let meta;
   if (j.noFixedPlace) meta = (hours ? hours + ' and remote' : 'Remote') + ' for ' + j.employer;
   else meta = (hours ? hours + ' at ' : '') + j.employer + placeTail(j);
-  const right = opts.status ? '' : '<span class="js-row__pay' + (pay ? '' : ' is-none') + '">' + (pay || 'Pay not stated') + '</span>';
+  const right = opts.status || !pay ? '' : '<span class="js-row__pay">' + pay + '</span>';
   /* A role applied for says so at the end of the organization's line, which keeps the row's whole width;
      on a row of "Roles you applied for" the status line says it instead. */
   const applied = !opts.status && appliedTo(j.id);
@@ -219,18 +230,20 @@ function placeRowsHTML(items) {
 
 function emptyHTML(m) {
   const filtered = filterCount(S.filters) > 0;
-  const total = countIn(S.where, emptyFilters());
+  const total = countIn(S.where, { ...emptyFilters(), query: S.filters.query });
   let say = '';
   let act = '';
   // The count above already says "No roles" (design §17.28, Q10).
-  if (!m.total) {
+  if (!m.total && S.filters.query && !filtered) {
+    act = '<button type="button" class="pill js-pill" data-act="search-clear">Clear search</button>';
+  } else if (!m.total) {
     act = '<button type="button" class="pill js-pill" data-act="filters-clear">Clear filters</button>';
   } else if (filtered && total) {
     say = total === 1 ? '1 role ' + inPhrase(S.where) + ' doesn’t match your filters.'
       : 'None of the ' + total + ' roles ' + inPhrase(S.where) + ' match your filters.';
     act = '<button type="button" class="pill js-pill" data-act="filters-clear">Clear filters</button>';
   } else {
-    say = 'No roles ' + inPhrase(S.where) + ' yet.';
+    say = S.filters.query ? 'No matching roles ' + inPhrase(S.where) + '.' : 'No roles ' + inPhrase(S.where) + ' yet.';
   }
   return '<div class="js-empty" role="status">' + (say ? '<p class="js-empty__say">' + esc(say) + '</p>' : '') + act + '</div>';
 }
@@ -250,23 +263,23 @@ function waitingHTML() {
     + '<button type="button" class="pill js-pill" data-act="reload">Try again</button></div>';
 }
 
-/* Day one in production: no roles at all. The count line says so; this says
-   what will be here and gives the one thing there is to do. */
 function emptyBoardHTML() {
-  return '<div class="js-empty" role="status"><p class="js-empty__say">When an organization posts a role, it appears here.</p>'
-    + '<button type="button" class="pill js-pill" id="js-empty-post" data-act="post">Post a role for free</button></div>';
+  return '<div class="js-welcome"><p class="js-welcome__place">' + ICON.pin + REGION.name + '</p>'
+    + '<h1 id="js-welcome-title">Church and ministry jobs</h1>'
+    + '<p class="js-empty__say">There are no open roles right now. Hiring for your church, school or ministry?</p>'
+    + '<button type="button" class="pill pill--primary" id="js-empty-post" data-act="post">Post a role for free</button></div>';
 }
 
 export function listHTML(m) {
   if (board.status !== 'ready') return waitingHTML();
-  if (boardEmpty()) return emptyBoardHTML();
+  if (boardEmpty()) return S.screen === 'browse' && !S.missingId ? emptyBoardHTML() : '';
   const filtered = filterCount(S.filters) > 0;
   const focused = isFocused();
   let html = outRowHTML();
-  if (!m.here.length) html += emptyHTML(m);
+  if (!m.here.length && (focused || !m.remote.length)) html += emptyHTML(m);
   /* A filtered list short enough to read at a glance is not cut into areas;
      each row already names its town. */
-  const sparse = filtered && isHome() && m.here.length <= SPARSE;
+  const sparse = (filtered || S.filters.query) && isHome() && m.here.length <= SPARSE;
   let here = [];
   m.sections.forEach((sec) => {
     if (sparse && !sec.away) { here = here.concat(sec.jobs); return; }

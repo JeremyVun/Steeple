@@ -263,7 +263,7 @@ async function journey(t, frame) {
       `${f}: with nothing to agree to and no tick (design §17.21 B)`);
     t.eq(await s.text('#js-send-application'), 'Send application', `${f}: and its button is "Send application"`);
     t.eq(await s.page.evaluate(() => document.getElementById('js-q-note').placeholder), 'A few lines on why this role and what you would bring.', `${f}: the note's placeholder says how much to write`);
-    t.eq([await s.text('#js-file'), await s.text('#js-file-kinds')], ['Choose a file', 'PDF or Word'], `${f}: "Choose a file" with "PDF or Word" beside it`);
+    t.eq([await s.text('#js-file'), await s.text('#js-file-kinds')], ['Choose a file', 'PDF or Word, up to 5 MB'], `${f}: "Choose a file" with the formats and file size limit beside it`);
     t.ok(!await s.exists('#js-q-name'), `${f}: an account with a real name is not asked for one`);
     t.eq(await s.text('.js-sees'), `${role.employer.name} sees your name, ${email}, your note and résumé. Nothing else.`, `${f}: one sentence says what the employer receives, with the address`);
     t.ok(!await s.exists('#js-q-replyEmail'), `${f}: the reply address is not an input until asked for`);

@@ -2513,3 +2513,17 @@ with a press check in `tools/press-test.mjs`, `press-post-test.mjs` or
 
 Found on the way and fixed: a link given as `http://` was refused by the import's own rule
 (https on 443 only); the page now sends it as `https://`.
+
+### 17.29 Board and forms
+
+13 December 2026. [Jeremy's brief](../../JOB_BOARD_DESIGN.md#board-and-forms--13-december-2026)
+leaves the design decisions to this pass. Keep the approved list/map layout. The compact
+place selector sits above a search field. Match the title and organization locally, in
+combination with place and filters. Keep the field in place while typing, make a search
+one step for Back and keep it on reload. Show pay beside the title when supplied
+and the full organization name below. Say when pay is unspecified on the role page.
+When only remote roles match, link to them from the map.
+With no listings there is no map to explore. Show the region, what Steeple lists,
+the absence of openings and a single free posting action over an illustrated valley.
+A search with no matches always keeps search and place controls. On the
+forms, make progress and the attached document easy to check and remove the pay nudge.

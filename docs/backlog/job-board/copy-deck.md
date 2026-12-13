@@ -8,6 +8,14 @@ Conventions applied across every table:
 - **Punctuation**: full stops on sentences, none on labels, headings, or buttons; no exclamation marks, no semicolons, no ellipses, no middle-dot strings (`A · B`), no arrows on buttons; typographic apostrophes (`’`) and quotation marks (`“` `”`) in web copy, matching the existing bundle.
 - **Markers in Final**: `(removed)` where `design.md` §17 removes the element; `(unchanged)` where the current string is already plain, accurate, and needed.
 
+## 13 December 2026 — Board and forms (§17.29)
+
+- Without listings, show “Church and ministry jobs”, the region, “There are no open roles
+  right now. Hiring for your church, school or ministry?” and “Post a role for free” once.
+- With listings, “Search roles or organizations” and “Clear search”. Omit “Pay not stated”
+  from list rows. Keep “Not stated” on the role.
+- Posting keeps “Pay (optional)” alone. Résumé selection shows “PDF or Word, up to 5 MB”.
+
 ## 0. Rulings on this deck (9 December 2026)
 
 The deck was drafted by Gemini 4 Neon against an earlier §17. Where a row below disagrees
