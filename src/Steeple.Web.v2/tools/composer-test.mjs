@@ -227,7 +227,7 @@ try {
     check('fresh press sends newly reviewed quote', state.posts.length === 2 && state.posts[1].body.quote.pricePerHour === 25 && state.posts[1].body.quote.houseRules.startsWith('Updated rule') && state.posts[0].key !== state.posts[1].key);
 
     await start({ signedIn: true, mode: 'instant', submit: 'slot_taken' }); await schedule(); await event();
-    check('instant commitment and action are explicit', await page.$eval('.letter__foot', (node) => node.textContent.includes('confirm your booking immediately') && node.querySelector('button[type="submit"]').textContent === 'Book this space'));
+    check('instant commitment and action are explicit', await page.$eval('.letter__foot', (node) => node.textContent.includes('Booking normally confirms your dates right away') && node.textContent.includes('upcoming booking limit') && node.querySelector('button[type="submit"]').textContent === 'Book this space'));
     await shot('instant-390-deep', 'bottom'); await press('.composer button[type="submit"]');
     await page.waitForFunction(() => document.querySelector('.letter__error')?.textContent.includes('just taken'));
     check('instant race refusal returns focus to visible time input', await page.$eval('#letter-start', (node) => node === document.activeElement));
@@ -248,6 +248,9 @@ try {
     await press('.identity--card button[type="submit"]');
     check('invalid nested payment form cannot resubmit the booking', state.posts.length === 1);
     await type('#card-last4', '4242'); await press('.identity--card button[type="submit"]');
+    await page.waitForSelector('.composer .letter__foot button[type="submit"]', { visible: true });
+    check('saving a card returns to review without sending', state.posts.length === 1);
+    await press('.composer .letter__foot button[type="submit"]');
     await page.waitForSelector('.sent:not([hidden])', { visible: true });
     check('402 payment step resumes same submission', state.posts.length === 2 && state.posts[0].key === state.posts[1].key);
 

@@ -6,6 +6,17 @@ Status: hardening and app review remediation deployed to the web/API/admin stack
 The first release can be a small, supported web pilot with payment arranged directly with
 venues. Live Stripe collection and native app-store release are separate gates.
 
+## Rental switch on main (13 December 2026)
+
+The [rental app](../RENTAL_WEB.md) is the default build. The branch `job-board` preserves
+`ecf1884`, including the record of the live `c2215e6` release. No database reversal is
+needed. Keep the shared API and all migrations. The November rollback image was lost
+in the registry rebuild. Before changing the live site, build and verify `steeple-web`
+from the rental revision, then pair that image with `Flags__jobs.front_door: "false"`
+in the production stack. To switch back use `steeple-jobs-web` with the flag true.
+Check the root, a deep link, sign-in, the sitemap and email destinations on each switch.
+Changing the flag alone does not select a web image or disable either set of API endpoints.
+
 ## Fixed locally
 
 | Release issue | Implemented behavior |

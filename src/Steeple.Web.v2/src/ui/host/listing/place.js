@@ -1,6 +1,6 @@
 /** PlacePanel workflow panel. */
 export function renderPlacePanel(context) {
-  const { L, PIN_SVG, draft, el, labelled, manage, noticeBlock, partsFromLabel, renderFoot, replaceChildren, track } = context;
+  const { L, PIN_SVG, draft, el, labelled, manage, noticeBlock, oneLineAddress, partsFromLabel, renderFoot, replaceChildren, track } = context;
 
   function placeStep() {
     const editing = draft.entry === 'venue-edit';
@@ -67,8 +67,8 @@ export function renderPlacePanel(context) {
         class: 'input',
         id: 'place-address',
         type: 'text',
-        value: draft.venue.addressLine,
-        placeholder: '400 Maple Avenue West',
+        value: oneLineAddress(draft.venue),
+        placeholder: '400 Maple Ave W, Vienna, VA 22180',
         autocomplete: 'off',
         role: 'combobox',
         'aria-expanded': 'false',
@@ -76,13 +76,14 @@ export function renderPlacePanel(context) {
         'aria-controls': 'place-address-suggest',
         oninput: (event) => {
           draft.venue.addressLine = event.target.value;
+          draft.venue.suburb = '';
+          draft.venue.postcode = '';
+          draft.remote.position = null;
           // The preview belongs to the address that was picked. A line edited by
           // hand afterwards is an address nobody has resolved, so the preview
           // goes with it rather than standing under a different address.
-          if (draft.picked) {
-            draft.picked = null;
-            drawMark();
-          }
+          draft.picked = null;
+          drawMark();
           renderFoot();
           ask(event.target.value);
         },
@@ -211,12 +212,12 @@ export function renderPlacePanel(context) {
           const got = await manage.suggestAddresses(q, { signal: asking.signal });
           // The field may have moved on while steeple was answering — and if it
           // has, a newer question is the one being waited on, not this one.
-          if (input.value.trim() !== q) return;
+          if (input.value.trim() !== q || !input.isConnected || document.activeElement !== input) return;
           waiting(false);
           items = got;
           active = -1;
           draw();
-        }, 300);
+        }, 180);
       }
   
       return labelled(
@@ -231,8 +232,8 @@ export function renderPlacePanel(context) {
         text: editing
           ? // The rename that cannot break a link: steeple derives a listing's
             // address from the name once, when it is created, and never again.
-            'What groups read about the venue. Renaming it never changes its web address, and a new street address is put back on the map.'
-          : 'A venue is the building or location where your spaces are. Add its details and address first; next, you’ll describe the room or space groups can hire.',
+            'Changing the name keeps your listing links intact. Changing the address moves the venue on the map.'
+          : 'Start with the building where you host groups. Next, you’ll add the room, its price and opening hours.',
       }),
       noticeBlock(),
       // Two kinds of question, so two columns — the same reading as Describe.

@@ -1,4 +1,4 @@
-// Focused WCAG smoke over browse, room detail, inbox, and opened correspondence.
+// Focused WCAG smoke over home, search, browse, room detail, inbox, and opened correspondence.
 // Starts its own flat dev server and supplies only the identity response needed
 // to reach private correspondence; no external API or database is required.
 
@@ -19,7 +19,7 @@ const origin = `http://127.0.0.1:${port}`;
 const vite = spawn(
   process.execPath,
   ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
-  { env: { ...process.env, VITE_WORLD: 'off', VITE_DEBUG: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] }
+  { env: { ...process.env, VITE_WORLD: 'on', VITE_DEBUG: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] }
 );
 
 let browser;
@@ -68,7 +68,7 @@ page.on('request', (request) => {
   return request.respond({ status: 503, contentType: 'application/json', body: '{}' });
 });
 
-await page.goto(`${origin}/browse?world=off`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__steepleReady === true', { timeout: 20000 });
 await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important}' });
 await page.waitForSelector('.browse');
@@ -95,6 +95,11 @@ async function audit(name, selector) {
   }
 }
 
+await audit('home', '.arrival');
+await page.click('.arrival .dm-seg--when');
+await audit('date and time filters', '.arrival .dm-pop');
+await page.keyboard.press('Escape');
+await page.click('.arrival__cta');
 await audit('browse', '.browse');
 
 await page.evaluate(() => {

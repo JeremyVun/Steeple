@@ -22,7 +22,43 @@
   --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
     Arial, sans-serif;
 
+  --text-welcome: clamp(2.125rem, 3.7vw, 3.125rem);
+  --lead-welcome: 1.12;
+  --text-role: 24px;
+  --lead-role: 30px;
+  --text-section: 20px;
+  --lead-section: 26px;
+  --text-reading: 15px;
+  --lead-reading: 22px;
+  --text-headline: 22px;
+  --lead-headline: 28px;
+  --text-title-lg: 18px;
+  --lead-title-lg: 24px;
+  --text-title: 16px;
+  --lead-title: 22px;
+  --text-body: 16px;
+  --lead-body: 24px;
+  --text-body-sm: 14px;
+  --lead-body-sm: 20px;
+  --text-button: 16px;
+  --lead-button: 20px;
+  --text-caption: 12px;
+  --lead-caption: 16px;
+  --text-label: 12px;
+  --lead-label: 16px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
   --touch-target: 44px;
+  --control-height: 48px;
   --radius-card: 14px;
   --radius-input: 9px;
   --radius-pill: 999px;
@@ -32,7 +68,8 @@
 
 #ui {
   --rail-width: 400px;
-  --rail-inset: 34px;
+  --rail-inset: var(--space-6);
+  --field-edge: color-mix(in srgb, var(--ink-faint) 60%, var(--line-strong));
   --sheet-radius: 8px;
   --paper-sheet: rgba(251, 247, 240, 0.965);
   --shadow-sheet: 0 18px 40px -22px rgba(42, 38, 32, 0.5),
@@ -55,35 +92,6 @@ body {
   font-family: var(--sans);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
-}
-
-/* The opening frame as a photograph, on the page before WebGL has drawn a
-   thing (tools/poster.mjs makes it; index.html carries it). The canvas sits
-   over it transparent until its first real frame, then takes the page in one
-   soft crossfade — main.js retires the poster once the fade has landed. */
-#poster img {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-#scene {
-  position: fixed;
-  inset: 0;
-  display: block;
-  opacity: 0;
-  /* A finger on the title page is drawing the page up, and the browser must be
-     told so: left to guess, it reads the first move as a scroll it owns, takes
-     the gesture back with a pointercancel, and the roll gets one frame of a
-     drag that was going to be a whole one. */
-  touch-action: none;
-}
-
-#scene.is-live {
-  opacity: 1;
-  transition: opacity 480ms ease;
 }
 
 #ui {
@@ -110,39 +118,18 @@ body {
   pointer-events: none;
 }
 
-/* ── The roll ───────────────────────────────────────────────────────────────
-   Two acts, one scroll (core/bus.js, journey/roll.js). The village cranes down
-   onto its own ground while the browse surface rises off the foot of the page,
-   and the two are the same motion: the ground becomes the paper the map is
-   printed on. ui/browse.js publishes the numbers; everything below reads them.
-
-     --roll        0..1, the roll as it stands
-     --roll-fall   1..0, how far the surface still has to rise
-     --roll-title  1..0, how much of the title page is left
-     --roll-sheet  1..0, how much of an overlay sheet is still on the page   */
-
 .browse {
-  --browse-bar: 72px;
-  /* The column beside the map is a column of pictures now, two across. It needs
-     less width to say more, so the map takes what it gives up. */
-  --browse-map: 64%;
-
+  --browse-bar: 60px;
+  --browse-map: calc(100% - clamp(460px, 39vw, 636px));
   position: fixed;
   inset: 0;
   z-index: 1;
-  overflow: hidden;
+  visibility: hidden;
   background: var(--paper);
-  pointer-events: none;
-  /* The lifted edge of a sheet of paper drawn up over the world behind it. */
-  box-shadow: 0 -30px 64px -34px rgba(42, 38, 32, 0.6);
-  transform: translateY(calc(var(--roll-fall, 1) * 100%));
-  will-change: transform;
 }
 
-/* At rest nothing is transformed: the map measures a plain page, and the paper
-   takes its own pointer events instead of passing them to the world behind. */
 .browse.is-landed {
-  transform: none;
+  visibility: visible;
   pointer-events: auto;
 }
 
@@ -179,145 +166,16 @@ body {
   will-change: transform, opacity;
 }
 
-/* The top line rides the roll with everything else: `position: fixed` inside a
-   transformed surface is fixed to the surface. It stands above the veil too —
-   the way out of a letter must never be dimmed along with what is under it. */
 .browse .nav,
 .browse .porch {
   z-index: 7;
-}
-
-.browse .nav {
-  top: 15px;
+  top: var(--space-2);
 }
 
 .browse .nav::before {
   display: none;
 }
 
-.browse .porch {
-  top: 19px;
-}
-
-/* ── Browse ambience ────────────────────────────────────────────────────────
-   The title page has weather over it; the product should not feel as though it
-   moved indoors. Two cloud shadows cross the paper over three or four minutes,
-   and now and then a bird passes along the top line, between the wordmark and
-   the porch. CSS only — the village's renderer stays asleep behind all of this
-   — and none of it is meant to be noticed. The map is opaque, so what this
-   actually washes is the top line and the paper the results are set on. */
-
-.browse__sky {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-/* A cloud shadow is drawn as one tile, repeated across the page, and moved by
-   exactly one tile. Two rules keep it a shadow rather than a shape, and both
-   are load-bearing — breaking either one is the grey band that used to sweep
-   across the search view (wave 6):
-
-     1. Every gradient reaches `transparent` well inside its own tile, in both
-        axes. A gradient still carrying ink where its box ends leaves the box's
-        own edge printed on the paper as a step of a few units of grey, and the
-        animation then walks that step across the page. Keep
-        centre ± radius × stop inside 0–100%, and check it when you retune.
-     2. The travel is exactly one tile, so the loop closes on itself: no snap
-        back to a full sky every few minutes.
-
-   The element is one tile wider than the page and offset by one tile, so its
-   own edges are never on screen either — and the tile is measured in vw so that
-   the layer stays the same size relative to the page it is washing. A fixed
-   pixel tile makes a phone carry a composited layer ten screens wide, and the
-   page pays for it in dropped taps. */
-.browse__cloud {
-  --cloud-tile: 150vw;
-
-  position: absolute;
-  top: -40%;
-  left: calc(var(--cloud-tile) * -1);
-  width: calc(100% + var(--cloud-tile));
-  height: 180%;
-  background-repeat: repeat-x;
-  background-size: var(--cloud-tile) 100%;
-  background-image:
-    radial-gradient(
-      33% 30% at 26% 26%,
-      color-mix(in srgb, var(--ink) 7%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      23% 21% at 50% 66%,
-      color-mix(in srgb, var(--ink) 5.5%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      33% 26% at 74% 40%,
-      color-mix(in srgb, var(--ink) 6%, transparent),
-      transparent 70%
-    );
-  animation: browse-clouds 190s linear infinite;
-}
-
-/* A second, thinner layer the other way, on a wider tile: two speeds and two
-   periods is what stops a drift from reading as one image being slid across. */
-.browse__cloud--high {
-  --cloud-tile: 190vw;
-
-  top: -66%;
-  height: 150%;
-  opacity: 0.66;
-  animation-duration: 355s;
-  animation-direction: reverse;
-}
-
-@keyframes browse-clouds {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(var(--cloud-tile), 0, 0);
-  }
-}
-
-/* Three minutes apart, and it takes twenty seconds to cross: at this size and
-   this weight it is a mark on the paper you catch out of the corner of an eye. */
-.browse__bird {
-  position: absolute;
-  top: 21px;
-  left: 0;
-  width: 15px;
-  height: 9px;
-  opacity: 0;
-  background: center / contain no-repeat
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 8'%3E%3Cpath d='M1 6.2c2.4-.2 3.9-1.6 5-4.1.4-.9 1.6-.9 2 0 1.1 2.5 2.6 3.9 5 4.1' fill='none' stroke='%232a2620' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E");
-  animation: browse-bird 187s linear infinite;
-}
-
-@keyframes browse-bird {
-  0%,
-  84% {
-    transform: translate3d(19vw, 11px, 0);
-    opacity: 0;
-  }
-  86% {
-    opacity: 0.16;
-  }
-  95% {
-    opacity: 0.16;
-  }
-  97%,
-  100% {
-    transform: translate3d(76vw, -5px, 0);
-    opacity: 0;
-  }
-}
-
-/* The porch: shared top-right shelf where the wave-2 entry affordances stand —
-   journal tab (guest), the quiet mode switch (host), map toggle if wanted. */
 .porch {
   position: fixed;
   top: 24px;
@@ -544,7 +402,7 @@ body {
 }
 
 .price__amount {
-  font-size: 32px;
+  font-size: var(--text-role);
   letter-spacing: -0.01em;
 }
 
@@ -574,8 +432,8 @@ body {
   display: inline-block;
   text-decoration: none;
   font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--text-body-sm);
+  font-weight: 600;
   letter-spacing: 0.01em;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
@@ -615,8 +473,8 @@ body {
   background: var(--terracotta-strong);
   border-color: var(--terracotta-strong);
   color: #fff;
-  font-size: 14px;
-  padding: 11px 22px;
+  font-size: var(--text-reading);
+  padding: var(--space-3) var(--space-5);
 }
 
 .pill--primary:hover {
@@ -660,291 +518,146 @@ body {
   color: var(--sage-deep);
 }
 
-/* ── Arrival ────────────────────────────────────────────────────────────── */
-
 .arrival {
-  --arrival-gutter: clamp(2rem, 4.45vw, 4rem);
+  --dm-gutter: 0px;
   position: absolute;
   inset: 0;
   z-index: 2;
-  overflow-y: auto;
-  overflow-x: hidden;
-  opacity: 0;
-  transition: opacity 320ms var(--ease), visibility 0s linear 330ms;
-}
-
-.arrival.is-scrollable {
-  pointer-events: auto;
-  overscroll-behavior: contain;
-}
-
-.arrival::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background: linear-gradient(90deg,
-    var(--paper) 0% 31%,
-    color-mix(in srgb, var(--paper) 98%, transparent) 37%,
-    color-mix(in srgb, var(--paper) 75%, transparent) 45%,
-    transparent 66%);
+  overflow: auto;
+  background: var(--paper);
+  visibility: hidden;
 }
 
 .arrival.is-open {
-  opacity: 1;
   visibility: visible;
-  transition-delay: 0s;
-}
-
-.arrival.is-going {
-  transition: none;
-}
-
-.arrival.is-going::before {
-  opacity: var(--roll-wash, 1);
-}
-
-.arrival.is-going .arrival__sheet {
-  opacity: var(--roll-title, 1);
+  pointer-events: auto;
 }
 
 .arrival__sheet {
-  position: relative;
-  min-height: 100%;
   display: flex;
   flex-direction: column;
+  min-height: 100%;
+}
+
+.arrival__sheet::after {
+  content: '';
+  flex: none;
+  height: clamp(21.1vw, 40svh, 34vw);
+  background: url('./valley.svg') center bottom / cover no-repeat;
+}
+
+.arrival__header, .arrival__brand, .arrival__fields, .arrival__host, .arrival__cta {
+  display: flex;
+  align-items: center;
 }
 
 .arrival__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 2rem var(--arrival-gutter);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--rail-inset);
 }
 
-.arrival__brand {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
+.arrival__brand, .browse .wordmark {
+  gap: var(--space-2);
+  font: 600 var(--text-headline)/var(--lead-headline) var(--serif);
+  letter-spacing: -.035em;
 }
 
-.arrival__brand svg {
-  flex: none;
-  width: 1.5625rem;
-  height: 1.5625rem;
-  color: var(--terracotta);
+.arrival__brand svg { color: var(--terracotta); width: 22px; }
+.arrival__host, .arrival__cta { justify-content: center; white-space: nowrap; }
+.arrival__host { background: transparent; }
+.arrival__header .porch { position: static; margin-left: auto; gap: var(--space-2); }
+.arrival__header .porchswitch { display: none; }
+@media (max-width: 560px) {
+  .arrival__header, .arrival__header .porch { gap: 0; }
+  .arrival__host { padding-inline: var(--space-3); }
+  .arrival__header:has(.account__wrap:not(.is-out)) .arrival__brand span { display: none; }
 }
-
-.arrival__brand span {
-  font-family: var(--serif);
-  font-size: 1.9375rem;
-  letter-spacing: -0.025em;
-  line-height: 1;
+@media (max-width: 355px) {
+  .arrival__brand span { display: none; }
 }
-
 .arrival__copy {
-  position: relative;
-  padding: clamp(2rem, 8vh, 5rem) var(--arrival-gutter) 2rem;
-  width: min(100%, 46rem);
+  width: min(100%, 56rem);
+  padding: var(--space-10) var(--rail-inset) var(--space-4);
+  margin: auto;
+  text-align: center;
 }
 
 .arrival__eyebrow {
-  margin: 0;
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  letter-spacing: 0.1em;
-  color: var(--ink-faint);
+  color: var(--sage-deep);
+  font-size: var(--text-caption);
+  letter-spacing: .1em;
 }
 
 .arrival__title {
-  margin: 1.625rem 0 0;
-  max-width: 7.8em;
-  font-family: var(--serif);
-  font-size: clamp(3.25rem, 5.4vw, 5rem);
-  font-weight: 400;
-  line-height: 1.02;
-  letter-spacing: -0.035em;
-  color: var(--ink);
-}
-
-.arrival__title span {
-  display: block;
+  margin: var(--space-3) auto 0;
+  font: 400 var(--text-welcome)/var(--lead-welcome) var(--serif);
+  letter-spacing: -.035em;
+  text-wrap: balance;
 }
 
 .arrival__line {
-  margin: 1.5625rem 0 0;
-  max-width: 19rem;
-  font-size: 1.0625rem;
-  line-height: 1.6;
+  margin: var(--space-3) auto var(--space-6);
+  font: var(--text-body)/var(--lead-body) var(--sans);
   color: var(--ink-soft);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
-.arrival .pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 0.8125rem 1.375rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-
-.arrival__cta {
-  gap: 1.375rem;
-  margin-top: 1.875rem;
-  box-shadow: none;
-}
-
-.arrival__arrow::before {
-  content: '→';
-  font-size: 1.25rem;
-  font-weight: 400;
-}
-
-.arrival__host {
-  background: var(--paper);
-  border-color: var(--line-strong);
-  color: var(--ink-soft);
-}
-
-.arrival__host:hover {
-  background: var(--paper);
-  border-color: var(--terracotta);
-  color: var(--terracotta-deep);
-}
-
-.arrival__footer {
+.arrival__fields { justify-content: center; gap: var(--space-3); }
+.arrival__fields .dm-search {
+  position: relative;
+  inset: auto;
+  padding: 0;
   flex: 1;
-  display: flex;
-  align-items: flex-end;
-  padding: 2rem var(--arrival-gutter);
+  min-width: 0;
+  text-align: left;
+  transform: none;
 }
 
-.arrival__scroll {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--paper);
-  color: var(--ink-soft);
-  text-decoration: none;
+.arrival__fields .dm-bar { box-shadow: none; }
+.arrival__fields .dm-seg { padding: 10px var(--space-4); }
+.arrival__fields .dm-seg--filters { font-size: var(--text-body-sm); }
+@media (min-width: 561px) {
+  .arrival__fields .dm-bar { grid-template-columns: 1.2fr 1.4fr 1fr auto; }
+}
+.arrival__fields .dm-seg__value, .arrival__fields .dm-seg__input { font-size: var(--text-body); }
+.arrival__fields .dm-pop { max-height: var(--popover-room); }
+.arrival__fields .arrival__cta {
+  align-self: stretch;
+  min-height: var(--control-height);
+  padding-inline: var(--space-6);
+  font-size: var(--text-button);
 }
 
-.arrival__down::before {
-  content: '↓';
-  font-size: 24px;
-  line-height: 1;
+@media (max-width: 820px) {
+  .arrival__fields { flex-direction: column; }
+  .arrival__fields .dm-search { width: 100%; }
+  .arrival__copy { max-width: 38rem; }
+  .arrival__sheet::after { height: clamp(155px, 29svh, 42vw); }
 }
 
-.arrival a:focus-visible {
-  outline: 3px solid var(--sage-deep);
-  outline-offset: 4px;
-}
-
-@media (max-width: 700px) {
-  .arrival {
-    --arrival-gutter: 24px;
+@media (max-width: 560px) {
+  .arrival__fields .dm-bar {
+    grid-template-columns: 1fr 1fr;
+    border-radius: var(--radius-card);
   }
-
-  .arrival::before {
-    background: none;
+  .arrival__fields .dm-bar > .dm-seg { border-radius: 0; }
+  .arrival__fields .dm-bar > .dm-seg:first-child { border-radius: var(--radius-card) var(--radius-card) 0 0; }
+  .arrival__fields .dm-bar > .dm-seg:last-child { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+  .arrival__fields .dm-seg--where { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
+  .arrival__fields .dm-seg--when::before, .arrival__fields .dm-seg--filters::before { display: none; }
+  .arrival__fields .dm-seg--filters {
+    grid-column: 1 / -1;
+    justify-content: start;
+    border-top: 1px solid var(--line);
+    font-size: var(--text-body-sm);
   }
-
-  .arrival__header {
-    padding: 1.5rem var(--arrival-gutter);
-    background: var(--paper);
-  }
-
-  .arrival__brand span {
-    font-size: 1.75rem;
-  }
-
-  .arrival .arrival__host {
-    min-height: var(--touch-target);
-    padding: 0.625rem 1rem;
-    font-size: 0.75rem;
-  }
-
-  .arrival__copy {
-    width: 100%;
-    padding: 2rem var(--arrival-gutter) 1.5rem;
-    background: var(--paper);
-  }
-
-  .arrival__copy::after {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    height: 11rem;
-    background: linear-gradient(var(--paper), transparent);
-    pointer-events: none;
-  }
-
-  .arrival__eyebrow {
-    font-size: 0.625rem;
-  }
-
-  .arrival__title {
-    margin-top: 1.375rem;
-    font-size: 3.25rem;
-  }
-
-  .arrival__line {
-    margin-top: 1.25rem;
-    font-size: 1rem;
-    line-height: 1.55;
-  }
-
-  .arrival .arrival__cta {
-    margin-top: 1.5rem;
-    padding: 0.8125rem 18px;
-    gap: 1rem;
-  }
-
-  .arrival__footer {
-    justify-content: flex-end;
-    min-height: 10rem;
-    padding: 1.5rem var(--arrival-gutter);
-  }
-}
-
-@media (max-width: 350px) {
-  .arrival {
-    --arrival-gutter: 20px;
-  }
-
-  .arrival__title {
-    font-size: 2.875rem;
-  }
-}
-
-/* A press that landed before the product did. It is not an error and not a
-   wait anybody asked about, so it is one slow breath on the control that was
-   pressed — enough that the page has plainly heard, quiet enough that it reads
-   as the page opening rather than as something going wrong. Set by
-   src/core/intent.js from the frame of the press; the roll takes the sheet away
-   a moment later. */
-.arrival [data-working='on'] {
-  cursor: progress;
-  animation: arrival-working 1.15s var(--ease) infinite;
-}
-
-@keyframes arrival-working {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
+  .arrival__fields .dm-seg__filters-label { display: inline; }
+  .arrival__fields .dm-pop { max-height: min(70dvh, calc(100dvh - 80px)); }
+  .arrival__fields .dm-pop--where { max-height: 45dvh; }
+  .arrival__copy { padding-top: var(--space-6); }
+  .arrival__title span { display: block; }
+  .arrival__sheet::after { height: max(155px, 23svh); }
 }
 
 /* ── Wordmark + breadcrumb ──────────────────────────────────────────────── */
@@ -1764,128 +1477,53 @@ body {
 
 /* ── Narrow viewports ───────────────────────────────────────────────────── */
 
-@media (max-width: 1180px) {
-  .browse {
-    --browse-map: 58%;
-  }
+.browse .nav {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: calc(100% - 430px);
 }
-
-/* Below this the map takes the top of the page and the list runs under it, so
-   a property sheet has nowhere to sit but over the whole of it. */
+.crumbs__nav { min-width: 0; overflow: hidden; }
+.crumbs { align-items: center; }
+.crumb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browse .porch { gap: var(--space-2); }
+.porch .account, .porch .letters, .porch .porchswitch {
+  font-size: var(--text-body-sm);
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+.porch .porchswitch:not(.is-host) {
+  order: 1;
+  background: var(--terracotta-strong);
+  color: var(--card);
+  padding-inline: var(--space-4);
+}
+.porch .porchswitch:not(.is-host):hover { background: var(--terracotta-deep); }
+.porch .account:hover, .porch .letters:hover, .porch .porchswitch.is-host:hover {
+  background: var(--paper-deep);
+}
+.browse .nav:has(.crumbs__item:only-child) .crumbs__nav { display: none; }
 @media (max-width: 900px) {
-  .browse {
-    --browse-bar: 60px;
-  }
-
-  .browse .nav {
-    top: 11px;
-  }
-
-  .browse .porch {
-    top: 14px;
-  }
-
-  /* A phone's top line already has three things on it and no sky between them.
-     The cloud shadow stays — the results run the whole width here, so there is
-     more paper for it, not less. */
-  .browse__bird {
-    display: none;
-  }
+  .browse .crumbs__nav { display: none; }
+  .browse .nav { max-width: none; }
 }
-
-/* A phone-width page has one line across the top and everything must fit on it:
-   the wordmark, the inbox, and the way in for a church with space to share. */
 @media (max-width: 560px) {
-  #ui {
-    --rail-inset: 20px;
+  #ui { --rail-inset: var(--space-4); }
+  .browse .porch { gap: 0; }
+  .porch .account, .porch .letters, .porch .porchswitch:not(.is-host), .porch .porchswitch.is-host {
+    padding-inline: var(--space-2);
+    font-size: var(--text-body-sm);
   }
-
-  .browse .nav {
-    top: 13px;
-  }
-
-  .browse .porch {
-    top: 15px;
-  }
-
-  /* One line, three things, and the two on the right are doors that have to be
-     read to be used. The brand gives up its word and keeps its mark — with the
-     chevron still on it, that is the whole affordance. */
-  .browse .wordmark__word,
-  .browse .crumbs {
-    display: none;
-  }
-
-  .porch {
-    gap: 5px;
-  }
-
-  .porch > * {
-    padding: 6px 10px;
-    font-size: 11px;
-  }
-
-  /* The account keeps its monogram and gives up its name — the shelf has three
-     things on it here and the two words have to be readable. */
-  .porch > .account__wrap {
-    padding: 0;
-  }
-
-  .account {
-    padding: 4px;
-    font-size: 11px;
-  }
-
-  .account__who {
-    display: none;
-  }
-
-  /* Signed out there is no monogram to keep — the word is the whole button. */
-  .account__wrap.is-out .account__who {
-    display: inline;
-  }
-
-  .account__mark {
-    width: 23px;
-    height: 23px;
-  }
+  .account__wrap:not(.is-out) .account__who { display: none; }
+  .browse:has(.account__wrap:not(.is-out)) .wordmark__word { display: none; }
+}
+@media (max-width: 355px) {
+  .browse .wordmark__word { display: none; }
+  .porch .porchswitch.is-host { max-width: 110px; white-space: normal; }
 }
 
-/* ── Reduced motion ─────────────────────────────────────────────────────── */
-
-/* No scrub, no crane, nothing sliding: the two acts simply cross over, and the
-   roll's short tween drives the fade instead of a transition. */
 @media (prefers-reduced-motion: reduce) {
-  .browse {
-    transform: none;
-    opacity: calc(1 - var(--roll-fall, 1));
-  }
-
-  /* The sheets cross over with the surface rather than falling away from it. */
-  :root:not(.roll-landed) .guest,
-  :root:not(.roll-landed) .hostdesk {
-    transform: none;
-  }
-
-  .browse .dm-mapwrap,
-  .browse .dm-head,
-  .browse .dm-list,
-  .browse .dm-filters,
-  .arrival__sheet {
-    transform: none;
-  }
-
-  .arrival__scroll {
-    animation: none;
-  }
-
-  /* The blanket rule below would run a breath at 1ms and strobe it: a press
-     that is still being answered dims and holds instead. */
-  .arrival [data-working='on'] {
-    animation: none;
-    opacity: 0.62;
-  }
-
   #ui *,
   #ui *::before,
   #ui *::after {
@@ -1899,18 +1537,6 @@ body {
 .reduced-motion #ui *::after {
   transition-duration: 1ms !important;
   animation-duration: 1ms !important;
-}
-
-/* The weather is nothing but drift, so with drift refused there is no weather —
-   and the blanket rule above would otherwise run it at a thousand times speed. */
-@media (prefers-reduced-motion: reduce) {
-  .browse__sky {
-    display: none;
-  }
-}
-
-.reduced-motion .browse__sky {
-  display: none;
 }
 
 /* Shared controls retain a full touch area on every surface. */

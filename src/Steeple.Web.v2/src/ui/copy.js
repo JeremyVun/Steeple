@@ -10,12 +10,11 @@ import { effectiveRoom, roomEdits } from '../data/store.js';
 export const ARRIVAL = {
   eyebrow: 'Washington, DC area',
   wordmark: 'Steeple',
-  title: 'Space to rent',
-  titleEnd: 'by the hour.',
-  line: 'For playgroups, classes, rehearsals and clubs.',
-  cta: 'Find a space',
+  title: 'Find a space',
+  titleEnd: 'for your group',
+  line: 'Rent a room or hall by the hour, once or every week.',
+  cta: 'Search spaces',
   ctaHost: 'Host a space',
-  scroll: 'Browse spaces',
 };
 
 /** Where the breadcrumb, the back links and the announcer all come home to. */

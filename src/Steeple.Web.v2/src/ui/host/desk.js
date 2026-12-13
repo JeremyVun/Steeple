@@ -715,11 +715,11 @@ export function createDesk({
       label
     );
 
-  function renderFoot() {
+  function renderFoot(requestCount) {
     replaceChildren(foot, [
       // The layout switch sets the request pile in one of two hands and touches
       // nothing else, so it is only offered where there is a request pile.
-      tab !== 'letters' ? null : el('div', { class: 'desk__variant' }, [
+      tab !== 'letters' || requestCount < 2 ? null : el('div', { class: 'desk__variant' }, [
         el('span', { class: 'eyebrow', text: 'Layout' }),
         el('div', { class: 'segments segments--flat' }, [
           el(
@@ -799,7 +799,7 @@ export function createDesk({
     // A tab that is no longer there cannot be the one you are standing on.
     if (tab === 'letters' && !hasRequests(venue, letters)) tab = 'bookings';
     renderHead(venue, letters);
-    renderFoot();
+    renderFoot(letters.live.length);
 
     // What steeple said no to, above whichever pile it was said about.
     const said = refusal
@@ -830,7 +830,7 @@ export function createDesk({
             ? `${plural(entries.length, 'booking is', 'bookings are')} confirmed with dates still to come.`
             : venue?.bookingMode === 'manual'
               ? 'Nothing is booked yet. Requests you approve land here.'
-              : 'Nothing is booked yet. A group that fits your open hours books here on the spot.',
+              : 'Confirmed bookings will appear here.',
         }),
         entries.length ? el('div', { class: 'bookings' }, entries.map(bookingCard)) : null,
       ].filter(Boolean));

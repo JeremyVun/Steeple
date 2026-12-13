@@ -35,6 +35,7 @@ export function renderDescribePanel(context) {
     const capacity = el('input', {
       class: 'input input--num',
       id: 'room-capacity',
+      placeholder: 'People',
       type: 'number',
       min: '1',
       value: String(room.capacity ?? ''),
@@ -216,7 +217,7 @@ export function renderDescribePanel(context) {
         el('span', { class: 'shotpick__prompt', text: refused ? 'Try another photograph' : 'Add a photograph' }),
         el('span', {
           class: `shotpick__hint${refused ? ' shotpick__hint--refused' : ''}`,
-          text: refused ?? 'One wide shot of the whole space.',
+          text: refused ?? 'Required to publish. Use a wide photo of the room.',
         }),
       ]);
     }

@@ -15,10 +15,6 @@
 // is a *document* now, rendered by the API, so a cold listing route is a real
 // round trip through the proxy and not a client-side guess.
 //
-// §1 runs with the village on purpose: "no Three was fetched" is only a claim
-// worth making where there was a village to fetch. Everything after it adds
-// `world=off`, because history is not a camera and headless GL costs minutes.
-
 import { at, closeBrowsers, launch, routes } from './fixtures.mjs';
 
 for (const fatal of ['uncaughtException', 'unhandledRejection']) {
@@ -192,17 +188,25 @@ try {
     await ready(at(url, routes.title()));
     check('the root opens the title page', (await state('view')) === 'arrival', await state('view'));
     check('...at the root, untouched', (await here()) === `/${new URL(url).search}`, await here());
-    check('...with the village behind it', await page.evaluate('__steeple.engine !== null'));
+    check('home offers search without starting a 3D scene', await page.evaluate(() =>
+      window.__steeple.engine === null && !document.querySelector('.arrival canvas') &&
+      !!document.querySelector('.arrival .dm-bar') && document.querySelectorAll('.arrival [href="browse"]').length === 1
+    ));
 
-    // The printed control is a real link to a real route, and a press on it is
-    // answered without leaving the document once the roll owns the page.
-    await page.evaluate(() => document.querySelector('.arrival__cta').click());
+    await page.click('.arrival__cta');
     await page.waitForFunction('__steeple.state.roll === 1', { timeout: 30000 });
     await wait(600);
-    check('a press on Find a space lands on browse', (await state('view')) === 'village');
+    check('a press on Search spaces lands on browse', (await state('view')) === 'village');
     check('...and the address bar says so', (await here()).startsWith('/browse'), await here());
     check('...keeping the query it came with', (await here()).includes(new URL(url).search.slice(1)), await here());
 
+    await page.goBack();
+    await page.waitForSelector('.arrival.is-open .dm-bar', { visible: true });
+    await page.click('.arrival__host');
+    await page.waitForSelector('.signin__layer.is-open', { visible: true });
+    check('an anonymous host can sign in directly from home', await page.evaluate(() =>
+      !!document.querySelector('.signin--host')
+    ));
     await ready(flat(routes.title()));
     check('a flat boot opens the product', (await state('view')) === 'village', await state('view'));
     check(

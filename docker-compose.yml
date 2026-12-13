@@ -168,6 +168,7 @@ services:
 
   # The job board (docs/contracts/web-jobs.md). Same API, same sign-in ids.
   jobs-web:
+    profiles: [jobs]
     container_name: steeple-jobs-web
     build:
       context: .

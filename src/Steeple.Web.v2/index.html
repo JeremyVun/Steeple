@@ -143,39 +143,7 @@
     </style>
   </head>
   <body>
-    <!-- The village's own opening frame, photographed once per frame shape at
-         the shape's widest aspect (tools/poster.mjs — a re-run prints this
-         whole block; paste it). One poster per aspect because the camera
-         composes by aspect; the live render opens composed against the chosen
-         photograph's aspect and eases to the window's own once the crossfade
-         has landed (journey/index.js), which is what makes the handoff
-         seamless. It stands under the transparent canvas so the first paint is
-         the real splash artwork; main.js retires it. -->
-    <picture id="poster" aria-hidden="true">
-      <source media="(min-aspect-ratio: 15/8)" srcset="assets/poster-village-2585x1100.d9900e65.webp" />
-      <source media="(min-aspect-ratio: 33/20)" srcset="assets/poster-village-2400x1280.8594ec22.webp" />
-      <source media="(min-aspect-ratio: 29/20)" srcset="assets/poster-village-2376x1440.c1313121.webp" />
-      <source media="(min-aspect-ratio: 23/20)" srcset="assets/poster-village-2088x1440.aa7b1767.webp" />
-      <source media="(min-aspect-ratio: 4/5)" srcset="assets/poster-village-1656x1440.6f007b91.webp" />
-      <source media="(min-aspect-ratio: 5/8)" srcset="assets/poster-village-1280x1600.8297e5da.webp" />
-      <img src="assets/poster-village-1000x1600.9fcd4feb.webp" fetchpriority="high" decoding="async" alt="" />
-    </picture>
-    <canvas id="scene" aria-hidden="true"></canvas>
     <div id="ui">
-      <!-- The title page, printed into the document so it is on screen before a
-           byte of JavaScript has arrived. ui/arrival.js adopts this markup and
-           wires the buttons rather than rebuilding it; its shape and words are
-           the build path in that file and ui/copy.js ARRIVAL — change all three
-           together.
-
-           Every control here is a real link to the clean route it means —
-           relative to the <base> above, so one build says /browse at the root
-           and /steeple/browse behind a stripped prefix — and a press lands on a
-           real document even if no script ever arrives: the URL is the recovery
-           truth. `data-intent` is what src/core/intent.js reads; from the frame
-           it is armed a press is answered without leaving the document (the
-           same path, written by hand, query intact), and once the roll is live
-           it is the cinematic instead (build_plan Phase 3.5 · SEO-D1). -->
       <section id="arrival" class="arrival is-open" aria-labelledby="arrival-title">
         <div class="arrival__sheet">
           <header class="arrival__header">
@@ -192,16 +160,13 @@
           </header>
           <div class="arrival__copy">
             <p class="eyebrow arrival__eyebrow">Washington, DC area</p>
-            <h1 id="arrival-title" class="arrival__title"><span>Space to rent</span> <span>by the hour.</span></h1>
-            <p class="arrival__line">For playgroups, classes, rehearsals and clubs.</p>
-            <a class="pill pill--primary arrival__cta" href="browse" data-intent="village">
-              Find a space<span class="arrival__arrow" aria-hidden="true"></span>
-            </a>
-          </div>
-          <div class="arrival__footer">
-            <a class="arrival__scroll" href="browse" data-intent="village" aria-label="Browse spaces">
-              <span class="arrival__down" aria-hidden="true"></span>
-            </a>
+            <h1 id="arrival-title" class="arrival__title"><span>Find a space</span> <span>for your group</span></h1>
+            <p class="arrival__line">Rent a room or hall by the hour, once or every week.</p>
+            <div class="arrival__fields">
+              <a class="pill pill--primary arrival__cta" href="browse" data-intent="village">
+              Search spaces
+              </a>
+            </div>
           </div>
         </div>
       </section>

@@ -13,6 +13,9 @@
 > wrong. Additive tokens (new semantic role, new status) are free; changing an existing
 > token's value or meaning needs a line in the decision log at the bottom.
 
+The [rental web redesign](RENTAL_WEB.md) uses the job board’s web type and spacing
+scale alongside the existing shared palette. Both interfaces use the same illustrated valley.
+
 ## 1. Brand personality — what the UI must feel like
 
 Steeple is a **neighbourly noticeboard, not a SaaS booking engine** (PRD: community-first,

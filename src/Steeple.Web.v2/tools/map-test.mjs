@@ -163,7 +163,7 @@ const bar = await box('.dm-bar');
 const list = await box('.dm-list');
 
 check('the surface takes the whole page under the top line', card.width > 1400 && card.height > 780, `${Math.round(card.width)}x${Math.round(card.height)}`);
-check('the map is the hero on the left', mapBox.x < 4 && mapBox.width > 700 && mapBox.height > 780, `${Math.round(mapBox.width)}x${Math.round(mapBox.height)} at ${Math.round(mapBox.x)}`);
+check('the map fills the right side beside the list', Math.abs(mapBox.x - list.x - list.width) <= 2 && mapBox.width > 700 && mapBox.height > 780, `${Math.round(mapBox.width)}x${Math.round(mapBox.height)} at ${Math.round(mapBox.x)}`);
 check('the search pill stands above the results', bar.y + bar.height <= list.y, `pill ends ${Math.round(bar.y + bar.height)}, list starts ${Math.round(list.y)}`);
 check('the pill is one bar of four segments', (await count('.dm-bar > .dm-seg')) === 4, `${await count('.dm-bar > .dm-seg')} segments`);
 // Where the search is looking is said by the control that changes it, not by a
@@ -171,8 +171,8 @@ check('the pill is one bar of four segments', (await count('.dm-bar > .dm-seg'))
 // bundled seed or the live geofence — names the area in the Where segment.
 check('the head is the answer and nothing else', await gone('.dm-area'));
 check(
-  'the Where segment names the area it is searching',
-  (await page.evaluate('document.querySelector("#dm-where").placeholder')) === 'Washington metropolitan area',
+  'the Where segment offers all towns and names the area to readers',
+  await page.$eval('#dm-where', input => input.placeholder === 'All towns' && input.getAttribute('aria-label').includes('Washington metropolitan area')),
   await page.evaluate('document.querySelector("#dm-where").placeholder')
 );
 check('the head counts what the search found', (await text('.dm-count')) === '9 spaces across 5 venues', await text('.dm-count'));
@@ -251,11 +251,10 @@ await ready(at(url, routes.browse()));
 await realClick('.dm-seg--where');
 check('the where segment opens its typeahead', (await count('.dm-typeahead__item')) > 1, `${await count('.dm-typeahead__item')} options`);
 // The whole area is always the first option, and it is named after whatever
-// the geofence calls itself — the same words the segment shows when empty.
+// the geofence calls itself — the area covered by All towns.
 check(
   '...offering the whole area first, by name',
-  (await text('.dm-typeahead__item.is-anywhere')) ===
-    (await page.evaluate('document.querySelector("#dm-where").placeholder')),
+  (await text('.dm-typeahead__item.is-anywhere')) === 'Washington metropolitan area',
   await text('.dm-typeahead__item.is-anywhere')
 );
 

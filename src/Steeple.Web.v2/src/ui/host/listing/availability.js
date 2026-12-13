@@ -83,15 +83,16 @@ export function renderAvailabilityPanel(context) {
     );
   
     return [
+      context.bookingChoice,
       el('p', {
         class: 'prose',
-        text: 'Paint the hours the room can be used. Drag along a day to open it, drag back to close it. Arrows and Space do the same.',
+        text: 'Set weekly hours with a shortcut or drag across a day. Select an open time to close it. You can also use the arrow keys and Space.',
       }),
       noticeBlock(),
       painter.element,
       el('section', { class: 'closed' }, [
         el('h3', { class: 'eyebrow', text: 'Closed days' }),
-        el('p', { class: 'prose prose--sm', text: 'Dates set aside here are skipped when a booking is made.' }),
+        el('p', { class: 'prose prose--sm', text: 'Guests can’t book these dates, even during regular hours.' }),
         // Labels on one line, the controls they name on the next, in one grid:
         // nested field boxes let the date picker's extra height push its label
         // out of line with the one beside it.

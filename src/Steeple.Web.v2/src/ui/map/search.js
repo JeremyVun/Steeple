@@ -75,14 +75,15 @@ const prettyDate = (iso) => {
 };
 
 export function createSearch({ announce = () => {}, onResults = () => {}, onTrouble = () => {} } = {}) {
-  const query = {
+  const defaults = () => ({
     suburb: null,
     mode: 'once', // 'once' | 'weekly'
     date: null,
     days: new Set(),
     band: null,
     minCapacity: 0,
-  };
+  });
+  const query = defaults();
 
   let suburbs = [];
   let anywhere = ANYWHERE;
@@ -139,12 +140,17 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
   }
 
   function ask() {
+    paint();
+    run += 1;
+    inFlight?.abort();
+    clearTimeout(announceTimer);
     clearTimeout(settleTimer);
     settleTimer = setTimeout(search, SETTLE_MS);
   }
 
   async function search({ retry = false } = {}) {
     clearTimeout(settleTimer);
+    settleTimer = 0;
     const token = (run += 1);
     inFlight?.abort();
     const withdraw = new AbortController();
@@ -250,6 +256,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     const matches = suburbs.filter((s) => s.toLowerCase().includes(typed));
     // Index 0 is always "the whole area" — the way back out of a suburb.
     options = [anywhere, ...matches];
+    whereInput.removeAttribute('aria-activedescendant');
     active = -1;
     suburbList.textContent = '';
     for (const [i, name] of options.entries()) {
@@ -272,10 +279,13 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
         )
       );
     }
+    if (typed && !matches.length) {
+      suburbList.append(el('li', { class: 'dm-typeahead__note', role: 'presentation', text: 'No matching towns with listed spaces. Try another town or search the whole area.' }));
+    }
   }
 
   function highlight(next) {
-    const items = [...suburbList.children];
+    const items = [...suburbList.querySelectorAll('[role=option]')];
     if (items.length === 0) return;
     active = (next + items.length) % items.length;
     for (const [i, item] of items.entries()) item.classList.toggle('is-active', i === active);
@@ -290,6 +300,10 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     ask();
   }
 
+  where.node.addEventListener('click', () => {
+    whereInput.focus();
+    setOpen('where');
+  });
   whereInput.addEventListener('focus', () => setOpen('where'));
   whereInput.addEventListener('input', () => {
     setOpen('where');
@@ -297,11 +311,18 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
   });
   whereInput.addEventListener('blur', () => {
     // Half-typed text is not a place: the input goes back to what is being asked.
-    whereInput.value = query.suburb ?? '';
+    const typed = whereInput.value.trim().toLowerCase();
+    const matches = typed ? suburbs.filter(name => name.toLowerCase().startsWith(typed)) : [];
+    const selected = matches.find(name => name.toLowerCase() === typed)
+      ?? (matches.length === 1 && typed.length >= 3 ? matches[0] : null);
+    if (selected && selected !== query.suburb) chooseSuburb(selected);
+    else if (!typed && query.suburb) chooseSuburb(null);
+    else whereInput.value = query.suburb ?? '';
   });
   whereInput.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+      setOpen('where');
       highlight(active + (event.key === 'ArrowDown' ? 1 : -1));
     } else if (event.key === 'Enter') {
       event.preventDefault();
@@ -332,7 +353,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
         const named = String(fence?.areaName ?? '').replace(/\s*\([^)]*\)\s*$/, '').trim();
         if (!named) return;
         anywhere = named;
-        whereInput.setAttribute('placeholder', named);
+        whereInput.setAttribute('placeholder', 'All towns');
         whereInput.setAttribute('aria-label', `Where — ${named}. Search a suburb.`);
         if (openSegment === 'where') renderSuburbs();
       })
@@ -347,7 +368,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
   const modeSwitch = el('div', { class: 'dm-switch', role: 'group', 'aria-label': 'How often' });
   const modeButtons = [
     { mode: 'once', label: 'Just once' },
-    { mode: 'weekly', label: 'Weekly on…' },
+    { mode: 'weekly', label: 'Weekly' },
   ].map(({ mode, label }) => {
     const button = el(
       'button',
@@ -442,7 +463,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
             ask();
           },
         },
-        'Any time'
+        'Clear time'
       ),
     ])
   );
@@ -456,7 +477,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     type: 'number',
     class: 'dm-capacity__input',
     min: '0',
-    step: '5',
+    step: '1',
     'aria-label': 'At least this many people',
     oninput: () => {
       query.minCapacity = Math.max(0, Number(capacityInput.value) || 0);
@@ -538,11 +559,26 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
 
     popover.hidden = !id;
     popover.textContent = '';
-    if (!id) return;
+    if (!id) {
+      whereInput.removeAttribute('aria-activedescendant');
+      return;
+    }
 
     if (id === 'where') renderSuburbs();
     popover.className = `dm-pop dm-pop--${id}`;
     popover.append(panels.get(id));
+    if (id !== 'where') {
+      popover.append(el('div', { class: 'dm-pop__foot' }, [
+        el('button', {
+          type: 'button', class: 'pill pill--primary', text: 'Done',
+          onclick: () => {
+            setOpen(null);
+            triggerFor(id)?.focus();
+          },
+        }),
+      ]));
+    }
+    popover.scrollTop = 0;
     place(id);
     if (moveFocus) popover.querySelector('button, input')?.focus();
   }
@@ -556,7 +592,8 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     popover.style.left = '0px';
     const width = popover.getBoundingClientRect().width;
     const left = Math.min(Math.max(seg.left - bounds.left, 0), Math.max(bounds.width - width, 0));
-    popover.style.left = `${Math.round(left)}px`;
+    popover.style.left = `${Math.round(left + bar.offsetLeft)}px`;
+    popover.style.setProperty('--popover-room', `${Math.max(160, window.innerHeight - bounds.bottom - 24)}px`);
   }
 
   // A click anywhere else is an answer too: the panel closes and the search
@@ -618,6 +655,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
       button.classList.toggle('is-on', on);
       button.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    panels.get('when').querySelector('.dm-group__clear').hidden = summary === 'Any time';
     onceRow.hidden = query.mode !== 'once';
     weeklyRow.hidden = query.mode !== 'weekly';
     for (const chip of dayChips) {
@@ -668,6 +706,20 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
   return {
     element,
     search,
+    preferences: catalogQuery,
+    flush() {
+      if (!settleTimer) return;
+      search();
+    },
+    dismiss: () => setOpen(null),
+    reset() {
+      setOpen(null);
+      Object.assign(query, defaults());
+      filterPanel.clearAll();
+      whereInput.value = dateInput.value = capacityInput.value = '';
+      paint();
+      search();
+    },
     isOpen: () => openSegment !== null,
     close: () => {
       const trigger = triggerFor(openSegment);

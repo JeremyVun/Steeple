@@ -1,23 +1,3 @@
-// DISCOVERY — the browse surface itself, past the roll.
-//
-// The map is not an instrument beside the product any more: it is the product.
-// It takes the left and the whole height of the page; beside it the search pill
-// asks where, when, how many and what else, and under that the spaces it found
-// read as rows. Nothing here hides — the page does not fold itself away,
-// because there is nothing behind it to reveal.
-//
-// One query drives everything on the surface. searchListings answers it, and
-// the answer is the list, the count, and which pins stand and which rest. Pins
-// and rows are the same truth, and the only spatial navigation in the
-// experience — the scene itself never picks buildings. At the title page the
-// whole surface is simply not on the page yet; the roll brings it up.
-//
-// On a narrow page the two columns become one: the map takes the whole page and
-// the list is a sheet drawn up over it (./sheet.js).
-//
-// Under an open letter, desk or listing it stays on the page and steps back
-// from the pointer: still the page, but not answering for it.
-
 import { bus, CORRESPONDENCE_VIEWS, state } from '../../core/bus.js';
 import { forgetVenues, knownVenues } from '../../data/catalog.js';
 import { inViewLine, resultLine } from '../copy.js';
@@ -42,7 +22,11 @@ export function createDiscovery({ announce = () => {} } = {}) {
   // suburb. Where a search is looking belongs to the control that changes it
   // (./search.js), not to a heading over the answers.
   const count = el('h2', { class: 'dm-count' });
-  const head = el('header', { class: 'dm-head' }, count);
+  const reset = el('button', {
+    class: 'linkish dm-reset', type: 'button', text: 'Clear search', hidden: true,
+    onclick: () => { search.reset(); atlas.flyHome(); },
+  });
+  const head = el('header', { class: 'dm-head' }, [count, reset]);
 
   // ── the map ────────────────────────────────────────────────────────────────
   const atlas = createAtlas();
@@ -72,7 +56,7 @@ export function createDiscovery({ announce = () => {} } = {}) {
     atlas.map.getBounds().contains([item.lat, item.lng]);
 
   const EDGE =
-    'The spaces this search found lie beyond the edges of the map. Pull back to bring them in.';
+    'Zoom out or clear your search to see spaces beyond this map.';
 
   /**
    * Say what the answer looks like from here. `whole` is for the moment a new
@@ -84,7 +68,15 @@ export function createDiscovery({ announce = () => {} } = {}) {
     const clipped = shown.length < answered.length;
     const fullLine = answerComplete ? resultLine(answered) : `Showing ${answered.length} of ${answerTotal} spaces`;
     count.textContent = clipped ? `${inViewLine(shown)}. ${fullLine}` : fullLine;
-    results.render(shown, clipped && shown.length === 0 ? { emptyText: EDGE } : {});
+    const q = search.preferences();
+    const filtered = Boolean(q.suburb || q.date || q.daysOfWeek || q.timeOfDay || q.minCapacity ||
+      q.activities.length || q.amenities.length || q.accessibility.length);
+    reset.hidden = !filtered && !clipped;
+    const emptyMarket = answered.length === 0 && !filtered;
+    if (emptyMarket) count.textContent = 'No spaces listed yet';
+    results.render(shown, { emptyText: clipped ? EDGE : emptyMarket
+      ? 'Spaces will appear here as local hosts list them. Have a room to rent? Choose “Host a space” to get started.'
+      : 'Try a different day or a nearby town, or clear your search to see all spaces.' });
     results.setCurrent(state.venueId, state.roomId);
   }
 
@@ -130,7 +122,7 @@ export function createDiscovery({ announce = () => {} } = {}) {
     // is not known is which of them can take you.
     onTrouble: (failure) => {
       troubled = true;
-      count.textContent = 'No answer just now';
+      count.textContent = 'Couldn’t load spaces';
       results.showTrouble(failure);
       atlas.setPrices([]);
       list.scrollTop = 0;
@@ -260,6 +252,17 @@ export function createDiscovery({ announce = () => {} } = {}) {
 
   return {
     element,
+    preferences: search.preferences,
+    placeSearch(home) {
+      if (search.element.parentElement === (home ?? card)) return;
+      search.dismiss();
+      if (home) home.prepend(search.element);
+      else {
+        card.insertBefore(search.element, panel);
+        search.flush();
+        sheet.apply();
+      }
+    },
     /** The map cannot measure itself until the surface is laid out on the page. */
     ready: () => {
       atlas.resize();

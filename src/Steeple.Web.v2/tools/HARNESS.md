@@ -4,6 +4,23 @@ Read this before running or writing any `tools/*.mjs` suite. Each suite also doc
 its own flags/env in its header — inverting them produces convincing, meaningless
 failures. Headless GL runs app-time ~6× slow: suites wait on state, never wall-clock.
 
+## Rental checks
+
+From the web directory, point the proxy and fixtures at the same disposable, migrated
+local API and database. Use development sign-in and mock payments. Run suites serially.
+The following order keeps the discovery inventory stable and avoids competing for
+the same sign-in and search limits.
+
+1. `node tools/map-test.mjs "http://localhost:5173/?world=off"` expects the seed inventory.
+2. `node tools/route-test.mjs http://localhost:5173/` covers the home page, host entry,
+   deep links, legacy paths and browser history.
+3. `node tools/host-publish-test.mjs http://localhost:5173/` includes resuming a draft on a phone.
+4. `npm run test:rentals` needs `STEEPLE_DB` and `psql` for local fixture moderation.
+   It adds published spaces. Run it after tests that count the original listings.
+
+`npm run test:composer` and `npm run test:a11y` use their own browser fixtures.
+Legacy world and animation checks belong to the previous interface.
+
 ## Invocation
 
 - ONE API per run: export `STEEPLE_API` **and** point the vite proxy (`STEEPLE_API_ORIGIN`)

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-220 0 880 185" fill="none">
+  <defs>
+    <g id="poplar">
+      <path d="M0 0v-21" stroke="#46603f" stroke-width="2"/>
+      <path d="M0-63C-5-62-14-10 0-10S5-62 0-63" fill="#5b7553"/>
+      <path d="M0-52V-10C12-10 4-51 0-52" fill="#46603f"/>
+    </g>
+    <pattern id="field" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(64)">
+      <path d="M0 0v6" stroke="#5b7553" opacity=".38" stroke-width="2"/>
+    </pattern>
+    <g id="oak">
+      <path d="M0 0v-31m0 19 10-12m-10 9-9-9" stroke="#5c544a" stroke-width="3"/>
+      <path d="M-9-15c-19-5-13-20-9-22-1-9 7-17 13-17 9-11 23 0 23 10 12 10 6 29-8 28z" fill="#5b7553"/>
+      <path d="M-9-15c14 1 23-23 18-38 6 2 9 5 9 9 12 10 6 29-8 28z" fill="#46603f"/>
+    </g>
+    <g id="grove">
+      <use href="#oak" transform="translate(-22 2) scale(.65)"/>
+      <use href="#oak"/>
+      <use href="#poplar" transform="translate(27 -1) scale(1.2)"/>
+      <use href="#poplar" transform="translate(39 1) scale(.8)"/>
+    </g>
+    <g id="cottage">
+      <path d="M0 0v-12l11-9 10 9V0" fill="#fbf7f0"/>
+      <path d="M21 0v-12h26V0" fill="#e6decf"/>
+      <path d="M11-21h26l11 10H21" fill="#c0623f"/>
+      <path d="M8 0v-6h4v6m14-4v-4h3v4m9 0v-4h3v4" fill="#6b6253"/>
+    </g>
+  </defs>
+  <circle cx="122" cy="70" r="30" fill="#efc1a1"/>
+  <path d="M-220 42Q-160 28-77 63T54 69Q80 66 116 83T181 84Q253 51 317 74T440 57Q501 32 573 65T660 50V185H-220" fill="#e7eee3"/>
+  <path d="M-220 67Q-131 46-50 77T90 90Q163 66 225 97Q287 117 381 87T553 84T660 77V185H-220" fill="#d8ceba"/>
+  <path d="M-220 88Q-106 134 0 115Q104 70 238 120T440 98Q543 60 660 100V185H-220" fill="#bcc9b3"/>
+  <path d="M-220 88Q-106 134 0 115Q104 70 238 120L-220 170" fill="url(#field)"/>
+  <g stroke="#6b6253" stroke-linecap="round" stroke-width="1.4">
+    <path d="M167 43q5-1 7 3 2-5 7-6m-34-6q4-1 6 2 1-3 5-4m31-7q6-1 8 3 2-5 8-6"/>
+  </g>
+  <g opacity=".82">
+    <use href="#grove" transform="translate(26 103) scale(.35)"/>
+    <use href="#cottage" transform="translate(44 101) scale(.49)"/>
+    <use href="#cottage" transform="translate(69 98) scale(.35)"/>
+    <use href="#grove" transform="translate(85 99) scale(.29)"/>
+    <use href="#grove" transform="translate(451 101) scale(.4)"/>
+    <use href="#cottage" transform="translate(466 100) scale(.56)"/>
+    <use href="#grove" transform="translate(502 94) scale(.5)"/>
+  </g>
+  <use href="#poplar" transform="translate(259 119) scale(.8)"/>
+  <use href="#poplar" transform="translate(246 122) scale(.56)"/>
+  <path d="M275 93l15-21h46l17 21v26h-78z" fill="#fbf7f0"/>
+  <path d="M290 72h48l17 22h-49z" fill="#b0552f"/>
+  <path d="M306 94h47v22h-47z" fill="#f3ece0"/>
+  <path d="M271 94l19-24 18 24" stroke="#a44d2e" stroke-width="3"/>
+  <path d="M281 114V61h18v53" fill="#fbf7f0"/>
+  <path d="M294 61h5v52h-5z" fill="#e6decf"/>
+  <path d="M278 62l12-35 12 35z" fill="#5b7553"/>
+  <path d="M290 27l12 35h-8z" fill="#46603f"/>
+  <path d="M290 32V18m-4 5h8" stroke="#46603f" stroke-width="1.6"/>
+  <path d="M286 78v-7a3 3 0 0 1 6 0v7zm27 29v-6a3 3 0 0 1 6 0v6zm13 0v-6a3 3 0 0 1 6 0v6zm13 0v-6a3 3 0 0 1 6 0v6z" fill="#5c544a"/>
+  <path d="M284 116v-12a5 5 0 0 1 10 0v12" fill="#a44d2e"/>
+  <use href="#poplar" transform="translate(365 119) scale(1.28)"/>
+  <use href="#poplar" transform="translate(382 120)"/>
+  <path d="M-220 140Q-80 183 224 121Q328 103 440 106Q553 71 660 66V185H-220" fill="#91a487"/>
+  <path d="M288 113q-88 18-62 29t-70 43h54q57-26 33-43t51-29" fill="#f3ece0"/>
+  <use href="#grove" transform="translate(-58 129) scale(1.28)"/>
+  <use href="#grove" transform="translate(-132 121) scale(.85)"/>
+  <use href="#grove" transform="translate(523 133) scale(1.3)"/>
+  <use href="#grove" transform="translate(596 134) scale(1.7)"/>
+  <use href="#grove" transform="translate(412 145) scale(.76)"/>
+  <path d="M-220 92Q-130 80 0 127q76-20 218 58H-220" fill="#5b7553"/>
+  <path d="M227 185q138-55 213-51Q531 130 660 89v96" fill="#46603f"/>
+  <path d="M-144 104q112 6 262 59m-285-54q141 8 285 65M383 161q108-19 177-11m-270 32q144-21 214-16" stroke="#fbf7f0" opacity=".27" stroke-width="1.1"/>
+</svg>

@@ -64,8 +64,13 @@ export function createHoursPainter({ announce } = {}) {
       ),
       el(
         'button',
+        { type: 'button', class: 'pill pill--sm', onclick: () => preset(9, 17, true) },
+        'Weekdays, 9 am – 5 pm'
+      ),
+      el(
+        'button',
         { type: 'button', class: 'pill pill--sm', onclick: () => copyFirst() },
-        'Copy the first day across'
+        'Copy first open day to all days'
       ),
       el('button', { type: 'button', class: 'pill pill--sm', onclick: () => clearAll() }, 'Clear the week'),
     ]
@@ -246,11 +251,12 @@ export function createHoursPainter({ announce } = {}) {
     }
   });
 
-  function preset(fromHour, toHour) {
+  function preset(fromHour, toHour, weekdaysOnly = false) {
     const from = slotOf(`${String(fromHour).padStart(2, '0')}:00`);
     const to = slotOf(`${String(toHour).padStart(2, '0')}:00`) - 1;
     for (let day = 0; day < 7; day += 1) {
       painted[day].clear();
+      if (weekdaysOnly && (day === 0 || day === 6)) continue;
       for (let slot = from; slot <= to; slot += 1) painted[day].add(slot);
     }
     paintAll();

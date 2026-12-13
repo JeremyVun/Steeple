@@ -18,7 +18,7 @@
    list with the church rather than floating a card over it. */
 .rail {
   position: fixed;
-  right: 0;
+  left: 0;
   top: var(--browse-bar);
   bottom: 0;
   z-index: 5;
@@ -28,10 +28,10 @@
 .browse .sheet {
   bottom: 0;
   max-height: none;
-  border-width: 0 0 0 1px;
+  border-width: 0 1px 0 0;
   border-radius: 0;
   background: var(--paper);
-  box-shadow: -16px 0 40px -30px rgba(42, 38, 32, 0.55);
+  box-shadow: none;
 }
 
 .sheet {
@@ -81,8 +81,8 @@
   margin: 6px 0 0;
   font-family: var(--serif);
   font-weight: 400;
-  font-size: 28px;
-  line-height: 1.12;
+  font-size: var(--text-role);
+  line-height: var(--lead-role);
   letter-spacing: -0.012em;
   color: var(--ink);
   text-wrap: balance;
@@ -891,7 +891,7 @@
   /* The sheet takes the page — all of it under the top line, which stays: the
      way back out of a listing must never be inside the listing. */
   .rail {
-    left: 0;
+    right: 0;
     width: auto;
   }
 

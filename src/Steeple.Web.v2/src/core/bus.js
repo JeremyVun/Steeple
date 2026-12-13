@@ -105,15 +105,8 @@ state.tilt = (() => {
 // 'simple' is the canonical brand basemap; agents may add their own values.
 state.map = params.get('map') || 'simple';
 
-// Whether there is a village at all. `?world=off` puts the product on the page
-// without the 3D world behind it — no renderer, no WebGL context, straight to
-// the browse surface. A build made with VITE_WORLD=off (`npm run build:flat`)
-// is that state permanently: three.js is not in the bundle, so no query can ask
-// for a world that was never shipped. main.js is the only reader.
-state.world =
-  import.meta.env?.VITE_WORLD === 'off' || flag('world', ['on', 'off'], 'on') === 'off'
-    ? 'off'
-    : 'on';
+// Preserve older links and flat builds that opened directly on the map.
+state.skipHome = import.meta.env?.VITE_WORLD === 'off' || flag('world', ['on', 'off'], 'on') === 'off';
 
 // The same idea one layer in: how the guest's correspondence is set, how the
 // host's desk sets its letters, and how a church shows what its post brought.

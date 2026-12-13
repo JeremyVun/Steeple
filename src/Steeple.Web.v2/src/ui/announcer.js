@@ -5,7 +5,6 @@ import { state } from '../core/bus.js';
 import { heldResults, heldVenue } from '../data/catalog.js';
 import {
   ARRIVAL,
-  filterSummary,
   HOME_LABEL,
   joinList,
   liveRoom,
@@ -70,14 +69,6 @@ export function createAnnouncer() {
 
   return {
     view: () => say(describeView()),
-    filters: () => {
-      const summary = filterSummary(state.filters);
-      say(
-        state.filters.size === 0
-          ? `Filters cleared. ${resultLine(heldResults())}.`
-          : `Filtered by ${summary}. ${resultLine(heldResults())}.`
-      );
-    },
     say,
   };
 }

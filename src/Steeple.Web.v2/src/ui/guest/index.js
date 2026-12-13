@@ -35,6 +35,7 @@ import { plural } from './copy.js';
 const NOT_AWAY = '.guest__surface, .sent, .slip, .nav, .porch, [role="dialog"], .modal__layer';
 
 export function createGuestFlows({
+  searchPreferences,
   announce,
   porch,
   onFixPayment,
@@ -46,6 +47,7 @@ export function createGuestFlows({
   const wash = el('div', { class: 'guest__wash', 'aria-hidden': 'true' });
 
   const composer = createComposer({
+    searchPreferences,
     announce,
     onLeave: () => setView('room', { venueId: state.venueId, roomId: state.roomId }),
     onSent: (application, { instant = false, held = false } = {}) => {

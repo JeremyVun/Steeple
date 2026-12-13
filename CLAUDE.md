@@ -103,14 +103,14 @@ docker compose down -v && docker compose up -d   # full DB reset (re-runs migrat
 
 ## Steeple.Web.v2
 
-Map-first surface (Leaflet + panels) under a Three.js village splash; everything is real
+Illustrated search and map results (Leaflet + panels); everything is real
 against `/api/v1`. `docs/contracts/web.md` owns the boot state machine, all frozen seams
 (`router.js`, `api.js`, `session.js`, `catalog.js`, `store.js`, …), CSS-scoping rules,
 and hazards — **read it before touching web code**. The project's own `README.md` +
 `docs/CONTRACT2–6.md` are its historical briefs ("CONTRACT4 §5" in comments means those;
 "CONTRACTS §n" means `docs/CONTRACTS.md`).
 
-- Product reads never wait on 3D; ⚠ never defer Leaflet's tile layer (NaN-zoom
+- Never defer Leaflet's tile layer (NaN-zoom
   boot-killer, `ui/map/atlas.js`).
 - Browser harnesses in `tools/*.mjs`: **read `tools/HARNESS.md` first** — inverting a
   suite's documented flags/env produces convincing, meaningless failures.

@@ -8,16 +8,12 @@ variable "APPLE_REDIRECT_URI" { default = "https://steeple.jeremyvun.com/" }
 variable "TURNSTILE_MODE" { default = "disabled" }
 variable "TURNSTILE_SITE_KEY" { default = "" }
 
-# Only targets whose projects exist today are in the default group, so a bare
-# `docker buildx bake` works. The steeple-edge target is defined below but
-# excluded here until that project and Dockerfile exist.
 group "default" {
-  targets = [
-    "steeple-admin",
-    "steeple-api",
-    "steeple-jobs-web",
-    "steeple-web"
-  ]
+  targets = ["steeple-admin", "steeple-api", "steeple-web"]
+}
+
+group "job-board" {
+  targets = ["steeple-admin", "steeple-api", "steeple-jobs-web"]
 }
 
 target "steeple-web" {

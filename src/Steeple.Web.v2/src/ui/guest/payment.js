@@ -32,8 +32,8 @@ const GATE_WORDS = {
   title: 'A payment method is needed first',
   blurb:
     'Venues here are paid by the hour, so Steeple keeps a card on file before a request goes out. Nothing is charged until a booking is confirmed.',
-  save: 'Save and send',
-  cancel: 'Back to your request',
+  save: 'Save and review',
+  cancel: 'Back to booking details',
 };
 
 const REPLACE_WORDS = {
@@ -161,7 +161,7 @@ export function createCardStep({ announce, onSaved, onCancel, words = GATE_WORDS
     method = answer.value?.method ?? { brand: name, last4: digits };
     // Spent: a setup intent is confirmed once, and a second save opens another.
     clientSecret = null;
-    announce?.(`${name} ending ${digits} saved.${onSaved ? ' Sending your request.' : ''}`);
+    announce?.(`${name} ending ${digits} saved.`);
     render();
     onSaved?.(answer.value);
   }
@@ -204,8 +204,9 @@ export function createCardStep({ announce, onSaved, onCancel, words = GATE_WORDS
     ].filter(Boolean));
     // Set from the flag, never only to true: the form node survives a redraw,
     // so a control disabled while waiting stays disabled unless it is told.
-    const busyNow = busy || opening;
-    for (const control of body.querySelectorAll('button, input')) control.disabled = busyNow;
+    for (const control of body.querySelectorAll('button, input')) {
+      control.disabled = busy || (opening && form.contains(control));
+    }
   }
 
   /** Ask steeple to open the setup intent. False when it could not. */

@@ -25,7 +25,7 @@
 // reset or reseeded: each run mints its own venue under its own dev account, so
 // runs never collide.
 //
-//   node tools/host-publish-test.mjs "http://localhost:5332/?q=low&world=off"
+//   node tools/host-publish-test.mjs "http://localhost:5173/"
 //   node tools/host-publish-test.mjs "http://localhost:5332/?q=low" --shots hp
 
 import {
@@ -76,6 +76,7 @@ if (!up) {
 
 // A top-level-await script has no `finally` around it; this is the finally.
 async function lastWords(error) {
+  console.log(problems.slice(-3));
   await closeBrowsers();
   console.log(`\nthe run stopped: ${error?.message ?? error}`);
   console.log(`${checks - failures}/${checks} checks passed before it stopped`);
@@ -186,26 +187,10 @@ await page.goto(url, { waitUntil: 'networkidle0' });
 await page.waitForFunction('window.__steepleReady === true', { timeout: 25000 });
 await wait(1500);
 await store('resetDemo()');
-// The desk is a sheet over the browse surface, and no sheet is on the page
-// until the roll has landed: with `?world=off` the page boots there, and with a
-// village behind it the harness lands it without the tween, exactly as map-test
-// does. Without this the suite reads the same store through a title page.
-await page.evaluate('__steeple.roll.set(1)');
-await wait(300);
-// A journey from nothing: this fresh browser has no session and no venue.
-
-// Re-baselined for v2_migration Phase 2 (D4). The flow used to be reached from a
-// desk that opened for anybody, and the host signed in at the Verify step. There
-// is no desk without a managed venue now, and no way into hosting without a
-// session — so the order the product actually has is: be somebody, ask for
-// hosting, and the flow opens itself because you keep no venue yet.
-// Minted and agreed first (the shared inoculation from the P6 sweep): an
-// un-agreed account meets the agreements ask over the sheet, and dismissing
-// it signs the account out.
 await agreeCurrent((await signIn(hostEmail, 'Ruth Ellery')).accessToken);
 await page.evaluate(`__steeple.session.signIn({email:'${hostEmail}',displayName:'Ruth Ellery'})`);
 await page.waitForFunction('!!__steeple.session.currentUser()', { timeout: 25000 });
-await page.evaluate('__steeple.setMode("host")');
+await click('.arrival.is-open .arrival__host, .browse.is-landed .porchswitch', 'Host a space');
 await page
   .waitForFunction('!!document.querySelector(".listing.is-open, .listing__layer")', { timeout: 30000 })
   .catch(() => {});
@@ -215,7 +200,7 @@ await wait(1400);
 console.log('\n1. Place — the address, and no pin to drop');
 check('a host who keeps no venue is taken straight to the flow', (await text('.steps__step.is-on')) === '1Place');
 check('Place is framed as venue setup', (await text('#listing-title')) === 'Tell us about the venue');
-check('the intro explains the venue and space hierarchy', /venue is the building or location[\s\S]*room or space groups can hire/.test((await text('.listing__body')) ?? ''));
+check('the intro explains the venue and space hierarchy', /building where you host groups[\s\S]*add the room/.test((await text('.listing__body')) ?? ''));
 check('About the venue has four lines of writing room', (await page.$eval('#place-description', (n) => n.rows)) === 4);
 check('the flow is four steps, not five', (await page.$$eval('.steps__step', (n) => n.length)) === 4, await page.$$eval('.steps__step', (n) => n.map((s) => s.textContent).join(' ')));
 check('and none of them is Verify', !/Verify/.test((await text('.steps')) ?? ''));
@@ -227,7 +212,7 @@ check('cannot continue while it is empty', await disabled('[data-action="advance
 
 await type('#place-name', venueName);
 await type('#place-description', 'A stone hall behind the church, used by the parish through the week.');
-await type('#place-address', '18 Church Street, Vienna 22180');
+await type('#place-address', '18 Church Street, Vienna, VA 22180');
 check('the whole address earns the way forward', !(await disabled('[data-action="advance"]')));
 await shot('01-place');
 await click('[data-action="advance"]', 'Continue');
@@ -239,7 +224,7 @@ await wait(2500);
 check('Describe is next', (await text('.steps__step.is-on')) === '2Describe', await text('.steps__step.is-on'));
 check('Describe is framed as a space within the venue', (await text('#listing-title')) === `Add a space at ${venueName}`);
 const placedNote = await text('.notice__text');
-check('the host is told the venue is on the map', /on the map/.test(placedNote ?? ''), placedNote);
+check('the host knows the space is private until published', /won’t appear on the map until it’s published/.test(placedNote ?? ''), placedNote);
 const signedIn = await page.evaluate('__steeple.session.currentUser()');
 check('a real session exists', Boolean(signedIn?.id), signedIn?.displayName);
 check('the API agrees who that is', (await api('/me', await bearer())).email === hostEmail);
@@ -285,10 +270,10 @@ check('and says what steeple cannot do with it', /by the hour/.test((await text(
 await type('#room-price', '30', { clear: true });
 check('a real price clears the note', (await page.$('.listing .price--free')) === null);
 
-check('an empty frame asks for the one thing it wants', await visible('.shotpick__empty'));
+check('Describe identifies the required photo', /Required to publish/.test(await text('.shotpick__empty')));
 const chooser = await page.$('#room-photo');
 await chooser.uploadFile(PHOTO);
-await wait(400);
+await page.waitForSelector('.shotpick__thumb', { visible: true, timeout: 8000 });
 check('the photograph shows as chosen', await visible('.shotpick__thumb'));
 
 // Remove stands inside the label that opens the picker: taking the photograph
@@ -302,7 +287,7 @@ await wait(300);
 check('removing it does not reopen the picker', (await askedAgain) === false);
 check('and the frame is asking again', !(await page.$('.shotpick__thumb')) && (await visible('.shotpick__empty')));
 await (await page.$('#room-photo')).uploadFile(PHOTO);
-await wait(400);
+await page.waitForSelector('.shotpick__thumb', { visible: true, timeout: 8000 });
 check('and it takes a photograph back', await visible('.shotpick__thumb'));
 
 // The frame says "Replace photograph" under the pointer; the picture had better
@@ -336,6 +321,25 @@ const roomSlug = (await store('placedVenues()')).find((v) => v.id === mirrored.i
 check('the local room took the slug steeple minted', roomSlug === remoteRoom.slug, `${roomSlug} vs ${remoteRoom.slug}`);
 check('and it is not the old constant', roomSlug !== 'main-space');
 
+const returning = await browser.newPage();
+await returning.setViewport({ width: 390, height: 844 });
+await returning.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded' });
+await returning.waitForSelector('.arrival .account__wrap:not(.is-out)');
+await returning.click('.arrival__host');
+const spacesTab = '.desk.is-open [data-tab="spaces"]';
+await returning.waitForSelector(spacesTab, { visible: true });
+await returning.click(spacesTab);
+const resume = `.desk [data-room="${roomSlug}"][data-action="finish"]`;
+await returning.waitForSelector(resume, { visible: true });
+await returning.click(resume);
+await returning.waitForSelector('#room-capacity', { visible: true });
+check('a returning host can resume the private draft on mobile', await returning.evaluate(
+  name => document.querySelector('#room-name').value === name &&
+    document.querySelector('#room-capacity').value === '60' &&
+    Number(document.querySelector('#room-price').value) === 30, roomName
+));
+await returning.close();
+
 // ── 3. Availability: the painter, and a closed day ─────────────────────────
 console.log('\n3. Availability — the week, and a day set aside');
 check('the closed-days form is one composed block', await visible('.closed__form'));
@@ -344,6 +348,12 @@ const labelsAligned = await page.$$eval('.closed__form .eyebrow', (nodes) =>
 );
 check('its labels sit on one line, none orphaned', labelsAligned);
 check('the wordy closed-days blurb is gone', !/fortnight of repairs/.test((await text('.closed')) ?? ''));
+await click('.listing__booking input[value="manual"]', 'review each booking');
+await clickText('.paint__quick .pill', /Weekdays/, 'weekday hours');
+const weekdays = await store(`openHoursFor('${mirrored.id}','${roomSlug}')`);
+check('Monday to Friday 9–5 leaves weekends closed', weekdays.length === 5 && weekdays.every(
+  (window, index) => window.day === index + 1 && window.start === '09:00' && window.end === '17:00'
+));
 await clickText('.paint__quick .pill', /Open every day/, 'the standard week');
 await wait(400);
 check('seven windows are painted', (await store(`openHoursFor('${mirrored.id}','${roomSlug}')`)).length === 7);
@@ -364,6 +374,7 @@ await click('[data-action="advance"]', 'Review and publish');
 await wait(2500);
 check('Publish is next', (await text('.steps__step.is-on')) === '4Publish', await text('.steps__step.is-on'));
 
+check('review retains manual approval', (await text('.listing__booking-summary')) === 'Manual approval');
 const rules = await api(`/manage/rooms/${remoteRoom.id}/availability`, token);
 const openDays = rules.days?.filter((d) => d.windows.length > 0) ?? [];
 check('steeple holds seven open days', openDays.length === 7, `${openDays.length} days`);
@@ -386,6 +397,8 @@ await click('[data-action="advance"]', 'Publish this space');
 await wait(4000);
 await shot('06-published');
 
+const savedVenue = await api(`/manage/venues/${venueId}`, token);
+check('the venue now requires approval', savedVenue.bookingMode === 'manual', savedVenue.bookingMode);
 const answer = await api(`/manage/rooms/${remoteRoom.id}`, token);
 check('steeple recorded a publish request', Boolean(answer.publishRequestedAtUtc), answer.publishRequestedAtUtc);
 check('and the room is still a draft, because a moderator has it', answer.status === 'draft', answer.status);
@@ -468,7 +481,7 @@ await type('#room-description', 'A quiet upstairs room with a long table and eig
 await type('#room-capacity', '18', { clear: true });
 await type('#room-price', '22', { clear: true });
 await (await page.$('#room-photo')).uploadFile(PHOTO);
-await wait(400);
+await page.waitForSelector('.shotpick__thumb', { visible: true, timeout: 8000 });
 await click('[data-action="advance"]', 'Set availability');
 await wait(2400);
 check('Availability is next', (await text('.steps__step.is-on')) === '2Availability', await text('.steps__step.is-on'));
@@ -498,7 +511,7 @@ await type('#room-description', 'The room off the yard, with its own door and a 
 await type('#room-capacity', '30', { clear: true });
 await type('#room-price', '26', { clear: true });
 await (await page.$('#room-photo')).uploadFile(PHOTO);
-await wait(400);
+await page.waitForSelector('.shotpick__thumb', { visible: true, timeout: 8000 });
 await click('[data-action="advance"]', 'Set availability');
 await wait(2400);
 await clickText('.paint__quick .pill', /Open every day/, 'the standard week');
@@ -529,7 +542,7 @@ await click('[data-action="edit-venue"]', 'Edit venue details');
 await wait(900);
 check('it opens as one step, with no rail over it', !(await visible('.listing .steps')), await page.$eval('.listing .steps', (n) => n.hidden));
 check('prefilled with the venue as it stands', (await page.$eval('#place-name', (n) => n.value)) === strandedName);
-check('and the address it was geocoded from', (await page.$eval('#place-address', (n) => n.value)) === '9 Yard Lane');
+check('and the address it was geocoded from', (await page.$eval('#place-address', (n) => n.value)) === '9 Yard Lane, Vienna 22180');
 check('the button saves rather than continues', (await text('[data-action="advance"]')) === 'Save changes');
 await shot('11-venue-editor');
 await type('#place-name', renamedName, { clear: true });

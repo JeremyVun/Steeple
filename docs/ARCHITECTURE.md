@@ -19,8 +19,8 @@ The API, web v2, and mobile app implement the full two-sided loop: geo-fenced di
 SSO → apply (or instant book) → decision → booking with DB-enforced no-double-booking,
 payments (mock-gateway era), notifications, reminders, cancellation with auto-refund, and
 no-show handling. Web v2's real-API migration completed 2026-08-07: identity, correspondence,
-payments, hosting and moderation all run on the wire; the only demo data left is the 3D
-village's scenery in dev builds. Google/Apple/Turnstile code paths are shipped and
+payments, hosting and moderation all run on the wire; only development builds can fall back
+to demo data. Google/Apple/Turnstile code paths are shipped and
 env-gated — a build with no client id offers no button — and go live by configuration
 alone (`docs/runbooks/sso-and-turnstile.md`). Admin moderates each host's first listing;
 after approval, that host's later rooms and venues publish themselves.
@@ -337,7 +337,7 @@ resolve/proxy them through their current first-party origin). `RoomPhotoDto` car
 edits/deletes run behind `manage`; upload behind the pricier `media` policy (12/min/account) —
 10 MB cap enforced by Kestrel before the pipeline runs.
 
-**Web SPA** — `Steeple.Web.v2` is the deployed web surface; its real-API migration
+**Web SPA** — `Steeple.Web.v2` is the rental web surface; its real-API migration
 completed 2026-08-07 (decision record: `SYSTEM_DESIGN.md` §17). Vite produces static
 assets and the nginx host serves them while proxying same-origin `/api` and local `/media`
 requests to the API
@@ -346,15 +346,10 @@ container; the API still emits no CORS headers. **Clean History-API routes own n
 one `replaceState`); the title page's CTAs are printed in `index.html` as real base-relative
 links, so a press before any script is an honest navigation to a real document.
 
-*Boot* is a three-state machine (P3.5; `core/intent.js` + `main.js`): **printed arrival**
-(markup only — a press records its destination natively), **product-first flat boot** (any
-intent, cold non-root route or deep link before the village is ready opens the map/desk directly; no engine,
-world, or Three chunk is fetched on that product path), and **live-village boot** (no early
-intent — poster → canvas crossfade, the cinematic roll). A village-capable flat boot lazily
-restores the poster and raises Three/world only if the visitor returns to the title;
-`?world=off` and `build:flat` never do. Product reads never wait on 3D; the tile layer always
-ships with the map (a grid-layer-less Leaflet map settles NaN zoom and dies on the next
-`invalidateSize`).
+*Boot* opens the illustrated rental search or the requested product route directly.
+The same search control moves between the home page and map. Leaflet's tile layer
+ships with the map. The animated introduction and WebGL engine are outside the entry
+graph. See [rental web](contracts/web.md) for navigation and draft ownership.
 
 *Seams* (`src/data/`): `api.js` — the wire, `/api/v1` names verbatim, read timeout 4s,
 writes 15s, and a timeout is classified as "unknown", never "unreachable". `session.js` —

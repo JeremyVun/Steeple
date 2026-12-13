@@ -5,7 +5,7 @@ import { toWireSchedule } from '../../data/correspondence.js';
 import { isEnabled } from '../../data/flags.js';
 import { FEATURE_FLAG_KEYS } from '../../data/wireTokens.js';
 import { addDays, todayIso, validateApplication } from '../../data/store.js';
-import { weekdayOf } from '../../data/store/schedule.js';
+import { daysToMask, weekdayOf } from '../../data/store/schedule.js';
 import { createBotCheck } from '../botCheck.js';
 import { BOT_CHECK_REFUSED, BOT_CHECK_WAITING } from '../copy.js';
 import { el, replaceChildren } from '../dom.js';
@@ -31,7 +31,19 @@ const blankDraft = (venueId, roomId, room) => ({
   daysOfWeekMask: 0, startTime: null, endTime: null, intentText: '',
 });
 
-export function createComposer({ announce, onSent, onLeave }) {
+function fromSearch(room, query) {
+  const result = { searchBand: query.timeOfDay };
+  if (query.minCapacity && query.minCapacity <= room.capacity) result.groupSize = query.minCapacity;
+  if (query.activities.length === 1 && room.activities.includes(query.activities[0])) result.activityType = query.activities[0];
+  if (query.date) result.startDate = query.date;
+  if (query.daysOfWeek?.length) {
+    result.frequency = 'weekly';
+    result.daysOfWeekMask = daysToMask(query.daysOfWeek);
+  }
+  return result;
+}
+
+export function createComposer({ announce, onSent, onLeave, searchPreferences }) {
   let venue = null;
   let room = null;
   let draft = null;
@@ -62,7 +74,7 @@ export function createComposer({ announce, onSent, onLeave }) {
       title: 'Add a test payment method',
       blurb: 'This test payment step records a card brand and four digits. No real money is charged. Use sample details to continue.',
     },
-    onSaved: () => { closeCard(); dispatch(); },
+    onSaved: () => closeCard(),
     onCancel: () => closeCard(),
   });
   card.element.hidden = true;
@@ -247,7 +259,20 @@ export function createComposer({ announce, onSent, onLeave }) {
     timeNote.textContent = timezone ? `Times are local to the venue · ${timezone.replaceAll('_', ' ')}` : timezoneFailed
       ? 'Times are local to the venue. The timezone could not be loaded.'
       : 'Times are local to the venue. The timezone is being checked.';
+    if (draft.searchBand && !draft.startTime) {
+      timeNote.textContent = `You searched for ${draft.searchBand.toLowerCase()} sessions. Choose the exact times. ${timeNote.textContent}`;
+    }
     week.setSchedule(draft, { resetDates: true }); week.render();
+  }
+
+  function sessionDates(dates) {
+    const list = el('p', { class: 'composer__hint', text: dates.map(date => formatDate(date, { short: true })).join(' · ') });
+    if (dates.length <= 5) return list;
+    const details = el('details', { class: 'composer__dates-list' }, [
+      el('summary', { text: 'View all dates' }), list,
+    ]);
+    details.open = !!summary.querySelector('details[open]');
+    return details;
   }
 
   function renderSummary() {
@@ -257,6 +282,7 @@ export function createComposer({ announce, onSent, onLeave }) {
       el('p', { class: 'composer__schedule', text: scheduleSentence(draft) }),
       row(`${plural(priced.hours, 'hour')} × ${money(room.pricePerHour)}`, `${money(priced.perSession)} / session`),
       row('Sessions', String(priced.sessions)),
+      ...(priced.sessions > 1 ? [sessionDates(priced.dates)] : []),
       row('Estimated total', money(priced.total), 'composer__total'),
       el('p', { class: 'composer__hint', text: 'This hourly rate and these house rules are saved with your request. A different duration changes the price per session.' }),
     ] : [
@@ -265,9 +291,11 @@ export function createComposer({ announce, onSent, onLeave }) {
     ]);
     reviewTitle.textContent = bookingMode === 'instant' ? 'Your booking' : 'Your request';
     replaceChildren(commitment, [
-      el('h3', { text: bookingMode === 'instant' ? 'This space books instantly' : 'The host approves your request' }),
+      el('h3', { text: bookingMode === 'instant' ? 'Instant booking' : 'Host approval required' }),
       el('p', { text: bookingMode === 'instant'
-        ? 'Submitting can confirm your booking immediately. If you already have several upcoming bookings, the host may need to approve this one.'
+        ? paymentsEnabled === false
+          ? 'Booking normally confirms your dates right away. If you reach the upcoming booking limit, we’ll send a request to the host and show you its status.'
+          : 'When you book, your dates are confirmed immediately.'
         : 'Nothing is booked until the host accepts your request.' }),
     ]);
     replaceChildren(payment, [
@@ -534,7 +562,10 @@ export function createComposer({ announce, onSent, onLeave }) {
       venue = { name: listing.venueName, shortName: listing.venueShortName ?? listing.venueName, suburb: listing.suburb };
       room = { ...listing, houseRules: listing.houseRules ?? '', activities: listing.activities ?? [] };
       bookingMode = listing.bookingMode ?? 'manual'; roomHours = listing.openHours ?? null;
-      draft = drafts.get(opened) ?? blankDraft(venueId, roomId, room);
+      draft = drafts.get(opened) ?? {
+        ...blankDraft(venueId, roomId, room),
+        ...fromSearch(room, searchPreferences()),
+      };
       draft.quote = { pricePerHour: listing.pricePerHour, currency: listing.currency ?? 'USD', houseRules: listing.houseRules ?? '' };
       draft.remoteRoomId = listing.roomId; drafts.set(opened, draft);
       intent.value = draft.intentText; size.value = draft.groupSize; size.max = String(room.capacity);

@@ -4,6 +4,12 @@
 > organizers (playgroups, classes, clubs, non-profits) who need affordable, nearby space.
 > Proof-of-concept.
 
+`main` develops rentals. [Rental redesign and experiments](docs/RENTAL_WEB.md)
+covers both sides of the marketplace. The [job board](https://github.com/JeremyVun/Steeple/tree/job-board)
+is preserved at `ecf1884`. Use `docker compose up -d --build jobs-web` to run it alongside
+rentals on port 8084. The explicit Bake group is `job-board`. Production selects its web
+image and sitemap separately in the infrastructure repository.
+
 **Docs:** [`docs/PRD.md`](docs/PRD.md) (product requirements) ·
 [`docs/STEEPLE_PRODUCT.md`](docs/STEEPLE_PRODUCT.md) (brief) ·
 [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) (target architecture) ·
@@ -57,15 +63,18 @@ Postgres binds to `127.0.0.1:5433` for the local dev loop. Compose containers ru
 
 ### What you get
 
-The web app is a map-first discovery and booking surface, seeded with Northern Virginia
-venues and connected to the API for catalog, identity, applications, and host management.
+The rental site opens on search. Development includes Northern Virginia venues.
+Catalog, identity, applications and host management share the API.
 
 | URL | What |
 |---|---|
-| `/` | Map + filterable listing grid |
-| `#/venue/{venueId}` | Venue panel |
-| `#/room/{venueId}/{roomId}` | Room detail |
-| `#/apply/{venueId}/{roomId}` | Application flow |
+| `/` | Search and host entry |
+| `/browse` | Rooms and map |
+| `/venue/{venueSlug}` | Venue and rooms |
+| `/space/{venueSlug}/{roomSlug}` | Room details |
+| `/apply/{venueSlug}/{roomSlug}` | Booking or request |
+| `/desk` | Host listings and bookings |
+| `/journal` | Guest inbox |
 
 ## Database — Liquibase owns the schema
 

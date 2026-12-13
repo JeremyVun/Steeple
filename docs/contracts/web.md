@@ -9,12 +9,9 @@ SSE additions verified against source on 2026-09-06.
 > Wire shapes themselves live in the endpoint seam files; conventions: `conventions.md`.
 > Verified against `src/Steeple.Web.v2/src/` and `tools/` (2026-08-09).
 
-Vite + vanilla JS + Leaflet SPA with a Three.js village splash; nginx serves the built assets
+Vite + vanilla JS + Leaflet SPA with an illustrated search page; nginx serves the built assets
 in containers and proxies same-origin `/api` to the API (the API emits **no CORS** by design —
 the proxy is the missing BFF; in dev, `vite.config.js` does the same to `:5200`).
-Web v1 and the diorama renderer are retired; Atlas is the sole village/map presentation. The
-supported `?world=off`/flat path is the performance, accessibility, and deep-link fallback, not a
-second art direction.
 Layout: `src/{core,data,ui,flows,journey,world,styles}`. **Clean History-API routes own
 navigation** (2026-08-08, SEO-D1 — `src/core/router.js` is the one translator, `setView` in
 `src/core/bus.js` is still the state transition):
@@ -40,61 +37,36 @@ amenity, accessibility, application-status, counter-status, and weekday maps exa
 no rendering policy: notification kinds the inbox deliberately does not print remain known wire
 tokens without acquiring copy.
 
-## The boot state machine ✅ *(2026-08-07 — production migration Phase 3.5)*
+## Rental entry and search (13 December 2026)
 
-**Product rule: intent beats scenery.** A press on the printed title page's *Find a space*,
-*Host a space* or down affordance is accepted from the first frame it is shown. Three states,
-with one owner each:
+See the [design brief and experiments](../RENTAL_WEB.md). The homepage is a static
+illustration with a working search and a separate host entry. The result list sits on
+the left on desktop and slides over the map on mobile. A valid query with no matches,
+a market with no listings, a map panned beyond the results and a failed read are distinct.
+Clear search resets the question and map. No empty query is required before looking around.
 
-| State | Owner | Contract |
-| --- | --- | --- |
-| **printed arrival** | `index.html` markup | the three controls are `<a href="browse">` / `href="desk"` — base-relative clean paths, so one build serves `/` and a stripped prefix — carrying `data-intent="village\|desk"`, styled as pills. Before any script a press is an ordinary navigation to a real document; from the frame `core/intent.js` is armed it is answered in place (`preventDefault` + the same path written by hand, query intact). Either way **the URL is the recovery truth across a reload**. Never a styled `<button>` with no behaviour. |
-| **product-first (flat) boot** | `src/core/intent.js` → `src/main.js` | an intent, a **cold** non-root route (`/space/…`, `/browse`, `/journal`, … — or an old `#/…` entrance), `?world=off` or a `build:flat` bundle. `roll = 1`, canvas + poster removed, `documentElement.dataset.world = 'off'`, destination applied. No village work may delay the product. On the first wordmark return in a village-capable build, restore the poster synchronously, finish the return roll, then lazy-load and attach engine/world/journey to that same roll. `?world=off` and `build:flat` never hydrate or contain/request Three. |
-| **live-village boot** | `src/journey/roll.js` | no intent and the root route. Poster → canvas crossfade, then the 1.28s cinematic roll on a press. **Two independent readers of the address** decide this: `main.js` (is a village raised at all) and `journey/roll.js` (does the overture play) — both ask `router.isProductEntry()`; teaching only one of them a route family gives a `/space/…` visitor the cinematic over the listing they asked for. |
+The first links in `index.html` work without waiting for the UI. `core/intent.js` freezes
+the base, records an early click and writes the requested route once. The application
+claims it after mounting, then handles navigation in place. Entry analytics use
+`arrival_settled` with `direct`. No poster, renderer, scrolling gesture or animation
+is involved. `state.roll` is retained as a binary signal for the page, notification feed,
+deep links and existing harness. Zero means home and one means product. Legacy
+`?world=off` links skip home. `window.__steepleReady` means the UI is mounted.
+Leaflet's tile layer must mount with the map.
 
-The live village is view-only (2026-08-09). Its camera keeps the poster-matched
-arrival composition and the roll crane; it has no raycast targets, venue/room
-camera depths, hover response, filter response, room cards, or drag orbit. The
-map, rows and property sheets own every selection. Canvas click, wheel, touch
-scrub and arrival keys still start the roll, and Escape keeps its product
-navigation meaning. The renderer remains stopped for the whole product act.
+One search instance moves between home and results. Its choices follow the user in
+memory. A fresh booking can inherit a date or weekday mask, a compatible activity,
+and a party size. A time band is a reminder, never permission to book particular hours.
+An existing room draft or resubmitted request takes precedence. The server remains
+authoritative for availability, confirmation and final price.
 
-The starting screen uses the approved village opening (2026-10-02): header host
-entry, a left service heading and primary guest entry, plus the down link. Markup,
-fallback builder and `ARRIVAL` copy stay equivalent; the live-region announcer uses
-the same service heading and supporting copy. At enlarged text sizes a
-`ResizeObserver` marks an overflowing arrival as a native scroll surface; its wheel
-events stay on that surface so the flat gesture listener cannot unexpectedly enter
-browse. Ordinary frames leave canvas gestures intact. No camera/poster, boot ownership,
-intent timing or analytics seam changes accompany this composition.
-
-- `src/core/intent.js` is the critical controller: **the entry's first import, importing only
-  `core/router.js`, which imports nothing** — no bus, no roll, no session/store, no Leaflet,
-  no panels, no Three, no world. It records `{destination, requestedAt}`, sets
-  `data-working="on"` on the pressed control (visible progress from the frame of the press),
-  and writes the pressed route into the address bar itself — a `pushState` of the same path
-  the link carried, with `location.search` intact, rather than a whole new document.
-  It is not inline: the CSP forbids that. A second `<script>` in `index.html` buys nothing —
-  Vite folds every extra html entry back into the first as a static import.
-- The intent is **claimed exactly once** (`claimArrival()`); `releaseArrival()` hands the page
-  to the live roll only when `journey/roll.js` actually exists, and answers a press that
-  landed in the last moments of the boot rather than dropping it. `core/bus.js` additionally
-  holds one `roll:request` while `roll.js` is still arriving (`drainRollRequest()`).
-- **Wire order:** the interface chunk (~106KB gzip) goes first and alone. `core/engine.js`,
-  `world/index.js` and `journey/index.js` start only after the interface is interactive, an
-  idle opportunity (`requestIdleCallback`, capped at 600ms), and no intent/deep link. There is
-  no cancellation for an `import()` in flight, so **sequencing is the bandwidth control** — do
-  not add a fetch/blob loader. A press during those transfers lets them land and abandons that
-  boot generation (`taken`): no engine is created or started afterwards, and no unhandled
-  rejection is raised.
-- `window.__steepleReady` means the **chosen** surface is interactive: frame-warm for a village
-  boot, UI-ready for a flat one. **No product request waits for it** — `core/idle.js`'s
-  `releaseBoot()` opens the `afterBoot` gate the instant the product takes the page.
-- `reportArrival(destination, entry)` is the named analytics seam (`entry: direct | cinematic`),
-  emitted once when the intent settles — never once on the native press and again on hydration.
-  `main.js` forwards it to the web batcher as `arrival_settled`.
-- ⚠️ Leaflet's tile layer ships **with** the map, never deferred (`ui/map/atlas.js`).
-- Driven by `tools/boot-priority-test.mjs` (63 checks, §1–§6) against a `build:debug` bundle.
+Hosts can select venue-wide approval mode on Availability, even with a photo still
+missing. The review shows the selected mode. Saving the booking mode to the API
+still happens on publish. The weekday preset replaces the week with Monday through
+Friday, 09:00–17:00 in the venue’s timezone. Host address entry accepts both a
+suggestion and a pasted street, town, state and ZIP. `ui/host/listing/address.js`
+reads the locality from the right so a unit stays with the street. Editing an
+address clears the old coordinates and locality before asking for a new match.
 
 ## `src/data/api.js` — the wire
 
@@ -319,8 +291,7 @@ seam below (`heldVenue`, `heldRoom`, `knownVenues`, `heldResults`, `readVenue`, 
 (`instant | manual | null`) and `openHours` translated into the product's `{day, start, end}`
 windows. **`getRoomAvailability(roomId, {from, to})` has no bundled fallback and answers
 `null` when the API cannot** — an invented calendar is the one thing this surface must never
-hand somebody about to commit to a date. The 3D village is deliberately **not** a consumer — it
-is staged from the bundled seed; the map and list are the truth.
+hand somebody about to commit to a date.
 
 `getVenueReviews(venueId, {page, pageSize, signal})` reads public, revealed comments without
 bundled fallback. Catalog summaries, listing profiles and held venues preserve the API's
@@ -525,9 +496,7 @@ at module evaluation and sign-out; no mutation recreates them. The seeded-person
 A change of person drops the in-memory copy and emits `store:change {type:'identity'}`;
 surfaces re-read from whoever is here now.
 
-**The demo fixture** loads only when `import.meta.env.PROD !== true`. It is scenery for the
-3D village — the lanterns read `venueSignals()` from it — and
-it is contained by construction: its letters are written under the seed's own ids
+**The demo fixture** loads only when `import.meta.env.PROD !== true`. In development, its letters are written under the seed's own ids
 (`maria-alvarez`…), a real account's id is a GUID, and the desk is scoped to
 `GET /manage/venues`, so no signed-in person ever inherits it and no desk ever shows it.
 
@@ -566,7 +535,8 @@ The public `payments.enabled` snapshot controls explanation only. Off says onlin
 are unavailable and to arrange payment with the host. On labels the currently implemented
 mock payment capability as test payments, without claiming real charges. The actual 402
 response still opens the existing method step with explicit test-payment copy and sample
-details. Instant confirmation, pending fallback for
+details. Saving returns to review. Only the next explicit submission retries the request
+with its idempotency key. Instant confirmation, pending fallback for
 uncarded caps, refusal and retry are determined by the returned application status.
 
 `npm run test:composer-schedule` is the pure arithmetic/validation gate.
@@ -753,9 +723,7 @@ fixture tests, not proof of database booking integrity or real payment processin
 D9 landed 2026-08-06: the CSP (and gzip, nosniff, Referrer-Policy) live in
 `src/Steeple.Web.v2/nginx.conf` — ARCHITECTURE.md → Deployment owns the policy and the one
 coupling it carries — and `window.__steeple` is published only when `import.meta.env.DEV`
-or the build was made with `VITE_DEBUG=on`. Boot gained its missing failure path in the same
-change: any failure raising the village (a refused WebGL context, a 3D chunk that never
-arrives) is one `console.warn` and then `bootFlat` — the flat product, interactive.
+or the build was made with `VITE_DEBUG=on`.
 
 ## Known hazards (unfixed)
 
@@ -826,21 +794,15 @@ the live ownership gate for guest/host/shared CSS after markup or style changes.
 
 - Real-browser Puppeteer suites driving **real** pointer/keyboard events — debug screenshots
   never count as proof of interactivity.
-- **Each harness documents its own URL/flags in its header** (some expect world-ON, some
-  world-OFF, some a specific `?q=`/port). **Inverting a suite's documented flags produces
-  convincing, meaningless failures** — rerun with the header's own invocation before believing
-  a regression.
-- Headless GL runs app-time ~6× slow: tests **wait on state, never wall-clock**.
+- Start with the web harness guide. The retired 3D and cinematic suites no longer
+  describe the web product. Test both the root and the direct browse route.
 - `window.__steeple` (`main.js`) is the debug/verification API the harnesses read
   (`bus, state, setView, setFilters, setHover, setMode, setMap, store, session`);
   `window.__steepleReady` is the boot gate they await. Suites drive affordances with input and
   use `__steeple` only for reset, reads, and — since correspondence needs an owner — signing a
   real person in against the local API (`__steeple.session.signIn`).
   It is **not in a production bundle** (2026-08-06): the dev server always publishes it, a
-  build only with `VITE_DEBUG=on` — `npm run build:debug`, or `build:flat:debug` for the one
-  suite that drives a built bundle (`world-off-test.mjs`'s second invocation). Every other
-  suite drives `npm run dev` and is unaffected. `__steepleReady` is ungated: `core/engine.js`
-  reads it itself to know whether the loop may be put down.
+  build only with `VITE_DEBUG=on`. `__steepleReady` is always available.
 - A fade is not proof: headless app-time runs ~6× slow, so a panel's opening transition takes
   a second or more. `checkVisibility()` calls an element at opacity 0 visible — wait on the
   computed opacity (and on a transform settling) before clicking, or a click lands on whatever
@@ -853,22 +815,12 @@ the live ownership gate for guest/host/shared CSS after markup or style changes.
   ui-test 1, wave2-test, session-tabs-test §3 (the two-pages-one-browser freeze hazard;
   its §5 "refresh cookie went with it" red appeared once in the only run past §3, alongside
   a sign-in 429 — unreproduced, needs a machine where §3 completes).
-- ⚠️ **A cold non-root route (or legacy hash) is a product-first boot** (2026-08-07; clean
-  routes 2026-08-08): `page.goto(url + '/browse')` boots flat, so `__steeple.engine`/`.world`
-  are `null` and any camera read throws. **Assigning `location.hash` after boot is inert** —
-  the router owns history; navigate with `fixtures.goRoute(page, path)` or real clicks, and
-  build URLs with `fixtures.at(url, routes.X())`. A suite that wants a route *and* a village
-  must load with no route, wait on `__steepleReady`, then drive navigation and
-  `__steeple.roll.set(1)`. `tools/world-test.mjs`'s reduced-motion section is the worked
-  example.
-- `tools/boot-priority-test.mjs` is Phase 3.5's gate (63 checks, §1–§6). It is the one suite
-  that drives a **non-flat built bundle**: `npm run build:debug` then
-  `npx vite preview --outDir dist-debug --port 5279 --strictPort`. It holds named chunk
-  responses open over CDP (slow-4G + 4× CPU) so "before the interface arrives" is a real
-  interval, and it **clicks before waiting on `__steepleReady`** — waiting first was the blind
-  spot that let a lost click ship. Its own trap: `performance.getEntriesByType('resource')`
-  only learns of a request when it *finishes*, so catching a download in flight needs the
-  node-side `page.on('request')` log, not the page's timeline.
+- `npm run test:rentals` checks the search and approval journey and the instant
+  booking journey on a disposable local stack. Run the map test before it.
+  Development auth and mock payments are required. `STEEPLE_DB` must point at
+  the API's local database for fixture moderation.
+- Use `fixtures.at(url, routes.X())` for a cold route. Navigate with real clicks
+  or `fixtures.goRoute(page, path)`. Assigning `location.hash` after boot is inert.
 - The clean-route slice's own suites (2026-08-08): `tools/seo-route-test.mjs` (97 checks —
   transport/handoff: no-JS semantic documents, handoff-once, prefix/base ordering, API-down
   status honesty; `--web <vite> --compose :8080`), `tools/router-test.mjs` (plain-node route
@@ -941,12 +893,9 @@ the live ownership gate for guest/host/shared CSS after markup or style changes.
 - **A slip is not "on screen" because it is not `hidden`.** It fades in, and headless GL runs
   app-time ~6× slow, so a check that only asks whether it exists passes on something nobody
   could have read. Wait on computed opacity.
-- Builds: `npm run dev` (vite :5173) · `npm run build` · `npm run build:flat`
-  (`VITE_WORLD=off`; three.js is compiled out, so no query can ask for a world
-  that was never shipped).
-- A/B alternatives are **query params, never branches**, read once at boot into `state`
-  (`src/core/bus.js`): `?map= ?tilt= ?world=on|off ?letter=stationery|ledger
-  ?desk=board|ledger ?lantern=lamp|window`.
+- `npm run dev` uses Vite on port 5173. `npm run build` includes the home page.
+  `npm run build:flat` uses `VITE_WORLD=off` to open directly on results.
+  Both builds omit the 3D scene.
 
 > Naming note: code comments citing "CONTRACT4 §5" mean this project's own
 > `src/Steeple.Web.v2/docs/CONTRACT2–6.md` wave briefs; "CONTRACTS §n" means the repo's

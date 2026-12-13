@@ -1,11 +1,4 @@
-// The top line of the browse surface: wordmark + breadcrumb, left. Every level
-// above the current one is a button that ascends to it.
-//
-// The wordmark is the way back out of the product altogether — it rolls the
-// page back up to the title, and wears a small chevron so that is discoverable
-// rather than a secret. Getting back to all the spaces is the breadcrumb's job.
-
-import { state, setView, rollTo } from '../core/bus.js';
+import { state, setView } from '../core/bus.js';
 import { heldRoom, heldVenue } from '../data/catalog.js';
 import { APP_STATUS, getApplication } from '../data/store.js';
 import { HOME_LABEL } from './copy.js';
@@ -17,13 +10,12 @@ export function createNav() {
     {
       type: 'button',
       class: 'wordmark',
-      'aria-label': 'Steeple — roll back up to the top of the page',
-      title: 'Back to the top',
-      onclick: () => (state.roll > 0 ? rollTo(0) : setView('village')),
+      'aria-label': 'Steeple home',
+      title: 'Home',
+      onclick: () => setView('arrival'),
     },
     [
-      el('span', { class: 'wordmark__up', 'aria-hidden': 'true' }),
-      steepleMark(16),
+      steepleMark(22),
       el('span', { class: 'wordmark__word', text: 'Steeple' }),
     ]
   );

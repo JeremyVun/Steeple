@@ -82,6 +82,7 @@ import {
 import { createHoursPainter } from './painter.js';
 import { renderAvailabilityPanel } from './listing/availability.js';
 import { renderDescribePanel } from './listing/describe.js';
+import { splitAddress } from './listing/address.js';
 import { renderPlacePanel, renderPlacedBlock } from './listing/place.js';
 
 const STEP_LABEL = {
@@ -136,35 +137,6 @@ const withoutDraftNote = (text) =>
     .replace(/\s*Listing is being prepared[^.]*\./i, '')
     .trim();
 
-/** '120 Maple Avenue East, Vienna 22180' as the API's three fields. */
-function splitAddress(address = '', suburb = '') {
-  const parts = String(address).split(',');
-  const tail = parts.length > 1 ? parts.pop().trim() : '';
-  const zip = /(\d{5})\s*$/.exec(tail)?.[1] ?? '';
-  return {
-    addressLine: parts.join(',').trim() || String(address).trim(),
-    suburb: suburb || tail.replace(zip, '').trim(),
-    postcode: zip,
-  };
-}
-
-/**
- * '400 S Maple Ave, Falls Church, VA, United States' read for the API's three
- * fields: the street is the first segment, the locality the second, and a ZIP
- * is taken from anywhere in the label when one is printed there.
- */
-function partsFromLabel(label) {
-  const bits = String(label)
-    .split(',')
-    .map((bit) => bit.trim())
-    .filter(Boolean);
-  return {
-    addressLine: bits[0] ?? String(label).trim(),
-    suburb: (bits[1] ?? '').replace(/\b\d{5}(?:-\d{4})?\b/, '').trim(),
-    postcode: /\b(\d{5})(?:-\d{4})?\b/.exec(String(label))?.[1] ?? '',
-  };
-}
-
 // The teardrop of the design system, at minimap size: the marker on the real
 // map, and — faint — the ghost that holds the map's ground before there is one.
 const PIN_SVG =
@@ -186,7 +158,7 @@ const oneLineAddress = (venue) =>
 
 function labelled(label, control, hint) {
   return el('div', { class: 'field' }, [
-    el('label', { class: 'eyebrow', for: control.id, text: label }),
+    el('label', { class: 'eyebrow', for: control.id || control.querySelector('input')?.id, text: label }),
     control,
     hint ? el('p', { class: 'field__hint', text: hint }) : null,
   ]);
@@ -440,7 +412,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
       // The pin is gone because this is the answer to it: steeple read the
       // address and put the venue somewhere, and the host is told where.
       if (fresh) {
-        say(`${answer.value.name} is on the map.`, 'quiet');
+        say(`${answer.value.name} is saved. This space won’t appear on the map until it’s published.`, 'quiet');
       }
     }
     return answer;
@@ -597,7 +569,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
       });
     }
     if (!draft.room.photo) {
-      list.push({ id: 'photo', step: 'describe', label: 'Add a photograph', text: 'A photograph. Steeple will not publish a space it cannot show.' });
+      list.push({ id: 'photo', step: 'describe', label: 'Add a photograph', text: 'Add a photo of the room before publishing.' });
     }
     if (!hasPrice(draft.room.pricePerHour)) {
       list.push({
@@ -654,7 +626,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
   function bookingChoice() {
     return el('fieldset', { class: 'settings listing__booking' }, [
       el('legend', { class: 'eyebrow', text: 'How guests book' }),
-      el('p', { class: 'field__hint', text: 'This applies to every space at this venue. You can change it later in your desk.' }),
+      el('p', { class: 'field__hint', text: 'Your choice applies to every space at this venue when you publish.' }),
       el('div', { class: 'settings__modes' }, [
         ['instant', 'Instant booking', 'Guests can confirm available times without waiting for your approval.'],
         ['manual', 'Manual approval', 'Each request waits for your approval before the booking is confirmed.'],
@@ -664,7 +636,8 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
           checked: draft.bookingMode === value,
           onchange: (event) => {
             draft.bookingMode = value;
-            body.querySelector('.listing__booking-summary').textContent = label;
+            const summary = body.querySelector('.listing__booking-summary');
+            if (summary) summary.textContent = label;
             for (const option of event.target.closest('.settings__modes').children) {
               option.classList.toggle('is-on', option.querySelector('input').checked);
             }
@@ -783,12 +756,12 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
       el('p', {
         class: 'prose',
         text: withSteeple()
-          ? 'Everything is in place. Steeple reads a new listing before it goes on the map, so this may sit with a moderator for a short while.'
+          ? 'Check the details before publishing. If your space needs review, it will appear in search once approved.'
           : 'Everything is in place. Publishing puts this space on the map and opens it to requests.',
       }),
       noticeBlock(),
-      bookingChoice(),
       summary,
+      bookingChoice(),
     ]);
   }
 
@@ -940,14 +913,16 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
 
   function footHint() {
     if (!canAdvance() || busy) {
-      if (step === 'place') return 'A name, a line about the venue, and where it is.';
+      if (step === 'place') return 'Enter a name, full address and description.';
       if (step === 'describe')
         return Number(draft.room.capacity) > 0 && !seats(draft.room.capacity)
           ? 'Seats are counted in whole numbers.'
           : 'A name, a description, a capacity, and who may use it.';
-      if (step === 'availability') return 'Paint at least one open window to carry on.';
+      if (step === 'availability') return 'Choose at least one time when the room is open.';
       if (step === 'publish') return blockers()[0]?.text ?? '';
     }
+    if (step === 'availability' && draft.remote.roomId && ['venue', 'add-room'].includes(draft.entry))
+      return 'Room details saved privately. Continue to save your hours.';
     return '';
   }
 
@@ -1185,7 +1160,8 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
         labelled,
         manage,
         noticeBlock,
-        partsFromLabel,
+        oneLineAddress,
+        partsFromLabel: splitAddress,
         renderFoot,
         replaceChildren,
         track,
@@ -1210,6 +1186,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
         withSteeple,
       }),
       availability: () => renderAvailabilityPanel({
+        bookingChoice: settled() ? null : bookingChoice(),
         addBlackout,
         announce,
         blackoutsFor,
@@ -1247,7 +1224,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
   const blankRoom = (name = '') => ({
     name,
     description: '',
-    capacity: 40,
+    capacity: null,
     pricePerHour: null,
     houseRules: '',
     amenities: [],

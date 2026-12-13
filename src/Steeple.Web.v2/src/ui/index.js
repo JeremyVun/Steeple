@@ -1,16 +1,3 @@
-// INTERFACE subsystem — the printed layer over the village.
-// Contract: CONTRACT.md §4 Interface, CONTRACT3 §"the discovery panel".
-// Everything here is DOM inside #ui; it talks to the rest of the experience
-// only through core/bus.js and data/store.js.
-//
-// The page is two acts joined by the roll (core/bus.js, journey/roll.js). Act
-// one is the title sheet over the living village; act two is ./browse, the
-// paper surface the whole product happens on — the map as the hero, its list
-// beside it, and the property sheets over that. Each wave-2/3 directory is
-// owned by one workstream and is self-managing — it subscribes to bus events
-// and controls its own visibility: ./map (discovery), ./guest, ./host. The
-// `porch` is the shared top-right shelf their entry affordances mount into.
-
 import { bus, CORRESPONDENCE_VIEWS, state, setView } from '../core/bus.js';
 import { outstanding as outstandingAgreements } from '../data/agreements.js';
 import { track } from '../data/analytics.js';
@@ -38,7 +25,7 @@ import { createDiscovery } from './map/index.js';
 import { createGuestFlows } from './guest/index.js';
 import { createHostFlows } from './host/index.js';
 
-export function createUI(_engine, _world) {
+export function createUI() {
   const root = document.getElementById('ui');
   // Everything but the title page: that markup is printed in index.html and was
   // on screen long before this module arrived — createArrival adopts it, and
@@ -53,7 +40,6 @@ export function createUI(_engine, _world) {
   root.style.setProperty('--sheet-band', `${SHEET_BAND}px`);
 
   const announcer = createAnnouncer();
-  const arrival = createArrival();
   const nav = createNav();
   const venuePanel = createVenuePanel();
   const roomPanel = createRoomPanel({
@@ -66,6 +52,8 @@ export function createUI(_engine, _world) {
 
   const porch = el('div', { class: 'porch' });
   const discovery = createDiscovery({ announce: announcer.say });
+  const arrival = createArrival(discovery);
+  const header = arrival.element.querySelector('.arrival__header');
   // One panel for the card on file, opened from the two places it matters: the
   // account on the shelf, and a booked date whose charge failed.
   const cardPanel = createCardPanel({ announce: announcer.say });
@@ -79,6 +67,7 @@ export function createUI(_engine, _world) {
   const messages = createNotifications({ announce: announcer.say });
 
   const guest = createGuestFlows({
+    searchPreferences: discovery.preferences,
     announce: announcer.say,
     porch,
     onFixPayment: () => cardPanel.open(),
@@ -284,11 +273,13 @@ export function createUI(_engine, _world) {
 
     const correspondence = CORRESPONDENCE_VIEWS.has(view);
     const rolled = state.roll > 0;
-    // The title sheet is gone long before the roll lands; past that it is only
-    // in the way.
-    arrival.setOpen(state.roll < 0.4);
+    arrival.setOpen(!rolled);
     nav.setOpen(rolled);
-    porch.classList.toggle('is-open', rolled);
+    porch.classList.add('is-open');
+    const shelf = rolled ? browse.element : header;
+    if (porch.parentElement !== shelf) {
+      shelf.insertBefore(porch, rolled ? discovery.element : header.querySelector('.arrival__host'));
+    }
     browse.setUnder(correspondence);
     // Asking for a space is an overlay over the space, not a page after it:
     // the listing stays on the page under the veil, held open and out of reach,
@@ -336,7 +327,6 @@ export function createUI(_engine, _world) {
     messages.onRoll();
   });
 
-  bus.on('filters:change', () => announcer.filters());
 
   // Publishing a space, or editing one, changes what discovery may honestly
   // say about it — the sheets are re-read from the store. So does a change of

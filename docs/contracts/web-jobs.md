@@ -1251,7 +1251,7 @@ its own, and a returning visitor ran the old app against the new API. Other chun
 there are any, are hashed under `/assets/` and immutable.
 
 The image builds from the repository root (`docker-bake.hcl` target `steeple-jobs-web`,
-compose service `jobs-web` on host port 8084), because the bundle needs
+opt-in Compose service `jobs-web` in profile `jobs` on host port 8084), because the bundle needs
 `src/Steeple.Web.v2/src/data/` and the two legal pages. It takes the venue image's build
 arguments. The bake target is not in the default group until the deploy phase.
 

@@ -549,7 +549,7 @@ export function createHostFlows({ announce, porch, askToSignIn } = {}) {
     (event) => {
       if (state.mode !== 'host' || (state.view !== 'desk' && state.view !== 'letter')) return;
       if (listing.isOpen()) return;
-      if (event.target?.closest?.(NOT_AWAY)) return;
+      if (event.defaultPrevented || event.target?.closest?.(NOT_AWAY)) return;
       event.preventDefault();
       event.stopPropagation();
       if (state.view === 'letter') leaveLetter();
