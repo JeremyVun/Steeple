@@ -530,3 +530,22 @@ file. The applicant saw Opened and their original note. The employer's private m
 stayed private. Browser captures are local in `src/Steeple.Jobs.Web/runs/verified-1213/`.
 Compare the file loaded by the viewer, since the browser instrumentation can return an
 empty response body for a successful PDF fetch.
+
+## Job board deployed 13 December 2026
+
+Jeremy approved deploying before DNS verification. Steeple `20ab57e` and infra `ccac54e`
+went live on syd1 in job `d48763e53ac2b106698448e3eed13158`. The commit hook sealed
+Steeple's updated secrets and `make verify STACK=steeple` passed. The API and Admin
+images are unchanged from 11 December. All 29 deployment migrations matched.
+
+- Job board image `sha256:2500b23b0a27deb9a8f6c25014a6859610a82eae8eb4d3f6b764c927cef8acb1`.
+- Rollback image `steeple-jobs-web:rollback-2026-12-13` has the 11 December digest.
+  An extra registry reference `steeple-jobs-webollback-2026-12-13:latest` points
+  to the old image after a shell expansion error. No stack uses it.
+- One request returned 525 during restart. After deployment the live app.js matched
+  the image byte for byte. The signed-out routes above passed, including the missing
+  role and Admin redirect. At 1440×900 and 390×844, pressing “Post a role for free”
+  reached the Google and Apple sign-in options and Back returned to the board.
+
+The three DNS lookups still returned NXDOMAIN after deployment. Delivery, real sign-in
+and Apple relay checks remain open. No live application or email was sent.
