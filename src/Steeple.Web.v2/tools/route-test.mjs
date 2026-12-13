@@ -128,6 +128,17 @@ try {
     await page.goBack();
     await wait(1200);
     check('Back from the composer is the room again', (await state('view')) === 'room', await state('view'));
+    await page.click('.sheet--room .sheet__venue');
+    await page.waitForSelector('.sheet--venue.is-open .sheet__up', { visible: true });
+    await page.click('.sheet--venue .sheet__up');
+    await page.waitForSelector('.sheet--room.is-open .sheet__up', { visible: true });
+    check('Venue back restores the original room', (await state('roomId')) === room.room);
+    await page.click('.sheet--room .sheet__up');
+    await page.waitForFunction(() => location.pathname.endsWith('/browse'));
+    check('Room back returns to results', (await state('view')) === 'village');
+    await page.goForward();
+    await page.waitForFunction(() => location.pathname.includes('/space/'));
+    check('Forward still opens the same space', (await state('roomId')) === room.room);
   }
 
   // ── §3 the compatibility entrances ────────────────────────────────────────

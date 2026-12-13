@@ -769,8 +769,23 @@
   padding: 18px 26px 14px;
 }
 
-.sheet--room .sheet__up {
-  margin-bottom: 9px;
+.sheet__links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+.sheet--room .sheet__links .sheet__up { margin: 0; }
+.sheet__links .sheet__up:not(:only-child) { flex: none; }
+.sheet__links .sheet__venue {
+  min-height: var(--touch-target);
+  color: var(--sage-deep);
+  text-align: right;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .sheet--room .sheet__title {

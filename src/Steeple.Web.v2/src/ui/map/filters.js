@@ -10,44 +10,17 @@
 // vocabulary endpoint, so this list is a compile-time mirror of the server's
 // (CONTRACT4 §5).
 
+import { ACCESS_LABELS, ACTIVITY_LABELS, AMENITY_LABELS } from '../../data/vocabulary.js';
 import { el } from '../dom.js';
 
-export const ACTIVITIES = [
-  'Children',
-  'Sports',
-  'Community',
-  'Religious',
-  'Arts',
-  'Education',
-  'Music',
-];
-
-const AMENITIES = [
-  'Parking',
-  'Kitchen',
-  'Restrooms',
-  'Wi-Fi',
-  'Audio/visual',
-  'Stage',
-  'Piano',
-  'Tables',
-  'Chairs',
-  'Heating',
-  'Air conditioning',
-];
-
-const ACCESSIBILITY = [
-  'Step-free access',
-  'Accessible restroom',
-  'Accessible parking',
-  'Hearing loop',
-  'Lift access',
-];
+export const ACTIVITIES = Object.values(ACTIVITY_LABELS);
+const AMENITIES = Object.values(AMENITY_LABELS);
+const ACCESSIBILITY = Object.values(ACCESS_LABELS);
 
 const GROUPS = [
-  { key: 'activities', label: 'What your group does', options: ACTIVITIES },
-  { key: 'amenities', label: 'What the space has', options: AMENITIES },
-  { key: 'accessibility', label: 'Getting in and around', options: ACCESSIBILITY },
+  { key: 'activities', label: 'Activities', options: ACTIVITIES },
+  { key: 'amenities', label: 'Amenities', options: AMENITIES },
+  { key: 'accessibility', label: 'Accessibility', options: ACCESSIBILITY },
 ];
 
 /**
@@ -72,8 +45,10 @@ export function createFilterPanel({ onChange = () => {} } = {}) {
   }
 
   const groups = GROUPS.map(({ key, label, options }) =>
-    el('section', { class: 'dm-group' }, [
-      el('h3', { class: 'eyebrow dm-group__label', text: label }),
+    el('details', { class: 'dm-group', name: 'space-filters', open: key === 'activities', dataset: { group: key } }, [
+      el('summary', { class: 'dm-group__label' }, [
+        label, el('span', { class: 'dm-group__count' }),
+      ]),
       el(
         'div',
         { class: 'dm-group__chips', role: 'group', 'aria-label': label },
@@ -109,7 +84,7 @@ export function createFilterPanel({ onChange = () => {} } = {}) {
     'Clear all'
   );
 
-  const element = el('div', { class: 'dm-filters' }, [...groups, clear]);
+  const element = el('div', { class: 'dm-filters' }, groups);
 
   function paint() {
     for (const [id, chip] of chipFor) {
@@ -118,7 +93,11 @@ export function createFilterPanel({ onChange = () => {} } = {}) {
       chip.classList.toggle('is-on', on);
       chip.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    clear.hidden = count() === 0;
+    for (const group of groups) {
+      const total = chosen[group.dataset.group].size;
+      group.querySelector('.dm-group__count').textContent = total ? ` (${total})` : '';
+    }
+    clear.disabled = count() === 0;
   }
 
   function count() {
@@ -134,6 +113,7 @@ export function createFilterPanel({ onChange = () => {} } = {}) {
 
   return {
     element,
+    clear,
     count,
     values: () => ({
       activities: [...chosen.activities],
@@ -147,6 +127,6 @@ export function createFilterPanel({ onChange = () => {} } = {}) {
       paint();
     },
     clearAll,
-    focus: () => chipFor.values().next().value?.focus(),
+    focus: () => element.querySelector('summary').focus(),
   };
 }

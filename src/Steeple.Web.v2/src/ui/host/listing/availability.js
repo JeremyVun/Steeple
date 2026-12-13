@@ -1,4 +1,5 @@
-/** AvailabilityPanel workflow panel. */
+import { openDatePicker } from '../../dom.js';
+
 export function renderAvailabilityPanel(context) {
   const { addBlackout, announce, blackoutsFor, draft, el, fmtDate, noticeBlock, onChanged, painter, removeBlackout, replaceChildren, todayIso } = context;
 
@@ -8,6 +9,7 @@ export function renderAvailabilityPanel(context) {
       class: 'input',
       id: 'blackout-date',
       type: 'date',
+      onclick: openDatePicker,
       min: todayIso(),
     });
     const blackoutReason = el('input', {
@@ -84,10 +86,7 @@ export function renderAvailabilityPanel(context) {
   
     return [
       context.bookingChoice,
-      el('p', {
-        class: 'prose',
-        text: 'Set weekly hours with a shortcut or drag across a day. Select an open time to close it. You can also use the arrow keys and Space.',
-      }),
+      el('h3', { class: 'eyebrow', text: 'Weekly hours' }),
       noticeBlock(),
       painter.element,
       el('section', { class: 'closed' }, [

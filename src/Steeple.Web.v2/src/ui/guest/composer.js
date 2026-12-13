@@ -8,7 +8,8 @@ import { addDays, todayIso, validateApplication } from '../../data/store.js';
 import { daysToMask, weekdayOf } from '../../data/store/schedule.js';
 import { createBotCheck } from '../botCheck.js';
 import { BOT_CHECK_REFUSED, BOT_CHECK_WAITING } from '../copy.js';
-import { el, replaceChildren } from '../dom.js';
+import { el, openDatePicker, replaceChildren } from '../dom.js';
+import { money as formatMoney } from '../money.js';
 import { formatDate, formatTime, scheduleSentence } from './copy.js';
 import { estimateSchedule, scheduleErrors, timeChoices, venueToday } from './composerSchedule.js';
 import { createCardStep } from './payment.js';
@@ -150,15 +151,19 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   }
   weekdays.append(dayChoices);
   for (const [control, key] of [[startDate, 'startDate'], [endDate, 'endDate'], [startTime, 'startTime'], [endTime, 'endTime']]) {
+    if (control.type === 'date') control.addEventListener('click', openDatePicker);
     control.addEventListener('change', () => {
       draft[key] = control.value || null;
       if (key === 'startDate' && control.validity.valid && draft.frequency === 'weekly' && !draft.daysOfWeekMask && draft.startDate) draft.daysOfWeekMask = 1 << weekdayOf(draft.startDate);
       touched.add(key);
-      if (control.type !== 'date') renderSchedule();
+      if (key === 'startTime' && draft.endTime && !timeChoices(draft, roomHours, true).some(slot => slot.allowed && slot.time === draft.endTime)) {
+        draft.endTime = null;
+        touched.delete('endTime');
+      }
+      renderSchedule();
       scheduleChanged();
     });
   }
-  for (const control of [startDate, endDate]) control.addEventListener('blur', () => requestAnimationFrame(renderSchedule));
   const timeNote = el('p', { id: 'composer-timezone', class: 'composer__hint' });
   const scheduleNote = el('p', { id: 'composer-schedule-error', class: 'composer__error', role: 'status' });
   const availabilityBox = el('div', { class: 'composer__availability', role: 'status', tabindex: '-1' });
@@ -206,7 +211,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   replaceChildren(foot, [reviewTitle, summary, commitment, payment, rules, errors, unready, el('div', { class: 'composer__send' }, [sendCheck, send])]);
   const sendLabel = () => isSignedIn() ? (bookingMode === 'instant' ? 'Book this space' : 'Send request') :
     (bookingMode === 'instant' ? 'Sign in to book' : 'Sign in to send request');
-  const money = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: room.currency ?? 'USD', currencyDisplay: 'code', maximumFractionDigits: 2 }).format(value);
+  const money = value => formatMoney(value, room.currency);
   const scheduleProblems = () => scheduleErrors(draft, { today: venueToday(timezone), windows: roomHours });
   const canSubmitSchedule = () => availability.state === 'ready' || availability.state === 'unsupported';
   function validate() {
@@ -250,9 +255,17 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
       endDate.max = draft.startDate ? addDays(draft.startDate, 366) : '';
     }
     for (const [control, key, isEnd] of [[startTime, 'startTime', false], [endTime, 'endTime', true]]) {
-      if (document.activeElement === control) continue;
-      replaceChildren(control, [el('option', { value: '', text: 'Choose time' }), ...timeChoices(draft, roomHours, isEnd).map(({ time, allowed }) =>
-        el('option', { value: time, disabled: !allowed, text: formatTime(time) }))]);
+      const slots = timeChoices(draft, roomHours, isEnd);
+      const choices = slots.filter(slot => slot.allowed || slot.time === draft[key]);
+      const closed = !slots.some(slot => slot.allowed);
+      const placeholder = closed ? 'Closed' : 'Choose time';
+      const options = [el('option', { value: '', text: placeholder }), ...choices.map(({ time, allowed }) =>
+        el('option', { value: time, disabled: !allowed, text: formatTime(time) }))];
+      if (control.length !== options.length || options.some((option, i) =>
+        control[i].value !== option.value || control[i].disabled !== option.disabled || control[i].text !== option.text)) {
+        replaceChildren(control, options);
+      }
+      control.disabled = closed;
       control.value = draft[key] ?? '';
     }
     timeNote.textContent = timezone ? `All times are in ${new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'longGeneric' })
@@ -260,7 +273,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
       ? 'Times are local to the venue. The timezone could not be loaded.'
       : 'Times are local to the venue. The timezone is being checked.';
     if (draft.searchBand && !draft.startTime) {
-      timeNote.textContent = `Choose the exact time for your ${draft.searchBand.toLowerCase()} session. ${timeNote.textContent}`;
+      timeNote.textContent = `Choose a start time for the ${draft.searchBand.toLowerCase()}. ${timeNote.textContent}`;
     }
     week.setSchedule(draft, { resetDates: true }); week.render();
   }
@@ -280,7 +293,9 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     const row = (label, value, className = '') => el('div', { class: `composer__receipt-row ${className}` }, [el('span', { text: label }), el('strong', { text: value })]);
     replaceChildren(summary, priced ? [
       el('p', { class: 'composer__schedule', text: scheduleSentence(draft) }),
-      row(`${plural(priced.hours, 'hour')} × ${money(room.pricePerHour)}`, `${money(priced.perSession)} / session`),
+      priced.sessions > 1
+        ? row(`${plural(priced.hours, 'hour')} × ${money(room.pricePerHour)}`, `${money(priced.perSession)} / session`)
+        : el('p', { class: 'composer__hint', text: `${plural(priced.hours, 'hour')} × ${money(room.pricePerHour)}` }),
       priced.sessions > 1 ? row('Sessions', String(priced.sessions)) : null,
       ...(priced.sessions > 1 ? [sessionDates(priced.dates)] : []),
       row('Estimated total', money(priced.total), 'composer__total'),
@@ -291,7 +306,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     replaceChildren(commitment, [
       el('p', { text: bookingMode === 'instant'
         ? paymentsEnabled === false
-          ? 'Your dates are confirmed right away unless you reach the upcoming booking limit. Then we ask the host to approve.'
+          ? 'Your dates are confirmed right away. If you’ve reached the upcoming booking limit, the host needs to approve.'
           : 'Booking confirms your dates immediately.'
         : 'The host must approve your request before it’s booked.' }),
     ]);
@@ -301,8 +316,10 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
         ? 'A test card is required. No real money is charged.'
         : paymentsEnabled === false ? 'Arrange payment directly with the host.' : 'Checking payment options…' }),
     ]);
-    rules.hidden = false;
-    replaceChildren(rules, [el('h3', { text: 'House rules' }), el('p', { text: room.houseRules || 'No house rules listed.' })]);
+    replaceChildren(rules, [
+      room.houseRules && el('h3', { text: 'House rules' }),
+      el('p', { text: room.houseRules || 'No house rules listed.' }),
+    ]);
     renderHead();
   }
 
@@ -332,7 +349,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     if (!draft || !room) return;
     if (problem !== undefined) refusal = problem ?? '';
     const result = validate();
-    const visibleError = (key) => (attempted || touched.has(key) || (scheduleFields.includes(key) && touched.has('schedule'))) ? result.errors[key] : null;
+    const visibleError = (key) => (attempted || key === 'schedule' || touched.has(key) || (scheduleFields.includes(key) && touched.has('schedule'))) ? result.errors[key] : null;
     const mark = (control, key, note) => {
       const message = visibleError(key);
       control.setAttribute('aria-invalid', String(Boolean(message)));
@@ -416,7 +433,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
 
   function focusField(key) {
     const fields = { intentText: intent, activityType: activity, groupSize: size, startDate, endDate, startTime, endTime,
-      daysOfWeekMask: dayChoices.querySelector('input'), schedule: startTime };
+      daysOfWeekMask: dayChoices.querySelector('input'), schedule: startTime.disabled ? startDate : startTime };
     const target = fields[key] ?? startDate;
     target?.focus(); target?.scrollIntoView({ block: 'center' });
   }

@@ -3,6 +3,7 @@
 // estimated, rounded, or invented — and read through the store, so a room a
 // host has just published counts from the moment it is published.
 
+import { money } from './money.js';
 import { heldRoom } from '../data/catalog.js';
 import { effectiveRoom, roomEdits } from '../data/store.js';
 
@@ -96,7 +97,7 @@ const isFree = (price) => price === null || price === undefined || Number(price)
 
 export function priceParts(room) {
   if (isFree(room.pricePerHour)) return { amount: 'Free', unit: null, free: true };
-  return { amount: `$${room.pricePerHour}`, unit: '/hr', free: false };
+  return { amount: money(room.pricePerHour, room.currency), unit: '/hr', free: false };
 }
 
 export function priceText(room) {
@@ -122,17 +123,17 @@ export function priceBand(prices) {
   if (prices.length === 0) return null;
   const paid = prices.filter((p) => !isFree(p)).map(Number).sort((a, b) => a - b);
   if (paid.length === 0) return { text: 'Free', spoken: 'free to use' };
-  const [low] = paid;
-  const high = paid.at(-1);
+  const low = money(paid[0]);
+  const high = money(paid.at(-1));
   if (paid.length < prices.length) {
-    return { text: `Free–$${high}/hr`, spoken: `free to $${high} per hour` };
+    return { text: `Free–${high}/hr`, spoken: `free to ${high} per hour` };
   }
-  if (low === high) return { text: `$${low}/hr`, spoken: `$${low} per hour` };
-  return { text: `$${low}–${high}/hr`, spoken: `$${low} to $${high} per hour` };
+  if (low === high) return { text: `${low}/hr`, spoken: `${low} per hour` };
+  return { text: `${low}–${high.slice(1)}/hr`, spoken: `${low} to ${high} per hour` };
 }
 
 export function spokenPrice(room) {
-  return isFree(room.pricePerHour) ? 'free to use' : `$${room.pricePerHour} per hour`;
+  return isFree(room.pricePerHour) ? 'free to use' : `${money(room.pricePerHour, room.currency)} per hour`;
 }
 
 export function seatsText(room) {

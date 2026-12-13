@@ -296,6 +296,7 @@ try {
 
     // A real filter: the only piano in the beachhead is the seed's music room.
     await press('.dm-seg--filters');
+    await press('[data-group="amenities"] summary');
     await page.waitForSelector('.pill--filter[data-filter="Piano"]', { visible: true });
     await press('.pill--filter[data-filter="Piano"]');
     await settled(

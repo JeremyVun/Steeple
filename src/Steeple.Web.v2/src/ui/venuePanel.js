@@ -13,10 +13,10 @@
 // Pictures arrive after the words: the catalog is a fetch, and a sheet that
 // waits for a photograph before it says anything is broken on a slow line.
 
-import { setView, setHover } from '../core/bus.js';
+import { leaveSpace, spaceReturnTarget, setView, setHover } from '../core/bus.js';
 import { readVenue } from '../data/catalog.js';
 import { addressCopy } from './addressCopy.js';
-import { draftRooms, HOME_LABEL, priceParts, publishedRooms, seatsText, VERIFIED_LABEL } from './copy.js';
+import { draftRooms, priceParts, publishedRooms, seatsText, VERIFIED_LABEL } from './copy.js';
 import { el, replaceChildren } from './dom.js';
 import { createBanner } from './map/banner.js';
 import { createPutDown, sheetScroller } from './rail.js';
@@ -104,12 +104,8 @@ export function createVenuePanel() {
 
   const element = el('article', { class: 'sheet sheet--venue' }, [head, body]);
 
-  // One level up is the map, and it is said in three places that cannot
-  // disagree: the breadcrumb, the step at the top of this sheet, and — on a
-  // phone, where the breadcrumb is not on the page — the handle you put the
-  // sheet down by (ui/rail.js).
-  const back = () => setView('village');
-  const { handle } = createPutDown({ element, onBack: back, spoken: HOME_LABEL.toLowerCase() });
+  const { handle } = createPutDown({ element, onBack: leaveSpace, spoken: 'results' });
+  const back = el('button', { type: 'button', class: 'linkish sheet__up', onclick: leaveSpace });
   element.prepend(handle);
 
   // Banners are kept for as long as the sheet is about the same venue. The
@@ -148,16 +144,7 @@ export function createVenuePanel() {
 
     replaceChildren(head, [
       hero.element,
-      // The way back stands at the top of the sheet, under the picture and
-      // above the name — where the room sheet's has always been, and where it
-      // is on the page whatever the sheet is scrolled to. It used to be a line
-      // at the foot of a page you had to reach the end of to find.
-      el(
-        'button',
-        { type: 'button', class: 'linkish sheet__up', onclick: back },
-        `← ${HOME_LABEL}`
-      ),
-      el('p', { class: 'eyebrow', text: `${venue.suburb} · Virginia` }),
+      back,
       el('h1', { class: 'sheet__title', text: venue.name }),
       // Where it is and that it is who it says it is: one line, because the
       // height belongs to the rooms below. The verified mark is a fact about
@@ -258,6 +245,11 @@ export function createVenuePanel() {
     show,
     /** Same contract as the room sheet's: see ui/roomPanel.js. */
     setOpen(open, behind = false) {
+      if (open) {
+        const destination = spaceReturnTarget().view === 'room' ? 'Back to space' : 'Results';
+        back.textContent = `← ${destination}`;
+        handle.setAttribute('aria-label', destination);
+      }
       element.classList.toggle('is-open', open);
       element.classList.toggle('is-behind', open && behind);
       element.toggleAttribute('inert', !open || behind);

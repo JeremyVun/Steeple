@@ -194,6 +194,23 @@ export function setView(
   bus.emit('view:change', { view, venueId, roomId, applicationId, previous });
 }
 
+export function roomFromVenue(venueId) {
+  return globalThis.history?.state?.from === router.pathFor({ view: 'venue', venueId });
+}
+
+export function spaceReturnTarget() {
+  const { view, venueId } = state;
+  const from = router.parse(globalThis.history?.state?.from ?? '');
+  if (view === 'venue' && from.view === 'room' && from.venueId === venueId) return from;
+  if (view === 'room' && roomFromVenue(venueId)) return { view: 'venue', venueId };
+  return { view: 'village' };
+}
+
+export function leaveSpace() {
+  const target = spaceReturnTarget();
+  if (!router.backTo(target)) setView(target.view, target, { history: 'replace' });
+}
+
 export function setFilters(filters) {
   state.filters = new Set(filters);
   // The matching set is not recomputed here: the pill adopts these filters, asks

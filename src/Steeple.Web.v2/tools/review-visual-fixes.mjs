@@ -207,10 +207,12 @@ try {
     await openRoute('/browse',width);
     await page.setViewport({width,height,deviceScaleFactor:2});
     await press('.dm-seg--filters');
+    await press('[data-group="amenities"] summary');
+    await press('[data-group="accessibility"] summary');
     const box=await page.$eval('.dm-pop:not([hidden])',n=>n.getBoundingClientRect().toJSON());
     await page.mouse.move(box.right-20,box.bottom-20); await page.mouse.wheel({deltaY:1000});
     await new Promise(r=>setTimeout(r,180));
-    check('Filters scroll '+width+'x'+height,await page.$eval('.dm-pop:not([hidden])',n=>n.scrollTop>0&&n.getBoundingClientRect().bottom<=innerHeight));
+    check('Filters scroll '+width+'x'+height,await page.$eval('.dm-pop:not([hidden])',n=>(n.scrollHeight<=n.clientHeight||n.scrollTop>0)&&n.getBoundingClientRect().bottom<=innerHeight));
     await press('.dm-pop button[data-filter="Lift access"]');
     check('Lift access selected '+width+'x'+height,await page.$eval('.dm-pop button[data-filter="Lift access"]',n=>n.getAttribute('aria-pressed')==='true'));
     await press('.dm-group__clear');

@@ -11,7 +11,7 @@ export function renderDescribePanel(context) {
   
     const name = el('input', {
       class: 'input',
-      id: 'room-name',
+      id: 'room-name', maxlength: '200',
       type: 'text',
       value: room.name,
       placeholder: 'Main space',
@@ -22,7 +22,7 @@ export function renderDescribePanel(context) {
     });
     const description = el('textarea', {
       class: 'input input--area',
-      id: 'room-description',
+      id: 'room-description', maxlength: '4000',
       rows: '3',
       placeholder: 'A bright hall with a stage, a kitchen through the side door, and chairs for eighty.',
       oninput: (event) => {
@@ -37,10 +37,10 @@ export function renderDescribePanel(context) {
       id: 'room-capacity',
       placeholder: 'People',
       type: 'number',
-      min: '1',
+      min: '1', max: '10000', inputmode: 'numeric',
       value: String(room.capacity ?? ''),
       oninput: (event) => {
-        room.capacity = Number(event.target.value);
+        room.capacity = event.target.value === '' ? null : Number(event.target.value);
         renderFoot();
       },
     });
@@ -54,7 +54,7 @@ export function renderDescribePanel(context) {
       id: 'room-price',
       type: 'number',
       min: '0',
-      step: '1',
+      step: '0.01', inputmode: 'decimal',
       value: room.pricePerHour == null ? '' : String(room.pricePerHour),
       oninput: (event) => {
         room.pricePerHour = event.target.value === '' ? null : Number(event.target.value);
@@ -67,14 +67,15 @@ export function renderDescribePanel(context) {
       const free = isFree(room.pricePerHour);
       priceWord.textContent = free ? 'Free' : '';
       priceWord.classList.toggle('price--free', free);
-      priceNote.textContent = free && withSteeple() ? FREE_NOTE : '';
+      priceNote.textContent = !withSteeple() ? '' : free ? FREE_NOTE
+        : room.pricePerHour == null ? 'Required to publish.' : '';
       priceWord.hidden = !free;
     }
     drawPrice();
   
     const rules = el('textarea', {
       class: 'input input--area',
-      id: 'room-rules',
+      id: 'room-rules', maxlength: '4000',
       rows: '2',
       placeholder: 'No alcohol. Chairs stacked at the end.',
       oninput: (event) => {
@@ -94,7 +95,7 @@ export function renderDescribePanel(context) {
         el('div', { class: 'describe__words' }, [
           labelled('Name', name),
           labelled('Description', description),
-          labelled('House rules', rules),
+          labelled('House rules (optional)', rules),
         ]),
         el('div', { class: 'describe__facts' }, [
           photoField(),
@@ -291,8 +292,12 @@ export function renderDescribePanel(context) {
           dataset: { welcome: all ? 'all' : 'some' },
           'aria-pressed': draft.room.welcomeAll === all ? 'true' : 'false',
           onclick: (event) => {
-            for (const other of event.currentTarget.parentElement.children)
-              other.classList.toggle('is-on', other === event.currentTarget);
+            if (draft.room.welcomeAll === all) return;
+            for (const other of event.currentTarget.parentElement.children) {
+              const selected = other === event.currentTarget;
+              other.classList.toggle('is-on', selected);
+              other.setAttribute('aria-pressed', String(selected));
+            }
             choose(all);
           },
         },

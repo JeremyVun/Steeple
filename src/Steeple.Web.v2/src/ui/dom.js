@@ -17,6 +17,17 @@ export function el(tag, props = {}, children = []) {
   return node;
 }
 
+export function openDatePicker(event) {
+  const field = event.currentTarget;
+  if (!event.detail || !field.showPicker || field.disabled || field.readOnly) return;
+  try {
+    field.showPicker();
+    event.preventDefault();
+  } catch {
+    // Embedded browsers may allow only the native picker icon.
+  }
+}
+
 export function append(node, children) {
   for (const child of Array.isArray(children) ? children : [children]) {
     if (child === null || child === undefined || child === false) continue;

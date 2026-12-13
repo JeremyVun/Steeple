@@ -303,6 +303,7 @@ await realClick('.pill--filter[data-filter="Music"]');
 check('an activity filters', (await page.evaluate('[...__steeple.state.filters].join()')) === 'Music');
 check('...the count follows', (await text('.dm-count')).startsWith('3 spaces'), await text('.dm-count'));
 check('...and the funnel wears the number', (await text('.dm-seg__badge')) === '1', await text('.dm-seg__badge'));
+await realClick('[data-group="amenities"] summary');
 await realClick('.pill--filter[data-filter="Piano"]');
 check('an amenity narrows it further', (await text('.dm-count')).startsWith('1 space'), await text('.dm-count'));
 check('...and the funnel counts both', (await text('.dm-seg__badge')) === '2', await text('.dm-seg__badge'));
@@ -322,7 +323,7 @@ check('a click on the map closes the panel', await page.evaluate('document.query
 check('...without changing where you are', (await state('view')) === 'village', String(await state('view')));
 
 await realClick('.dm-seg--filters');
-await realClick('.dm-filters .dm-group__clear');
+await realClick('.dm-pop--filters .dm-group__clear');
 check('clear all puts every space back', (await text('.dm-count')) === '9 spaces across 5 venues', await text('.dm-count'));
 check('...and every church back on its feet', (await count('.dm-pin.is-resting')) === 0);
 

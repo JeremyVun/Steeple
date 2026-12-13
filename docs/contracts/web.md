@@ -410,6 +410,17 @@ appears as a choice. When sends either a local calendar date or weekly days, wit
 time of day. How many accepts a whole number or single steps. Empty and zero clear the minimum.
 `npm run test:search` checks both the controls and the resulting request.
 
+**Returning from a space.** Opening a result goes one level deep. Back returns to
+the same results. Opening a room from a venue returns to that venue. Use
+`spaceReturnTarget()` for the label and `leaveSpace()` for the action so the sheet,
+Escape and back controls agree.
+
+**Booking and listing controls.** Filters and host choices share `data/vocabulary.js`.
+Filter groups show selected counts when collapsed. The booking form derives start and
+end choices from opening hours and clears incompatible selections. The API checks
+availability again. On narrow or touch screens hosts edit each day's intervals with
+time selectors. The desktop grid and these selectors update the same weekly hours.
+
 **One question per settled gesture** (`ui/map/search.js`). Every control calls `ask()`, which
 waits **150ms** for the hand to stop before going to steeple; `search()` — the boot read, the
 **Try again** press, a filter set from elsewhere — goes immediately. Each run aborts whatever is

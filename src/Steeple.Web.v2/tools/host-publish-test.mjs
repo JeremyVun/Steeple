@@ -212,7 +212,12 @@ check('cannot continue while it is empty', await disabled('[data-action="advance
 
 await type('#place-name', venueName);
 await type('#place-description', 'A stone hall behind the church, used by the parish through the week.');
-await type('#place-address', '18 Church Street, Vienna, VA 22180');
+await type('#place-address', '120 Church');
+await page.waitForSelector('.suggest__item', { visible: true });
+const selectedAddress = await text('.suggest__item');
+await page.click('.suggest__item');
+check('Choosing an address fills the field', await page.$eval('#place-address', field => field.value) === selectedAddress);
+await type('#place-address', '18 Church Street, Vienna, VA 22180', { clear: true });
 check('the whole address earns the way forward', !(await disabled('[data-action="advance"]')));
 await shot('01-place');
 await click('[data-action="advance"]', 'Continue');
@@ -266,7 +271,9 @@ const sage = await page.evaluate(() => {
   return said;
 });
 check('in sage, as the brand asks', (await page.$eval('.listing .price--free', (n) => getComputedStyle(n).color)) === sage, sage);
-check('and says what steeple cannot do with it', /by the hour/.test((await text('.field__hint')) ?? ''));
+check('and says what steeple cannot do with it', /hourly price above/.test((await text('.listing__body .field__hint')) ?? ''));
+check('Hosts can list the accessibility features guests search for',
+  await visible('[data-value="Hearing loop"]') && await visible('[data-value="Lift access"]'));
 await type('#room-price', '30', { clear: true });
 check('a real price clears the note', (await page.$('.listing .price--free')) === null);
 
@@ -354,6 +361,17 @@ const weekdays = await store(`openHoursFor('${mirrored.id}','${roomSlug}')`);
 check('Monday to Friday 9–5 leaves weekends closed', weekdays.length === 5 && weekdays.every(
   (window, index) => window.day === index + 1 && window.start === '09:00' && window.end === '17:00'
 ));
+await page.setViewport({ width: 320, height: 568 });
+const monday = '.paint__day-editor[data-day="1"]';
+await page.waitForSelector(monday, { visible: true });
+await page.select(monday + ' select', '7');
+await click(monday + ' .paint__day-title button', 'add evening hours');
+const split = await store(`openHoursFor('${mirrored.id}','${roomSlug}').filter(w => w.day === 1)`);
+check('mobile hours support a split shift', split.length === 2 && split[0].start === '09:30' && split[0].end < split[1].start);
+await click(monday + ' .paint__interval:last-child button', 'remove evening hours');
+check('removing one shift keeps the other', await page.$$eval(monday + ' .paint__interval', nodes => nodes.length === 1));
+await page.setViewport({ width: 1440, height: 900 });
+await page.waitForSelector('.paint__grid', { visible: true });
 await clickText('.paint__quick .pill', /Open every day/, 'the standard week');
 await wait(400);
 check('seven windows are painted', (await store(`openHoursFor('${mirrored.id}','${roomSlug}')`)).length === 7);

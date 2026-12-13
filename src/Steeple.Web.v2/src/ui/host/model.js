@@ -19,7 +19,8 @@ import {
   venueApplications,
   weekdayOf,
 } from '../../data/store.js';
-import { VENUES, getVenue } from '../../data/venues.js';
+import { ACCESS_LABELS, AMENITY_LABELS } from '../../data/vocabulary.js';
+import { getVenue } from '../../data/venues.js';
 
 export const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const DAY_INITIAL = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -356,7 +357,7 @@ export function hoursSummary(venueId, roomId) {
   const byDay = new Map();
   for (const w of windows) {
     const list = byDay.get(w.day) ?? [];
-    list.push(`${fmtTime(w.start, false)}–${fmtTime(w.end)}`);
+    list.push(fmtTimeRange(w.start, w.end));
     byDay.set(w.day, list);
   }
   const signatures = new Map();
@@ -370,12 +371,5 @@ export function hoursSummary(venueId, roomId) {
     .join(' · ');
 }
 
-/** Amenity / accessibility vocabularies, taken from the real listings only. */
-function vocabulary(field) {
-  const set = new Set();
-  for (const venue of VENUES) for (const room of venue.rooms) for (const v of room[field]) set.add(v);
-  return [...set].sort();
-}
-
-export const AMENITY_VOCABULARY = vocabulary('amenities');
-export const ACCESS_VOCABULARY = vocabulary('accessibility');
+export const AMENITY_VOCABULARY = Object.values(AMENITY_LABELS);
+export const ACCESS_VOCABULARY = Object.values(ACCESS_LABELS);

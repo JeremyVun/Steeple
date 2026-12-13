@@ -69,6 +69,7 @@ import {
   AMENITY_LABELS,
   toLabels,
 } from '../../data/vocabulary.js';
+import { money } from '../money.js';
 import { SIGNED_IN_LABEL as VERIFIED_LABEL } from '../copy.js';
 import { el, replaceChildren } from '../dom.js';
 import * as manage from './manage.js';
@@ -420,10 +421,6 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
 
   async function pushRoom() {
     if (localOnly() || !draft.remote.venueId) return { ok: true, skipped: true };
-    // A room at steeple carries an hourly price by definition. Describe never
-    // asks for one — Publish does, and says so in blockers() — so sending the
-    // room before there is a price only collects a refusal on a step that did
-    // not ask the question, which is a wall rather than a rule.
     if (!hasPrice(draft.room.pricePerHour)) return { ok: true, skipped: true };
     // An edit nobody made is still an edit at steeple: a live listing PATCHed
     // with what it already says is stamped for the operator's review feed
@@ -524,7 +521,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
 
   // ── publishing ────────────────────────────────────────────────────────────
 
-  const FREE_NOTE = 'Steeple lists spaces by the hour, so a free space cannot be published yet.';
+  const FREE_NOTE = 'Set an hourly price above $0 to publish.';
 
   /** The brand's own mark, in the small form the desk uses. */
   const verifiedChip = () =>
@@ -542,7 +539,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
   // Seats are counted, not measured. steeple's room takes a whole number and
   // answers a fraction with a parse failure rather than a sentence, so the
   // question is asked here, where the field is.
-  const seats = (capacity) => Number.isInteger(Number(capacity)) && Number(capacity) > 0;
+  const seats = capacity => Number.isInteger(Number(capacity)) && capacity > 0 && capacity <= 10000;
 
   // Shown, rather than typed: the store has always said free with a null, and
   // a room read back from it must read the same as one being written now.
@@ -555,7 +552,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
   function blockers() {
     const list = [];
     if (openHoursFor(draft.venueId, draft.roomId).length === 0) {
-      list.push({ id: 'hours', step: 'availability', label: 'Set the open hours', text: 'Open hours, so nobody asks for a time you cannot give.' });
+      list.push({ id: 'hours', step: 'availability', label: 'Set opening hours', field: '.paint__quick button' });
     }
     if (!withSteeple()) return list;
     if (!manage.signedIn()) {
@@ -564,19 +561,18 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
       list.push({
         id: 'session',
         label: 'Sign in',
-        text: 'A signed-in account to list it under.',
         act: () => askToSignIn?.(),
       });
     }
     if (!draft.room.photo) {
-      list.push({ id: 'photo', step: 'describe', label: 'Add a photograph', text: 'Add a photo of the room before publishing.' });
+      list.push({ id: 'photo', step: 'describe', label: 'Add a photo', field: '#room-photo' });
     }
     if (!hasPrice(draft.room.pricePerHour)) {
       list.push({
         id: 'price',
         step: 'describe',
         label: 'Set an hourly price',
-        text: isFree(draft.room.pricePerHour) ? FREE_NOTE : 'An hourly price.',
+        field: '#room-price',
       });
     }
     return list;
@@ -659,8 +655,8 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
       el('dt', { class: 'eyebrow', text: 'Price' }),
       el('dd', {}, [
         shownFree(room.pricePerHour)
-          ? el('span', { class: 'price price--sm price--free', text: 'Free' })
-          : el('span', { class: 'price price--sm', text: `$${room.pricePerHour}/hr` }),
+          ? el('span', { text: 'Price needed' })
+          : el('span', { class: 'price price--sm', text: `${money(room.pricePerHour)}/hr` }),
       ]),
       el('dt', { class: 'eyebrow', text: 'Open hours' }),
       el('dd', { text: hoursSummary(draft.venueId, draft.roomId) }),
@@ -724,8 +720,7 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
     if (left.length) {
       return [
         el('section', { class: 'guide' }, [
-          el('h3', { class: 'eyebrow', text: left.length === 1 ? 'One thing first' : 'A few things first' }),
-          el('ul', { class: 'guide__list' }, left.map((item) => el('li', { text: item.text }))),
+          el('h3', { class: 'eyebrow', text: 'Before you publish' }),
           el(
             'div',
             { class: 'guide__actions' },
@@ -736,9 +731,13 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
                   type: 'button',
                   class: 'pill pill--primary pill--sm',
                   dataset: { action: `fix-${item.id}` },
-                  // Most of what is missing is a field on another step. The
-                  // session is not — it is answered where sign-in lives.
-                  onclick: () => (item.act ? item.act() : go(item.step)),
+                  onclick: () => {
+                    if (item.act) return item.act();
+                    go(item.step);
+                    const field = body.querySelector(item.field);
+                    field?.focus({ preventScroll: true });
+                    (field?.closest('.shotpick') ?? field)?.scrollIntoView({ block: 'center' });
+                  },
                 },
                 item.label
               )
@@ -883,13 +882,13 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
     if (step === 'publish' && settled()) return true;
     if (step === 'place')
       return (
-        draft.venue.name.trim().length > 1 &&
+        draft.venue.name.trim().length > 0 &&
         draft.venue.description.trim().length > 0 &&
         draft.venue.addressLine.trim().length > 4
       );
     if (step === 'describe')
       return (
-        draft.room.name.trim().length > 1 &&
+        draft.room.name.trim().length > 0 &&
         draft.room.description.trim().length > 0 &&
         seats(draft.room.capacity) &&
         (draft.sets?.activities.size ?? draft.room.activities.length) > 0
@@ -903,23 +902,30 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
     if (outcome) return 'Done';
     if (step === 'place') return draft.entry === 'venue-edit' ? 'Save changes' : 'Continue';
     if (step === 'describe') return 'Set availability';
-    if (step === 'availability') return settled() ? 'Review the listing' : 'Review and publish';
+    if (step === 'availability') return 'Review listing';
     if (settled()) return 'Done';
     return 'Publish this space';
   }
 
   function footHint() {
-    if (!canAdvance() || busy) {
-      if (step === 'place') return 'Enter a name, full address and description.';
-      if (step === 'describe')
-        return Number(draft.room.capacity) > 0 && !seats(draft.room.capacity)
-          ? 'Seats are counted in whole numbers.'
-          : 'A name, a description, a capacity, and who may use it.';
-      if (step === 'availability') return 'Choose at least one time when the room is open.';
-      if (step === 'publish') return blockers()[0]?.text ?? '';
+    if (busy) return '';
+    if (!canAdvance()) {
+      if (step === 'place') {
+        if (!draft.venue.name.trim()) return 'Enter the venue name.';
+        if (draft.venue.addressLine.trim().length <= 4) return 'Enter the street address, town and ZIP code.';
+        return 'Describe the venue.';
+      }
+      if (step === 'describe') {
+        if (!draft.room.name.trim()) return 'Enter the space name.';
+        if (!draft.room.description.trim()) return 'Describe the space.';
+        if (!Number.isInteger(Number(draft.room.capacity))) return 'Seats are counted in whole numbers.';
+        if (!seats(draft.room.capacity)) return 'Enter a capacity from 1 to 10,000.';
+        return 'Select at least one activity.';
+      }
+      if (step === 'availability') return 'Set opening hours to continue.';
     }
     if (step === 'availability' && draft.remote.roomId && ['venue', 'add-room'].includes(draft.entry))
-      return 'Room details saved privately. Continue to save your hours.';
+      return 'Reviewing saves your hours.';
     return '';
   }
 
@@ -964,11 +970,11 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
     const hint = footHint();
 
     replaceChildren(foot, [
-      el('div', { class: 'listing__hint' }, [
+      el('div', { class: 'listing__hint', hidden: !hint }, [
         hint ? el('p', { class: 'field__hint', text: hint }) : null,
       ]),
       el('div', { class: 'listing__buttons' }, [
-        el(
+        !outcome && !(step === 'publish' && settled()) && el(
           'button',
           {
             type: 'button',

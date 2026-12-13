@@ -367,7 +367,7 @@ async function press(page, sel, { touch = false } = {}) {
   });
   check('...with the church you chose inside it', currentPin !== null && currentPin > 0 && currentPin < sheet.y, `pin ends ${currentPin}, band ends ${sheet.y}`);
 
-  check('the step back is at the top of the sheet, in words', /All spaces/.test(await textOf(page, '.sheet--venue .sheet__up')), await textOf(page, '.sheet--venue .sheet__up'));
+  check('the step back is at the top of the sheet, in words', /Results/.test(await textOf(page, '.sheet--venue .sheet__up')), await textOf(page, '.sheet--venue .sheet__up'));
   check('...and not at the foot of a scroll', !(await page.$('.sheet--venue .sheet__foot')));
   check('the sheet wears a handle', (await rectOf(page, '.sheet--venue .sheet__grab')) !== null);
 
@@ -426,7 +426,7 @@ async function press(page, sel, { touch = false } = {}) {
   await wait(1200);
   await page.keyboard.press('Escape');
   await wait(800);
-  check('Escape from a room lands on its church', (await page.evaluate('__steeple.state.view')) === 'venue', await page.evaluate('__steeple.state.view'));
+  check('Escape from a search result returns to results', (await page.evaluate('__steeple.state.view')) === 'village', await page.evaluate('__steeple.state.view'));
   await page.keyboard.press('Escape');
   await wait(800);
   check('...and again on the map, never the title', (await page.evaluate('__steeple.state.view')) === 'village' && (await page.evaluate('__steeple.state.roll')) === 1);

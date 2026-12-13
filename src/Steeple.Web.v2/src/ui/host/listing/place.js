@@ -9,6 +9,7 @@ export function renderPlacePanel(context) {
         class: 'input',
         id,
         type,
+        maxlength: '200',
         value: draft.venue[key],
         placeholder,
         oninput: (event) => {
@@ -21,7 +22,7 @@ export function renderPlacePanel(context) {
   
     const description = el('textarea', {
       class: 'input input--area',
-      id: 'place-description',
+      id: 'place-description', maxlength: '4000',
       rows: '4',
       placeholder: 'A hall with two meeting rooms, a short walk from the shops.',
       oninput: (event) => {
@@ -47,10 +48,6 @@ export function renderPlacePanel(context) {
     };
     drawMark();
   
-    // The street address suggests as it is typed. Steeple asks once the input
-    // could mean somewhere (three characters), 300ms after the last keystroke,
-    // and a suggestion picked fills all three address fields with parts the
-    // provider resolved — an address chosen here is one that geocodes.
     function addressField() {
       let items = [];
       let active = -1;
@@ -88,12 +85,19 @@ export function renderPlacePanel(context) {
           ask(event.target.value);
         },
         onkeydown: (event) => {
+          if (event.key === 'Escape' && (timer || asking)) {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+            return;
+          }
           if (list.hidden) return;
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             const step = event.key === 'ArrowDown' ? 1 : -1;
-            active = (active + step + items.length) % items.length;
+            active = active < 0 && step < 0 ? items.length - 1 : (active + step + items.length) % items.length;
             draw();
+            list.children[active].scrollIntoView({ block: 'nearest' });
           } else if (event.key === 'Enter' && active >= 0) {
             event.preventDefault();
             pick(items[active]);
@@ -104,8 +108,7 @@ export function renderPlacePanel(context) {
             close();
           }
         },
-        // Delayed so a mousedown on a suggestion still lands before the list goes.
-        onblur: () => setTimeout(close, 150),
+        onblur: () => close(),
       });
   
       // Closed means nothing is coming: a question still in flight would
@@ -114,6 +117,8 @@ export function renderPlacePanel(context) {
       function close() {
         clearTimeout(timer);
         asking?.abort();
+        asking = null;
+        timer = 0;
         waiting(false);
         items = [];
         active = -1;
@@ -125,32 +130,37 @@ export function renderPlacePanel(context) {
         input.setAttribute('aria-busy', String(on));
       }
   
-      // The list is fixed to the viewport rather than laid into the sheet: an
-      // absolutely-positioned box still counts toward a scroll ancestor's
-      // scrollable overflow, so laying it in would grow the sheet's scrollbar
-      // the moment suggestions appear. A scroll anywhere would desync a fixed
-      // box from its field, so it closes the list instead.
       function place() {
         const at = input.getBoundingClientRect();
-        list.style.top = `${at.bottom + 4}px`;
-        list.style.left = `${at.left}px`;
+        const viewport = window.visualViewport;
+        const top = viewport?.offsetTop ?? 0;
+        const below = top + (viewport?.height ?? innerHeight) - at.bottom - 8;
+        const above = at.top - top - 8;
+        const upwards = below < 150 && above > below;
+        list.style.maxHeight = `${Math.max(0, Math.min(224, upwards ? above : below))}px`;
         list.style.width = `${at.width}px`;
+        list.style.left = `${at.left}px`;
+        list.style.top = `${upwards ? at.top - 4 - list.offsetHeight : at.bottom + 4}px`;
       }
-  
-      const onScroll = (event) => {
-        if (!list.contains(event.target)) close();
-      };
-  
+
+      function onScroll(event) {
+        if (!list.contains(event.target)) place();
+      }
+
       function draw() {
         const opening = list.hidden && items.length > 0;
         const closing = !list.hidden && items.length === 0;
         list.hidden = items.length === 0;
         input.setAttribute('aria-expanded', String(!list.hidden));
-        if (opening) {
-          place();
-          window.addEventListener('scroll', onScroll, true);
+        if (opening || closing) {
+          const listen = opening ? 'addEventListener' : 'removeEventListener';
+          window[listen]('scroll', onScroll, true);
+          window[listen]('resize', place);
+          window.visualViewport?.[listen]('resize', place);
+          window.visualViewport?.[listen]('scroll', place);
         }
-        if (closing) window.removeEventListener('scroll', onScroll, true);
+        if (active >= 0) input.setAttribute('aria-activedescendant', `place-option-${active}`);
+        else input.removeAttribute('aria-activedescendant');
         replaceChildren(
           list,
           items.map((s, i) =>
@@ -160,15 +170,15 @@ export function renderPlacePanel(context) {
                 class: `suggest__item${i === active ? ' suggest__item--active' : ''}`,
                 role: 'option',
                 'aria-selected': String(i === active),
-                onmousedown: (event) => {
-                  event.preventDefault();
-                  pick(s);
-                },
+                id: `place-option-${i}`,
+                onpointerdown: event => event.preventDefault(),
+                onclick: () => pick(s),
               },
               [el('span', { text: s.label })]
             )
           )
         );
+        if (!list.hidden) place();
       }
   
       function pick(s) {
@@ -198,21 +208,17 @@ export function renderPlacePanel(context) {
       }
   
       function ask(text) {
-        clearTimeout(timer);
-        asking?.abort();
-        waiting(false);
+        close();
         const q = text.trim();
-        if (q.length < 3) {
-          close();
-          return;
-        }
+        if (q.length < 3) return;
         timer = setTimeout(async () => {
-          asking = new AbortController();
+          timer = 0;
+          const current = new AbortController();
+          asking = current;
           waiting(true);
-          const got = await manage.suggestAddresses(q, { signal: asking.signal });
-          // The field may have moved on while steeple was answering — and if it
-          // has, a newer question is the one being waited on, not this one.
-          if (input.value.trim() !== q || !input.isConnected || document.activeElement !== input) return;
+          const got = await manage.suggestAddresses(q, { signal: current.signal });
+          if (current !== asking || !input.isConnected || document.activeElement !== input) return;
+          asking = null;
           waiting(false);
           items = got;
           active = -1;

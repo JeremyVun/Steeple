@@ -8,7 +8,7 @@
 // A room with no photograph gets its own lettered plate rather than a hole in
 // the page, and a paragraph that has not arrived is absent rather than empty.
 
-import { setView } from '../core/bus.js';
+import { leaveSpace, roomFromVenue, setView } from '../core/bus.js';
 import { getListing, getVenueReviews } from '../data/catalog.js';
 import { priceParts, seatsText } from './copy.js';
 import { chipList, el, replaceChildren } from './dom.js';
@@ -91,15 +91,7 @@ export function createRoomPanel({ onRequest }) {
     scroller.scrollTop = next;
   });
 
-  // One level up from a room is its church — never the map, and never the
-  // title page. The sheet's own step says the same thing in words; on a phone
-  // the handle says it with the gesture (ui/rail.js).
-  let up = () => {};
-  const { handle } = createPutDown({
-    element,
-    onBack: () => up(),
-    spoken: 'the church',
-  });
+  const { handle } = createPutDown({ element, onBack: leaveSpace, spoken: 'results' });
   element.prepend(handle);
 
   const paintCurrent = () => {
@@ -149,8 +141,7 @@ export function createRoomPanel({ onRequest }) {
     reviewFailed = false;
     currentVenue = venue;
     currentRoom = room;
-    up = () => setView('venue', { venueId: venue.id });
-    handle.setAttribute('aria-label', `Put this down — back to ${venue.shortName}`);
+    handle.setAttribute('aria-label', roomFromVenue(venue.id) ? `Back to ${venue.shortName}` : 'Back to results');
     const token = (showing += 1);
     hero.show({ url: room.primaryPhotoUrl ?? null, name: room.name });
     paint(venue, room);
@@ -183,13 +174,18 @@ export function createRoomPanel({ onRequest }) {
       body.contains(document.activeElement) &&
       document.activeElement?.hasAttribute?.('data-review-action');
 
+    const fromVenue = roomFromVenue(venue.id);
+    const venueName = [venue.shortName, venue.suburb].filter(Boolean).join(' · ');
     replaceChildren(head, [
       hero.element,
-      el(
-        'button',
-        { type: 'button', class: 'linkish sheet__up', onclick: () => up() },
-        `← ${venue.shortName} · ${venue.suburb}`
-      ),
+      el('div', { class: 'sheet__links' }, [
+        el('button', { type: 'button', class: 'linkish sheet__up', onclick: leaveSpace },
+          fromVenue ? `← ${venueName}` : '← Results'),
+        !fromVenue && el('button', {
+          type: 'button', class: 'linkish sheet__venue', text: venueName,
+          onclick: () => setView('venue', { venueId: venue.id }),
+        }),
+      ]),
       el('h1', { class: 'sheet__title', text: room.name }),
       el('div', { class: 'headline' }, [
         el('p', { class: `price${free ? ' price--free' : ''}` }, [

@@ -50,6 +50,8 @@ export function createHoursPainter({ announce } = {}) {
     role: 'grid',
     'aria-label': 'Weekly open hours. Arrow keys move, Space opens or closes a half hour, Shift with arrows paints.',
   });
+  const mobile = window.matchMedia('(max-width: 720px), (pointer: coarse)');
+  const schedule = el('div', { class: 'paint__schedule' });
   const summary = el('div', { class: 'paint__summary' });
   const status = el('p', { class: 'paint__status', role: 'status' });
 
@@ -67,6 +69,12 @@ export function createHoursPainter({ announce } = {}) {
         { type: 'button', class: 'pill pill--sm', onclick: () => preset(9, 17, true) },
         'Weekdays, 9 am – 5 pm'
       ),
+    ]
+  );
+  const actions = el(
+    'div',
+    { class: 'paint__quick', role: 'group', 'aria-label': 'Change the whole week' },
+    [
       el(
         'button',
         { type: 'button', class: 'pill pill--sm', onclick: () => copyFirst() },
@@ -77,10 +85,13 @@ export function createHoursPainter({ announce } = {}) {
   );
 
   const element = el('div', { class: 'paint' }, [
+    quick,
+    el('p', { class: 'paint__help prose prose--sm', text: 'Drag across a day to change the hours, or use the arrow keys and Space.' }),
     axis,
     grid,
-    quick,
+    schedule,
     summary,
+    actions,
     status,
   ]);
 
@@ -130,13 +141,20 @@ export function createHoursPainter({ announce } = {}) {
     renderSummary();
   }
 
+  mobile.addEventListener('change', renderSummary);
+
   function renderSummary() {
     const windows = windowsFrom(painted);
+    actions.hidden = !windows.length;
+    if (mobile.matches) {
+      renderDays(windows);
+      return;
+    }
     if (!windows.length) {
       replaceChildren(summary, [
         el('p', {
           class: 'prose prose--sm',
-          text: 'The week is closed. Nothing can be asked for until an hour is open.',
+          text: 'No hours selected.',
         }),
       ]);
       return;
@@ -155,16 +173,79 @@ export function createHoursPainter({ announce } = {}) {
     ]);
   }
 
+  function renderDays(windows) {
+    replaceChildren(schedule, DAY_LABELS.map((name, day) => {
+      const ranges = windows.filter(w => w.day === day).map(w => [slotOf(w.start), slotOf(w.end)]);
+      const row = el('section', { class: 'paint__day-editor', dataset: { day }, 'aria-label': name });
+
+      function update(index, replacement, field = 0) {
+        ranges.splice(index, 1, ...(replacement ? [replacement] : []));
+        painted[day].clear();
+        for (const [start, end] of ranges) {
+          for (let slot = start; slot < end; slot++) painted[day].add(slot);
+        }
+        paintAll();
+        commit();
+        const updated = schedule.children[day];
+        const target = updated.querySelectorAll('.paint__interval')[index]?.children[field] ?? updated.querySelector('button');
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: 'nearest' });
+      }
+
+      const gaps = [];
+      for (let i = 0; i <= ranges.length; i++) {
+        const start = i ? ranges[i - 1][1] + 1 : 0;
+        const end = i === ranges.length ? SLOTS : ranges[i][0] - 1;
+        if (end > start) gaps.push({ start, end, index: i });
+      }
+      const gap = gaps.at(-1);
+      const add = el('button', {
+        class: 'linkish', type: 'button', text: '+ Add hours', disabled: !gap,
+        'aria-label': `Add hours for ${name}`,
+        onclick: () => {
+          const start = ranges.length ? gap.start : slotOf('09:00');
+          const end = ranges.length ? Math.min(gap.end, start + 2) : slotOf('17:00');
+          update(gap.index, [start, end]);
+        },
+      });
+      row.append(el('div', { class: 'paint__day-title' }, [el('strong', { text: name }), add]));
+      ranges.forEach(([start, end], index) => {
+        const limit = ranges[index + 1] ? ranges[index + 1][0] - 1 : SLOTS;
+        function timeField(field, low, high) {
+          const select = el('select', {
+            class: 'input', 'aria-label': `${name} ${field ? 'closing' : 'opening'} time ${index + 1}`,
+            onchange: event => {
+              const slot = Number(event.target.value);
+              const finish = slot < end ? end : Math.min(limit, slot + 2);
+              update(index, field ? [start, slot] : [slot, finish], field);
+            },
+          });
+          for (let slot = low; slot <= high; slot++) {
+            select.append(el('option', { value: String(slot), text: fmtTime(slotTime(slot)) }));
+          }
+          select.value = String(field ? end : start);
+          return select;
+        }
+        row.append(el('div', { class: 'paint__interval' }, [
+          timeField(0, index ? ranges[index - 1][1] + 1 : 0, limit - 1),
+          timeField(1, start + 1, limit),
+          el('button', {
+            class: 'linkish', type: 'button', text: '×', onclick: () => update(index, null),
+            'aria-label': `Remove ${name} hours, ${fmtTimeRange(slotTime(start), slotTime(end))}`,
+          }),
+        ]));
+      });
+      return row;
+    }));
+  }
+
   function commit(reason) {
     if (!target.venueId) return { ok: false };
     const windows = windowsFrom(painted);
     const result = setOpenHours(target.venueId, target.roomId, windows);
-    const said = windows.length
-      ? `${windows.length} open ${windows.length === 1 ? 'window' : 'windows'} saved across ${
-          new Set(windows.map((w) => w.day)).size
-        } days.`
-      : 'The week is closed — no open hours saved.';
-    status.textContent = result.ok ? said : result.errors.hours;
+    const count = new Set(windows.map(w => w.day)).size;
+    const said = count ? `Open ${count} ${count === 1 ? 'day' : 'days'} a week.` : 'No hours selected.';
+    status.textContent = result.ok ? '' : result.errors.hours;
     if (reason !== 'silent') announce?.(result.ok ? said : result.errors.hours);
     onChange?.(windows, result);
     return result;

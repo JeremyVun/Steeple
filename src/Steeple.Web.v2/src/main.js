@@ -14,6 +14,7 @@ import {
   setMode,
   setMap,
   setRoll,
+  leaveSpace,
   drainRollRequest,
   applyRoute,
 } from './core/bus.js';
@@ -79,21 +80,6 @@ async function boot() {
   window.__steepleReady = true;
 }
 
-function shallower() {
-  switch (state.view) {
-    case 'room':
-      return state.venueId ? { view: 'venue', venueId: state.venueId } : { view: 'village' };
-    case 'venue':
-      return { view: 'village' };
-    case 'desk':
-      return { view: 'village' };
-    // 'apply' is missing on purpose: the request sheet answers Escape itself,
-    // in capture, wherever focus is sitting (ui/guest/composer.js).
-    default:
-      return null;
-  }
-}
-
 function onKeydown(event) {
   if (event.key !== 'Escape' || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
   const dialogs = document.querySelectorAll('#ui [role="dialog"], #ui dialog[open], #ui [data-modal="open"]');
@@ -103,11 +89,13 @@ function onKeydown(event) {
     bus.emit('inbox:back');
     return;
   }
-  const next = shallower();
-  if (!next) return;
-  const { view, ...where } = next;
-  event.preventDefault();
-  setView(view, where);
+  if (state.view === 'room' || state.view === 'venue') {
+    event.preventDefault();
+    leaveSpace();
+  } else if (state.view === 'desk') {
+    event.preventDefault();
+    setView('village');
+  }
 }
 
 boot().catch((failure) => console.error('[steeple] Boot failed outright.', failure));

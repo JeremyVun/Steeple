@@ -101,7 +101,6 @@ async function start(overrides = {}, width = 390) {
 }
 async function press(selector) { const target = await page.$(selector); await target.scrollIntoView(); await target.click(); }
 async function dateInput(selector, value) {
-  await press(selector);
   await page.focus(selector);
   await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
   const [year, month, day] = value.split('-');
@@ -121,14 +120,17 @@ async function schedule(recurring = false, expected = 'available right now') {
   if (recurring) await press('label[for="letter-freq-weekly"]');
   await dateInput('#letter-date', dates.first);
   if (recurring) { await dateInput('#letter-until', dates.last); await press('label[for="letter-day-4"]'); }
-  await choose('#letter-start', '09:30'); await choose('#letter-end', '11:30');
+  await choose('#letter-start', '09:30');
+  assert.ok(await page.$eval('#letter-end', select => [...select.options].every(option =>
+    !option.value || (option.value > '09:30' && option.value <= '22:00' && !option.disabled))));
+  await choose('#letter-end', '11:30');
   await page.waitForFunction((text) => document.querySelector('.composer__availability').textContent.includes(text), {}, expected);
 }
 async function event() { await choose('#letter-activity', 'Children'); await type('#letter-size', '24'); await type('#letter-organization', 'Little Sparrows Playgroup'); await type('#letter-intent', plans); }
 async function shot(name, at = 'top') {
   if (at === 'top') await page.$eval('.composer', (node) => { node.scrollTop = 0; });
   if (at === 'bottom') await page.$eval('.composer', (node) => { node.scrollTop = node.scrollHeight; });
-  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const geometry = await page.evaluate(() => {
     const sheet = document.querySelector('.composer');
     const controls = [...sheet.querySelectorAll('button,input,select,textarea,summary,[role="gridcell"],.choice > span')].filter((node) => node.checkVisibility() && getComputedStyle(node).opacity !== '0');
@@ -137,6 +139,9 @@ async function shot(name, at = 'top') {
     return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scroll: sheet.scrollTop, scrollHeight: sheet.scrollHeight, clientHeight: sheet.clientHeight, horizontalOverflow: sheet.scrollWidth > sheet.clientWidth + 1, small, spills };
   });
   if (geometry.small.length || geometry.spills.length || name.includes('320')) console.log(JSON.stringify(geometry));
+  if ((await page.$('.composer__weekdays:not([hidden])'))) {
+    assert.equal(await page.$$eval('.composer__day', days => new Set(days.map(day => day.offsetTop)).size), 1);
+  }
   const desktop = name.includes('1440');
   check(`${name} viewport and geometry`, geometry.width === (desktop ? 1440 : name.includes('320') ? 320 : 390) && geometry.height === (desktop ? 900 : name.includes('320') ? 568 : 844) && geometry.dpr === 2 && !geometry.horizontalOverflow && !geometry.small.length && !geometry.spills.length);
   recorded.push({ name, ...geometry });
@@ -153,7 +158,7 @@ try {
   await start();
   await shot('new-390');
   await schedule(true); await event();
-  check('exact estimate for all 21 dates', (await page.$eval('.composer__total', (node) => node.textContent)).includes('630.00'));
+  check('exact estimate for all 21 dates', (await page.$eval('.composer__total', (node) => node.textContent)).includes('$630'));
   await shot('recurring-390'); await shot('recurring-390-deep', 'bottom');
   await page.setViewport({ width: 320, height: 568, deviceScaleFactor: 2 });
   await shot('review-320-deep', 'bottom');
@@ -177,7 +182,7 @@ try {
 
     state.availability = 'conflict'; await choose('#letter-end', '12:30');
     await page.waitForFunction(() => document.querySelector('.composer__availability').textContent.includes('2 of 21'));
-    check('blackout and booked dates stay in estimate and full conflict list', await page.$eval('.composer', (node) => node.textContent.includes('945.00') && node.textContent.includes('not skipped') && node.textContent.includes('already booked')));
+    check('blackout and booked dates stay in estimate and full conflict list', await page.$eval('.composer', (node) => node.textContent.includes('$945') && node.textContent.includes('not skipped') && node.textContent.includes('already booked')));
     await shot('conflicts-390');
     state.availability = 'delayed'; await choose('#letter-end', '13:00');
     await page.waitForFunction(() => document.querySelector('.composer__availability').textContent.includes('Checking'));
@@ -219,7 +224,7 @@ try {
     await start({ signedIn: true, submit: 'quote_changed' }); await schedule(); await event();
     await press('.composer button[type="submit"]');
     await page.waitForFunction(() => document.querySelector('.composer__rules')?.textContent.includes('Updated rule'));
-    check('changed quote requires another visible review without auto-submit', state.posts.length === 1 && await page.$eval('.letter__foot', node => node.textContent.includes('25.00') && node.textContent.includes('Review the updated details')));
+    check('changed quote requires another visible review without auto-submit', state.posts.length === 1 && await page.$eval('.letter__foot', node => node.textContent.includes('$25') && node.textContent.includes('Review the updated details')));
     await shot('changed-quote-390-deep', 'bottom');
     await page.waitForFunction(() => document.querySelector('.composer__availability').textContent.includes('available right now'));
     state.submit = 'pending'; await press('.composer button[type="submit"]');

@@ -16,9 +16,7 @@
 //     band, and the sheet changes under your thumb.
 //   · The sheet wears a handle, the same one the results sheet has, and you put
 //     it down by dragging it down. A short drag springs back; a real one, or a
-//     flick, retreats exactly one level (CONTRACT6 §1.2) — room to venue, venue
-//     to the map. Never to the title page: that is the chevron's job and only
-//     the chevron's.
+//     flick, returns to the surface that opened it.
 //   · The handle is a real button as well, for anyone not using a finger, and
 //     the sheet's head carries the same step in words.
 //
@@ -44,7 +42,7 @@ import { el } from './dom.js';
 /** How much map stands above a property sheet on a phone. Shared with the CSS
  *  (`--sheet-band`, set from ui/index.js) and with ui/map/index.js, which tells
  *  the map how much of its foot is covered. One number, one place. */
-export const SHEET_BAND = 172;
+export const sheetBand = () => Math.min(172, Math.max(0, window.innerHeight - 490));
 
 const NARROW = '(max-width: 900px)';
 
@@ -86,7 +84,7 @@ export function createPutDown({ element, onBack, spoken }) {
   const handle = el('button', {
     type: 'button',
     class: 'sheet__grab',
-    'aria-label': `Put this down — back to ${spoken}`,
+    'aria-label': `Back to ${spoken}`,
   });
   handle.append(el('span', { class: 'sheet__grab-bar', 'aria-hidden': 'true' }));
 
@@ -108,7 +106,7 @@ export function createPutDown({ element, onBack, spoken }) {
   let frame = 0;
 
   /** Where a detent stands, in pixels down from the top line. */
-  const offsetOf = (name) => (name === 'raised' ? 0 : SHEET_BAND);
+  const offsetOf = (name) => (name === 'raised' ? 0 : sheetBand());
 
   /** Where the sheet was last put, so a gesture that is taken away rather than
    *  finished can still be landed from where it stood. */

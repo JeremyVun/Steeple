@@ -2297,8 +2297,14 @@
 .composer .choice > span { display: flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; font-size: 14px; }
 .composer .choice--segment > span { padding: 8px 20px; font-weight: 600; }
 .composer__weekdays { margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
-.composer__days { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
-.composer__day > span { padding: 0; width: 44px; }
+.composer__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
+.composer .composer__day { min-width: 0; }
+.composer .composer__day > span { min-width: 0; padding: 0; width: 100%; }
+.composer select:disabled { background: var(--paper-deep); cursor: default; }
+@media (max-width: 375px) {
+  .composer__days { gap: 0; margin-inline: min(0px, calc((100% - 7 * var(--touch-target)) / 2)); }
+  .composer .composer__day > span { font-size: var(--text-caption); border-radius: var(--radius-input); }
+}
 .composer__dates, .composer__times, .composer__event-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .composer__dates:not(.is-weekly) { grid-template-columns: 1fr; }
 .composer__hint, .composer__note p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }

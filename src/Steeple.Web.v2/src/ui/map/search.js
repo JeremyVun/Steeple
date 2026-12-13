@@ -533,6 +533,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     popover.append(panels.get(id));
     if (id !== 'where') {
       popover.append(el('div', { class: 'dm-pop__foot' }, [
+        id === 'filters' && filterPanel.clear,
         el('button', {
           type: 'button', class: 'pill pill--primary', text: 'Done',
           onclick: () => {
@@ -545,7 +546,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     popover.scrollTop = 0;
     place(id);
     if (moveFocus) {
-      const target = id === 'many' ? capacityInput : popover.querySelector('button:not(:disabled), input');
+      const target = id === 'many' ? capacityInput : popover.querySelector('summary, button:not(:disabled), input');
       target?.focus({ preventScroll: true });
     }
   }

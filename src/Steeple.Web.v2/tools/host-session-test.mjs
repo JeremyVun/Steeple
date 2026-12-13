@@ -145,8 +145,7 @@ try {
   check('the draft is still on the page', await visible('.listing'), 'the wizard must outlive the session');
   check('and still on its Publish step', (await text('.steps__step.is-on')) === '4Publish', await text('.steps__step.is-on'));
   check('publishing is not offered while nobody is signed in', await page.$eval('[data-action="advance"]', (n) => n.disabled));
-  check('and the step names the session as what is missing', /signed-in account/.test((await text('.guide__list')) ?? ''), await text('.guide__list'));
-  check('with a way to answer it', Boolean(await page.$('[data-action="fix-session"]')));
+  check('the review offers sign-in when the session ends', (await text('[data-action="fix-session"]')) === 'Sign in');
   // Signing out swaps the store to its `:anon` namespace (D6), so the hours
   // written a moment ago are not readable by nobody — they come back with the
   // person. The step is right to name them while they cannot be seen.

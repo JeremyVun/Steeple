@@ -87,6 +87,22 @@ started at group size and missed a location option that cleared the field.
 tests supply a town list and an empty catalog. Set `STEEPLE_WEB` to the deployed
 origin to run against live responses without inserting test listings.
 
+## Interaction review
+
+> It's stuff like this all over the app i need you to pay attention to, take notice of, and fix if it's broken. No sloppy UI/UX is allowed on this app, anything sloppy that isn't easy to use will cause a user to instantly quit.
+
+The aim is to finish a booking or listing without having to learn how the interface works.
+On phone and desktop, test the way back and one correction at each step.
+
+- As a guest, filter, open a space, compare another and return to the same search.
+  Change the date and time, request a weekly booking and reopen the reply from the inbox.
+- As a host, choose an address, describe the room, change a split shift and review the
+  listing. Follow each missing item back to its field. Check that clearing an offer's
+  time prevents sending it and that the guest receives the correct decision.
+
+These are browser scenarios with test accounts. They do not measure how real renters
+or hosts perform without guidance.
+
 ## Local verification
 
 Use the [web harness guide](../src/Steeple.Web.v2/tools/HARNESS.md) and a disposable,

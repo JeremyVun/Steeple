@@ -109,6 +109,13 @@ async function search(width, height, suggestions) {
   await done();
   await press('.dm-clear-place');
   assert.equal(await value('#dm-where'), '');
+  await press('.dm-seg--filters');
+  await press('[data-group="amenities"] summary');
+  await press('[data-filter="Piano"]');
+  assert.equal(await page.$eval('.dm-seg__badge', n => n.textContent), '1');
+  await press('.dm-pop--filters .dm-group__clear');
+  await press('.dm-pop__foot .pill--primary');
+  assert.ok(await page.$('.dm-seg__badge[hidden]'));
   assert.deepEqual(errors, []);
   console.log(width, suggestions ? 'selected' : 'typed', response.status(), query.toString());
   await page.close();

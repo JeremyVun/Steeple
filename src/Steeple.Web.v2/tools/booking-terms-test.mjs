@@ -163,6 +163,23 @@ try {
     check('Host sees saved price, rules and support '+width,await page.$eval('.letterpage',n=>n.textContent.replaceAll('\u00a0',' ').includes('USD 9.00')&&n.textContent.replaceAll('\u00a0',' ').includes('USD 18.00')&&n.textContent.includes('Saved rule:')));
     check('Host approval available for reviewed request '+width,!!await page.$('.letterpage [data-action=approve]'));
     await capture('host-saved-'+width);
+    await press('.letterpage [data-action=counter]');
+    await page.waitForSelector('#counter-to', { visible: true });
+    const corrected = await page.$eval('#counter-start', input => {
+      const initial = input.value;
+      const change = value => {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return document.querySelector('[data-action=send-counter]').disabled;
+      };
+      return change('2000-01-01') && !change(initial);
+    });
+    check('Past offers are blocked until the date is corrected '+width, corrected);
+    await page.focus('#counter-to');
+    await page.keyboard.press('Backspace');
+    check('Clearing a time blocks the previous offer '+width, await page.$eval('#counter-to', input =>
+      !input.value && document.querySelector('[data-action=send-counter]').disabled));
+    await page.keyboard.press('Escape');
     hostApplication.organizer=user;
     hostApplication.status='counterOffered';
     hostApplication.counterOffer={id:'counter-1',status:'open',schedule:{...hostApplication.schedule,endTime:'13:30'},createdAtUtc:new Date().toISOString()};

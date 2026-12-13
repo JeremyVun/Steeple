@@ -2,7 +2,7 @@ import { bus, CORRESPONDENCE_VIEWS, state } from '../../core/bus.js';
 import { forgetVenues, knownVenues } from '../../data/catalog.js';
 import { inViewLine, resultLine } from '../copy.js';
 import { el } from '../dom.js';
-import { SHEET_BAND } from '../rail.js';
+import { sheetBand } from '../rail.js';
 import { createAtlas } from './atlas.js';
 import { createResults } from './results.js';
 import { createSearch } from './search.js';
@@ -201,7 +201,7 @@ export function createDiscovery({ announce = () => {} } = {}) {
       // to bring that church into the band, not to pull back to all five.
       atlas.setCovered({
         top: 0,
-        bottom: Math.max(0, card.clientHeight - SHEET_BAND),
+        bottom: Math.max(0, card.clientHeight - sheetBand()),
         reframe: false,
       });
     } else if (sheetCovering) {
@@ -219,7 +219,10 @@ export function createDiscovery({ announce = () => {} } = {}) {
   }
 
   // The map is the page now, so a new page shape is a new map shape.
-  window.addEventListener('resize', () => queueMicrotask(() => atlas.remeasure()));
+  window.addEventListener('resize', () => queueMicrotask(() => {
+    coverForSheet();
+    atlas.remeasure();
+  }));
 
   bus.on('view:change', syncView);
 

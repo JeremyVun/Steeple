@@ -1986,7 +1986,10 @@
 }
 
 .suggest__item {
-  padding: 7px 9px;
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
   border-radius: 4px;
   font-size: 13px;
   line-height: 1.45;
@@ -2404,17 +2407,6 @@
 
 .guide > .eyebrow {
   color: var(--sage-deep);
-}
-
-/* What is still missing, listed once, with the way to each of them. */
-.guide__list {
-  margin: 0;
-  padding-left: 17px;
-  display: grid;
-  gap: 4px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--ink-soft);
 }
 
 .guide__actions {
@@ -3114,7 +3106,24 @@
   .listing__buttons .pill { flex-shrink: 0; }
 }
 @media (max-width: 360px) {
-  .listing__buttons .pill--primary { flex-basis: 100%; }
+  .listing__buttons .pill { font-size: var(--text-body-sm); }
+}
+.paint__schedule, .paint__status:empty { display: none; }
+@media (max-width: 720px), (pointer: coarse) {
+  .paint > :is(.ribbon__axis, .paint__grid, .paint__help, .paint__summary) { display: none; }
+  .paint__schedule { display: grid; }
+  .paint__day-editor { border-top: 1px solid var(--line); }
+  .paint__day-title { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-body-sm); }
+  .paint__day-title button { min-height: var(--touch-target); color: var(--sage-deep); }
+  .paint__day-title button:disabled { visibility: hidden; }
+  .paint__interval {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) var(--touch-target);
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+  .paint__interval .input { min-width: 0; width: 100%; padding-inline: var(--space-2); font-size: var(--text-body); }
+  .paint__interval button { min-height: var(--touch-target); font-size: var(--text-section); }
 }
 
 .letterpage .field[hidden] { display: none; }

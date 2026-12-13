@@ -16,7 +16,8 @@ import {
   threadFor,
   todayIso,
 } from '../../data/store.js';
-import { el, replaceChildren } from '../dom.js';
+import { addDays, materializeDates, weekdayOf } from '../../data/store/schedule.js';
+import { el, openDatePicker, replaceChildren } from '../dom.js';
 import { rescindWarning, cancellationLine } from '../money.js';
 import {
   DAY_INITIAL,
@@ -278,9 +279,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
   function openCounter(seed) {
     mode = 'counter';
     counter = { ...scheduleOf(application), ...(seed ?? {}) };
-    if (!counter.daysOfWeekMask && counter.frequency === 'weekly') {
-      counter.daysOfWeekMask = daysToMask([new Date().getDay()]);
-    }
 
     const note = el('p', { class: 'field__hint' });
     const send = el(
@@ -290,6 +288,8 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
         class: 'pill pill--primary',
         dataset: { action: 'send-counter' },
         onclick: async () => {
+          sync();
+          if (send.disabled) return;
           const who = organizerOf(application).name;
           const said = scheduleLine(counter);
           const updated = await move(
@@ -298,6 +298,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
               onRefusal: (answer) => {
                 // The route lives behind a flag at steeple. Off, it is simply
                 // not there — a feature this venue does not have, not a fault.
+                note.hidden = false;
                 note.textContent =
                   answer.reach === 'unavailable'
                     ? 'Suggesting another time is not available here yet.'
@@ -319,16 +320,31 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       class: 'input input--area',
       id: 'counter-message',
       rows: '2',
-      placeholder: 'Why this time instead — a sentence is plenty.',
+      placeholder: 'Why does this time work better?',
     });
 
+    function problem() {
+      if (!counter.startDate) return 'Choose a date.';
+      if (counter.startDate < startDate.min) return 'Choose today or a later date.';
+      if (counter.frequency === 'weekly') {
+        if (!counter.daysOfWeekMask) return 'Choose at least one weekday.';
+        if (!counter.endDate) return 'Choose the last date.';
+        if (counter.endDate < counter.startDate) return 'The last date must be on or after the first.';
+        if (counter.endDate > addDays(counter.startDate, 366)) return 'Choose a last date within a year.';
+        if (!materializeDates(counter).length) return 'Choose a weekday within these dates.';
+      }
+      if (!counter.startTime || !counter.endTime) return 'Enter a start and end time.';
+      if (counter.endTime <= counter.startTime) return 'Choose an end time after the start.';
+      return '';
+    }
+
     function sync() {
-      const read = refreshWeek();
-      const blocked = read.blocked;
-      send.disabled = blocked;
-      note.textContent = blocked
-        ? 'That time is already taken. Move it and the collision clears.'
-        : 'The ribbon above shows their request faintly and your offer solid.';
+      endDate.min = counter.startDate || startDate.min;
+      const error = problem();
+      const blocked = !error && refreshWeek().blocked;
+      send.disabled = working || Boolean(error || blocked);
+      note.textContent = error || (blocked ? 'That time is already booked. Choose another time.' : '');
+      note.hidden = !note.textContent;
     }
 
     const dayToggles = el(
@@ -362,7 +378,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
 
     const startDate = el('input', {
       class: 'input',
-      id: 'counter-start',
+      id: 'counter-start', onclick: openDatePicker,
       type: 'date',
       min: todayIso(),
       value: counter.startDate,
@@ -373,7 +389,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     });
     const endDate = el('input', {
       class: 'input',
-      id: 'counter-end',
+      id: 'counter-end', onclick: openDatePicker,
       type: 'date',
       min: todayIso(),
       value: counter.endDate ?? '',
@@ -389,7 +405,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       step: '900',
       value: counter.startTime,
       oninput: (event) => {
-        if (event.target.value) counter.startTime = event.target.value;
+        counter.startTime = event.target.value;
         sync();
       },
     });
@@ -400,7 +416,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       step: '900',
       value: counter.endTime,
       oninput: (event) => {
-        if (event.target.value) counter.endTime = event.target.value;
+        counter.endTime = event.target.value;
         sync();
       },
     });
@@ -411,6 +427,13 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     const dateFields = el('div', { class: 'field__pair' }, [firstDateField, lastDateField]);
 
     function setFrequency(frequency) {
+      if (frequency === 'weekly' && counter.frequency !== frequency && !counter.daysOfWeekMask && counter.startDate) {
+        const day = weekdayOf(counter.startDate);
+        counter.daysOfWeekMask = daysToMask([day]);
+        const button = dayToggles.querySelector(`[data-day="${day}"]`);
+        button.classList.add('is-on');
+        button.setAttribute('aria-pressed', 'true');
+      }
       counter.frequency = frequency;
       lastDateField.hidden = frequency !== 'weekly';
       weekdayField.hidden = frequency !== 'weekly';
@@ -445,7 +468,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
             dataset: { frequency: 'weekly' },
             onclick: () => setFrequency('weekly'),
           },
-          'Weekly until'
+          'Weekly'
         ),
       ]
     );
@@ -454,7 +477,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       el('h3', { class: 'eyebrow', text: 'Suggest another time' }),
       el('p', {
         class: 'field__hint',
-        text: 'Their request stays open while they consider it — accepting books the space, declining returns it to you.',
+        text: 'The space is booked if the guest accepts. If they decline, the original request stays open.',
       }),
       el('div', { class: 'counter__head' }, [
         labelled('How often', frequencyRow),
@@ -462,7 +485,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       ]),
       dateFields,
       el('div', { class: 'field__pair' }, [labelled('From', startTime), labelled('Until', endTime)]),
-      labelled('A note with the offer', message),
+      labelled('Note (optional)', message),
       note,
       el('div', { class: 'drawer__foot' }, [send, cancelButton()]),
     ]);
@@ -475,7 +498,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     }
     setFrequency(counter.frequency);
     renderActions();
-    announce?.('Suggest another time. The ribbon follows what you change.');
+    announce?.('Suggest another time.');
   }
 
   function cancelButton(label = 'Cancel') {

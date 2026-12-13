@@ -16,7 +16,7 @@ import { createArrival } from './arrival.js';
 import { createBrowse } from './browse.js';
 import { createMetadata } from './metadata.js';
 import { createNav } from './nav.js';
-import { SHEET_BAND } from './rail.js';
+import { sheetBand } from './rail.js';
 import { createRoomPanel } from './roomPanel.js';
 import { UNAVAILABLE } from './metaText.js';
 import { createUnavailablePanel } from './unavailable.js';
@@ -34,10 +34,9 @@ export function createUI() {
     if (child.id !== 'arrival') child.remove();
   }
   if (state.reducedMotion) document.documentElement.classList.add('reduced-motion');
-  // How much map stands above a property sheet on a phone. One number, declared
-  // in ui/rail.js, spent by styles/panels.css and by ui/map/index.js — which
-  // has to tell Leaflet how much of its foot is covered by the same sheet.
-  root.style.setProperty('--sheet-band', `${SHEET_BAND}px`);
+  const sizeRail = () => root.style.setProperty('--sheet-band', `${sheetBand()}px`);
+  sizeRail();
+  window.addEventListener('resize', sizeRail);
 
   const announcer = createAnnouncer();
   const nav = createNav();
