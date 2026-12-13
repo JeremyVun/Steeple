@@ -30,7 +30,7 @@
 // reload should land where the person now is, not where the email pointed a
 // week ago.
 
-import { rollTo, setMode, setView, state } from '../core/bus.js';
+import { bus, rollTo, setMode, setView, state } from '../core/bus.js';
 import * as api from '../data/api.js';
 import { openApplication } from '../data/correspondence.js';
 import * as session from '../data/session.js';
@@ -61,9 +61,12 @@ const parts = (path) => path.replace(/^\/+/, '').split('/').filter(Boolean);
  * exactly the same place a CTA for the same event would. One grammar, one
  * follower — two would drift apart the first time the grammar grew.
  */
-export async function followDeepLink(path) {
+let navigation = 0;
+bus.on('view:change', () => navigation++);
+
+export async function followDeepLink(path, messages = false) {
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return false;
-  return follow(path);
+  return follow(path, 'push', messages);
 }
 
 /**
@@ -72,7 +75,8 @@ export async function followDeepLink(path) {
  *   earns its entry; an arrival that was *already* this page's reason for
  *   existing — the `?goto=` boot — corrects the address it came in on instead.
  */
-async function follow(path, history = 'push') {
+async function follow(path, history = 'push', messages = false) {
+  const intent = ++navigation;
   const [head, ...rest] = parts(path);
 
   if (head === 'space' && rest[0] && rest[1]) {
@@ -86,7 +90,7 @@ async function follow(path, history = 'push') {
   }
 
   if (head === 'inbox' && rest[0] === 'applications' && rest[1]) {
-    return openLetter(rest[1], history);
+    return openLetter(rest[1], history, messages, intent);
   }
 
   if (head === 'bookings' && rest[0]) {
@@ -96,8 +100,8 @@ async function follow(path, history = 'push') {
     const answer = await session
       .withAccess((token) => api.getBooking(rest[0], token))
       .catch(() => null);
-    if (!answer?.applicationId) return false;
-    return openLetter(answer.applicationId, history);
+    if (intent !== navigation || !answer?.applicationId) return false;
+    return openLetter(answer.applicationId, history, messages, intent);
   }
 
   return false;
@@ -115,9 +119,9 @@ async function follow(path, history = 'push') {
  * hosting rows do it, so the guest letter never flashes over somebody else's
  * request on the way (D12).
  */
-async function openLetter(applicationId, history = 'push') {
+async function openLetter(applicationId, history, messages, intent) {
   const answer = await openApplication(applicationId);
-  if (!answer.ok && !getApplication(applicationId)) return false;
+  if (intent !== navigation || !answer.ok) return false;
   const app = getApplication(applicationId);
   const me = session.currentUser()?.id ?? null;
   const hosting = Boolean(app?.organizerId && me && app.organizerId !== me);
@@ -131,7 +135,7 @@ async function openLetter(applicationId, history = 'push') {
       venueId: app?.venueId ?? null,
       roomId: app?.roomId ?? null,
     },
-    { history }
+    { history, messages }
   );
   return true;
 }

@@ -195,7 +195,7 @@ export function statusNote(app, { occurrences = 0, booking = null } = {}) {
     case 'pending':
       return 'Waiting for an answer.';
     case 'needsInfo':
-      return 'The host has asked you something.';
+      return 'Open Messages to reply to the host.';
     case 'counterOffered':
       return 'Waiting on your answer.';
     case 'approved':

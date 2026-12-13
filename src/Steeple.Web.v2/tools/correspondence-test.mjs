@@ -481,6 +481,7 @@ console.log('\n3 · the loop');
 await press(hostPage, '.desk .card, .desk .row');
 await until(hostPage, () => document.querySelector('.letterpage.is-open'));
 // Writing back is the thread's own reply box now, not a decision button.
+await press(hostPage, '.letterpage [data-panel="messages"]');
 await write(hostPage, '#reply-body', 'How many tables would you like set out?');
 await press(hostPage, '[data-action="send-reply"]');
 await until(
@@ -496,6 +497,7 @@ eq('and the thread carries it', asked.body?.messages?.length, 1);
 // The guest answers, in their own browser, after a reload that clears nothing.
 await guestPage.evaluate((id) => window.__steeple.setView('letter', { applicationId: id }), application.id);
 await until(guestPage, () => Boolean(document.querySelector('#letter-reply')), null, 30000, 'the guest’s letter offers a reply box');
+await press(guestPage, '.opened [data-panel="messages"]');
 await write(guestPage, '#letter-reply', 'Six tables would be plenty, thank you.');
 await press(guestPage, '.reply .pill');
 await until(
@@ -515,6 +517,7 @@ await hostPage.evaluate(
   manual.venueSlug
 );
 await until(hostPage, () => Boolean(document.querySelector('[data-action="counter"]')));
+await press(hostPage, '.letterpage [data-panel="details"]');
 await press(hostPage, '[data-action="counter"]');
 await until(hostPage, () => Boolean(document.querySelector('#counter-from')));
 await press(hostPage, '[data-action="send-counter"]');

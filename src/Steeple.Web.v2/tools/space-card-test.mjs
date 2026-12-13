@@ -159,7 +159,8 @@ try {
   const laptop = await cardState(hostPage, '.letterpage .letterspace');
   eq('the host card is a button', laptop.tag, 'BUTTON');
   eq('with the room named on it', laptop.name, roomName);
-  check('and the two facts a decision leans on', /Seats 40/.test(laptop.meta) && /\$20\/hr/.test(laptop.meta), laptop.meta);
+  check('the card shows capacity', /Seats 40/.test(laptop.meta), laptop.meta);
+  check('the hourly price is in the saved terms', await hostPage.$eval('.letterpage .booking-terms', n => n.textContent.includes('20.00 / hour')));
   check('its photograph is big enough to recognise a room in', laptop.photoHeight >= 72, `${laptop.photoHeight}px`);
   check('and it really loaded', laptop.loaded);
   check('the card is as tall as what is in it', laptop.height >= laptop.photoHeight, `${laptop.height}px`);
@@ -213,10 +214,8 @@ try {
 
   const card = await cardState(guestPage, '.opened .openedspace');
   eq('the guest card is a button too', card.tag, 'BUTTON');
-  eq('naming the space', card.name, roomName);
-  // The head above it already names the room and the venue; the card says the
-  // two things it does not.
-  check('with what the letterhead does not say', card.meta === 'Seats 40 · $20/hr', card.meta);
+  eq('the link says what opens', card.name, 'View space');
+  check('with what the letterhead does not say', card.meta === 'Seats 40', card.meta);
   check('a photograph you can see', card.photoHeight >= 72 && card.loaded, `${card.photoHeight}px`);
 
   // ── §4 where, and taking it with you ──────────────────────────────────────

@@ -22,6 +22,7 @@ import {
   hostedApplications,
   placedVenues,
 } from '../../data/store.js';
+import { currentUser } from '../../data/session.js';
 import { heldVenue } from '../../data/catalog.js';
 import { el, replaceChildren } from '../dom.js';
 import { actionLabelFor, lineFor } from '../notifications.js';
@@ -35,6 +36,12 @@ import {
   statusTone,
   timeAgo,
 } from './copy.js';
+
+const UPDATE_STATUS = {
+  applicationReceived: 'pending',
+  applicationApproved: 'approved',
+  bookingReceived: 'approved',
+};
 
 const GROUPS = [
   { key: 'yours', title: 'Needs a reply' },
@@ -70,6 +77,7 @@ const HOSTING_FINISHED = {
 };
 
 export function createJournal({
+  onBack,
   announce,
   onOpen,
   onOpenHosting,
@@ -78,7 +86,12 @@ export function createJournal({
   messageRows,
   onOpenMessage,
 }) {
-  const head = el('header', { class: 'journal__head' });
+  const aside = el('div', { class: 'journal__aside' });
+  const head = el('header', { class: 'journal__head' }, [
+    el('button', { type: 'button', class: 'linkish journal__back', onclick: onBack }, '← Back'),
+    el('h1', { class: 'journal__title', text: 'Inbox' }),
+    aside,
+  ]);
   const body = el('div', { class: 'journal__body' });
   const element = el('div', { class: 'guest__surface guest__surface--journal' }, [
     el('article', { class: 'journal' }, [head, body]),
@@ -140,7 +153,7 @@ export function createJournal({
     const venue = heldVenue(app.venueId);
     const booking = app.status === 'approved' ? bookingFor(app.id) : null;
 
-    const open = () => onOpen?.(app);
+    const open = (event) => openRow(event.currentTarget, app, onOpen);
     return el('li', { class: 'jitem' }, [
       el(
         'button',
@@ -200,7 +213,7 @@ export function createJournal({
             id: app.id,
             ...(rateable ? { nudge: 'rate' } : {}),
           },
-          onclick: () => onOpenHosting?.(app),
+          onclick: (event) => openRow(event.currentTarget, app, onOpenHosting),
         },
         [
           el('span', { class: 'jrow__status' }, [
@@ -228,11 +241,31 @@ export function createJournal({
   const messages = () =>
     (messageRows?.() ?? []).map((row) => ({ row, text: lineFor(row) })).filter((one) => one.text);
 
-  // How many messages are printed before the rest are folded away. Unread ones
-  // are never folded — an inbox that hides what somebody has not read yet is
-  // the one thing this shape must not do.
-  const FIRST_FEW = 3;
-  let showAllMessages = false;
+  let account;
+  let returnTo;
+  let earlierOpen = false;
+  const rowSelector = '.jrow, .jmsg';
+  body.addEventListener('click', (event) => {
+    const button = event.target.closest(rowSelector);
+    if (!button) return;
+    returnTo = {
+      id: button.dataset.id,
+      applicationId: button.dataset.applicationId,
+      offset: button.getBoundingClientRect().top - body.getBoundingClientRect().top,
+    };
+  }, true);
+
+  function restore() {
+    const target = [...body.querySelectorAll(rowSelector)].find(button => button.dataset.id === returnTo?.id);
+    const folded = target?.closest('details:not([open])');
+    const related = returnTo?.applicationId && [...body.querySelectorAll('.jrow')].find(row => row.dataset.id === returnTo.applicationId);
+    const focus = folded ? related || folded.querySelector('summary') : target;
+    if (focus) {
+      body.scrollTop += focus.getBoundingClientRect().top - body.getBoundingClientRect().top - returnTo.offset;
+      focus.focus({ preventScroll: true });
+    } else head.querySelector('button').focus({ preventScroll: true });
+    returnTo = null;
+  }
 
   /**
    * One message: what happened, when, and the way to it.
@@ -250,7 +283,11 @@ export function createJournal({
         {
           type: 'button',
           class: 'jmsg',
-          dataset: { kind: row.type, id: row.id, ...(unread ? { unread: 'yes' } : {}) },
+          dataset: {
+            kind: row.type, id: row.id,
+            ...(row.payload?.applicationId ? { applicationId: row.payload.applicationId } : {}),
+            ...(unread ? { unread: 'yes' } : {}),
+          },
           onclick: () => onOpenMessage?.(row),
         },
         [
@@ -268,29 +305,30 @@ export function createJournal({
 
   function messagesSection(lines) {
     if (!lines.length) return null;
-    const folded = !showAllMessages && lines.length > FIRST_FEW;
-    const shown = folded
-      ? lines.filter((one, at) => at < FIRST_FEW || !one.row.readAt)
-      : lines;
     return el('section', { class: 'jgroup jgroup--messages' }, [
       el('div', { class: 'jgroup__head' }, [
         el('h2', { class: 'eyebrow', text: 'Updates' }),
       ]),
-      el('ul', { class: 'jlist' }, shown.map(messageRow)),
-      shown.length < lines.length
-        ? el(
-            'button',
-            {
-              type: 'button',
-              class: 'linkish jmsg__more',
-              onclick: () => {
-                showAllMessages = true;
-                render();
-              },
-            },
-            `Show earlier updates (${lines.length - shown.length})`
-          )
-        : null,
+      el('ul', { class: 'jlist' }, lines.map(messageRow)),
+    ]);
+  }
+
+  function openRow(button, app, open) {
+    const id = button.dataset.update;
+    const update = id && messageRows().find(row => row.id === id);
+    if (update) onOpenMessage(update);
+    else open(app);
+  }
+
+  function attachUpdate(button, row) {
+    button.dataset.update = row.id;
+    button.dataset.kind = row.type;
+    button.dataset.unread = 'yes';
+    const stamp = button.querySelector('.jrow__sent');
+    replaceChildren(stamp, [
+      el('span', { class: 'journal__dot', 'aria-hidden': 'true' }),
+      el('span', { class: 'visually-hidden', text: 'Unread. ' }),
+      row.payload.messageAdded ? 'Host message' : messageWhen(row.createdAtUtc),
     ]);
   }
 
@@ -353,6 +391,12 @@ export function createJournal({
   }
 
   function render() {
+    if (account !== currentUser()?.id) {
+      account = currentUser()?.id;
+      earlierOpen = false;
+      returnTo = null;
+      body.scrollTop = 0;
+    }
     const apps = guestApplications();
     // Everything at this person's venues, when they keep any — open, booked and
     // closed alike. The desk is where a venue is managed; this is the same
@@ -369,15 +413,12 @@ export function createJournal({
     // host and never told to go and find a space for their group.
     const keepsVenue = placedVenues().some((v) => v.remoteId);
 
-    replaceChildren(head, [
-      el('h1', { class: 'journal__title', text: 'Inbox' }),
-      el('div', { class: 'journal__aside' }, [
+    replaceChildren(aside, [
         unread ? el('p', { class: 'journal__unread' }, [
           el('span', { class: 'journal__dot', 'aria-hidden': 'true' }),
           el('span', { text: `${unread} unread` }),
         ]) : null,
-        needing ? el('p', { class: 'journal__tally', text: `${phrase} waiting on you` }) : null,
-      ]),
+        !unread && needing ? el('p', { class: 'journal__tally', text: `${phrase} waiting on you` }) : null,
     ]);
 
     if (!total && !lines.length) {
@@ -392,10 +433,7 @@ export function createJournal({
       return;
     }
 
-    // Messages first — they are the newest thing on the page and the only part
-    // of it that arrived rather than being asked for — then what this person is
-    // hosting, then their own requests by whose move it is.
-    const sections = [messagesSection(lines), hostingSection(hosting)].filter(Boolean);
+    const sections = [hostingSection(hosting)].filter(Boolean);
     for (const group of GROUPS) {
       const items = apps.filter((a) => bucket(a) === group.key);
       if (!items.length) continue;
@@ -408,7 +446,48 @@ export function createJournal({
         ])
       );
     }
-    replaceChildren(body, sections);
+    const buttons = new Map(sections.flatMap(section =>
+      [...section.querySelectorAll('.jrow')].map(button => [button.dataset.id, button])));
+    const byBooking = new Map();
+    for (const app of [...apps, ...hosting.open, ...hosting.settled, ...hosting.closed]) {
+      const booking = app.bookingId ?? bookingFor(app.id)?.id;
+      if (booking) byBooking.set(booking, app.id);
+    }
+    const updates = [];
+    const earlier = [];
+    for (const line of lines) {
+      const { row } = line;
+      if (row.readAt) {
+        earlier.push(line);
+        continue;
+      }
+      const payload = row.payload ?? {};
+      const booking = payload.bookingId ?? payload.deepLink?.split('/bookings/')[1];
+      const button = buttons.get(payload.applicationId ?? byBooking.get(booking));
+      const status = UPDATE_STATUS[row.type];
+      if (button && !button.dataset.update && status === button.dataset.status) attachUpdate(button, row);
+      else updates.push(line);
+    }
+    if (updates.length) sections.unshift(messagesSection(updates));
+    if (earlier.length) {
+      const older = el('details', { class: 'journal__earlier', open: earlierOpen }, [
+        el('summary', { text: `Earlier updates (${earlier.length})` }),
+        el('ul', { class: 'jlist' }, earlier.map(messageRow)),
+      ]);
+      older.addEventListener('toggle', () => { if (older.isConnected) earlierOpen = older.open; });
+      sections.push(older);
+    }
+    const top = body.getBoundingClientRect().top;
+    const anchor = body.scrollTop > 0 && [...body.querySelectorAll(rowSelector)].find(node => node.getBoundingClientRect().bottom > top);
+    const offset = anchor && anchor.getBoundingClientRect().top;
+    const focused = document.activeElement;
+    if (body.childNodes.length === sections.length && sections.every((section, index) => section.isEqualNode(body.childNodes[index]))) return;
+    body.replaceChildren(...sections);
+    if (anchor) {
+      const held = [...body.querySelectorAll(rowSelector)].find(node => node.dataset.id === anchor.dataset.id);
+      if (held) body.scrollTop += held.getBoundingClientRect().top - offset;
+    }
+    if (focused?.tagName === 'SUMMARY' && !focused.isConnected) body.querySelector('summary')?.focus({ preventScroll: true });
   }
 
   function spoken() {
@@ -444,5 +523,5 @@ export function createJournal({
   /** How many messages in this inbox nobody has opened yet. */
   const unread = () => messages().filter((one) => !one.row.readAt).length;
 
-  return { element, render, spoken, waiting, unread };
+  return { element, render, restore, spoken, waiting, unread };
 }

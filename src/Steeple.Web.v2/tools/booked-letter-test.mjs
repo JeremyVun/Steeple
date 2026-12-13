@@ -9,7 +9,7 @@
 //
 // What it proves, in the order the owner met it:
 //   §1 opened from the INBOX, the letter reads as a booking record — eyebrow
-//      "Booking · Confirmed", legend "This booking", the week says what is held;
+//      "Booking · Confirmed", scheduled dates and an optional weekly calendar;
 //   §2 the booking does not collide with itself: no clash note, no "collides";
 //   §3 the host can write on the booked thread, and the guest receives it — the
 //      guest can write back, and the host sees that too (both on the wire and
@@ -83,31 +83,21 @@ async function press(page, selector, tries = 6) {
   }
 }
 
-/**
- * Type into a box the surface may redraw underneath the keyboard.
- *
- * The letter re-renders when its detail reads land, which replaces the reply
- * box — words typed a moment before are then gone, and the press that follows
- * is answered with "write the message first" and no request at all. So the
- * value is read back before the send, and the typing repeated if it was lost.
- */
-async function write(page, selector, text, tries = 5) {
-  for (let attempt = 1; ; attempt += 1) {
-    await page.waitForSelector(selector, { visible: true, timeout: 30000 });
-    let held = '';
-    try {
-      await page.click(selector);
-      await page.type(selector, text);
-      held = await page.$eval(selector, (n) => n.value);
-    } catch (error) {
-      // A box replaced or hidden by a redraw between the wait and the press is
-      // the thing this loop exists for; anything else is a real failure.
-      if (!/detached|not clickable/i.test(error.message)) throw error;
-    }
-    if (held.includes(text)) return;
-    if (attempt >= tries) throw new Error(`${selector} would not hold its words (got ${JSON.stringify(held)})`);
-    await new Promise((r) => setTimeout(r, 600));
+async function write(page, selector, text) {
+  if (selector === '#letter-rescind-note') {
+    await page.type(selector, text);
+    eq('the cancellation note stays in place', await page.$eval(selector, (n) => n.value), text);
+    return;
   }
+  const parent = selector === '#reply-body' ? '.letterpage' : '.opened';
+  await press(page, parent + ' [data-panel="messages"]');
+  await page.waitForSelector(selector, { visible: true });
+  await page.click(selector);
+  await page.keyboard.type(text, { delay: 10 });
+  eq('typing once keeps the whole reply and keyboard focus', await page.$eval(selector, (n) => n === document.activeElement && n.value), text);
+  await press(page, parent + ' [data-panel="details"]');
+  await press(page, parent + ' [data-panel="messages"]');
+  eq('checking the dates keeps the draft', await page.$eval(selector, (n) => n.value), text);
 }
 
 const letterState = (page) =>
@@ -194,31 +184,30 @@ try {
   // The dates come from the booking's own read, which lands after the letter is
   // first drawn: waited for, so the record is judged whole rather than mid-read.
   await hostPage.waitForFunction(
-    () => /dates held/.test(document.querySelector('.letterpage .outcome')?.textContent ?? ''),
+    () => document.querySelectorAll('.letterpage .attendance__list > li').length > 0,
     { timeout: 30000 }
   );
 
   let letter = await letterState(hostPage);
   eq('a confirmed booking says so', letter.eyebrow, 'Booking · Confirmed');
   check('and is dated by when it was booked, not sent', /^About .*· Booked /.test(letter.meta), letter.meta);
-  eq('the week states what is held', letter.when, 'What is held');
+  eq('the schedule has a plain label', letter.when, 'When');
   check('the legend calls the bars this booking', letter.legend.includes('This booking'), JSON.stringify(letter.legend));
   check(
     'and offers no key to a collision that cannot happen',
     !letter.legend.some((l) => /collide/i.test(l)),
     JSON.stringify(letter.legend)
   );
-  check(
-    'the left column reads as a record of what is held',
-    /space is theirs/i.test(letter.outcome ?? '') && /still to come/.test(letter.outcome ?? ''),
-    letter.outcome
-  );
+  eq('confirmed dates appear once in the list', await hostPage.$$eval('.attendance__list > li', rows => rows.length), 3);
+  check('the weekly calendar starts folded', !await hostPage.$eval('.booking-calendar', n => n.open));
+  await press(hostPage, '.booking-calendar summary');
+  await hostPage.waitForSelector('.booking-calendar .legend', { visible: true });
 
   // ── §2 it does not collide with itself ────────────────────────────────────
   check('nothing on the letter says the booking collides', !letter.notes.some((n) => /collide/i.test(n.text)), JSON.stringify(letter.notes));
   check('no lane is marked as colliding', !letter.lanes.includes('collides'), JSON.stringify(letter.lanes));
-  check('the week says who holds it instead', letter.notes.some((n) => n.tone === 'verdict__note--held'), JSON.stringify(letter.notes));
-  check('and still counts the dates', /date/.test(letter.count ?? ''), letter.count);
+  check('the calendar shows this booking', letter.legend.includes('This booking'));
+  check('no second confirmation panel repeats the dates', !letter.outcome);
 
   // ── §3 the thread outlives the decision ───────────────────────────────────
   check('the reply box is on the booked letter', letter.reply === true);
@@ -346,7 +335,7 @@ try {
     warning: document.querySelector('.letterpage__drawer .prose')?.textContent ?? null,
     keep: [...document.querySelectorAll('.letterpage__drawer button')].map((n) => n.textContent),
   }));
-  check('one press asks rather than acts', /refunds everything already charged/.test(confirm.warning ?? ''), confirm.warning);
+  check('one press asks rather than acts', /starts refunds for payments collected through Steeple/.test(confirm.warning ?? ''), confirm.warning);
   check('and the way out of it is offered', confirm.keep.includes('Keep the booking'), JSON.stringify(confirm.keep));
 
   await write(hostPage, '#letter-rescind-note', 'The roof is being repaired that month.');
@@ -357,8 +346,8 @@ try {
   );
   letter = await letterState(hostPage);
   eq('the second press cancels it', letter.eyebrow, 'Booking · Cancelled');
-  eq('and the week speaks in the past', letter.when, 'What was held');
-  check('the record says what happened to the money', /refunded in full/.test(letter.outcome ?? ''), letter.outcome);
+  check('a cancelled booking has no weekly calendar', !await hostPage.$('.booking-calendar'));
+  check('the record says what happened to the money', /released dates and refunds/.test(letter.outcome ?? ''), letter.outcome);
   check('the cancel is not offered twice', letter.actions.length === 0, JSON.stringify(letter.actions));
 
   const wire = await call('GET', `/bookings/${booked.bookingId ?? afterGuest.body?.bookingId}`, {
@@ -380,6 +369,12 @@ try {
     { timeout: 30000 }
   );
   await shot(hostPage, 'booked-letter-confirmed');
+  if (SHOTS) {
+    await hostPage.setViewport({ width: 390, height: 844 });
+    await shot(hostPage, 'host-phone');
+    await press(hostPage, '.letterpage [data-panel="messages"]');
+    await shot(hostPage, 'host-phone-chat');
+  }
   await shot(guestPage, 'booked-letter-guest');
 } finally {
   await closeBrowsers();

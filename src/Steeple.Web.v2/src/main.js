@@ -85,11 +85,6 @@ function shallower() {
       return state.venueId ? { view: 'venue', venueId: state.venueId } : { view: 'village' };
     case 'venue':
       return { view: 'village' };
-    case 'letter':
-      return state.mode === 'host'
-        ? { view: 'desk', venueId: state.venueId }
-        : { view: 'journal' };
-    case 'journal':
     case 'desk':
       return { view: 'village' };
     // 'apply' is missing on purpose: the request sheet answers Escape itself,
@@ -103,6 +98,11 @@ function onKeydown(event) {
   if (event.key !== 'Escape' || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
   const dialogs = document.querySelectorAll('#ui [role="dialog"], #ui dialog[open], #ui [data-modal="open"]');
   if ([...dialogs].some((node) => node.checkVisibility ? node.checkVisibility() : node.offsetParent !== null)) return;
+  if (state.view === 'letter' || state.view === 'journal') {
+    event.preventDefault();
+    bus.emit('inbox:back');
+    return;
+  }
   const next = shallower();
   if (!next) return;
   const { view, ...where } = next;

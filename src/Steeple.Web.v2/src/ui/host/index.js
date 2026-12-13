@@ -11,7 +11,7 @@
 // day-book lines with the schedule ribbon drawn small beside each one. Same
 // truth, same interactions, different instrument.
 
-import { backTo } from '../../core/router.js';
+import { backTo, pathFor } from '../../core/router.js';
 import { bus, setDesk, setMode, setView, state } from '../../core/bus.js';
 import {
   managedVenues,
@@ -114,6 +114,10 @@ export function createHostFlows({ announce, porch, askToSignIn } = {}) {
       : { view: 'desk', venueId: state.venueId ?? deskVenue() };
     if (!backTo(target)) setView(target.view, target, { history: 'replace' });
   }
+
+  bus.on('inbox:back', () => {
+    if (state.view === 'letter' && state.mode === 'host') leaveLetter();
+  });
 
   const letterPage = createLetterPage({
     announce,
@@ -477,8 +481,6 @@ export function createHostFlows({ announce, porch, askToSignIn } = {}) {
       if (shown !== application.id) {
         shown = application.id;
         letterPage.show(application.id, { refresh: true });
-      } else {
-        letterPage.show(application.id);
       }
     }
     if (!isLetter) shown = null;
@@ -500,7 +502,8 @@ export function createHostFlows({ announce, porch, askToSignIn } = {}) {
     // surface it was opened from. A `replace` that only fills in the venue
     // arrives here as letter→letter and must not count as an entrance.
     if (state.view === 'letter' && previous?.view && previous.view !== 'letter') {
-      letterOrigin = previous.view === 'journal' ? 'journal' : 'desk';
+      letterOrigin = previous.view === 'journal' || history.state?.from === pathFor({ view: 'journal' })
+        ? 'journal' : 'desk';
     }
     // Leaving the correspondence for the world leaves the desk behind.
     if (state.mode === 'host' && !HOST_VIEWS.has(state.view)) setMode('guest');
@@ -541,6 +544,10 @@ export function createHostFlows({ announce, porch, askToSignIn } = {}) {
 
   bus.on('store:change', ({ type }) => {
     if (listing.isOpen()) return;
+    if (state.view === 'letter' && state.mode === 'guest') {
+      const app = getApplication(state.applicationId);
+      if (app && app.organizerId !== currentOrganizerId()) setMode('host');
+    }
     if (state.view === 'desk' && state.mode === 'host') desk.render();
     else if (
       state.view === 'letter' &&

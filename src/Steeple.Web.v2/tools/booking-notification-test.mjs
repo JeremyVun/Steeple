@@ -12,13 +12,6 @@
 // reuse the one fetched at sign-in — so the press on `.letters` here is a real
 // press and nothing reloads the page.
 //
-// Since 2026-08-09 there are no corner slips: what steeple wrote arrives as a
-// `.jmsg` row in the one inbox, unread until it is opened, and pressing it lands
-// on the conversation that owns the fact. Two DOM truths this suite depends on:
-// `.jmsg__line` carries a visually-hidden "Unread. " prefix while unread (so the
-// sentence is read off `span:last-child`), and `.jmsg__go` is opacity-0 until
-// hover but always present (so its text is read, never its visibility).
-
 import {
   MAILBOX,
   agreeCurrent,
@@ -79,11 +72,11 @@ try {
   await press(hostPage, '.letters');
   await hostPage.waitForSelector('.journal__empty', { visible: true });
   const application = await apply(guest, host);
-  await hostPage.waitForSelector('.jmsg[data-kind="applicationReceived"]', { visible: true });
+  await hostPage.waitForSelector('.jrow[data-kind="applicationReceived"]', { visible: true });
   await hostPage.waitForSelector(`.jrow--hosting[data-id="${application.id}"]`, { visible: true });
   check('the live host inbox counts a request and its update only once',
     await hostPage.$eval('.letters__count', el => el.textContent === '1'));
-  await press(hostPage, '.jmsg[data-kind="applicationReceived"]');
+  await press(hostPage, '.jrow[data-kind="applicationReceived"]');
   await hostPage.waitForSelector('.letterpage.is-open [data-action="approve"]', { visible: true });
   check('the host can act on a new request from the inbox', true);
 
@@ -122,30 +115,15 @@ try {
   await page.waitForFunction(() => document.querySelector('.arrival.is-open .letters__count')?.textContent === '2');
   check('the home page badge shows both updates without opening search or reloading', true);
   await page.click('.letters');
-  const approvalCopy = `Your booking is confirmed for ${roomName} at ${venueName}. The host included a message.`;
   const messageCopy = `${venueName} sent you a message about ${roomName}.`;
 
-  await page.waitForFunction(
-    (id) => Boolean(document.querySelector(`.jmsg[data-id="${id}"]`)),
-    { timeout: 30000 },
-    approvalRow.id
-  );
-  const approval = await page.evaluate((id) => {
-    const row = document.querySelector(`.jmsg[data-id="${id}"]`);
-    return {
-      line: row.querySelector('.jmsg__line span:last-child')?.textContent ?? '',
-      go: row.querySelector('.jmsg__go')?.textContent ?? '',
-      unread: row.dataset.unread ?? null,
-      pressable: row.tagName,
-    };
-  }, approvalRow.id);
-  check('the approval reached the inbox in plain booking language', approval.line === approvalCopy, approval.line);
-  check('the combined message calls out the host note', approval.go === 'See booking & message', approval.go);
-  check(
-    'it is waiting there, unread and pressable',
-    approval.unread === 'yes' && approval.pressable === 'BUTTON',
-    JSON.stringify(approval)
-  );
+  const approvalSelector = `.jrow[data-update="${approvalRow.id}"]`;
+  await page.waitForSelector(approvalSelector, { visible: true });
+  const approval = await page.$eval(approvalSelector, node => node.textContent);
+  check('the booking names the space and venue', approval.includes(roomName) && approval.includes(venueName), approval);
+  check('the combined message calls out the host note', approval.includes('Host message'), approval);
+  check('one unread booking replaces the duplicate approval row', await page.$eval(approvalSelector, n => n.dataset.unread === 'yes') &&
+    !await page.$(`.jmsg[data-id="${approvalRow.id}"]`));
 
   await page.waitForFunction(
     (id) => Boolean(document.querySelector(`.jmsg[data-id="${id}"]`)),
@@ -158,12 +136,14 @@ try {
   );
   check('and the standalone message is a row of its own', standalone === messageCopy, standalone);
 
-  await press(page, `.jmsg[data-id="${approvalRow.id}"]`);
+  await press(page, approvalSelector);
   await page.waitForFunction(
     (id) => window.__steeple.state.view === 'letter' && window.__steeple.state.applicationId === id,
     { timeout: 30000 },
     application.id
   );
+  await page.waitForSelector('.opened .thread__item', { visible: true });
+  await press(page, '.opened [data-panel="details"]');
   check('following the message lands on the booking conversation', true);
   const cancel = '[data-action="cancel-booking"]';
   await page.waitForSelector(cancel, { visible: true });

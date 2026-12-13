@@ -174,7 +174,7 @@ export const CORRESPONDENCE_VIEWS = new Set(['apply', 'journal', 'letter', 'desk
 export function setView(
   view,
   { venueId = null, roomId = null, applicationId = null } = {},
-  { history = 'push' } = {}
+  { history = 'push', messages = false } = {}
 ) {
   const previous = { view: state.view, venueId: state.venueId, roomId: state.roomId };
   if (
@@ -190,6 +190,7 @@ export function setView(
   state.roomId = roomId;
   state.applicationId = applicationId;
   if (history !== 'none') router.write(state, history);
+  if (view === 'letter' && messages) router.setMessagesOpen(true);
   bus.emit('view:change', { view, venueId, roomId, applicationId, previous });
 }
 

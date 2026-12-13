@@ -650,13 +650,18 @@ fixture tests, not proof of database booking integrity or real payment processin
     decline includes the moderator’s note and opens the venue's Spaces tab. Other events
     use `followDeepLink`. A failed open shows a retry message and leaves the update unread.
     `notification_opened` and `POST /me/notifications/read` follow a successful open.
-  - `ui/guest/journal.js` shows the newest three updates plus all unread ones. Earlier
-    updates expand on demand. The header shows unread and actionable counts only when
-    positive. Repeated message updates for the same request share one row. Opening it
-    acknowledges only the unread message IDs grouped at the time of the press. Separate
-    decisions keep their own rows. Hosting and guest rows show the schedule, the people or space and current
-    booking status. Open the row for the conversation. The empty state offers one action
-    appropriate to the account. The Inbox button disappears inside the inbox and letter.
+  - `ui/guest/journal.js` folds read events under Earlier updates. New requests and
+    confirmations mark the corresponding request or booking when its status matches.
+    Unmatched updates stay visible. Repeated messages for one request share one row.
+    A failed open leaves it unread. Back restores the originating row or its booking
+    when the update has moved into history.
+  - `ui/conversation.js` provides the same Details and Messages controls to guests and
+    hosts. A message or approval with a note opens Messages. The selected view stays
+    in the current browser history entry. Replies live in memory by request, across
+    navigation within the tab. Sending successfully or changing accounts clears them.
+    Incoming replies refresh the open thread. A reader above the latest message
+    keeps their place and can jump to it. The read receipt for message events is
+    limited to the open request. The empty inbox offers one action for the account.
   - A guest can cancel a confirmed booking from its detail page. Use occurrence `startUtc`
     to preview the 48-hour boundary. Dates inside the window stay booked. When none can
     be released, offer contact with the host instead. The API result determines the final
@@ -665,8 +670,8 @@ fixture tests, not proof of database booking integrity or real payment processin
   - **The host letter of an approved request is a booking record** (`ui/host/letter.js`,
     2026-08-09). Once steeple says approved the page stops presenting a decision: the eyebrow
     reads "Booking · Confirmed" (· Cancelled · Finished), the meta line is dated by when it was
-    booked, the week is headed "What is held", the legend's own bar is "This booking" and the
-    collision key is gone — two bookings cannot share a room. The week is read with this
+    booked, and the scheduled dates are visible immediately. A confirmed booking's
+    Weekly calendar expands on demand. The week is read with this
     booking's **own** occurrences set aside (`readSchedule(..., {exceptApplicationId})` →
     `scheduleConflicts(..., {exceptBookingId})`), or a booking is reported as colliding with
     itself. The one lever left is **"Cancel this booking"** — a quiet destructive line, not a
@@ -679,7 +684,7 @@ fixture tests, not proof of database booking integrity or real payment processin
     writer. A letter opened from the inbox also asks for its booking in full
     (`openBooking`) — the inbox's hosting pass is a list pass and carries no occurrences.
   - Driven end to end by `tools/payments-ui-test.mjs` §§1–6 (65/65) and
-    `tools/booked-letter-test.mjs` (2026-08-09, 37 checks).
+    `tools/booked-letter-test.mjs` and `tools/letter-scroll-test.mjs`.
 - **Environment-gated:** `providers.js` offers Google/Apple only when their client settings exist;
   `turnstile.js` renders Cloudflare's widget only when `VITE_TURNSTILE_SITE_KEY` exists, otherwise
   both protected writes send `null` as the API expects in an unconfigured environment. The API
@@ -830,12 +835,12 @@ the live ownership gate for guest/host/shared CSS after markup or style changes.
   on home, message and approval events, a reversible cancellation prompt, cancellation and
   the receiving host's view. `STEEPLE_TEST_MAILBOX=1` also checks local mail and its link.
 - `tools/inbox-messages-test.mjs` (world-OFF) owns the reworked inbox: a
-  host on an instant-book venue meets the booking as an unread message **and** a settled hosting
-  row, the unread state survives a reload, a press opens the letter in the host lens and the read
-  receipt is verified on the wire, the row then renders read, no slip is drawn, the head owns up
-  to unread mail without inflating the tally, and both empty states (newcomer · venue-keeper) are
-  asserted. `STEEPLE_SHOTS=<dir>` photographs the result.
-- `tools/booked-letter-test.mjs` (2026-08-09, 37 checks, world-OFF) owns the booked host letter:
+  host sees an instant booking as one unread booking row. Unread state survives a reload.
+  Opening the booking marks the event read, with the receipt verified at the API.
+  The suite also checks both empty states, account changes and live message delivery.
+- `tools/letter-scroll-test.mjs` checks a live reply during typing, the latest message
+  shortcut, keyboard focus, browser history and retry after a simulated failed send.
+- `tools/booked-letter-test.mjs` (world-OFF) owns the booked host letter:
   opened from the **inbox** it reads as a booking record, does not collide with itself, takes a
   message that reaches the guest (who writes back, both without moving the status), returns to
   the inbox by its own back link — and to the desk when opened from the desk — and its two-press
@@ -928,7 +933,7 @@ is required after reviewing the updated terms. Request and booking letters use t
 quote, never the current listing, and booking payment snapshots own the per-session amount.
 Counter-offer review recomputes duration costs from the saved hourly rate. Legacy pending
 requests cannot be approved or accepted; guests can withdraw and reopen a prefilled draft
-against the current listing. Narrow guest letters scroll as one document so terms remain
+against the current listing. Narrow guest details scroll below the fixed navigation so terms remain
 readable below long headings and schedules.
 
 Contextual support links open email to `jvun@steepleapp.co` with the request or booking ID

@@ -10,7 +10,7 @@
 //
 // What it proves, in the order a person meets it:
 //   §1 a host on an instant-book venue whose space was just booked opens the
-//      inbox and finds a message (unread) and a settled hosting row;
+//      inbox and finds one unread hosting row;
 //   §2 the unread state survives a reload — the old mark-on-view is gone;
 //   §3 a press on the message lands on the surface that owns the fact, marks
 //      that row read **on the wire**, and it renders read after a reload;
@@ -139,28 +139,16 @@ try {
   await signInPage(hostPage, host.email, host.name);
   await openInbox(hostPage);
 
-  await hostPage.waitForFunction(
-    (id) => Boolean(document.querySelector(`.jmsg[data-id="${id}"]`)),
-    { timeout: 30000 },
-    received.id
-  );
-  const message = await hostPage.evaluate(
-    (id) => {
-      const row = document.querySelector(`.jmsg[data-id="${id}"]`);
-      return {
-        unread: row.dataset.unread ?? null,
-        line: row.querySelector('.jmsg__line')?.textContent ?? '',
-        go: row.querySelector('.jmsg__go')?.textContent ?? '',
-        pressable: row.tagName,
-      };
-    },
-    received.id
-  );
-  check('the news is a message in the inbox', message.pressable === 'BUTTON', message.pressable);
+  const receivedSelector = `.jrow[data-update="${received.id}"]`;
+  await hostPage.waitForSelector(receivedSelector, { visible: true });
+  const message = await hostPage.$eval(receivedSelector, row => ({
+    unread: row.dataset.unread, line: row.textContent, pressable: row.tagName,
+  }));
+  check('a booking update opens from its booking', message.pressable === 'BUTTON', message.pressable);
   eq('it arrives unread', message.unread, 'yes');
-  check('in plain booking language', /booked/.test(message.line), message.line);
+  check('in plain booking language', /Booked/.test(message.line), message.line);
   check('and it names the space', message.line.includes(roomName), message.line);
-  eq('with one way on', message.go, 'View booking');
+  check('no duplicate update above the booking', !await hostPage.$(`.jmsg[data-id="${received.id}"]`));
 
   // The hosting side is a second, slower read than the notification feed —
   // managed venues, then their applications — so it is waited for rather than
@@ -208,22 +196,15 @@ try {
   await hostPage.reload({ waitUntil: 'domcontentloaded' });
   await hostPage.waitForFunction(() => window.__steepleReady === true, { timeout: 30000 });
   await openInbox(hostPage);
-  await hostPage.waitForFunction(
-    (id) => Boolean(document.querySelector(`.jmsg[data-id="${id}"]`)),
-    { timeout: 30000 },
-    received.id
-  );
-  const afterReload = await hostPage.evaluate(
-    (id) => document.querySelector(`.jmsg[data-id="${id}"]`)?.dataset.unread ?? null,
-    received.id
-  );
+  await hostPage.waitForSelector(receivedSelector, { visible: true });
+  const afterReload = await hostPage.$eval(receivedSelector, node => node.dataset.unread);
   eq('a message nobody opened is still unread after a reload', afterReload, 'yes');
   const wireBefore = await call('GET', '/me/notifications?pageSize=24', { token: host.token });
   const stillUnread = (wireBefore.body?.items ?? []).find((row) => row.id === received.id)?.readAt ?? null;
   eq('and steeple agrees it is unread', stillUnread, null);
 
   // ── §3 a press opens the fact and marks it read ───────────────────────────
-  await press(hostPage, `.jmsg[data-id="${received.id}"]`);
+  await press(hostPage, receivedSelector);
   await hostPage.waitForFunction(
     (id) => window.__steeple.state.view === 'letter' && window.__steeple.state.applicationId === id,
     { timeout: 30000 },
@@ -291,7 +272,7 @@ try {
   const guestSide = await guestPage.evaluate((id) => ({
     groups: [...document.querySelectorAll('.jgroup')].map((n) => n.querySelector('.eyebrow')?.textContent),
     status: document.querySelector(`.jrow[data-id="${id}"] .jrow__status span:last-child`)?.textContent ?? null,
-    messages: document.querySelectorAll('.jmsg').length,
+    messages: document.querySelectorAll('.jmsg, .jrow[data-update]').length,
   }), booked.id);
   eq('the guest sees their booking as booked', guestSide.status, 'Booked');
   check('the request groups are still grouped', guestSide.groups.includes('Bookings'), JSON.stringify(guestSide.groups));

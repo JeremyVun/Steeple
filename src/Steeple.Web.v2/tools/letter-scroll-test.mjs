@@ -6,20 +6,6 @@
 // Needs the Development API on :5200 (dev sign-in) and Vite on :5173 with its
 // proxy pointed at that same API. Every row is minted; no seed count asserted.
 //
-// What it proves (owner review, 2026-08-09):
-//   §1 a long letter opens at the newest thing said on it, not at the top of
-//      the thread — and the reader's own place survives a redraw;
-//   §2 only the correspondence scrolls: the room's name, the status and the
-//      when/who/what stay on the sheet no matter how far down the thread goes,
-//      and the sheet itself never scrolls — until §2b, where a window too short
-//      to hold both (a phone on its side) gives the pinning up and scrolls as
-//      one piece, so nothing is ever out of reach;
-//   §3 a click on the village behind the letter puts the whole inbox down —
-//      back to the map, not back to the inbox.
-//
-// Screenshots are taken LAST: a headless page stops advancing CSS transitions
-// after its first `screenshot()`, so anything asserted after one is a lie.
-
 import {
   agreeCurrent,
   apiIsUp,
@@ -59,7 +45,7 @@ const isColdRefresh = (message) =>
 const letterState = (page) =>
   page.evaluate(() => {
     const sheet = document.querySelector('.opened');
-    const scroll = document.querySelector('.opened__scroll');
+    const scroll = document.querySelector('.opened .thread__list');
     if (!sheet || !scroll) return null;
     const box = sheet.getBoundingClientRect();
     const seen = (node) => {
@@ -73,13 +59,11 @@ const letterState = (page) =>
       sheetOverflows: sheet.scrollHeight > sheet.clientHeight + 1,
       scrollTop: Math.round(scroll.scrollTop),
       scrollable: scroll.scrollHeight - scroll.clientHeight,
-      headSeen: seen(sheet.querySelector('.opened__head')),
-      particularsSeen: seen(sheet.querySelector('.particulars')),
+      headSeen: seen(sheet.querySelector('.conversation__title')),
+      composerSeen: seen(sheet.querySelector('#letter-reply')),
       lastMessageSeen: seen(last),
       lastMessage: last?.querySelector('.thread__body')?.textContent ?? null,
       messages: scroll.querySelectorAll('.thread__item').length,
-      threadInScroller: Boolean(scroll.querySelector('.thread')),
-      headInScroller: Boolean(scroll.querySelector('.opened__head')),
     };
   });
 
@@ -113,9 +97,10 @@ try {
   eq('the guest booked it there and then', booked.status, 'approved');
 
   const said = [];
-  for (let i = 1; i <= 8; i += 1) {
+  // The guest's booking and four messages share the five-write window.
+  for (let i = 1; i <= 7; i += 1) {
     const who = i % 2 ? host : guest;
-    const body = `${i % 2 ? 'From the hall' : 'From the group'} — message ${i} of 8.`;
+    const body = `${i % 2 ? 'From the hall' : 'From the group'} — message ${i} of 7.`;
     const answer = await call('POST', `/applications/${booked.id}/messages`, {
       token: who.token,
       body: { body },
@@ -123,7 +108,7 @@ try {
     if (answer.status !== 200) throw new Error(`message ${i} answered ${answer.status}`);
     said.push(body);
   }
-  check('a thread of eight is on the booking', said.length === 8);
+  check('seven messages are on the booking', said.length === 7);
 
   // ── the page ──────────────────────────────────────────────────────────────
   const browser = await launch();
@@ -150,10 +135,11 @@ try {
   await page.waitForFunction(
     (n) => document.querySelectorAll('.opened .thread__item').length >= n,
     { timeout: 30000 },
-    8
+    said.length
   );
 
-  // ── §1 it opens where the newest thing is ─────────────────────────────────
+  await shot(page, 'guest-detail');
+  await page.click('.opened [data-panel="messages"]');
   const opened = await letterState(page);
   check('the letter has more to say than fits', opened.scrollable > 40, `${opened.scrollable}px over`);
   check(
@@ -164,18 +150,14 @@ try {
   eq('so the last thing said is on the sheet', opened.lastMessageSeen, true);
   eq('and it is the last thing that was said', opened.lastMessage, said.at(-1));
 
-  // ── §2 only the correspondence moves ──────────────────────────────────────
-  eq('the head is not in the scrolling part', opened.headInScroller, false);
-  eq('the thread is', opened.threadInScroller, true);
-  eq('the room and its status stay on the sheet', opened.headSeen, true);
-  eq('so does the when/who/what', opened.particularsSeen, true);
+  eq('the conversation title stays in view', opened.headSeen, true);
+  eq('the reply field stays in view', opened.composerSeen, true);
   eq('and the sheet itself does not scroll', opened.sheetOverflows, false);
   eq('nor has it been scrolled', opened.sheetScrollTop, 0);
 
   // Read from the top: the reader's own place, and it must survive a redraw.
   await page.evaluate(() => {
-    document.querySelector('.opened__scroll').dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
-    document.querySelector('.opened__scroll').scrollTop = 0;
+    document.querySelector('.opened .thread__list').scrollTop = 0;
   });
   const top = await letterState(page);
   eq('scrolled back to the top, the head is still there', top.headSeen, true);
@@ -184,66 +166,62 @@ try {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
   const redrawn = await letterState(page);
   eq('a redraw does not throw the reader back to the bottom', redrawn.scrollTop, 0);
-  eq('and the thread is still whole', redrawn.messages, 8);
+  eq('and the thread is still whole', redrawn.messages, said.length);
 
-  // ── §2b a window too short to pin anything gives the pinning up ───────────
-  // A phone on its side has no room for a fixed head *and* a thread; the sheet
-  // must go back to scrolling as one piece rather than squeeze the letter into
-  // a slot, and nothing may end up out of reach.
-  await page.setViewport({ width: 812, height: 375 });
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-  const short = await page.evaluate(() => {
-    const sheet = document.querySelector('.opened');
-    const scroll = document.querySelector('.opened__scroll');
-    // The foot of a letter is the box you answer it in, not the last message,
-    // so reachability is asked of both: scrolled to, each must be on the sheet.
-    const last = [...scroll.querySelectorAll('.thread__item')].at(-1);
-    const onSheet = (node) => {
-      node.scrollIntoView({ block: 'nearest' });
-      const box = sheet.getBoundingClientRect();
-      const seat = node.getBoundingClientRect();
-      return seat.top >= box.top - 1 && seat.bottom <= box.bottom + 1;
-    };
-    return {
-      sheetScrolls: sheet.scrollHeight > sheet.clientHeight + 1,
-      innerScrolls: scroll.scrollHeight > scroll.clientHeight + 1,
-      lastReachable: onSheet(last),
-      replyReachable: onSheet(scroll.querySelector('#letter-reply')),
+  await page.focus('#letter-reply');
+  await page.keyboard.type('Is there parking?');
+  const incoming = await call('POST', `/applications/${booked.id}/messages`, {
+    token: host.token, body: { body: 'The side entrance is open.' },
+  });
+  eq('the host sent a live update', incoming.status, 200);
+  await page.waitForFunction(() => document.querySelectorAll('.opened .thread__item').length === 8);
+  eq('a live message preserves the reading position', (await letterState(page)).scrollTop, 0);
+  eq('typing survives a live reply', await page.evaluate(() => document.activeElement.value), 'Is there parking?');
+  await page.waitForSelector('.opened .conversation__latest', { visible: true });
+  await page.click('.opened .conversation__latest');
+  eq('the new message shortcut reaches the last reply', (await letterState(page)).lastMessageSeen, true);
+  for (const [width, height] of [[812, 375], [390, 844], [320, 568]]) {
+    await page.setViewport({ width, height });
+    await page.evaluate(() => {
+      const list = document.querySelector('.opened .thread__list');
+      list.scrollTop = list.scrollHeight;
+    });
+    const phone = await letterState(page);
+    check(`${width}px keeps the latest message and composer visible`, phone.lastMessageSeen && phone.composerSeen);
+    check(`${width}px has no clipped controls`, await page.$eval('.opened', n => n.scrollWidth <= n.clientWidth));
+    await shot(page, 'messages-' + width);
+  }
+  await page.evaluate(() => {
+    const request = window.fetch;
+    window.fetch = (url, options) => {
+      if (options?.method === 'POST' && String(url).endsWith('/messages')) {
+        window.fetch = request;
+        return Promise.resolve(Response.json({}, { status: 503 }));
+      }
+      return request(url, options);
     };
   });
-  eq('on a short window the sheet scrolls as one', short.sheetScrolls, true);
-  eq('and the correspondence has no scroller of its own', short.innerScrolls, false);
-  eq('the end of the thread is still reachable', short.lastReachable, true);
-  eq('and so is the box you answer in', short.replyReachable, true);
+  await page.click('.opened [data-action="send-reply"]');
+  await page.waitForSelector('.opened .conversation__error:not(:empty)', { visible: true });
+  eq('a rejected send keeps the draft', await page.$eval('#letter-reply', n => n.value), 'Is there parking?');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.guest__surface--journal.is-open');
+  await shot(page, 'inbox-phone');
+  eq('Escape restores focus to the booking', await page.evaluate(() => document.activeElement.dataset.id), booked.id);
+  await page.goForward();
+  await page.waitForSelector('#letter-reply', { visible: true });
+  eq('Forward restores the draft', await page.$eval('#letter-reply', n => n.value), 'Is there parking?');
+  await page.click('.opened [data-action="send-reply"]');
+  await page.waitForFunction(() => !document.querySelector('#letter-reply').value);
+  const messages = (await call('GET', `/applications/${booked.id}`, host)).body.messages;
+  eq('retry sends the draft exactly once', messages.filter(m => m.body === 'Is there parking?').length, 1);
   await page.setViewport({ width: 1440, height: 800 });
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-
-  // ── §3 clicking away puts the whole inbox down ────────────────────────────
   await page.mouse.click(60, 700);
+  await page.waitForFunction(() => window.__steeple.state.view === 'journal', { timeout: 10000 });
+  await shot(page, 'inbox-desktop');
+  await page.click('.journal__back');
   await page.waitForFunction(() => window.__steeple.state.view === 'village', { timeout: 10000 });
-  const away = await page.evaluate(() => ({
-    view: window.__steeple.state.view,
-    letterOpen: Boolean(document.querySelector('.guest__surface--opened.is-open')),
-    journalOpen: Boolean(document.querySelector('.journal')?.closest('.guest__surface.is-open')),
-    map: Boolean(document.querySelector('.leaflet-container')),
-  }));
-  eq('a click on the village behind the letter leaves for the village', away.view, 'village');
-  eq('the letter is down', away.letterOpen, false);
-  eq('the inbox with it — not standing behind it', away.journalOpen, false);
-  eq('and the map is what is there', away.map, true);
-
-  // ── shots, last ───────────────────────────────────────────────────────────
-  if (SHOTS) {
-    await page.evaluate((id) => window.__steeple.setView('letter', { applicationId: id }), booked.id);
-    await page.waitForFunction((n) => document.querySelectorAll('.opened .thread__item').length >= n, {}, 8);
-    await new Promise((r) => setTimeout(r, 500));
-    await shot(page, 'letter-opened-at-the-bottom');
-    await page.evaluate(() => {
-      document.querySelector('.opened__scroll').dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
-      document.querySelector('.opened__scroll').scrollTop = 0;
-    });
-    await shot(page, 'letter-scrolled-to-the-top');
-  }
+  check('Escape, outside click and Back retrace the steps', true);
 } finally {
   await closeBrowsers();
 }

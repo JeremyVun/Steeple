@@ -1953,85 +1953,6 @@
   color: var(--ink);
 }
 
-/* ── The thread ─────────────────────────────────────────────────────────── */
-
-.thread {
-  margin: 22px 0 0;
-  padding-top: 16px;
-  border-top: 1px solid var(--rule);
-}
-
-.thread__list {
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 14px;
-}
-
-.thread__item {
-  padding: 11px 15px;
-  border-left: 2px solid var(--sage);
-  border-radius: 0 4px 4px 0;
-  background: color-mix(in srgb, var(--paper-deep) 60%, transparent);
-}
-
-.thread__item--guest {
-  margin-left: 34px;
-  border-left-color: var(--terracotta);
-  background: color-mix(in srgb, var(--terracotta-tint) 34%, transparent);
-}
-
-.thread__who {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0 0 5px;
-}
-
-.thread__name {
-  font-family: var(--serif);
-  font-size: 14.5px;
-  color: var(--ink);
-}
-
-.thread__when {
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: var(--ink-faint);
-}
-
-.thread__body {
-  color: var(--ink);
-}
-
-.reply {
-  margin-top: 18px;
-  padding-top: 15px;
-  border-top: 1px dashed var(--rule-firm);
-  display: grid;
-  justify-items: start;
-  gap: 9px;
-}
-
-.reply--asked {
-  padding: 15px 17px 16px;
-  border: 0;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--terracotta-tint) 45%, transparent);
-}
-
-.reply--asked .field__label {
-  color: var(--terracotta-deep);
-  margin: 0;
-}
-
-.reply__hint {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--ink-faint);
-}
-
 .closing {
   margin: 20px 0 0;
   padding-top: 15px;
@@ -2347,23 +2268,6 @@
   }
 }
 
-/* A window too short to hold the letter's fixed head and a readable thread at
-   once — a phone on its side, mostly — gives the pinning up rather than squeeze
-   the correspondence into a slot: the sheet scrolls as one piece again, which
-   is what it did before the head was pinned. Nothing is ever out of reach. */
-@media (max-height: 620px), (max-width: 620px) {
-  .opened {
-    display: block;
-    overflow-y: auto;
-  }
-
-  .opened__scroll {
-    overflow: visible;
-    margin-inline: 0;
-    padding-inline: 0;
-  }
-}
-
 /* Approved composer A: dates, event details, then the commitment. */
 .guest__surface--letter { padding: 72px 0 0; place-items: stretch center; }
 .guest__surface--letter .letter__backdrop { background: var(--paper); }
@@ -2450,3 +2354,68 @@
   .composer .field__input[type='date']::-webkit-date-and-time-value { text-align: left; }
   .composer__calendar-scroll { margin-inline: -1px; }
 }
+
+.guest__surface:is(.guest__surface--journal, .guest__surface--opened) {
+  padding: 24px var(--rail-inset);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--paper);
+  transition: none;
+}
+.guest__surface > :is(.journal, .opened) {
+  --opened-pad: 26px;
+  width: min(960px, 100%);
+  height: 100%;
+  padding: 0 var(--opened-pad) 20px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: none;
+  transition: none;
+  border-radius: 14px;
+  background: white;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 4px 14px #38281008;
+}
+.journal .journal__head {
+  min-height: 66px;
+  flex-flow: row nowrap;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+.journal .journal__title { margin: 0 auto 0 0; font-size: 26px; }
+.journal__back { min-height: 44px; font: 600 14px/1.4 var(--sans); color: var(--sage-deep); }
+.journal__body { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.opened__detail { display: flex; flex-direction: column; min-height: 0; padding-top: 16px; }
+.opened:has(.conversation:not([hidden])) .opened__detail { display: none; }
+@media (max-height: 620px), (max-width: 620px) {
+  .guest__surface:is(.guest__surface--journal, .guest__surface--opened) { padding: env(safe-area-inset-top) 0 0; }
+  .guest__surface > :is(.journal, .opened) {
+    --opened-pad: 16px;
+    border-radius: 0;
+    border-width: 1px 0 0;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .opened__detail { display: block; overflow-y: auto; }
+  .opened__scroll { overflow: visible; margin-inline: 0; padding-inline: 0; }
+  .journal .journal__head { gap: 12px; }
+  .journal .journal__aside { text-align: right; justify-items: end; }
+}
+.journal__earlier { margin-top: 14px; border-top: 1px solid var(--line); }
+.journal__earlier summary { padding: 14px 0; color: var(--sage-deep); cursor: pointer; font: 600 14px/1.4 var(--sans); }
+.journal .jrow__sent { display: flex; align-items: center; gap: 6px; color: var(--ink-soft); font-size: 12px; }
+.journal .jrow[data-unread] .jrow__sent { font-weight: 600; color: var(--ink); }
+.journal .jrow__room { font-size: 19px; }
+.journal .jrow, .journal .jmsg { width: 100%; margin-inline: 0; }
+.journal .jrow { padding-left: 4px; }
+.journal .jmsg { padding-left: 4px; }
+.journal .jrow::after, .journal .jmsg::after { right: 5px; color: var(--ink-faint); }
+.journal .jrow__space { flex-wrap: wrap; overflow-wrap: anywhere; }
+.journal .jrow__status { white-space: normal; }
+.opened .opened__title { font-size: clamp(23px, 3vw, 28px); }
+.journal .jgroup__head { padding-bottom: 8px; }
+.journal .jrow:focus-visible, .journal .jmsg:focus-visible { outline-offset: -2px; }
+.journal .jrow:focus-visible { padding-left: 8px; }

@@ -13,7 +13,7 @@
 // sheet itself opts back in. A closed surface must not swallow the village.
 
 import { bus, setMode, setView, state } from '../../core/bus.js';
-import { backTo } from '../../core/router.js';
+import { backTo, parse } from '../../core/router.js';
 import { refreshHosted, refreshMine } from '../../data/correspondence.js';
 import * as session from '../../data/session.js';
 import { getApplication } from '../../data/store.js';
@@ -61,10 +61,28 @@ export function createGuestFlows({
     },
   });
 
+  function leaveInbox() {
+    const from = parse(history.state?.from ?? '');
+    if (from.known && from.view !== 'letter' && backTo(from)) return;
+    setView('village', {}, { history: 'replace' });
+  }
+
+  function leaveRequest() {
+    if (!backTo({ view: 'journal' })) setView('journal', {}, { history: 'replace' });
+  }
+
+  bus.on('inbox:back', () => {
+    if (state.mode !== 'guest') return;
+    if (state.view === 'journal') leaveInbox();
+    else if (state.view === 'letter') leaveRequest();
+  });
+
   const journal = createJournal({
+    onBack: leaveInbox,
     announce,
     onOpen: (app) =>
-      setView('letter', { applicationId: app.id, venueId: app.venueId, roomId: app.roomId }),
+      setView('letter', { applicationId: app.id, venueId: app.venueId, roomId: app.roomId },
+        { messages: app.status === 'needsInfo' }),
     // A hosting row is the desk's correspondence: switch lenses first, so the
     // guest letter never flashes over somebody else's request on the way.
     onOpenHosting: (app) => {
@@ -81,9 +99,7 @@ export function createGuestFlows({
 
   const letter = createLetterView({
     announce,
-    onBack: () => {
-      if (!backTo({ view: 'journal' })) setView('journal', {}, { history: 'replace' });
-    },
+    onBack: leaveRequest,
     onBrowse: () => setView('village'),
     // The space card is the way back to the space: the room sheet, exactly as
     // it was met before the request was ever written.
@@ -294,14 +310,6 @@ export function createGuestFlows({
     }
   }
 
-  // A click on the page behind the inbox puts the whole inbox down — the letter
-  // being read with it — and does nothing else: the visitor was reaching past
-  // it, not through it. Reading is not writing, so a request being *written*
-  // (the composer) is still not something to lose to a stray click
-  // (owner review, 2026-08-09: leaving a letter by the one small "← Inbox"
-  // control was the only way out, which is not a way out).
-  // Capture, because the surfaces underneath stop their own events before they
-  // ever bubble this far.
   document.addEventListener(
     'click',
     (event) => {
@@ -309,7 +317,7 @@ export function createGuestFlows({
       if (event.target?.closest?.(NOT_AWAY)) return;
       event.preventDefault();
       event.stopPropagation();
-      setView('village');
+      bus.emit('inbox:back');
     },
     { capture: true }
   );
@@ -329,11 +337,14 @@ export function createGuestFlows({
     });
   }
 
-  bus.on('view:change', () => {
-    if (state.view === 'journal' || state.view === 'letter') readInbox();
+  bus.on('view:change', ({ previous }) => {
+    if (state.view === 'journal') readInbox();
     render();
+    if (state.view === 'journal' && previous?.view !== 'journal') journal.restore();
   });
-  bus.on('mode:change', render);
+  bus.on('mode:change', () => {
+    if (state.view !== 'letter' || state.mode !== 'guest') render();
+  });
   // Who is signed in decides whether the inbox exists at all. Told, never
   // polled (data/session.js).
   //
@@ -361,7 +372,7 @@ export function createGuestFlows({
     } else if (state.view === 'letter') {
       const held = letter.element.contains(document.activeElement);
       letter.render();
-      if (held) letter.focusBody();
+      if (held && !letter.element.contains(document.activeElement)) letter.focusBody();
     } else if (state.view === 'apply') {
       composer.refresh();
     }

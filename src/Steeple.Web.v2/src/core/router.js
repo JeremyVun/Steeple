@@ -356,6 +356,11 @@ export function write(where, mode = 'push') {
   return next;
 }
 
+export function setMessagesOpen(messages) {
+  const history = globalThis.history;
+  history?.replaceState({ ...history.state, messages }, '');
+}
+
 export function backTo(where) {
   const previous = globalThis.history?.state?.from;
   if (!previous || previous !== pathFor(where)) return false;

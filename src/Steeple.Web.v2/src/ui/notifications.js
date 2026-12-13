@@ -195,6 +195,11 @@ export function createNotifications({ announce, onProblem } = {}) {
       announce?.(rows.length === 1 ? lineFor(rows[0]) : `${rows.length} new updates in your inbox.`);
     },
   });
+  const stopSeen = bus.on('messages:seen', ({ applicationId }) => {
+    const row = inboxUpdates(feed.rows()).find(item =>
+      item.type === 'applicationMessage' && item.payload?.applicationId === applicationId && !item.readAt);
+    if (row) void feed.receipt(row, row.unreadIds);
+  });
   let pagePresent = true;
   const sync = () => feed.reconcile(session.currentUser()?.id ?? null,
     pagePresent && globalThis.document?.visibilityState !== 'hidden');
@@ -217,7 +222,7 @@ export function createNotifications({ announce, onProblem } = {}) {
         bus.emit('host:spaces', { venueId: row.payload.venueSlug });
         opened = state.view === 'desk';
       } else if (row.payload?.deepLink !== '/inbox') {
-        opened = await followDeepLink(row.payload?.deepLink);
+        opened = await followDeepLink(row.payload?.deepLink, row.type === 'applicationMessage' || row.payload?.messageAdded);
       }
     } catch {
       opened = false;
@@ -231,6 +236,7 @@ export function createNotifications({ announce, onProblem } = {}) {
     return true;
   }
   function dispose() {
+    stopSeen();
     offSession();
     globalThis.document?.removeEventListener('visibilitychange', sync);
     globalThis.window?.removeEventListener('pagehide', pagehide);

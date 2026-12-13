@@ -59,8 +59,8 @@ they undo a choice, recover from failure and know what the other person has rece
 - Host sign-in has one prompt. Choose approval once, alongside availability, and verify
   the choice at review. Price, dates, payment method and commitment stay visible before
   a guest sends a request. The calendar and full list of recurring dates open on demand.
-- The inbox separates updates from the current state of bookings. Keep group descriptions
-  in the conversation, group repeated messages, show unread totals once and suppress empty counts. A notice about
+- Match request and confirmation updates to their booking rows. Keep plans in Details,
+  group repeated messages, show unread totals once and suppress empty counts. A notice about
   a pending request contributes one to the badge. Respect Back and Forward with drafts.
 - Guests can keep or cancel a booking. Explain the 48-hour window before confirmation,
   retain nearer dates and show the result on both sides. A failed payment can cancel a
@@ -98,3 +98,27 @@ tab visibility, API restarts and database listener interruptions.
 The live site remains on the job board. Follow the [release checks](runbooks/mvp-release.md)
 before a rental pilot. Development sign-in, geocoding and payment fixtures cannot
 verify delivery of real email, production identity providers, address accuracy or charges.
+
+## Inbox and booking conversations
+
+> Yeah, I understand that there's an email inbox feature, um, I think that there's probably a lot there that can be improved. So make sure that the flows are intuitive in terms of the navigation, back and forth, and it really needs to be on point, simple. Easy use for a human. The UI shouldn't be jumping all over the place. Things should make sense in sequence. And where we can simplify things. So that what people expect. To happen when they click on something is what actually happens and that the users can do what they need to do and want to do. That's really important, you know, like the user stories here are super important. Especially at the high level, if we can have some high level user stories for guests and hosts, and make sure that they're all, Satisfied through a very simple UX, that is not overcomplicated, does not, give them a whole bunch of text. And realise heavily on the UI, the move design, dual hierarchy, and navigation as a disclosure, all these good UX principles. I think then we will be in a good place.
+
+The first screen should answer “What changed?” Opening a row should answer “What can I do now?”
+Review each story on a phone and desktop. Start with the normal path, repeat with an interruption,
+then use Back and Forward. Check where focus lands, what stays visible and what the server saved.
+
+| As a… | I want to… | Done when… | Browser check |
+| --- | --- | --- | --- |
+| Guest | Book a space for one visit or every week | I can see the total before sending and the same dates after reloading | rental-journey |
+| Host | Review the group, price and schedule before deciding | I can approve once, see the booked dates and return when ready | rental-journey, booked-letter |
+| Guest or host | See what needs attention | A new request or confirmation appears once, read status survives reload and earlier updates are available | inbox-messages, booking-notification |
+| Guest or host | Reply while checking the dates | I can switch views, type once and send one message without changing a confirmed booking | booked-letter |
+| Guest or host | Resume after an interruption | Back returns to the originating list. Forward restores the conversation. An incoming reply preserves a draft and my reading position | letter-scroll, booked-letter |
+| Guest | Change my mind about cancelling | I can keep the booking or confirm cancellation and see the result | booking-notification |
+| Host | Follow a cancellation from email or the inbox | Both routes show the same cancelled booking for the correct group | booking-notification |
+| Host | Cancel a booking when the space becomes unavailable | I see the consequences, can add a note and confirm, and the remaining dates are released | booked-letter |
+
+These are automated stories using disposable accounts, a development mailbox and simulated payments.
+They do not measure how quickly a first-time human discovers a control. In a moderated session,
+ask someone to answer a timing question, check the price mid-reply and return to the original list.
+Watch whether they recognise the two views, expect Back to keep their draft and can tell when a message arrived.

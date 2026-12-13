@@ -1,13 +1,5 @@
+import { createConversation } from '../conversation.js';
 import { bookingTerms, supportLink } from '../bookingTerms.js';
-// A REQUEST — one application, opened. On the left, the space it names (photo
-// first — a host with many rooms identifies by sight), what was asked and by
-// whom, and the message thread with its reply box: writing back is part of
-// reading a letter, not a separate decision. On the right, the week: the
-// schedule ribbon, what it collides with, and the decision pair — Approve and
-// Decline — with "suggest another time" as the quiet third way. Approve seals
-// it and gets out of the way.
-
-import { state } from '../../core/bus.js';
 import * as wire from '../../data/correspondence.js';
 import {
   APP_STATUS,
@@ -30,7 +22,6 @@ import {
   DAY_INITIAL,
   STATUS_WORD,
   fmtDate,
-  fmtDateRange,
   fmtTimeRange,
   joinedText,
   organizerOf,
@@ -42,7 +33,6 @@ import {
 } from './model.js';
 import { createRibbon, ribbonSpoken } from './ribbon.js';
 
-const VERIFIED_LABEL = 'Signed in';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function declineDraft(room, organizer) {
@@ -70,12 +60,13 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
   const actions = el('div', { class: 'letterpage__actions' });
   const drawer = el('div', { class: 'letterpage__drawer' });
   const right = el('div', { class: 'letterpage__right' }, [week, invitation, actions, drawer]);
+  const chat = createConversation({ host: true, onBack: onLeave, onRefresh: refreshLetter });
   const sheet = el('article', { class: 'letterpage__sheet' }, [
+    chat.bar, chat.panel,
     head,
     el('div', { class: 'letterpage__cols' }, [right, left]),
   ]);
-  const seal = el('div', { class: 'seal' });
-  const element = el('div', { class: 'letterpage' }, [sheet, seal]);
+  const element = el('div', { class: 'letterpage' }, [sheet]);
 
   const ribbon = createRibbon();
   const verdict = el('div', { class: 'verdict' });
@@ -84,8 +75,9 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
   let application = null;
   let mode = 'none'; // none | decline | counter | clash | rescind
   let counter = null;
-  let sealTimer = 0;
   let working = false;
+  let fetching = false;
+  let readProblem = '';
   let confirmingNoShow = null;
 
   // The rating being written, held out of the redraw. The two-step confirm
@@ -132,7 +124,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
   }
 
   const setBusy = (on) => {
-    for (const control of element.querySelectorAll('button')) control.disabled = on;
+    for (const control of element.querySelectorAll('.letterpage__cols button')) control.disabled = on;
   };
 
   /** A line from the service, printed where the decisions are. */
@@ -170,12 +162,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     return 'Booking · Confirmed';
   }
 
-  /** The way out names where it goes, which is wherever this was opened from. */
-  function backLabel(venue) {
-    if (origin() === 'journal') return '← Inbox';
-    return venue?.shortName ? `← Requests at ${venue.shortName}` : '← Requests';
-  }
-
   // ── the week, redrawn whenever the counter draft moves ────────────────────
 
   function proposal() {
@@ -209,17 +195,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     });
     replaceChildren(verdict, [
       el('p', { class: 'verdict__count', text: read.countLine }),
-      // Nothing is being weighed on a booked letter, so the notes that weigh a
-      // proposal — free, collides, outside your hours — have nothing to say.
-      ...(booked()
-        ? [
-            el('p', {
-              class: 'verdict__note verdict__note--held',
-              text: rescinded()
-                ? 'Cancelled. These dates are back on offer.'
-                : 'These dates are held for them.',
-            }),
-          ]
+      ...(booked() ? []
         : read.notes.map((note) =>
             el('p', { class: `verdict__note verdict__note--${note.tone}`, text: note.text })
           )),
@@ -243,7 +219,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
   /** Open the drawer without losing the week: the ribbon is the whole point. */
   function revealDrawer(anchor = 'drawer') {
     drawer.classList.add('is-open');
-    if (anchor === 'week') right.scrollTop = 0;
+    if (anchor === 'week') week.scrollIntoView({ block: 'start', behavior: 'instant' });
     else drawer.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
 
@@ -525,8 +501,9 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       },
     });
     if (!approved) return;
-    const booking = bookingFor(id);
-    sealed(booking ? occurrencesFor(booking.id).map((o) => o.date) : []);
+    show(id);
+    announce?.('Booking confirmed.');
+    chat.bar.querySelector('[data-action="back"]').focus({ preventScroll: true });
   }
 
   /** Approving lost the race. Say what happened, and where it leaves things. */
@@ -558,43 +535,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     announce?.(
       'Those dates were taken before this could be approved. Steeple has declined the request and told the group.'
     );
-  }
-
-  function sealed(dates) {
-    replaceChildren(seal, [
-      el('div', { class: 'seal__card' }, [
-        el('p', { class: 'eyebrow', text: 'Approved' }),
-        el('p', { class: 'seal__title', text: 'The space is theirs' }),
-        el('p', {
-          class: 'seal__line',
-          text: dates.length
-            ? `${plural(dates.length, 'date', 'dates')} booked · ${fmtDateRange(dates[0], dates.at(-1))}`
-            : 'Booked.',
-        }),
-        el(
-          'button',
-          {
-            type: 'button',
-            class: 'pill',
-            dataset: { action: 'back-to-desk' },
-            onclick: onLeave,
-          },
-          'Back'
-        ),
-      ]),
-    ]);
-    element.classList.add('is-sealed');
-    announce?.(
-      `Approved. ${plural(dates.length, 'date is', 'dates are')} booked${
-        dates.length ? `, ${fmtDateRange(dates[0], dates.at(-1))}` : ''
-      }. The request is answered.`
-    );
-    clearTimeout(sealTimer);
-    sealTimer = setTimeout(() => {
-      if (element.classList.contains('is-sealed') && state.applicationId === application.id) {
-        onLeave();
-      }
-    }, 3600);
   }
 
   /**
@@ -1088,12 +1028,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
   function trustChips(organizer) {
     const rated = organizer.ratingSummary ?? null;
     const chips = [
-      organizer.verified
-        ? el('span', { class: 'verified verified--sm' }, [
-            el('span', { class: 'verified__dot', 'aria-hidden': 'true' }),
-            VERIFIED_LABEL,
-          ])
-        : null,
       rated
         ? el('span', { class: 'chip ratemark__chip' }, [
             // The mark is decoration over the sentence beside it: read as a
@@ -1133,78 +1067,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     return el('section', { class: 'trust' }, [
       el('h2', { class: 'eyebrow', text: 'Who is asking' }),
       el('p', { class: 'trust__name', text: organizer.name }),
-    ]);
-  }
-
-  /**
-   * The correspondence, and the way to add to it. The reply box lives here — on
-   * the thread, where a person looks for it — not among the decisions: writing
-   * back keeps the request open, and their answer brings it back to you.
-   *
-   * A booking is still a correspondence (2026-08-09). Once it is approved the
-   * box stays, because the side door is locked and somebody has to say so;
-   * steeple takes the message without moving the status, so writing on a booked
-   * letter re-opens nothing. Declined, withdrawn and expired are closed.
-   */
-  function threadBlock() {
-    const messages = threadFor(application.id);
-    const undecided = UNDECIDED.has(application.status);
-    const open = undecided || booked();
-    if (!messages.length && !open) return null;
-    const who = organizerOf(application).name;
-
-    const box = el('textarea', {
-      class: 'input input--area',
-      id: 'reply-body',
-      rows: '2',
-      placeholder: `Write back to ${who}…`,
-    });
-    const send = el(
-      'button',
-      {
-        type: 'button',
-        class: 'pill',
-        dataset: { action: 'send-reply' },
-        onclick: async () => {
-          const body = box.value.trim();
-          if (!body) {
-            box.focus();
-            announce?.('Write the message first.');
-            return;
-          }
-          const updated = await move(() => wire.ask(application.id, body));
-          if (!updated) return;
-          announce?.(
-            booked()
-              ? `Sent. ${who} has it — the booking stands as it is.`
-              : `Sent. The request stays open and now waits on ${who}.`
-          );
-          show(application.id);
-        },
-      },
-      'Send'
-    );
-
-    return el('section', { class: 'thread' }, [
-      el('h2', { class: 'eyebrow', text: 'Messages' }),
-      messages.length
-        ? el(
-            'ol',
-            { class: 'thread__list' },
-            messages.map((message) =>
-              el('li', { class: `thread__item thread__item--${message.sender}` }, [
-                el('p', {
-                  class: 'thread__by',
-                  text: `${message.sender === 'host' ? 'You wrote' : `${who} wrote`} · ${fmtDate(
-                    message.sentAt.slice(0, 10)
-                  )}`,
-                }),
-                el('p', { class: 'prose prose--sm', text: message.body }),
-              ])
-            )
-          )
-        : null,
-      open ? el('div', { class: 'thread__reply' }, [box, send]) : null,
     ]);
   }
 
@@ -1248,7 +1110,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     const facts = [
       venue?.shortName ?? null,
       `Seats ${room.capacity}`,
-      application.quote ? `${application.quote.currency} ${application.quote.pricePerHour}/hr · saved rate` : 'Price not saved',
     ].filter(Boolean);
     return el(
       'button',
@@ -1274,7 +1135,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
   function outcomeBlock() {
     if (application.status === APP_STATUS.approved) {
       const booking = bookingFor(application.id);
-      const dates = booking ? occurrencesFor(booking.id).map((o) => o.date) : [];
       if (booking?.status === 'cancelled') {
         return el('section', { class: 'outcome outcome--cancelled' }, [
           el('h2', { class: 'eyebrow', text: 'Cancelled' }),
@@ -1284,21 +1144,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
           }),
         ]);
       }
-      const ahead = booking ? datesAhead(booking).length : 0;
-      return el('section', { class: 'outcome outcome--approved' }, [
-        el('h2', { class: 'eyebrow', text: 'The space is theirs' }),
-        el('p', {
-          class: 'prose prose--sm',
-          // Until the booking's own read lands this browser holds no dates at
-          // all, and a letter that answers "all of them past" about dates it
-          // has not been told is worse than one that says only what it knows.
-          text: dates.length
-            ? `${plural(dates.length, 'date', 'dates')} held, ${fmtDateRange(dates[0], dates.at(-1))}${
-                ahead ? ` · ${plural(ahead, 'date', 'dates')} still to come` : ' · all of them past'
-              }.`
-            : 'Booked.',
-        }),
-      ]);
+      return null;
     }
     if (application.status === APP_STATUS.declined) {
       // The note already stands in the messages; do not say it twice.
@@ -1308,7 +1154,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
         el('p', {
           class: 'prose prose--sm',
           text: application.decidedAt
-            ? `Answered ${fmtDate(application.decidedAt.slice(0, 10))}, with the note above.`
+            ? `Answered ${fmtDate(application.decidedAt.slice(0, 10))}.`
             : 'Answered.',
         }),
         application.declineNote && !inThread
@@ -1327,6 +1173,20 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
 
   // ── show ──────────────────────────────────────────────────────────────────
 
+  function refreshLetter(id) {
+    if (application?.id !== id) return;
+    if (mode !== 'none' || working || confirmingRate || confirmingNoShow) updateChat();
+    else show(id);
+  }
+
+  function updateChat() {
+    chat.update(application, {
+      name: organizerOf(application).name,
+      room: application.roomName ?? effectiveRoom(application.venueId, application.roomId)?.name,
+      origin: origin(), loading: fetching, problem: readProblem, writable: UNDECIDED.has(application.status) || booked(),
+    });
+  }
+
   function show(applicationId, { refresh = false } = {}) {
     // A different letter is a different rating. A redraw of the same one is not
     // — the detail read landing behind an open letter must not take the stars
@@ -1334,6 +1194,11 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     const another = application?.id !== applicationId;
     application = getApplication(applicationId);
     if (!application) return false;
+    if (another || refresh) {
+      sheet.querySelector('.letterpage__cols').scrollTop = 0;
+      left.scrollTop = 0;
+      right.scrollTop = 0;
+    }
     if (another) {
       stars = 0;
       rateNote.value = '';
@@ -1342,13 +1207,20 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     }
     // This one read brings both the thread and the booking detail behind it.
     if (refresh) {
+      fetching = true;
+      readProblem = '';
       wire.openApplication(applicationId).then((answer) => {
-        if (!answer.ok || application?.id !== applicationId) return;
-        show(applicationId);
+        if (application?.id !== applicationId) return;
+        fetching = false;
+        if (!answer.ok) {
+          readProblem = answer.problem;
+          updateChat();
+          sayRefusal(readProblem);
+          return;
+        }
+        refreshLetter(applicationId);
       });
     }
-    clearTimeout(sealTimer);
-    element.classList.remove('is-sealed');
     mode = 'none';
     counter = null;
     replaceChildren(drawer, []);
@@ -1359,12 +1231,8 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     const room = effectiveRoom(application.venueId, application.roomId);
     const undecided = UNDECIDED.has(application.status);
 
+    updateChat();
     replaceChildren(head, [
-      el(
-        'button',
-        { type: 'button', class: 'linkish sheet__up', dataset: { action: 'back' }, onclick: onLeave },
-        backLabel(venue)
-      ),
       el('p', { class: 'eyebrow', text: eyebrowText() }),
       el('h1', { class: 'sheet__title', text: organizer.org ?? organizer.name }),
       el('p', {
@@ -1390,22 +1258,19 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
         el('p', { class: 'intent__body', text: application.intentText }),
       ]),
       trustBlock(organizer),
-      threadBlock(),
       counterHistoryBlock(),
       undecided ? null : outcomeBlock(),
       supportLink(application.bookingId ? 'booking' : 'request', application.bookingId ?? application.id),
     ]);
 
+    const calendar = booked() && !rescinded() && el('details', {
+      class: 'booking-calendar', open: !another && week.querySelector('details')?.open,
+    }, [el('summary', { text: 'Weekly calendar' }), ribbon.element, legend()]);
     replaceChildren(week, [
       el('p', { class: 'letterpage__space', text: `${room?.name ?? application.roomName} · ${venue?.name ?? application.venueName}` }),
-      el('h2', {
-        class: 'eyebrow',
-        text: booked() ? (rescinded() ? 'What was held' : 'What is held') : 'When',
-      }),
+      el('h2', { class: 'eyebrow', text: 'When' }),
       scheduleText,
-      ribbon.element,
-      legend(),
-      verdict,
+      ...(booked() ? [calendar] : [ribbon.element, legend(), verdict]),
     ]);
 
     refreshWeek();
@@ -1431,7 +1296,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
         : `A request from ${organizer.org ?? organizer.name}, ${organizer.name}. ${STATUS_WORD[application.status]}.`,
       `${room?.name ?? ''} for ${plural(application.groupSize, 'person', 'people')}, ${application.activityType}.`,
       scheduleLine(application),
-      organizer.verified ? `${VERIFIED_LABEL}.` : '',
       organizer.ratingSummary
         ? `Rated ${organizer.ratingSummary.averageStars.toFixed(1)} out of 5 from ${plural(
             organizer.ratingSummary.ratingCount,
@@ -1473,6 +1337,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     spoken,
     application: () => application,
     closeDrawer,
-    isDrawerOpen: () => mode !== 'none',
+    isDrawerOpen: () => chat.panel.hidden && mode !== 'none',
   };
 }

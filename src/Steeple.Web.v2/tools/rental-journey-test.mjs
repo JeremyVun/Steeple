@@ -119,8 +119,16 @@ async function book(mode) {
     await press(desk, '.arrival__host');
     await press(desk, '.desk .tab[data-tab="letters"]');
     await press(desk, '.desk .card, .desk .row');
+    await desk.waitForSelector('.letterpage.is-open .intent__body', { visible: true });
+    await desk.setViewport({ width: 390, height: 844 });
+    assert.ok(await desk.$eval('.letterpage__cols', node => {
+      const decision = node.querySelector('[data-action="approve"]').getBoundingClientRect();
+      return node.querySelector('.intent__body').getBoundingClientRect().bottom <= decision.top
+        && node.querySelector('.booking-terms').getBoundingClientRect().bottom <= decision.top
+        && node.scrollWidth <= node.clientWidth;
+    }), 'A phone shows the plan and saved price before asking for approval');
     await press(desk, '.letterpage.is-open [data-action="approve"]');
-    await desk.waitForSelector('.letterpage.is-sealed .seal__title', { visible: true });
+    await desk.waitForSelector('.letterpage.is-open .attendance__list', { visible: true });
   }
   const approved = (await call('GET', '/applications/' + request.id, guest)).body;
   assert.equal(approved.status, 'approved');

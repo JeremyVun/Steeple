@@ -1,3 +1,4 @@
+import { createConversation } from '../conversation.js';
 import { bookingTerms, supportLink } from '../bookingTerms.js';
 // A REQUEST, OPENED — one application in full: what was asked, in the guest's
 // own words; everything the host has said back; and whichever single decision
@@ -37,7 +38,6 @@ import {
   statusLabel,
   statusNote,
   statusTone,
-  timeAgo,
 } from './copy.js';
 
 export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onReviewRequest, onFixPayment }) {
@@ -54,22 +54,15 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
   let refusal = '';
   let working = false;
   let fetching = false;
+  let readProblem = '';
 
   const body = el('article', { class: 'opened', tabindex: '-1' });
   const element = el('div', { class: 'guest__surface guest__surface--opened' }, [body]);
 
-  // What this letter is about — the room, the status, the when/who/what — stays
-  // where it was put; everything being said about it scrolls under that, the way
-  // the host's own letter is built (host.css `.letterpage__cols`). A thread that
-  // has grown long must not push the room's name off the top of the sheet.
   const scroller = el('div', { class: 'opened__scroll' });
-
-  // A letter opens at the newest thing on it, which is the bottom, the way every
-  // conversation anybody has ever read does. It holds across the redraw the wire's
-  // answer causes, and is dropped the moment the reader scrolls for themselves.
-  let toBottom = false;
-  scroller.addEventListener('wheel', () => { toBottom = false; }, { passive: true });
-  scroller.addEventListener('touchmove', () => { toBottom = false; }, { passive: true });
+  const detail = el('div', { class: 'opened__detail' });
+  const chat = createConversation({ host: false, onBack, onRefresh: render });
+  body.append(chat.bar, detail, chat.panel);
 
   /**
    * One move on this letter, at steeple.
@@ -103,13 +96,6 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
     return answer.value;
   }
 
-  const reply = el('textarea', {
-    class: 'field__input field__input--note',
-    id: 'letter-reply',
-    rows: '4',
-    maxlength: '2000',
-  });
-
   // The rating being written, held out of the redraw. `render()` rebuilds this
   // page on every move, and a two-step confirm is a redraw — so the stars and
   // the words have to survive one, exactly as the reply box does.
@@ -135,11 +121,6 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
     const { amount, unit, free } = priceParts(app.quote ?? {});
     return el('header', { class: 'opened__head', dataset: { tone: statusTone(app.status) } }, [
       el('div', { class: 'opened__heading' }, [
-        el(
-          'button',
-          { type: 'button', class: 'linkish opened__up', onclick: () => onBack?.() },
-          '← Inbox'
-        ),
         el('h1', { class: 'opened__title', text: room.name }),
         el('p', {
           class: 'opened__from',
@@ -151,7 +132,6 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
           el('span', { class: 'opened__seal', 'aria-hidden': 'true' }),
           statusLabel(app.status, bookingFor(app.id)),
         ]),
-        el('p', { class: 'opened__sent', text: `Sent ${timeAgo(app.createdAt)}` }),
         priced
           ? el('p', { class: `price price--sm${free ? ' price--free' : ''}` }, [
               el('span', { class: 'price__amount', text: amount }),
@@ -224,12 +204,9 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
           ? el('img', { class: 'openedspace__photo', src: photo, alt: '' })
           : el('span', { class: 'openedspace__photo openedspace__photo--none', 'aria-hidden': 'true' }),
         el('span', { class: 'openedspace__body' }, [
-          el('span', { class: 'openedspace__name', text: listing?.name ?? room.name }),
+          el('span', { class: 'openedspace__name', text: 'View space' }),
           el('span', { class: 'openedspace__meta', text: facts.join(' · ') }),
         ]),
-        // A card that goes somewhere says so: the press was there before this
-        // and nobody found it (owner review, 2026-08-09).
-        el('span', { class: 'openedspace__go', 'aria-hidden': 'true', text: 'See the space' }),
       ]
     );
   }
@@ -762,91 +739,16 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
   // withdrawn and expired are closed, and the thread stands as a record.
   const canWrite = (app) => UNDECIDED.has(app.status) || app.status === APP_STATUS.approved;
 
-  function threadBlock(app, venue) {
-    const messages = threadFor(app.id);
-    if (!messages.length && !canWrite(app)) return null;
-    const you = nameOf(app);
-    return el('section', { class: 'thread' }, [
-      el('h2', { class: 'eyebrow', text: messages.length ? 'What has been said' : 'Say something' }),
-      el(
-        'ol',
-        { class: 'thread__list' },
-        messages.map((m) =>
-          el('li', { class: `thread__item thread__item--${m.sender}` }, [
-            el('p', { class: 'thread__who' }, [
-              el('span', { class: 'thread__name', text: m.sender === 'host' ? venue.shortName : you || 'You' }),
-              el('span', { class: 'thread__when', text: timeAgo(m.sentAt) }),
-            ]),
-            el('p', { class: 'prose thread__body', text: m.body }),
-          ])
-        )
-      ),
-      canWrite(app) && replyBlock(app, venue),
-    ]);
-  }
-
-  function replyBlock(app, venue) {
-    const asking = app.status === APP_STATUS.needsInfo;
-    const button = el(
-      'button',
-      {
-        type: 'button',
-        class: `pill${asking ? ' pill--primary' : ''}`,
-        onclick: async () => {
-          const text = reply.value.trim();
-          if (!text) {
-            announce?.('Write your answer first.');
-            reply.focus();
-            return;
-          }
-          const sent = await move(
-            () => wire.sendMessage(app.id, text),
-            () =>
-              asking
-                ? `Your answer has gone to ${venue.shortName}. The request is back with the host, waiting for a decision.`
-                : `Your note has gone to ${venue.shortName}.`
-          );
-          // Only a note steeple took is a note that has been sent, so the box is
-          // only emptied then — a failure leaves the words where they were typed.
-          if (sent) {
-            reply.value = '';
-            // What was just said is the newest thing on the letter: show it.
-            toBottom = true;
-            render();
-            toBottom = false;
-          }
-        },
-      },
-      asking ? 'Send your answer' : 'Send this note'
-    );
-
-    return el('div', { class: `reply${asking ? ' reply--asked' : ''}` }, [
-      el('label', {
-        class: 'field__label',
-        for: 'letter-reply',
-        text: asking ? 'Your answer' : 'Add a note',
-      }),
-      reply,
-      asking &&
-        el('p', {
-          class: 'reply__hint',
-          text: 'Answering puts the request back with the host.',
-        }),
-      button,
-    ]);
-  }
-
   function cancellation(booking) {
     if (booking.status !== 'confirmed') return null;
     const preview = cancellationPreview(occurrencesFor(booking.id));
     if (!preview) return null;
     const { retained, released } = preview;
     if (!released) {
-      return el('p', { class: 'closing prose prose--sm', text: 'Less than 48 hours remain. Message the host below if you can’t attend.' });
+      return el('p', { class: 'closing prose prose--sm', text: 'Less than 48 hours remain. Message the host if you can’t attend.' });
     }
     function toggle(open) {
       confirming = open ? 'cancel' : null;
-      toBottom = false;
       render();
       body.querySelector(open ? '[data-action="keep-booking"]' : '[data-action="cancel-booking"]')?.focus();
     }
@@ -937,7 +839,9 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
     if (!app) {
       // A cold link arrives before the wire answers: say it is being fetched
       // rather than that it does not exist, which is not yet known.
-      replaceChildren(body, [
+      chat.bar.hidden = true;
+      chat.panel.hidden = true;
+      replaceChildren(detail, [
         el('p', {
           class: 'prose',
           text: fetching ? 'Opening this request…' : (refusal || 'That request is not in your inbox.'),
@@ -968,13 +872,14 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
       // After what this booking was, before anything still being said about it.
       booking && ratingBlock(app, venue, booking),
       intentBlock(app, venue),
-      threadBlock(app, venue),
       closingBlock(app, venue),
       supportLink(app.bookingId ? 'booking' : 'request', app.bookingId ?? app.id),
     ]);
-    replaceChildren(body, [
+    chat.bar.hidden = false;
+    chat.update(app, { name: venue.shortName || venue.name, room: room.name, writable: canWrite(app), loading: fetching, problem: readProblem });
+    replaceChildren(detail, [
       letterhead(app, venue, room),
-      el('p', { class: 'opened__state', text: statusNote(app, {
+      app.status === APP_STATUS.needsInfo && el('p', { class: 'opened__state', text: statusNote(app, {
         occurrences: booking ? occurrencesFor(booking.id).length : 0,
         booking,
       }) }),
@@ -985,12 +890,8 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
       particulars(app, venue),
       scroller,
     ]);
-    // Being taken out of the page and put back is what a redraw is; the reader's
-    // place in the thread is not the redraw's to lose.
-    scroller.scrollTop = toBottom ? scroller.scrollHeight : held;
-    // Set from the flag, never only to true: the page is rebuilt here, but the
-    // habit is what keeps a control from staying dead after a redraw that is not.
-    for (const control of body.querySelectorAll('button')) control.disabled = working;
+    scroller.scrollTop = held;
+    for (const control of detail.querySelectorAll('button')) control.disabled = working;
   }
 
   /**
@@ -1050,14 +951,15 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
       if (applicationId !== id) {
         confirming = null;
         refusal = '';
-        reply.value = '';
         stars = 0;
         rateNote.value = '';
         listing = null;
       }
       applicationId = id;
       fetching = true;
-      toBottom = true;
+      readProblem = '';
+      scroller.scrollTop = 0;
+      detail.scrollTop = 0;
       render();
       readSpace(id);
       // The thread lives behind the detail read, and only steeple has it. The
@@ -1066,9 +968,11 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
       wire.openApplication(id).then((answer) => {
         if (applicationId !== id) return;
         fetching = false;
-        if (!answer.ok) refusal = answer.problem;
+        if (!answer.ok) {
+          readProblem = answer.problem;
+          refusal = answer.problem;
+        }
         render();
-        toBottom = false;
         // A cold link arrives with nothing mirrored, so the room to read was
         // not known a moment ago. Now it is.
         readSpace(id);
