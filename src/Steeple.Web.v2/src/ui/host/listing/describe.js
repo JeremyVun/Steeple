@@ -1,6 +1,7 @@
-/** DescribePanel workflow panel. */
+import { checklist } from '../../dom.js';
+
 export function renderDescribePanel(context) {
-  const { ACCESS_VOCABULARY, ACTIVITY_TYPES, AMENITY_VOCABULARY, FREE_NOTE, PHOTO_SVG, announce, chosen, draft, el, isFree, labelled, noticeBlock, prepareRoomPhoto, renderFoot, replaceChildren, toggleSet, withSteeple } = context;
+  const { ACCESS_VOCABULARY, ACTIVITY_TYPES, AMENITY_VOCABULARY, FREE_NOTE, PHOTO_SVG, announce, chosen, draft, el, isFree, labelled, noticeBlock, prepareRoomPhoto, renderFoot, replaceChildren, withSteeple } = context;
 
   function describeStep() {
     const room = draft.room;
@@ -67,8 +68,8 @@ export function renderDescribePanel(context) {
       const free = isFree(room.pricePerHour);
       priceWord.textContent = free ? 'Free' : '';
       priceWord.classList.toggle('price--free', free);
-      priceNote.textContent = !withSteeple() ? '' : free ? FREE_NOTE
-        : room.pricePerHour == null ? 'Required to publish.' : '';
+      priceNote.textContent = withSteeple() && free ? FREE_NOTE : '';
+      priceNote.hidden = !priceNote.textContent;
       priceWord.hidden = !free;
     }
     drawPrice();
@@ -102,11 +103,10 @@ export function renderDescribePanel(context) {
           el('div', { class: 'describe__nums' }, [
             labelled('Capacity', capacity),
             el('div', { class: 'field' }, [
-              el('label', { class: 'eyebrow', for: 'room-price', text: 'Price' }),
+              el('label', { class: 'eyebrow', for: 'room-price', text: 'Hourly rate' }),
               el('div', { class: 'field__inline' }, [
                 el('span', { class: 'field__prefix', text: '$' }),
                 price,
-                el('span', { class: 'field__suffix', text: 'per hour' }),
                 priceWord,
               ]),
               priceNote,
@@ -115,8 +115,8 @@ export function renderDescribePanel(context) {
         ]),
       ]),
       el('div', { class: 'chosens' }, [
-        chosen('Amenities', [toggleSet('Amenities', AMENITY_VOCABULARY, amenities)]),
-        chosen('Accessibility', [toggleSet('Accessibility features', ACCESS_VOCABULARY, access)]),
+        chosen('Amenities', [checklist('Amenities', AMENITY_VOCABULARY, amenities)]),
+        chosen('Accessibility', [checklist('Accessibility features', ACCESS_VOCABULARY, access)], 'chosen--access'),
         welcomeField(activities),
       ]),
     ];
@@ -215,11 +215,8 @@ export function renderDescribePanel(context) {
       mark.innerHTML = PHOTO_SVG; // static markup, no data in it
       return el('span', { class: 'shotpick__empty' }, [
         mark,
-        el('span', { class: 'shotpick__prompt', text: refused ? 'Try another photograph' : 'Add a photograph' }),
-        el('span', {
-          class: `shotpick__hint${refused ? ' shotpick__hint--refused' : ''}`,
-          text: refused ?? 'Required to publish. Use a wide photo of the room.',
-        }),
+        el('span', { class: 'shotpick__prompt', text: refused ? 'Try another photo' : 'Add a room photo' }),
+        refused && el('span', { class: 'shotpick__hint shotpick__hint--refused', text: refused }),
       ]);
     }
   
@@ -257,17 +254,14 @@ export function renderDescribePanel(context) {
    * how a hall keeper actually thinks about it.
    */
   function welcomeField(activities) {
-    const chips = el('div', { class: 'welcome__chips' });
-  
-    // The chips are the sentence: what is on is what may ask. Nothing here says
-    // so in words — the footer already names what a listing still owes, which is
-    // where the host looks when the way forward is greyed out.
+    const choices = el('div', { class: 'welcome__choices' });
+
     function draw() {
       replaceChildren(
-        chips,
+        choices,
         draft.room.welcomeAll
           ? []
-          : [toggleSet('Activities', ACTIVITY_TYPES, activities, () => renderFoot())]
+          : [checklist('Activities', ACTIVITY_TYPES, activities, () => renderFoot())]
       );
     }
   
@@ -281,41 +275,26 @@ export function renderDescribePanel(context) {
       for (const activity of next.length ? next : ACTIVITY_TYPES) activities.add(activity);
       draw();
       renderFoot();
+      if (!all) choices.closest('.welcome').scrollIntoView({ block: 'nearest' });
     };
   
-    const segment = (label, all) =>
-      el(
-        'button',
-        {
-          type: 'button',
-          class: `segment${draft.room.welcomeAll === all ? ' is-on' : ''}`,
-          dataset: { welcome: all ? 'all' : 'some' },
-          'aria-pressed': draft.room.welcomeAll === all ? 'true' : 'false',
-          onclick: (event) => {
-            if (draft.room.welcomeAll === all) return;
-            for (const other of event.currentTarget.parentElement.children) {
-              const selected = other === event.currentTarget;
-              other.classList.toggle('is-on', selected);
-              other.setAttribute('aria-pressed', String(selected));
-            }
-            choose(all);
-          },
-        },
-        label
-      );
-  
+    const option = (label, all) => el('label', {}, [
+      el('input', {
+        type: 'radio', name: 'allowed-activities', value: all ? 'all' : 'some',
+        checked: draft.room.welcomeAll === all,
+        onchange: () => choose(all),
+      }),
+      label,
+    ]);
+
     draw();
-    return chosen(
-      'Who can use it',
-      [
-        el('div', { class: 'segments segments--flat', role: 'group', 'aria-label': 'Who can use it' }, [
-          segment('Everyone', true),
-          segment('Some activities only', false),
-        ]),
-        chips,
-      ],
-      'welcome'
-    );
+    return chosen('Activities', [
+      el('div', { class: 'listing__radios', role: 'group', 'aria-label': 'Allowed activities' }, [
+        option('All activities', true),
+        option('Selected activities only', false),
+      ]),
+      choices,
+    ], 'welcome');
   }
 
   return describeStep();

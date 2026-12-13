@@ -252,8 +252,8 @@ console.log('\n2. Describe — a price, a photograph, and everyone welcome');
 check('there is one price field and no price segments', (await page.$$('[data-price]')).length === 0);
 check('the seats helper is gone', !/How many people it seats/.test((await text('.listing__body')) ?? ''));
 check('"say what the room is, plainly" is gone', !/plainly/.test((await text('.listing__body')) ?? ''));
-check('everyone is welcome by default', (await page.$eval('[data-welcome="all"]', (n) => n.getAttribute('aria-pressed'))) === 'true');
-check('and there is no checkbox homework to do', (await page.$$('.welcome__chips .chip--toggle')).length === 0);
+check('all activities allowed by default', Boolean(await page.$('.welcome input[value="all"]:checked')));
+check('no extra choices for all activities', !(await page.$('.welcome .checklist')));
 
 await type('#room-name', roomName, { clear: true });
 await type('#room-description', 'A long room with a wooden floor, a piano at the far end, and chairs for sixty.');
@@ -273,11 +273,11 @@ const sage = await page.evaluate(() => {
 check('in sage, as the brand asks', (await page.$eval('.listing .price--free', (n) => getComputedStyle(n).color)) === sage, sage);
 check('and says what steeple cannot do with it', /hourly price above/.test((await text('.listing__body .field__hint')) ?? ''));
 check('Hosts can list the accessibility features guests search for',
-  await visible('[data-value="Hearing loop"]') && await visible('[data-value="Lift access"]'));
+  await visible('.chosen input[value="Hearing loop"]') && await visible('.chosen input[value="Lift access"]'));
 await type('#room-price', '30', { clear: true });
 check('a real price clears the note', (await page.$('.listing .price--free')) === null);
 
-check('Describe identifies the required photo', /Required to publish/.test(await text('.shotpick__empty')));
+check('Describe offers a room photo', /Add a room photo/.test(await text('.shotpick__empty')));
 const chooser = await page.$('#room-photo');
 await chooser.uploadFile(PHOTO);
 await page.waitForSelector('.shotpick__thumb', { visible: true, timeout: 8000 });
@@ -304,10 +304,10 @@ await page.click('.shotpick');
 const opensPicker = await picker.then((chooser) => chooser.cancel() ?? true).catch(() => false);
 check('the picture itself is the way to replace it', opensPicker !== false);
 
-await clickText('.welcome .segment', /Some activities only/, 'narrow to some activities');
-const chips = await page.$$eval('.welcome__chips .chip--toggle.is-on', (n) => n.length);
+await clickText('.welcome .listing__radios label', /Selected activities only/, 'narrow to some activities');
+const chips = await page.$$eval('.welcome .checklist input:checked', (n) => n.length);
 check('narrowing starts from everything, not nothing', chips === 7, `${chips} on`);
-await clickText('.welcome__chips .chip--toggle', /^Sports$/, 'turn Sports off');
+await clickText('.welcome .checklist label', /^Sports$/, 'turn Sports off');
 await shot('03-describe');
 await click('[data-action="advance"]', 'Set availability');
 await wait(2200);

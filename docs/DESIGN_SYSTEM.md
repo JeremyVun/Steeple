@@ -16,6 +16,16 @@
 The [rental web redesign](RENTAL_WEB.md) uses the job board’s web type and spacing
 scale alongside the existing shared palette. Both interfaces use the same illustrated valley.
 
+### Rental web interaction rules
+
+- Design for scanning. Group related fields, align values, and leave more space between
+  groups than between a label and its control. Give the next action the most emphasis.
+- Before adding helper text, check whether the label, default, order or widget can
+  resolve the confusion. Show errors beside the control when the user can act on them.
+- Use native checkboxes for independent choices and radio buttons for a single choice.
+  Make the whole label a target of at least 44px in height. Reserve pill styling for
+  a prominent action or a compact control where that shape helps recognition.
+
 ## 1. Brand personality — what the UI must feel like
 
 Steeple is a **neighbourly noticeboard, not a SaaS booking engine** (PRD: community-first,
@@ -250,7 +260,7 @@ frames retain the canvas gestures. Reduced motion does not change text placement
 
 ### 8.2 Chips
 
-- **Filter chip (interactive):** pill, `surfaceRaised` bg + `borderStrong`; selected →
+- **Filter chip (interactive, outside rental checklists):** pill, `surfaceRaised` bg + `borderStrong`; selected →
   `sage-tint` bg + `sage` border + `sage-deep` 600 text (exactly web's `.chip`).
 - **Static tag chip:** `sage-tint` bg, `sage-deep` text, no border (web `.chip-static`);
   overflow chip ("+3") uses `surface` bg + `textTertiary`.
@@ -450,51 +460,20 @@ day's weekday chip if nothing is selected yet; it never unchecks user choices. A
 chip required in weekly mode — enforce at submit with `danger` helper text, not by
 disabling chips.
 
-### 8.12a Search "When" popover (web discovery)
+### 8.12a Rental search (web)
 
-The filter bar's date/time selection lives behind one summarizing trigger pill in the
-primary row ("When: Any time" → "When: Fri 10 Jul · Morning" / "When: Weekly · Tue ·
-Evening"; active state = filter-chip selected pair). Clicking opens a non-modal
-`role="dialog"` panel anchored under the bar: Just once / Weekly mode chips, a **plain**
-mini month calendar (12-month horizon, §8.10 grid styling but *no availability states or
-legend* — availability semantics belong to the apply calendar only), the
-Morning/Afternoon/Evening chips + custom-time reveal (§8.2), weekday chips in weekly mode
-(§8.12), and a Clear / Done footer. Esc, Done, and outside-click close it; results update
-live on every change (the panel writes into the real form inputs, which stay the no-JS
-fallback rendered inline). Phones (≤640px): the panel becomes a fixed bottom sheet
-(max-height 85dvh, internal scroll) — the stacked filter bar would push an anchored panel
-below the fold — with full-bleed width so all seven columns keep ≥44px targets.
+The search bar groups Where, When, How many and Filters. The same controls work
+on the home page and in results. Keep each selected value visible under its label.
 
-### 8.12b Discovery search pill (web)
+- **Where** accepts a typed town and offers matching places from the catalog.
+- **When** shows a month calendar for one date or weekday choices for a weekly search.
+  Time of day is optional. Clearing the date or last weekday clears the time as well.
+- **How many** uses an editable number with decrement and increment buttons.
+- **Filters** groups activities, amenities and accessibility in expandable sections.
+  Show selected counts on closed sections. Use the same checkbox labels as the host
+  listing. Let the options scroll independently above Clear all and Done.
 
-The home filter bar is **one segmented pill** — `Where · When · How many · Filters` — not a
-panel of controls; the primary story ("a space for N people, at these times, near me") gets
-the only always-visible affordances. The pill is the bar: no card wrapper around it, and its
-width caps at **56rem** so segments keep balanced proportions on wide screens (Where never
-stretches to the app shell). One `surfaceRaised` container, `borderStrong` outline, pill
-radius, `shadow-sm`, hairline (`border`) dividers between segments; each segment is a
-`label`-token micro-caption over its value. The sticky wrapper is a full-width `background`
-band that is invisible at rest (paper on paper); when pinned, results scroll cleanly
-*underneath* it and a hairline `border` fades in along its bottom edge — the pill never
-floats free over content, and never gets a card wrapper. Segment hover/focus fills `surface`; focus rings draw inset
-(`--focus-inset`) because the pill clips overflow; `:focus-within` tints the pill border
-sage. The number input hides native spinners.
-
-- **Where** — suburb text input (datalist), placeholder "Anywhere nearby".
-- **When** — the §8.12a summarizing trigger, restyled as a segment ("Any time" reads as
-  placeholder `textTertiary`; an active summary reads `600`-weight ink).
-- **How many** — min-capacity number input, placeholder "Any size".
-- **Filters** — single-line trigger (funnel icon + word + sage count badge when any facet
-  is active) opening a dialog panel anchored under the bar's right edge with Activity
-  and Accessibility chips (§8.2) and a Clear / Done footer. Same
-  behavior contract as §8.12a: real form inputs ride the HTMX swap, Esc / Done /
-  outside-click close, phones get a bottom sheet.
-- "Clear all" link sits outside the pill, only when any filter is active.
-
-Secondary facets **never** render inline when JS is available — collapsing them behind
-Filters is the point. No-JS: When and Filters triggers stay hidden and every field renders
-inline below the pill with a submit button (unchanged fallback). Phones: Where takes the
-full first row; When · How many · Filters share the second.
+Escape and outside clicks close the panel. On phones, panels open as bottom sheets.
 
 ### 8.13 Availability & conflict feedback
 

@@ -299,12 +299,12 @@ check('"Any time" gives the question back', (await text('.dm-seg--when .dm-seg__
 // ── 8. the search pill: the funnel ──────────────────────────────────────────
 await realClick('.dm-seg--filters');
 check('the funnel opens three groups', (await count('.dm-filters .dm-group')) === 3);
-await realClick('.pill--filter[data-filter="Music"]');
+await realClick('.dm-filters input[value="Music"]');
 check('an activity filters', (await page.evaluate('[...__steeple.state.filters].join()')) === 'Music');
 check('...the count follows', (await text('.dm-count')).startsWith('3 spaces'), await text('.dm-count'));
 check('...and the funnel wears the number', (await text('.dm-seg__badge')) === '1', await text('.dm-seg__badge'));
 await realClick('[data-group="amenities"] summary');
-await realClick('.pill--filter[data-filter="Piano"]');
+await realClick('.dm-filters input[value="Piano"]');
 check('an amenity narrows it further', (await text('.dm-count')).startsWith('1 space'), await text('.dm-count'));
 check('...and the funnel counts both', (await text('.dm-seg__badge')) === '2', await text('.dm-seg__badge'));
 await shot(`filters-${tag}`);

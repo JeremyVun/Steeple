@@ -198,7 +198,7 @@ await page.touchscreen.tap(funnel.x + funnel.w / 2, funnel.y + funnel.h / 2);
 await wait(600);
 const pop = await rect('.dm-pop');
 check('the funnel opens over the map, inside the page', pop && pop.x >= 0 && pop.x + pop.w <= w, JSON.stringify(pop));
-const music = await rect('.pill--filter[data-filter="Music"]');
+const music = await rect('.dm-filters input[value="Music"]');
 await page.touchscreen.tap(music.x + music.w / 2, music.y + music.h / 2);
 await wait(900);
 check('a chip filters from the phone too', (await page.evaluate('document.querySelector(".dm-count").textContent')).startsWith('3 spaces'), await page.evaluate('document.querySelector(".dm-count").textContent'));

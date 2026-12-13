@@ -1915,12 +1915,6 @@
   color: var(--ink-faint);
 }
 
-/* "per hour" is two words or none: squeezed, it would otherwise break into a
-   column of single letters beside the price. */
-.field__suffix {
-  white-space: nowrap;
-}
-
 .input {
   font: inherit;
   font-size: var(--text-body);
@@ -2081,34 +2075,6 @@
   background: var(--sage);
   border-color: var(--sage);
   color: #fff;
-}
-
-.toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.chip--toggle {
-  font: inherit;
-  font-size: 11.5px;
-  line-height: 1;
-  padding: 6px 10px;
-  cursor: pointer;
-  transition: background 150ms var(--ease), color 150ms var(--ease),
-    border-color 150ms var(--ease);
-}
-
-.chip--toggle:hover {
-  border-color: var(--sage);
-  color: var(--sage-deep);
-}
-
-.chip--toggle.is-on {
-  background: var(--sage-tint);
-  border-color: var(--sage);
-  color: var(--sage-deep);
-  font-weight: 600;
 }
 
 /* ── the hours painter ──────────────────────────────────────────────────── */
@@ -2657,8 +2623,6 @@
   gap: var(--space-4);
 }
 
-/* Seats are a two-digit answer; the price keeps the rest of the line, because
-   "$ … per hour" is a sentence and folds into a stack when it is squeezed. */
 .describe__nums {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
@@ -2687,13 +2651,30 @@
 
 /* The name reads level with the first row of what it names, not with its top. */
 .chosen__label {
-  padding-top: 7px;
+  padding-top: var(--space-3);
 }
 
 .chosen__value {
   display: grid;
-  justify-items: start;
-  gap: 9px;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.listing__radios {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-6);
+}
+
+.chosen + .chosen {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}
+
+@media (max-width: 720px) {
+  .chosen__label { padding-top: 0; }
+  .chosen .checklist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chosen--access .checklist { grid-template-columns: 1fr; }
 }
 
 /* ── the photograph ─────────────────────────────────────────────────────── */
@@ -2849,7 +2830,7 @@
 }
 
 /* Signed out of the choice, the chips are gone — and so is the gap above them. */
-.welcome__chips:empty {
+.welcome__choices:empty {
   display: none;
 }
 
@@ -2872,11 +2853,6 @@
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--paper-sheet);
-}
-
-.closed > .prose--sm {
-  margin: 0;
-  max-width: 62ch;
 }
 
 /* Date, reason and the button sit on one line, their labels above them, so
@@ -3083,7 +3059,6 @@
   border: 0;
   padding: 0;
 }
-.listing__booking .settings__modes { margin-top: 12px; }
 .mode { min-height: var(--touch-target); }
 
 .paint { container-type: inline-size; }
@@ -3096,8 +3071,7 @@
 
 .steps__step,
 .letterpage .segment,
-.listing .segment,
-.listing .chip--toggle {
+.listing .segment {
   min-height: var(--touch-target);
   min-width: var(--touch-target);
 }
@@ -3133,7 +3107,7 @@
   min-width: var(--touch-target);
 }
 
-.listing .field > .eyebrow, .listing .chosen__label, .listing .settings > legend,
+.listing .field > .eyebrow, .listing__body > h3.eyebrow, .listing .chosen__label, .listing .settings > legend,
 .listing .closed__form label, .listing .closed h3 {
   font: 600 var(--text-body-sm)/var(--lead-body-sm) var(--sans);
   text-transform: none;
@@ -3162,9 +3136,14 @@
   background: transparent;
 }
 .listing .paint__quick { gap: var(--space-2); }
-.listing .paint__quick .pill { min-height: var(--touch-target); }
-@media (min-width: 721px) {
-  .listing__booking .settings__modes { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.listing .paint__quick .pill {
+  min-height: var(--touch-target);
+  border-radius: var(--radius-input);
+  font-size: var(--text-body-sm);
+  font-weight: 500;
+}
+@media (max-width: 480px) {
+  .listing .paint__quick .pill { width: 100%; }
 }
 @media (min-width: 1024px) {
   .listing:has(.steps:not([hidden])) {

@@ -291,6 +291,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   function renderSummary() {
     const priced = estimate();
     const row = (label, value, className = '') => el('div', { class: `composer__receipt-row ${className}` }, [el('span', { text: label }), el('strong', { text: value })]);
+    summary.hidden = !priced;
     replaceChildren(summary, priced ? [
       el('p', { class: 'composer__schedule', text: scheduleSentence(draft) }),
       priced.sessions > 1
@@ -299,9 +300,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
       priced.sessions > 1 ? row('Sessions', String(priced.sessions)) : null,
       ...(priced.sessions > 1 ? [sessionDates(priced.dates)] : []),
       row('Estimated total', money(priced.total), 'composer__total'),
-    ] : [
-      el('p', { class: 'composer__hint', text: 'Choose dates and times to see the total.' }),
-    ]);
+    ] : []);
     reviewTitle.textContent = bookingMode === 'instant' ? 'Your booking' : 'Your request';
     replaceChildren(commitment, [
       el('p', { text: bookingMode === 'instant'

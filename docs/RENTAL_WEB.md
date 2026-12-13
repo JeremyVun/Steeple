@@ -24,6 +24,8 @@
 >
 > I know you can do better.
 
+> some general guidelines, because i know a lot of bad patterns were added to the app before you took over - if we find that we need to had helper sub text, then it's better to evaluate whether we need it and then fix the underlying problem so we can remove the need for the helper sub text. Don't over use pill buttons, use standard affordances and widgets, don't reinvent the wheel. Spacing and visual heirarchy is really important as humans don't read things the way that llm agents do - we scan pages visually to understand what's going on.
+
 ## Direction
 
 Start with the question an organizer needs answered. Can the group meet nearby, on the
@@ -86,6 +88,16 @@ started at group size and missed a location option that cleared the field.
 `npm run test:search` exercises this sequence on phone and desktop layouts. Local
 tests supply a town list and an empty catalog. Set `STEEPLE_WEB` to the deployed
 origin to run against live responses without inserting test listings.
+
+## Reviewing a screen
+
+Start by scanning just the headings, values and actions. Can a guest see when the room is
+available and what it costs? Can a host tell which spaces a booking rule affects? If a
+sentence has to explain a control, try a clearer label, grouping or a familiar widget first.
+Keep information that affects a decision, such as the venue time zone or a change in price.
+
+Check the first and last choices in each group with touch and keyboard. Verify that opening
+a group reveals its options and that actions stay clear of scrolling content.
 
 ## Interaction review
 

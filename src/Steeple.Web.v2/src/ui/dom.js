@@ -17,6 +17,22 @@ export function el(tag, props = {}, children = []) {
   return node;
 }
 
+export function checklist(label, options, selected, onChange) {
+  return el('div', { class: 'checklist', role: 'group', 'aria-label': label }, options.map(value =>
+    el('label', {}, [
+      el('input', {
+        type: 'checkbox', value, checked: selected.has(value),
+        onchange: event => {
+          if (event.target.checked) selected.add(value);
+          else selected.delete(value);
+          onChange?.();
+        },
+      }),
+      value,
+    ])
+  ));
+}
+
 export function openDatePicker(event) {
   const field = event.currentTarget;
   if (!event.detail || !field.showPicker || field.disabled || field.readOnly) return;

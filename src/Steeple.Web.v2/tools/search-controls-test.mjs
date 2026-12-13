@@ -111,9 +111,18 @@ async function search(width, height, suggestions) {
   assert.equal(await value('#dm-where'), '');
   await press('.dm-seg--filters');
   await press('[data-group="amenities"] summary');
-  await press('[data-filter="Piano"]');
+  const piano = '.dm-filters input[value="Piano"]';
+  await press('.dm-filters label:has(input[value="Piano"])');
+  assert.ok(await page.$(piano + ':checked'));
+  if (!touch) {
+    await page.focus(piano);
+    await page.keyboard.press('Space');
+    assert.ok(await page.$(piano + ':not(:checked)'));
+    await page.keyboard.press('Space');
+  }
   assert.equal(await page.$eval('.dm-seg__badge', n => n.textContent), '1');
   await press('.dm-pop--filters .dm-group__clear');
+  assert.ok(await page.$(piano + ':not(:checked)'));
   await press('.dm-pop__foot .pill--primary');
   assert.ok(await page.$('.dm-seg__badge[hidden]'));
   assert.deepEqual(errors, []);

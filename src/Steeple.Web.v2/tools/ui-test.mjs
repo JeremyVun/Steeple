@@ -1,4 +1,4 @@
-// Real-input test for the printed layer: the filter chips inside the discovery
+// Real-input test for the printed layer: the activity checkboxes inside the discovery
 // panel, the room rows on the venue sheet, and the request CTA (→ apply view),
 // driven with actual mouse and keyboard events.
 //   node tools/ui-test.mjs "http://localhost:5395/?q=low"
@@ -67,12 +67,10 @@ async function clickText(selector, pattern, label) {
 await ready(at(url, routes.browse()));
 console.log('boot view:', await state('view'));
 
-// The chips are behind the search pill's funnel now — the segment is the
-// affordance. (Workstream B, CONTRACT4 §3: same chips, same bus contract.)
 await clickText('.dm-seg--filters', /^Filter/, 'filter segment');
-await clickText('.dm-filters .pill--filter', /^Music$/, 'filter chip');
-check('the chip filters', (await page.evaluate('[...__steeple.state.filters].join()')) === 'Music', await page.evaluate('[...__steeple.state.filters].join()'));
-await clickText('.dm-filters .pill--filter', /^Music$/, 'filter chip again');
+await clickText('.dm-filters label', /^Music$/, 'activity checkbox');
+check('the checkbox filters', (await page.evaluate('[...__steeple.state.filters].join()')) === 'Music', await page.evaluate('[...__steeple.state.filters].join()'));
+await clickText('.dm-filters label', /^Music$/, 'activity checkbox again');
 check('...and unfilters', (await page.evaluate('__steeple.state.filters.size')) === 0);
 
 await ready(at(url, routes.venue('grace-community-vienna')));

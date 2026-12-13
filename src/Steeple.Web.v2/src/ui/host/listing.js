@@ -177,33 +177,6 @@ function chosen(label, controls, extra = '') {
   ]);
 }
 
-function toggleSet(name, options, selected, onToggle) {
-  return el(
-    'div',
-    { class: 'toggles', role: 'group', 'aria-label': name },
-    options.map((option) =>
-      el(
-        'button',
-        {
-          type: 'button',
-          class: `chip chip--toggle${selected.has(option) ? ' is-on' : ''}`,
-          'aria-pressed': selected.has(option) ? 'true' : 'false',
-          dataset: { value: option },
-          onclick: (event) => {
-            const on = !selected.has(option);
-            if (on) selected.add(option);
-            else selected.delete(option);
-            event.currentTarget.classList.toggle('is-on', on);
-            event.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false');
-            onToggle?.();
-          },
-        },
-        option
-      )
-    )
-  );
-}
-
 export function createListingFlow({ announce, onChanged, onClose, askToSignIn }) {
   const rail = el('ol', { class: 'steps' });
   const body = el('div', { class: 'listing__body' });
@@ -621,26 +594,17 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
 
   function bookingChoice() {
     return el('fieldset', { class: 'settings listing__booking' }, [
-      el('legend', { class: 'eyebrow', text: 'How guests book' }),
-      el('p', { class: 'field__hint', text: 'Applies to all spaces at this venue.' }),
-      el('div', { class: 'settings__modes' }, [
-        ['instant', 'Instant booking', 'Guests book available times right away.'],
-        ['manual', 'Manual approval', 'You approve each request before it’s booked.'],
-      ].map(([value, label, blurb]) => el('label', { class: `mode${draft.bookingMode === value ? ' is-on' : ''}` }, [
+      el('legend', { class: 'eyebrow', text: 'Bookings for all spaces at this venue' }),
+      el('div', { class: 'listing__radios' }, [
+        ['instant', 'Guests book instantly'],
+        ['manual', 'I approve each request'],
+      ].map(([value, label]) => el('label', {}, [
         el('input', {
-          type: 'radio', class: 'mode__input', name: 'listing-booking-mode', value,
+          type: 'radio', name: 'listing-booking-mode', value,
           checked: draft.bookingMode === value,
-          onchange: (event) => {
-            draft.bookingMode = value;
-            for (const option of event.target.closest('.settings__modes').children) {
-              option.classList.toggle('is-on', option.querySelector('input').checked);
-            }
-          },
+          onchange: () => { draft.bookingMode = value; },
         }),
-        el('span', { class: 'mode__body' }, [
-          el('span', { class: 'mode__label', text: label }),
-          el('span', { class: 'mode__blurb', text: blurb }),
-        ]),
+        label,
       ]))),
     ]);
   }
@@ -924,8 +888,6 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
       }
       if (step === 'availability') return 'Set opening hours to continue.';
     }
-    if (step === 'availability' && draft.remote.roomId && ['venue', 'add-room'].includes(draft.entry))
-      return 'Reviewing saves your hours.';
     return '';
   }
 
@@ -1185,7 +1147,6 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
         prepareRoomPhoto,
         renderFoot,
         replaceChildren,
-        toggleSet,
         withSteeple,
       }),
       availability: () => renderAvailabilityPanel({

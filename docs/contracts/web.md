@@ -416,7 +416,9 @@ the same results. Opening a room from a venue returns to that venue. Use
 Escape and back controls agree.
 
 **Booking and listing controls.** Filters and host choices share `data/vocabulary.js`.
-Filter groups show selected counts when collapsed. The booking form derives start and
+The shared `checklist` in `ui/dom.js` binds native checkbox labels to each set.
+Filter groups show selected counts when collapsed. Only `.dm-filters` scrolls so
+the footer cannot cover an option. Host booking mode uses a venue-wide radio group. The booking form derives start and
 end choices from opening hours and clears incompatible selections. The API checks
 availability again. On narrow or touch screens hosts edit each day's intervals with
 time selectors. The desktop grid and these selectors update the same weekly hours.

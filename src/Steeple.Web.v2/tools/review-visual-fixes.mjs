@@ -15,7 +15,11 @@ import { DOCUMENTS } from '../src/data/agreements.js';
 const output = await fs.mkdtemp('/private/tmp/steeple-review-visual-fixes-web-');
 process.env.VITE_WORLD = 'off';
 process.env.VITE_DEBUG = 'on';
-const vite = await createVite({ envDir: false, server: { host: '127.0.0.1', port: 5487, strictPort: true } });
+const vite = await createVite({ envDir: false,
+  plugins: [{ name: 'discard-test-beacons', configureServer(server) {
+    server.middlewares.use('/api/v1/events', (_request, response) => response.writeHead(204).end());
+  } }],
+  server: { host: '127.0.0.1', port: 5487, strictPort: true } });
 await vite.listen();
 const port = 5487;
 const origin = `http://127.0.0.1:${port}`;
@@ -129,7 +133,7 @@ async function capture(name) {
 }
 let page;
 async function dateInput(selector, value) {
-  await press(selector); await page.focus(selector);
+  await page.focus(selector);
   await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
   const [year,month,day]=value.split('-');
   await page.keyboard.type(day+month+year); await page.keyboard.press('Tab');
@@ -157,6 +161,7 @@ try {
   writeRoomPhoto(path.join(output,'room.png'));
   browser=await puppeteer.launch({headless:true,pipe:true,userDataDir:path.join(output,'chrome-profile'),args:['--no-sandbox']});
   for(const width of process.argv.includes('--setup') ? [] : [320,390,1440]) {
+    writes = [];
     await openRoute('/browse',width);
     await capture('browse-'+width);
     check('Discovery controls meet 44px target '+width, await page.$$eval('.dm-map .leaflet-bar a,.dm-seg__input,.dm-seg__open,.dm-seg--filters,.porch button,.wordmark',nodes=>nodes.filter(n=>n.checkVisibility()).every(n=>{const r=n.getBoundingClientRect();return r.width>=43.9&&r.height>=43.9;})));
@@ -199,7 +204,7 @@ try {
     await press('.letterpage__drawer [data-frequency=weekly]');
     check('Weekly offer restores date range and weekdays '+width,await page.evaluate(()=>document.querySelector('#counter-start').checkVisibility()&&document.querySelector('#counter-end').checkVisibility()&&document.querySelector('.letterpage .days').checkVisibility()));
     await press('.letterpage__actions [data-action=approve]');
-    await page.waitForFunction(()=>document.querySelector('.seal').textContent.includes('Approved'));
+    await page.waitForFunction(()=>document.querySelector('.letterpage__head .eyebrow')?.textContent === 'Booking · Confirmed');
     check('Approval reaches decision API '+width,writes.some(w=>w.body.decision==='approve'));
     await capture('host-approved-'+width);
   }
@@ -209,14 +214,22 @@ try {
     await press('.dm-seg--filters');
     await press('[data-group="amenities"] summary');
     await press('[data-group="accessibility"] summary');
-    const box=await page.$eval('.dm-pop:not([hidden])',n=>n.getBoundingClientRect().toJSON());
+    const box=await page.$eval('.dm-filters',n=>n.getBoundingClientRect().toJSON());
     await page.mouse.move(box.right-20,box.bottom-20); await page.mouse.wheel({deltaY:1000});
     await new Promise(r=>setTimeout(r,180));
-    check('Filters scroll '+width+'x'+height,await page.$eval('.dm-pop:not([hidden])',n=>(n.scrollHeight<=n.clientHeight||n.scrollTop>0)&&n.getBoundingClientRect().bottom<=innerHeight));
-    await press('.dm-pop button[data-filter="Lift access"]');
-    check('Lift access selected '+width+'x'+height,await page.$eval('.dm-pop button[data-filter="Lift access"]',n=>n.getAttribute('aria-pressed')==='true'));
+    check('Filters scroll '+width+'x'+height,await page.$eval('.dm-filters',n=>(n.scrollHeight<=n.clientHeight||n.scrollTop>0)&&n.getBoundingClientRect().bottom<=innerHeight));
+    check('Header stays behind the filter sheet '+width+'x'+height, await page.$eval('.dm-filters', list => {
+      const box = list.getBoundingClientRect();
+      return [...list.querySelectorAll('summary, label')].filter(n => n.checkVisibility()).every(n => {
+        const r = n.getBoundingClientRect();
+        const y = r.top + r.height / 2;
+        return y < box.top || y > box.bottom || n.contains(document.elementFromPoint(r.left + 8, y));
+      });
+    }));
+    await press('.dm-pop input[value="Lift access"]');
+    check('Lift access selected '+width+'x'+height,await page.$eval('.dm-pop input[value="Lift access"]',n=>n.checked));
     await press('.dm-group__clear');
-    check('Clear filters remains reachable '+width+'x'+height,await page.$eval('.dm-pop button[data-filter="Lift access"]',n=>n.getAttribute('aria-pressed')==='false'));
+    check('Clear filters remains reachable '+width+'x'+height,await page.$eval('.dm-pop input[value="Lift access"]',n=>!n.checked));
     await capture('filters-scrolled-'+width+'x'+height);
   }
   for (const [width,mode] of [[320,'instant'],[390,'manual'],[1440,'instant']]) {
@@ -232,6 +245,18 @@ try {
     await type('#room-description','A bright room for small community groups.');
     await type('#room-capacity','30');
     await type('#room-price','15');
+    await press('.chosen label:has(input[value="Kitchen"])');
+    await press('.chosen label:has(input[value="Hearing loop"])');
+    await press('.welcome input[value="some"]');
+    await press('.welcome label:has(input[value="Sports"])');
+    await press('.welcome input[value="all"]');
+    check('Only show restrictions on request '+width, !await page.$('.welcome .checklist'));
+    await press('.welcome input[value="some"]');
+    check('Activity exceptions survive changing mode '+width, await page.$eval('.welcome input[value="Sports"]', n => !n.checked));
+    check('Amenities and access are independent '+width, (await page.$$('.chosen .checklist input:checked')).length === 8);
+    check('Full checkbox labels fit and are tappable '+width, await page.$$eval('.chosen .checklist label', labels =>
+      labels.every(label => label.offsetHeight >= 44 && label.scrollWidth <= label.clientWidth + 1)));
+    await capture('host-choices-'+width);
     await (await page.$('#room-photo')).uploadFile(path.join(output,'room.png'));
     await page.waitForSelector('.shotpick__thumb');
     await press('.listing [data-action="advance"]');
@@ -240,6 +265,7 @@ try {
     await page.waitForSelector('.listing__booking',{visible:true});
     check('Instant booking preselected '+width,await page.$eval('[name="listing-booking-mode"][value="instant"]',n=>n.checked));
     if(mode==='manual') await press('[name="listing-booking-mode"][value="manual"]');
+    await capture('booking-modes-'+width);
     await press('.listing [data-action="advance"]');
     await page.waitForSelector('.listing__booking-summary',{visible:true});
     check('Choice and summary agree '+width,await page.$eval('.listing__booking-summary',(n,mode)=>n.textContent===(mode==='manual'?'Manual approval':'Instant booking'),mode));

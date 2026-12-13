@@ -91,7 +91,6 @@ export function renderAvailabilityPanel(context) {
       painter.element,
       el('section', { class: 'closed' }, [
         el('h3', { class: 'eyebrow', text: 'Closed days' }),
-        el('p', { class: 'prose prose--sm', text: 'Guests can’t book these dates, even during regular hours.' }),
         // Labels on one line, the controls they name on the next, in one grid:
         // nested field boxes let the date picker's extra height push its label
         // out of line with the one beside it.

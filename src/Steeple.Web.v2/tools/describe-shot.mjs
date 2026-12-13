@@ -96,8 +96,8 @@ try {
   await page.screenshot({ path: `/tmp/${prefix}-nophoto.png` });
   await (await page.$('#room-photo')).uploadFile(PHOTO);
   await wait(600);
-  await clickText('.toggles .chip--toggle', /^Kitchen$/);
-  await clickText('.toggles .chip--toggle', /^Step-free access$/);
+  await clickText('.chosen .checklist label', /^Kitchen$/);
+  await clickText('.chosen .checklist label', /^Step-free access$/);
 
   // The picture with a pointer on it: the way back to the picker is a veil over
   // the photograph, so it only exists in a hovered shot.
@@ -143,7 +143,7 @@ try {
 
   await page.setViewport({ width: 1440, height: 900 });
   await wait(400);
-  await clickText('.welcome .segment', /Some activities only/);
+  await clickText('.welcome .listing__radios label', /Selected activities only/);
   await wait(400);
   const narrowed = await page.evaluate(() => {
     const body = document.querySelector('.listing__body');
