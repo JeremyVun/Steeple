@@ -1,6 +1,14 @@
 // npm run test:composer-schedule — exact submitted dates, half-hour inputs and estimates; no API.
 import assert from 'node:assert/strict';
-import { estimateSchedule, scheduleErrors, timeChoices, venueToday } from '../src/ui/guest/composerSchedule.js';
+import { cancellationPreview, estimateSchedule, scheduleErrors, timeChoices, venueToday } from '../src/ui/guest/composerSchedule.js';
+const now = Date.parse('2026-12-15T15:00:00Z');
+const near = { status: 'scheduled', startUtc: '2026-12-17T14:59:59Z' };
+const boundary = { status: 'scheduled', startUtc: '2026-12-17T10:00:00-05:00' };
+assert.deepEqual(cancellationPreview([near, boundary, { status: 'cancelled' }], now), { retained: [near], released: 1 });
+assert.equal(cancellationPreview([near], now).released, 0);
+assert.equal(cancellationPreview([{ status: 'scheduled' }], now), null);
+assert.equal(cancellationPreview([], now), null);
+
 const weekly = { frequency: 'weekly', startDate: '2026-10-13', endDate: '2026-12-22', daysOfWeekMask: 20, startTime: '09:30', endTime: '11:30' };
 const estimate = estimateSchedule(weekly, 15);
 assert.equal(estimate.sessions, 21);

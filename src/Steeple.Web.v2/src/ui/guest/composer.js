@@ -12,7 +12,7 @@ import { el, replaceChildren } from '../dom.js';
 import { formatDate, formatTime, scheduleSentence } from './copy.js';
 import { estimateSchedule, scheduleErrors, timeChoices, venueToday } from './composerSchedule.js';
 import { createCardStep } from './payment.js';
-import { isSignedIn, onSessionChange } from '../../data/session.js';
+import { currentUser, isSignedIn, onSessionChange, REASON } from '../../data/session.js';
 import { sendRequest } from './send.js';
 import { createIdentityStep } from './sso.js';
 import { createWeekCard } from './weekCard.js';
@@ -175,7 +175,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
 
   const intent = el('textarea', { id: 'letter-intent', class: 'field__input field__input--note', rows: '6', maxlength: '2200', required: true,
     spellcheck: 'true', 'aria-describedby': 'composer-intent-note composer-intent-count',
-    placeholder: 'Who your group is, what you would do in the space, and anything the host would want to know.',
+    placeholder: 'For example, a weekly playgroup for parents and children.',
   });
   const intentNote = el('p', { id: 'composer-intent-note', class: 'field__note' });
   const count = el('p', { id: 'composer-intent-count', class: 'field__count' });
@@ -183,14 +183,14 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   const activityNote = el('p', { id: 'composer-activity-note', class: 'field__note' });
   const size = input('size', 'number', { min: '1', step: '1', inputmode: 'numeric', required: true, 'aria-describedby': 'composer-size-note' });
   const sizeNote = el('p', { id: 'composer-size-note', class: 'field__note' });
-  const organization = input('organization', 'text', { maxlength: '200', autocomplete: 'organization', placeholder: 'Optional' });
+  const organization = input('organization', 'text', { maxlength: '200', autocomplete: 'organization' });
   for (const [control, key] of [[intent, 'intentText'], [size, 'groupSize'], [organization, 'organizationName'], [activity, 'activityType']]) {
     control.addEventListener('input', () => { draft[key] = control.value; touched.add(key); renderFoot(); });
   }
   replaceChildren(noteCol, [
     el('h2', { id: 'composer-plans', text: 'Tell the host about your event' }),
     el('div', { class: 'composer__event-facts' }, [field('Activity', activity, activityNote), field('People', size, sizeNote)]),
-    field('Group or organisation', organization),
+    field('Group name (optional)', organization),
     field('Your plans', intent, el('div', { class: 'field__underline' }, [intentNote, count])),
   ]);
 
@@ -219,16 +219,15 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   const estimate = () => estimateSchedule(draft, room.pricePerHour);
 
   function renderHead() {
-    const priced = estimate();
     replaceChildren(head, [
       el('div', { class: 'letter__heading' }, [
         el('p', { class: 'eyebrow', text: bookingMode === 'instant' ? 'Book a space' : 'Request a space' }),
         el('h1', { class: 'letter__title', text: room.name }),
-        el('p', { class: 'letter__from', text: `${venue.name} · ${venue.suburb} · Seats ${room.capacity}` }),
+        el('p', { class: 'letter__from', text: `${venue.name} · ${venue.suburb}` }),
       ]),
       el('p', { class: 'composer__headline-price' }, [
-        el('strong', { text: money(priced?.total ?? room.pricePerHour) }),
-        el('span', { text: priced ? ` estimate · ${plural(priced.sessions, 'session')}` : ' / hour' }),
+        el('strong', { text: money(room.pricePerHour) }),
+        el('span', { text: ' / hour' }),
       ]),
     ]);
   }
@@ -256,11 +255,12 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
         el('option', { value: time, disabled: !allowed, text: formatTime(time) }))]);
       control.value = draft[key] ?? '';
     }
-    timeNote.textContent = timezone ? `Times are local to the venue · ${timezone.replaceAll('_', ' ')}` : timezoneFailed
+    timeNote.textContent = timezone ? `All times are in ${new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'longGeneric' })
+      .formatToParts().find(part => part.type === 'timeZoneName').value}.` : timezoneFailed
       ? 'Times are local to the venue. The timezone could not be loaded.'
       : 'Times are local to the venue. The timezone is being checked.';
     if (draft.searchBand && !draft.startTime) {
-      timeNote.textContent = `You searched for ${draft.searchBand.toLowerCase()} sessions. Choose the exact times. ${timeNote.textContent}`;
+      timeNote.textContent = `Choose the exact time for your ${draft.searchBand.toLowerCase()} session. ${timeNote.textContent}`;
     }
     week.setSchedule(draft, { resetDates: true }); week.render();
   }
@@ -281,29 +281,25 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     replaceChildren(summary, priced ? [
       el('p', { class: 'composer__schedule', text: scheduleSentence(draft) }),
       row(`${plural(priced.hours, 'hour')} × ${money(room.pricePerHour)}`, `${money(priced.perSession)} / session`),
-      row('Sessions', String(priced.sessions)),
+      priced.sessions > 1 ? row('Sessions', String(priced.sessions)) : null,
       ...(priced.sessions > 1 ? [sessionDates(priced.dates)] : []),
       row('Estimated total', money(priced.total), 'composer__total'),
-      el('p', { class: 'composer__hint', text: 'This hourly rate and these house rules are saved with your request. A different duration changes the price per session.' }),
     ] : [
-      el('p', { class: 'composer__schedule', text: `${money(room.pricePerHour)} / hour` }),
-      el('p', { class: 'composer__hint', text: 'Choose valid dates and times to see the estimated cost.' }),
+      el('p', { class: 'composer__hint', text: 'Choose dates and times to see the total.' }),
     ]);
     reviewTitle.textContent = bookingMode === 'instant' ? 'Your booking' : 'Your request';
     replaceChildren(commitment, [
-      el('h3', { text: bookingMode === 'instant' ? 'Instant booking' : 'Host approval required' }),
       el('p', { text: bookingMode === 'instant'
         ? paymentsEnabled === false
-          ? 'Booking normally confirms your dates right away. If you reach the upcoming booking limit, we’ll send a request to the host and show you its status.'
-          : 'When you book, your dates are confirmed immediately.'
-        : 'Nothing is booked until the host accepts your request.' }),
+          ? 'Your dates are confirmed right away unless you reach the upcoming booking limit. Then we ask the host to approve.'
+          : 'Booking confirms your dates immediately.'
+        : 'The host must approve your request before it’s booked.' }),
     ]);
     replaceChildren(payment, [
-      el('h3', { text: paymentsEnabled === true ? 'Test payments' : paymentsEnabled === false ? 'Payment arranged with the host' : 'Checking payment options' }),
+      paymentsEnabled === true ? el('h3', { text: 'Test payments' }) : null,
       el('p', { text: paymentsEnabled === true
-        ? 'A test payment method is required before sending. No real money is charged.'
-        : paymentsEnabled === false ? 'Online booking payments are not available on Steeple. Arrange payment directly with the host.'
-          : 'Payment details will appear here before you send.' }),
+        ? 'A test card is required. No real money is charged.'
+        : paymentsEnabled === false ? 'Arrange payment directly with the host.' : 'Checking payment options…' }),
     ]);
     rules.hidden = false;
     replaceChildren(rules, [el('h3', { text: 'House rules' }), el('p', { text: room.houseRules || 'No house rules listed.' })]);
@@ -354,7 +350,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     const firstScheduleError = Object.values(scheduleProblems())[0];
     unready.textContent = firstScheduleError ?? Object.values(result.errors)[0] ??
       (!canSubmitSchedule() ? 'Check availability before sending.' : paymentsEnabled === null ? 'Checking payment options.' : '');
-    unready.hidden = !unready.textContent;
+    unready.hidden = !attempted || !unready.textContent;
     send.disabled = sending;
     if (!sending) send.textContent = sendLabel();
     replaceChildren(errors, refusal ? [el('p', { class: 'letter__error', text: refusal })] : []);
@@ -600,6 +596,15 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     return `${room.name} at ${venue.name}. Seats ${room.capacity}. Choose your dates and times, then tell the host about your event. Review the estimated cost before sending.`;
   }
   new MutationObserver(syncCheck).observe(element, { attributes: true, attributeFilter: ['class'] });
-  onSessionChange(() => syncCheck());
+  let owner = currentUser()?.id;
+  onSessionChange((session, reason) => {
+    const next = session?.user.id;
+    if (owner && (reason === REASON.signedOut || (next && next !== owner))) {
+      drafts.clear();
+      if (draft && isOpen()) open(draft.venueId, draft.roomId);
+    }
+    if (next || reason === REASON.signedOut) owner = next;
+    syncCheck();
+  });
   return { element, open, spoken, focus: () => sheet.focus(), refresh: () => { if (room) renderFoot(); } };
 }

@@ -11,6 +11,7 @@
 // day-book lines with the schedule ribbon drawn small beside each one. Same
 // truth, same interactions, different instrument.
 
+import { backTo } from '../../core/router.js';
 import { bus, setDesk, setMode, setView, state } from '../../core/bus.js';
 import {
   managedVenues,
@@ -108,9 +109,10 @@ export function createHostFlows({ announce, porch, askToSignIn } = {}) {
   let letterOrigin = 'desk';
 
   function leaveLetter() {
-    // `journal` is a guest view, so setView switches the lens with it.
-    if (letterOrigin === 'journal') setView('journal');
-    else setView('desk', { venueId: state.venueId ?? deskVenue() });
+    const target = letterOrigin === 'journal'
+      ? { view: 'journal' }
+      : { view: 'desk', venueId: state.venueId ?? deskVenue() };
+    if (!backTo(target)) setView(target.view, target, { history: 'replace' });
   }
 
   const letterPage = createLetterPage({
@@ -524,6 +526,17 @@ export function createHostFlows({ announce, porch, askToSignIn } = {}) {
         render();
       }
     });
+  });
+
+  bus.on('host:spaces', ({ venueId }) => {
+    desk.setTab('spaces');
+    setMode('host');
+    setView('desk', { venueId });
+  });
+  bus.on('notifications:arrived', () => {
+    if (state.mode === 'host' && state.view === 'desk' && !listing.isOpen()) {
+      void readDesk({ again: true });
+    }
   });
 
   bus.on('store:change', ({ type }) => {

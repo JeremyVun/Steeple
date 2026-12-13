@@ -328,10 +328,10 @@ await returning.waitForSelector('.arrival .account__wrap:not(.is-out)');
 await returning.click('.arrival__host');
 const spacesTab = '.desk.is-open [data-tab="spaces"]';
 await returning.waitForSelector(spacesTab, { visible: true });
-await returning.click(spacesTab);
+await returning.locator(spacesTab).click();
 const resume = `.desk [data-room="${roomSlug}"][data-action="finish"]`;
 await returning.waitForSelector(resume, { visible: true });
-await returning.click(resume);
+await returning.locator(resume).click();
 await returning.waitForSelector('#room-capacity', { visible: true });
 check('a returning host can resume the private draft on mobile', await returning.evaluate(
   name => document.querySelector('#room-name').value === name &&
@@ -374,6 +374,7 @@ await click('[data-action="advance"]', 'Review and publish');
 await wait(2500);
 check('Publish is next', (await text('.steps__step.is-on')) === '4Publish', await text('.steps__step.is-on'));
 
+check('the review does not ask for approval preferences again', !await visible('.listing__booking'));
 check('review retains manual approval', (await text('.listing__booking-summary')) === 'Manual approval');
 const rules = await api(`/manage/rooms/${remoteRoom.id}/availability`, token);
 const openDays = rules.days?.filter((d) => d.windows.length > 0) ?? [];

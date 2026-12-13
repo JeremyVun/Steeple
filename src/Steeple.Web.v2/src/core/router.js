@@ -351,9 +351,16 @@ export function write(where, mode = 'push') {
   const next = `${path}${currentSearch()}`;
   if (next === `${location.pathname}${location.search}` && !location.hash) return null;
 
-  if (mode === 'replace') history.replaceState(null, '', next);
-  else history.pushState(null, '', next);
+  if (mode === 'replace') history.replaceState(history.state, '', next);
+  else history.pushState({ from: location.pathname }, '', next);
   return next;
+}
+
+export function backTo(where) {
+  const previous = globalThis.history?.state?.from;
+  if (!previous || previous !== pathFor(where)) return false;
+  globalThis.history.back();
+  return true;
 }
 
 /** Back and Forward. The handler applies state; it must never write. */

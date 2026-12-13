@@ -1,5 +1,13 @@
 import { addDays, hoursFit, maskToDays, materializeDates, weekdayOf } from '../../data/store/schedule.js';
 
+export function cancellationPreview(occurrences, now = Date.now()) {
+  const dates = occurrences.filter((date) => date.status === 'scheduled');
+  if (!dates.length || dates.some((date) => !Number.isFinite(Date.parse(date.startUtc)))) return null;
+  const cutoff = now + 48 * 60 * 60 * 1000;
+  const retained = dates.filter((date) => Date.parse(date.startUtc) < cutoff);
+  return { retained, released: dates.length - retained.length };
+}
+
 export function venueToday(timezone, now = new Date()) {
   if (!timezone) return null;
   try {

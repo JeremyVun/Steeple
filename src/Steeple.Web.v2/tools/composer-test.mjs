@@ -96,7 +96,7 @@ async function start(overrides = {}, width = 390) {
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto(`${origin}/apply/grace-community-vienna/youth-activity-room?world=off`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#letter-date', { visible: true });
-  await page.waitForFunction(text => document.querySelector('#composer-timezone')?.textContent.includes(text), {}, state.feedUnavailable || state.availability === 'unsupported' ? 'could not be loaded' : 'America/New York');
+  await page.waitForFunction(text => document.querySelector('#composer-timezone')?.textContent.includes(text), {}, state.feedUnavailable || state.availability === 'unsupported' ? 'could not be loaded' : 'Eastern Time');
   await page.evaluate(() => document.fonts.ready);
 }
 async function press(selector) { const target = await page.$(selector); await target.scrollIntoView(); await target.click(); }
@@ -227,7 +227,7 @@ try {
     check('fresh press sends newly reviewed quote', state.posts.length === 2 && state.posts[1].body.quote.pricePerHour === 25 && state.posts[1].body.quote.houseRules.startsWith('Updated rule') && state.posts[0].key !== state.posts[1].key);
 
     await start({ signedIn: true, mode: 'instant', submit: 'slot_taken' }); await schedule(); await event();
-    check('instant commitment and action are explicit', await page.$eval('.letter__foot', (node) => node.textContent.includes('Booking normally confirms your dates right away') && node.textContent.includes('upcoming booking limit') && node.querySelector('button[type="submit"]').textContent === 'Book this space'));
+    check('instant commitment and action are explicit', await page.$eval('.letter__foot', (node) => node.textContent.includes('Your dates are confirmed right away') && node.textContent.includes('upcoming booking limit') && node.querySelector('button[type="submit"]').textContent === 'Book this space'));
     await shot('instant-390-deep', 'bottom'); await press('.composer button[type="submit"]');
     await page.waitForFunction(() => document.querySelector('.letter__error')?.textContent.includes('just taken'));
     check('instant race refusal returns focus to visible time input', await page.$eval('#letter-start', (node) => node === document.activeElement));
@@ -259,7 +259,7 @@ try {
     await shot('timezone-unavailable-390');
     state.feedUnavailable = false; await press('.composer__retry');
     await page.waitForFunction(() => document.querySelector('.composer__availability').textContent.includes('available right now'));
-    check('retry restores venue timezone and a successful schedule check', await page.$eval('#composer-timezone', node => node.textContent.includes('America/New York')));
+    check('retry restores venue timezone and a successful schedule check', await page.$eval('#composer-timezone', node => node.textContent.includes('Eastern Time')));
 
     await start({ availability: 'unsupported', signedIn: true, submit: 'pending' });
     await schedule(false, 'Availability previews are not available'); await event();

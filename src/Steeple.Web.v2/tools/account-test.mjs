@@ -114,7 +114,7 @@ const clickOn = async (selector) => {
 };
 
 async function land(target = url) {
-  await page.goto(target, { waitUntil: 'networkidle0' });
+  await page.goto(target, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__steepleReady === true', { timeout: 30000 });
   // Down to the product: the shelf only stands once the roll has landed.
   await page.evaluate('__steeple.roll.set(1)');
@@ -241,7 +241,8 @@ await clickOn('.letters');
 await wait(900);
 eq('the inbox opens', await page.evaluate('__steeple.state.view'), 'journal');
 eq('and it is empty', await page.evaluate('__steeple.store.guestApplications().length'), '0');
-eq('named for whoever signed in', await text('.journal__who'), 'Ada First');
+eq('the account still identifies the reader', await text('.account__who'), 'Ada');
+check('no duplicate inbox button inside the inbox', !(await visible('.letters')));
 check('the inbox makes no verification claim to its owner', !(await visible('.journal__aside .verified')));
 await page.screenshot({ path: '/tmp/steeple-webp1-signed-in.png' });
 
@@ -325,7 +326,7 @@ const stillGood = await page.evaluate(async () => {
 });
 eq('which steeple honours while the session lives', stillGood, 200);
 
-await page.reload({ waitUntil: 'networkidle0' });
+await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__steepleReady === true', { timeout: 30000 });
 await page.waitForFunction('!!__steeple.session.currentUser()', { timeout: 20000 });
 await page.evaluate('__steeple.roll.set(1)');

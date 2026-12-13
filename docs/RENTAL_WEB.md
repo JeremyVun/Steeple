@@ -12,6 +12,10 @@
 >
 > It's also really important, obviously, that The host and guest flows work into when, Um, and all the functionality just, it works. I don't want to go and test something later on and it breaks on like the 1st screen or something.
 
+> What do they think about the experience though? Could it be streamlined? Did they find, or did you find anything that was? Unnecessary friction? Are we presenting too much information to the user at any point in the screen? Are we doing progressive disclosure correctly? Are the notifications and whatever features that we have? Are they all working properly? Because this is supposed to be a consumer application in production. We want it to be the best experience, we can.
+
+> It's also important that every affordance is justified. And we don't, We don't overload the user with text. That is the cardinal sin. We don't duplicate functionality on the screen. We don't duplicate text. We try to keep it simple, intuitive for a human user. Using simple language that they can understand. Common language and common terminology. Not new terminology that we're making up. The flow should be intuitive to go backwards and forwards, and we should really be aligning with the Nelson group, useability principles at every point, wherever we possibly can.
+
 ## Direction
 
 Start with the question an organizer needs answered. Can the group meet nearby, on the
@@ -46,6 +50,24 @@ skipped the button. Both the publishing and booking checks now use the public en
 A fresh page using the host’s session also reopens a private draft with its room,
 capacity and price. Unsaved edits within a step can still be lost on reload.
 
+## Usability review
+
+Use the [Nielsen Norman Group heuristics](https://media.nngroup.com/media/articles/attachments/Heuristic_Summary1_A4_compressed.pdf)
+to review the decisions in each journey. Start with what people can see, then check how
+they undo a choice, recover from failure and know what the other person has received.
+
+- Host sign-in has one prompt. Choose approval once, alongside availability, and verify
+  the choice at review. Price, dates, payment method and commitment stay visible before
+  a guest sends a request. The calendar and full list of recurring dates open on demand.
+- The inbox separates updates from the current state of bookings. Keep group descriptions
+  in the conversation, group repeated messages, show unread totals once and suppress empty counts. A notice about
+  a pending request contributes one to the badge. Respect Back and Forward with drafts.
+- Guests can keep or cancel a booking. Explain the 48-hour window before confirmation,
+  retain nearer dates and show the result on both sides. A failed payment can cancel a
+  single session while the rest of a series stands.
+- The review and local browser checks are engineering evidence. The earlier role-play
+  runs were simulations. Observe a real host and organizer before general release.
+
 ## Local verification
 
 Use the [web harness guide](../src/Steeple.Web.v2/tools/HARNESS.md) and a disposable,
@@ -60,10 +82,18 @@ Run the live suites in sequence to stay within the local API's rate limits.
 - `npm run test:rentals` creates separate host and guest accounts and published fixtures.
   It checks four weekly sessions from mobile search through desktop host approval
   and a one-time instant booking from a listing link. Both verify guest-visible
-  dates after reload against the API. Fixture setup simulates moderation with SQL.
+  dates after reload against the API. Test with a mock card and repeat with
+  `STEEPLE_TEST_OFFLINE=1` and server payments disabled. Check that an open
+  draft clears on sign-out and survives ordinary Back and Forward navigation. Fixture setup simulates moderation with SQL.
 - The browser tests also cover search, history, sign-in gates, payment review,
   accessibility and a local production build with an unavailable or empty catalog.
   A delayed interface test clicked both home links before the UI loaded.
+
+Run `node tools/booking-notification-test.mjs` with `STEEPLE_TEST_MAILBOX=1` against
+a disposable stack with a development mailbox and a web base URL matching the browser.
+Verify the live home badge, booking conversation, cancellation and the emailed link.
+The inbox, lifecycle and recovery suites cover switching users, read receipts, retry,
+tab visibility, API restarts and database listener interruptions.
 
 The live site remains on the job board. Follow the [release checks](runbooks/mvp-release.md)
 before a rental pilot. Development sign-in, geocoding and payment fixtures cannot

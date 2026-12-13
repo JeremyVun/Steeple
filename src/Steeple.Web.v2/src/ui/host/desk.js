@@ -272,10 +272,10 @@ export function createDesk({
   function standing() {
     const today = todayIso();
     return venueBookings(venueId)
-      .filter((booking) => booking.status === 'confirmed')
+      .filter((booking) => booking.status === 'confirmed' || booking.status === 'cancelled')
       .map((booking) => ({
         booking,
-        dates: occurrencesFor(booking.id).filter((o) => o.status !== 'cancelled'),
+        dates: occurrencesFor(booking.id).filter((o) => booking.status === 'cancelled' ? o.status === 'scheduled' : o.status !== 'cancelled'),
       }))
       .filter((entry) => entry.dates.some((o) => o.date >= today))
       .sort((a, b) => (a.dates[0]?.date < b.dates[0]?.date ? -1 : 1));
@@ -403,7 +403,7 @@ export function createDesk({
             }),
           ]),
           el('div', { class: 'booking__stamp' }, [
-            el('span', { class: 'tag tag--published', text: 'Confirmed' }),
+            el('span', { class: 'tag tag--published', text: booking.status === 'cancelled' ? 'Remaining dates' : 'Confirmed' }),
             each ? el('p', { class: 'booking__rate', text: each }) : null,
           ].filter(Boolean)),
         ]),
@@ -417,7 +417,7 @@ export function createDesk({
           ? el('p', { class: 'booking__trouble', text: FAILURE_LADDER_HOST })
           : null,
         el('ul', { class: 'dates' }, dates.map((o) => dateChip(o, 'host'))),
-        rescindBlock(booking),
+        booking.status === 'confirmed' && rescindBlock(booking),
       ].filter(Boolean)
     );
   }

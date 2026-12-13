@@ -17,6 +17,11 @@ the same sign-in and search limits.
 3. `node tools/host-publish-test.mjs http://localhost:5173/` includes resuming a draft on a phone.
 4. `npm run test:rentals` needs `STEEPLE_DB` and `psql` for local fixture moderation.
    It adds published spaces. Run it after tests that count the original listings.
+   Set `STEEPLE_TEST_OFFLINE=1` with `payments.enabled=false` to test the pilot with
+   no stored card. Otherwise use the mock gateway. Both runs assert the saved collection mode.
+5. Use `STEEPLE_TEST_MAILBOX=1 node tools/booking-notification-test.mjs` with the development
+   mailbox and matching web origin to check the actual cancellation link. Allow time for
+   the asynchronous email worker. Never point these suites at live services.
 
 `npm run test:composer` and `npm run test:a11y` use their own browser fixtures.
 Legacy world and animation checks belong to the previous interface.

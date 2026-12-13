@@ -626,18 +626,16 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
   function bookingChoice() {
     return el('fieldset', { class: 'settings listing__booking' }, [
       el('legend', { class: 'eyebrow', text: 'How guests book' }),
-      el('p', { class: 'field__hint', text: 'Your choice applies to every space at this venue when you publish.' }),
+      el('p', { class: 'field__hint', text: 'Applies to all spaces at this venue.' }),
       el('div', { class: 'settings__modes' }, [
-        ['instant', 'Instant booking', 'Guests can confirm available times without waiting for your approval.'],
-        ['manual', 'Manual approval', 'Each request waits for your approval before the booking is confirmed.'],
+        ['instant', 'Instant booking', 'Guests book available times right away.'],
+        ['manual', 'Manual approval', 'You approve each request before it’s booked.'],
       ].map(([value, label, blurb]) => el('label', { class: `mode${draft.bookingMode === value ? ' is-on' : ''}` }, [
         el('input', {
           type: 'radio', class: 'mode__input', name: 'listing-booking-mode', value,
           checked: draft.bookingMode === value,
           onchange: (event) => {
             draft.bookingMode = value;
-            const summary = body.querySelector('.listing__booking-summary');
-            if (summary) summary.textContent = label;
             for (const option of event.target.closest('.settings__modes').children) {
               option.classList.toggle('is-on', option.querySelector('input').checked);
             }
@@ -761,7 +759,6 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
       }),
       noticeBlock(),
       summary,
-      bookingChoice(),
     ]);
   }
 

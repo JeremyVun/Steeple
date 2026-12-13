@@ -52,6 +52,22 @@ export function lineFor(row) {
   const at = row?.payload ?? {};
   const where = [at.roomName, at.venueName].filter(Boolean).join(' at ');
   switch (row?.type) {
+    case 'applicationReceived':
+      return `${at.organizerName || 'A group'} requested ${at.roomName || 'your space'}.`;
+    case 'bookingCancelled':
+      return at.status === 'confirmed'
+        ? `A session at ${where || 'your space'} was cancelled. The other dates are still booked.`
+        : `The booking for ${where || 'your space'} was cancelled.`;
+    case 'renewalDue':
+      return `Your booking for ${where || 'this space'} ends soon.`;
+    case 'counterOfferReceived':
+      return `The host suggested a new time for ${where || 'your booking'}.`;
+    case 'counterOfferAccepted':
+      return `${at.organizerName || 'The group'} accepted the new time for ${at.roomName || 'your space'}.`;
+    case 'counterOfferDeclined':
+      return `${at.organizerName || 'The group'} declined the new time for ${at.roomName || 'your space'}.`;
+    case 'listingDeclined':
+      return `${where || 'Your listing'} wasn’t approved.${at.note ? ` ${at.note}` : ''}`;
     case 'bookingReminder':
       return at.reminderKind === 'tomorrow'
         ? `Tomorrow: ${where || 'your booking'}.`
@@ -72,13 +88,10 @@ export function lineFor(row) {
       return `Your listing is live — ${where || 'your space'} can now be found and booked.`;
     case 'applicationMessage':
       return at.senderName
-        ? `${at.senderName} sent you a message about ${where || 'your request'}.`
+        ? `${at.senderName} sent you a message about ${at.roomName || 'your request'}.`
         : `There\u2019s a new message about ${where || 'your request'}.`;
     case 'applicationApproved': {
-      const confirmed = `Your booking is confirmed — ${where || 'your space'}.`;
-      return at.messageAdded
-        ? `${confirmed} There\u2019s also a message from ${at.venueName || 'the host'}.`
-        : confirmed;
+      return `Your booking is confirmed for ${where || 'this space'}.${at.messageAdded ? ' The host included a message.' : ''}`;
     }
     case 'applicationDeclined':
       return `Your request for ${where || 'a space'} wasn\u2019t accepted.`;
@@ -121,9 +134,16 @@ export function isAmbient(row) {
 
 /** What the message's one way on should be called, for each kind. */
 const ACTION_LABEL = {
-  paymentFailed: 'Fix it',
+  applicationReceived: 'Review request',
+  bookingCancelled: 'View booking',
+  renewalDue: 'View booking',
+  counterOfferReceived: 'Review time',
+  counterOfferAccepted: 'View booking',
+  counterOfferDeclined: 'View request',
+  listingDeclined: 'Manage spaces',
+  paymentFailed: 'Review payment',
   occurrenceRefunded: 'See the booking',
-  bookingReceived: 'Open it',
+  bookingReceived: 'View booking',
   bookingReminder: 'See the details',
   listingApproved: 'View your listing',
   applicationMessage: 'Read message',
@@ -139,7 +159,30 @@ export function actionLabelFor(row) {
   return ACTION_LABEL[row?.type] ?? 'Open it';
 }
 
-export function createNotifications({ announce } = {}) {
+export function inboxUpdates(rows) {
+  const threads = new Map();
+  const updates = [];
+  for (const row of rows) {
+    const id = row.type === 'applicationMessage' && row.payload?.applicationId;
+    if (!id) {
+      updates.push(row);
+      continue;
+    }
+    let thread = threads.get(id);
+    if (!thread) {
+      thread = { ...row, unreadIds: [] };
+      threads.set(id, thread);
+      updates.push(thread);
+    }
+    if (!row.readAt) {
+      thread.unreadIds.push(row.id);
+      thread.readAt = null;
+    }
+  }
+  return updates;
+}
+
+export function createNotifications({ announce, onProblem } = {}) {
   const feed = createNotificationFeed({
     snapshot: () => notifications({ pageSize: 24 }),
     markRead: markNotificationsRead,
@@ -147,13 +190,14 @@ export function createNotifications({ announce } = {}) {
     consumeStream: consumeNotificationStream,
     printable: isAmbient,
     changed: (rows) => bus.emit('notifications:change', { rows }),
-    announce: (rows) => announce?.(rows.length === 1
-      ? `${lineFor(rows[0])} It is in your inbox.`
-      : `${rows.length} new messages in your inbox.`),
+    announce: (rows) => {
+      bus.emit('notifications:arrived', { rows });
+      announce?.(rows.length === 1 ? lineFor(rows[0]) : `${rows.length} new updates in your inbox.`);
+    },
   });
   let pagePresent = true;
   const sync = () => feed.reconcile(session.currentUser()?.id ?? null,
-    pagePresent && globalThis.document?.visibilityState !== 'hidden' && state.roll >= 1);
+    pagePresent && globalThis.document?.visibilityState !== 'hidden');
   const offSession = session.onSessionChange(sync);
   const pagehide = () => { pagePresent = false; sync(); };
   const pageshow = () => { pagePresent = true; sync(); };
@@ -166,12 +210,25 @@ export function createNotifications({ announce } = {}) {
 
   async function open(row) {
     if (!row) return false;
+    let opened = false;
+    try {
+      if (state.roll < 1) rollTo(1);
+      if (row.type === 'listingDeclined' && row.payload?.venueSlug) {
+        bus.emit('host:spaces', { venueId: row.payload.venueSlug });
+        opened = state.view === 'desk';
+      } else if (row.payload?.deepLink !== '/inbox') {
+        opened = await followDeepLink(row.payload?.deepLink);
+      }
+    } catch {
+      opened = false;
+    }
+    if (!opened) {
+      onProblem?.('Couldn’t open this update. Please try again.');
+      return false;
+    }
     track('notification_opened', { type: row.type, channel: 'web' });
-    void feed.receipt(row);
-    const link = row.payload?.deepLink;
-    if (!link) return false;
-    if (state.roll < 1) rollTo(1);
-    return followDeepLink(link);
+    void feed.receipt(row, row.unreadIds);
+    return true;
   }
   function dispose() {
     offSession();
@@ -181,5 +238,5 @@ export function createNotifications({ announce } = {}) {
     globalThis.window?.removeEventListener('online', online);
     feed.dispose();
   }
-  return { read: feed.read, rows: feed.rows, wake: feed.wake, onRoll: sync, open, lineFor, dispose };
+  return { read: feed.read, rows: () => inboxUpdates(feed.rows()), wake: feed.wake, onRoll: sync, open, lineFor, dispose };
 }

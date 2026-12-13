@@ -235,10 +235,11 @@ try {
     await press('.listing [data-action="advance"]');
     await page.waitForSelector('.paint__quick',{visible:true});
     await press('.paint__quick button');
-    await press('.listing [data-action="advance"]');
     await page.waitForSelector('.listing__booking',{visible:true});
     check('Instant booking preselected '+width,await page.$eval('[name="listing-booking-mode"][value="instant"]',n=>n.checked));
     if(mode==='manual') await press('[name="listing-booking-mode"][value="manual"]');
+    await press('.listing [data-action="advance"]');
+    await page.waitForSelector('.listing__booking-summary',{visible:true});
     check('Choice and summary agree '+width,await page.$eval('.listing__booking-summary',(n,mode)=>n.textContent===(mode==='manual'?'Manual approval':'Instant booking'),mode));
     await capture('booking-choice-'+width);
     check('Publish button and full label fit '+width,await page.$eval('.listing [data-action=advance]',n=>{const r=n.getBoundingClientRect(),s=n.closest('.listing').getBoundingClientRect();return r.left>=s.left&&r.right<=s.right&&n.scrollWidth<=n.clientWidth+1;}));

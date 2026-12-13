@@ -46,37 +46,22 @@ export function createNav() {
     const room = venue && roomId ? heldRoom(venueId, roomId) : null;
     const items = [crumb(HOME_LABEL, () => setView('village'), view === 'village')];
 
-    if (view === 'journal') {
-      items.push(crumb('Inbox', null, true));
+    if (view === 'journal' || (view === 'letter' && state.mode === 'guest')) {
+      replaceChildren(trail, [el('li', { class: 'crumbs__item' }, [
+        el('button', { type: 'button', class: 'crumb', onclick: () => setView('village') }, HOME_LABEL),
+      ])]);
+      return;
     } else if (view === 'desk') {
       items.push(crumb(hostingLabel(venue), null, true));
     } else if (view === 'letter') {
       // An approved request is a booking, and the trail says the same word the
       // letter's own eyebrow does.
       const booked = getApplication(state.applicationId)?.status === APP_STATUS.approved;
-      if (state.mode === 'host') {
-        items.push(crumb(hostingLabel(venue), () => setView('desk', { venueId }), false));
-        items.push(
-          crumb(
-            room ? `${booked ? 'Booking' : 'Request'} for ${room.name}` : booked ? 'A booking' : 'A request',
-            null,
-            true
-          )
-        );
-      } else {
-        items.push(crumb('Inbox', () => setView('journal'), false));
-        items.push(
-          crumb(
-            venue
-              ? `${booked ? 'Booking at' : 'Request to'} ${venue.shortName}`
-              : booked
-                ? 'Your booking'
-                : 'Your request',
-            null,
-            true
-          )
-        );
-      }
+      items.push(crumb(hostingLabel(venue), () => setView('desk', { venueId }), false));
+      items.push(crumb(
+        room ? `${booked ? 'Booking' : 'Request'} for ${room.name}` : booked ? 'A booking' : 'A request',
+        null, true
+      ));
     } else {
       if (venue) {
         items.push(

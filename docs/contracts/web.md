@@ -49,7 +49,7 @@ The first links in `index.html` work without waiting for the UI. `core/intent.js
 the base, records an early click and writes the requested route once. The application
 claims it after mounting, then handles navigation in place. Entry analytics use
 `arrival_settled` with `direct`. No poster, renderer, scrolling gesture or animation
-is involved. `state.roll` is retained as a binary signal for the page, notification feed,
+is involved. `state.roll` is retained as a binary signal for the page,
 deep links and existing harness. Zero means home and one means product. Legacy
 `?world=off` links skip home. `window.__steepleReady` means the UI is mounted.
 Leaflet's tile layer must mount with the map.
@@ -58,7 +58,9 @@ One search instance moves between home and results. Its choices follow the user 
 memory. A fresh booking can inherit a date or weekday mask, a compatible activity,
 and a party size. A time band is a reminder, never permission to book particular hours.
 An existing room draft or resubmitted request takes precedence. The server remains
-authoritative for availability, confirmation and final price.
+authoritative for availability, confirmation and final price. In-app Back uses the previous
+history entry only when it names the expected destination. Direct links replace the current
+entry instead. Submission replaces the composer entry so Back cannot submit it again.
 
 Hosts can select venue-wide approval mode on Availability, even with a photo still
 missing. The review shows the selected mode. Saving the booking mode to the API
@@ -132,10 +134,10 @@ EOF fragments are discarded. Reader cancellation/release belongs to the consumer
 connection epochs; `ui/notifications.js` owns copy, announcements, navigation and lifecycle
 wiring. Public `read`, `rows`, `wake`, `onRoll`, `open`, `lineFor` and
 `notifications:change` stay compatible. Snapshots hold the newest 24 rows before printable
-type filtering; the badge counts only unread printable rows on this page.
+type filtering. A pending request with an unread update contributes once to the badge.
 
-Streaming eligibility is signed-in + visible + product (`roll >= 1`). Hidden, landing,
-signed-out and pagehidden states cancel streams/retries. Return refreshes and opens a
+A signed-in visible page listens on home as well as in search, the inbox and hosting.
+Hiding the page or signing out cancels streams and retries. Return refreshes and opens a
 stream; its initial event requires a post-admission read. No product read waits for 3D or
 SSE. Connected streams do not poll. Disconnected recovery asks at most once per minute;
 failed snapshots retain rows/dirty work and retry with jitter and snapshot Retry-After.
@@ -147,9 +149,9 @@ EOF/error/75 seconds without bytes reconnects with uniform jitter between half a
 `min(30s, 1s × 2^n)`, reset after 60 healthy seconds. Retry-After is a minimum (default
 60s for 429, 5s for 503), preserved across visibility/online wakes. Heartbeats reset idle
 time without fetching. Announce unread IDs once per identity, only while eligible.
-Opening a row stamps read locally and submits the receipt. Pending receipts and successful
+Successful navigation stamps the update read locally and submits the receipt. Pending receipts and successful
 receipts awaiting a snapshot started after acknowledgement overlay stale snapshots. Failed
-writes release that overlay for the next authoritative read. No automatic receipt, live
+writes restore unread immediately and request an authoritative read. No automatic receipt, live
 thread content or sibling read-state event is introduced.
 
 ## `src/data/session.js` — who is signed in, and the proof (rewritten 2026-08-09)
@@ -512,7 +514,10 @@ their existing seams. Room and composer CTA wording both follow `bookingMode`.
 `ui/guest/composerSchedule.js` validates the composer's schedule and computes advisory
 estimates from the exact submitted dates, independent of display timezone/DST. It refuses
 malformed, backward, zero-occurrence and >366-day weekly terms. Past-date validation uses
-venue-local today from the availability response's IANA timezone. The store still owns
+venue-local today from the availability response's IANA timezone. Display the timezone
+by its common name. Drafts survive Back and Forward in the same tab. Explicit sign-out
+or changing accounts clears them. The cancellation preview compares the UTC start of
+every scheduled session against the guest notice period of 48 hours. The store still owns
 activity, capacity and event-text validation. Estimates use the current listing's currency
 and hourly rate, rounded to currency cents per session with midpoint-to-even rounding
 matching `BookingService`, multiplied by every submitted
@@ -639,52 +644,24 @@ fixture tests, not proof of database booking integrity or real payment processin
     `…/onboarding/mock-complete`; the connected state says plainly that payments are simulated.
   - **Booking mode** is a two-option setting on the desk's Spaces tab (`PATCH /manage/venues/{id}`),
     one honest sentence each, scoped in copy to new asks only.
-  - **Notifications are messages in the inbox** (`ui/notifications.js`, reworked 2026-08-09 —
-    they were transient corner slips, which gave a host news with nothing to press). `GET
-    /me/notifications` is refreshed by live arrival invalidations, on returning to the visible product surface and on opening the
-    inbox; every row of
-    `bookingReminder | paymentFailed | occurrenceRefunded | bookingReceived | listingApproved |
-    applicationMessage | applicationApproved | applicationDeclined | ratingReceived |
-    jobApplicationReceived | jobApplicationWithdrawn | jobApplicationChanged` (the last three are
-    the job board's; their
-    `/posted/…` links belong to the job site, `web-jobs.md`)
-    renders as a pressable `.jmsg` row in the inbox's **Messages** section, newest first, and is
-    **unread (`data-unread`) until it is opened**. Opening one emits `notification_opened`, marks
-    that row read through `POST /me/notifications/read`, and follows the row's `deepLink` with
-    the same follower an email CTA uses (`followDeepLink`) — so a message and its email land on
-    the same surface. There is no slip and no bell; the announcer says an arriving row once, which
-    marks nothing, and the porch badge counts the unread without nagging (above). **Nothing marks
-    a row read but a press** — the retired slips marked on sight, and a tab left open on that
-    older build will still consume somebody's unread mail from under a newer one (owner report,
-    2026-08-09: diagnosed as a stale tab, not a live defect; `inbox-messages-test.mjs` §7 is the
-    guard). Booking approval says the booking is confirmed; when the decision
-    also carried a host note, one combined notification says both rather than producing two.
-    Standalone messages name the sender when the event payload carries it. Listing approval names
-    the space and links to the public page. Notification copy/eligibility is pinned by
-    `tools/notifications-test.mjs`; `tools/inbox-messages-test.mjs` drives the whole surface
-    (unread across reloads, the press, the wire receipt, the hosting rows, the empty states).
-  - **The inbox carries the hosting side whole** (`ui/guest/journal.js`). Messages first, then
-    **Hosting** — the requests and bookings at venues this person keeps, in three buckets (still
-    open · bookings · closed), every row opening the host letter — then the person's own requests
-    in their four groups. Before 2026-08-09 Hosting listed only *undecided* requests, so a host
-    whose venue books instantly saw "No requests yet" beside news of a booking. The desk remains
-    the management surface; the inbox is the correspondence view of the same facts. The empty
-    state is chosen by who is reading: somebody who keeps a venue is never told to go and find a
-    space for their group, and neither is the **foot** of a populated inbox — the browse nudge is
-    printed only for somebody who is not purely a host (no venue, or requests of their own). The
-    "waiting on you" tally stays requests-that-need-an-answer plus rating invitations (D8) —
-    unread messages are counted beside the Messages heading and on their own `.journal__unread`
-    line in the head, never inside the tally.
-  - **Two kinds of thing, set differently** (`styles/guest.css`, visual round 2026-08-09). A
-    message is a slim digest line — filled dot when unread (nothing when read), one clamped
-    sentence, where the press goes, and the clock time for anything that arrived today
-    (`messageWhen`) so three of them from this morning can be told apart; no rule between them,
-    and one rule under the section. A request or booking is the substantial object: status
-    eyebrow and "Sent …" on one line, a serif headline with its venue, then schedule · standing
-    on one line (`.jrow__meta`), then the group's own words set as a ruled quotation
-    (`.jrow__excerpt`, printed only when there are words). Both end in the same resting `›`.
-    One dot vocabulary on the surface: a filled dot coloured by what it means — nothing on it is
-    a hollow ring.
+  - `ui/notifications.js` renders all rental events listed in [applications](applications.md).
+    The feed refreshes on live invalidations, page return and inbox entry. Each new batch
+    emits `notifications:arrived` to refresh an open inbox or host dashboard. A listing
+    decline includes the moderator’s note and opens the venue's Spaces tab. Other events
+    use `followDeepLink`. A failed open shows a retry message and leaves the update unread.
+    `notification_opened` and `POST /me/notifications/read` follow a successful open.
+  - `ui/guest/journal.js` shows the newest three updates plus all unread ones. Earlier
+    updates expand on demand. The header shows unread and actionable counts only when
+    positive. Repeated message updates for the same request share one row. Opening it
+    acknowledges only the unread message IDs grouped at the time of the press. Separate
+    decisions keep their own rows. Hosting and guest rows show the schedule, the people or space and current
+    booking status. Open the row for the conversation. The empty state offers one action
+    appropriate to the account. The Inbox button disappears inside the inbox and letter.
+  - A guest can cancel a confirmed booking from its detail page. Use occurrence `startUtc`
+    to preview the 48-hour boundary. Dates inside the window stay booked. When none can
+    be released, offer contact with the host instead. The API result determines the final
+    dates, including any retained sessions on the host dashboard. A cancelled session in
+    a still-confirmed series has distinct wording from a cancelled booking.
   - **The host letter of an approved request is a booking record** (`ui/host/letter.js`,
     2026-08-09). Once steeple says approved the page stops presenting a decision: the eyebrow
     reads "Booking · Confirmed" (· Cancelled · Finished), the meta line is dated by when it was
@@ -849,11 +826,10 @@ the live ownership gate for guest/host/shared CSS after markup or style changes.
   the seeded reminder is asserted as an unread `.jmsg` row, seeing it is proven *not* to read it
   (steeple still holds `ReadAtUtc` null), pressing it lands on the booking and marks it read on
   the wire, and the row then renders unbold — DOM state throughout, no fade measured. 69 checks
-  in all. `tools/booking-notification-test.mjs` (10 checks) was reconciled the same day: a
-  message and a combined approval reaching an **already-signed-in** guest arrive as `.jmsg`
-  rows when the inbox is pressed open (the press is what re-reads the feed), and following the
-  approval opens the conversation.
-- `tools/inbox-messages-test.mjs` (2026-08-09, 32 checks, world-OFF) owns the reworked inbox: a
+  in all. `tools/booking-notification-test.mjs` exercises an open host inbox, a signed-in guest
+  on home, message and approval events, a reversible cancellation prompt, cancellation and
+  the receiving host's view. `STEEPLE_TEST_MAILBOX=1` also checks local mail and its link.
+- `tools/inbox-messages-test.mjs` (world-OFF) owns the reworked inbox: a
   host on an instant-book venue meets the booking as an unread message **and** a settled hosting
   row, the unread state survives a reload, a press opens the letter in the host lens and the read
   receipt is verified on the wire, the row then renders read, no slip is drawn, the head owns up

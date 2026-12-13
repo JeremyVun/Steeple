@@ -354,7 +354,7 @@ async function choose(s, selector, value) {
 async function compose(s, [venue, room], day, plans) {
   await goRoute(s.page, routes.apply(venue, room));
   await s.page.waitForSelector('#letter-date', { visible: true, timeout: 20000 });
-  await s.page.waitForFunction(() => document.querySelector('#composer-timezone')?.textContent.includes('America/New York'), { timeout: 15000 });
+  await s.page.waitForFunction(() => document.querySelector('#composer-timezone')?.textContent.includes('Eastern Time'), { timeout: 15000 });
   await dateInput(s, '#letter-date', dayAhead(day));
   await choose(s, '#letter-start', '09:30');
   await choose(s, '#letter-end', '11:30');

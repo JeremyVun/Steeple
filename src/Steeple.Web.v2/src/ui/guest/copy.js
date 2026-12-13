@@ -153,7 +153,11 @@ const STATUS = {
   expired: { label: 'Expired', tone: 'closed' },
 };
 
-export const statusLabel = (status) => STATUS[status]?.label ?? status;
+export function statusLabel(status, booking = null) {
+  if (booking?.status === 'cancelled') return 'Cancelled';
+  if (booking?.status === 'completed') return 'Completed';
+  return STATUS[status]?.label ?? status;
+}
 export const statusTone = (status) => STATUS[status]?.tone ?? 'waiting';
 
 /** Whether this request is waiting on the guest rather than on the host. */
@@ -184,7 +188,9 @@ export function invitesGuestRating(booking) {
 export function statusNote(app, { occurrences = 0, booking = null } = {}) {
   // Asked before the status, because a finished booking is still `approved` and
   // "3 dates held" is the least interesting true thing to say about one.
+  if (booking?.status === 'cancelled') return booking.cancelReason || 'See the status of each date below.';
   if (invitesGuestRating(booking)) return 'Finished — how was the space?';
+  if (booking?.status === 'completed') return 'All sessions have ended.';
   switch (app.status) {
     case 'pending':
       return 'Waiting for an answer.';

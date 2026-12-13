@@ -26,8 +26,8 @@
 //      `ui/notifications.js` and every claim in here goes red.
 //   §8 a guest's inbox stays open while a host writes. The live stream updates
 //      the row, unread header and porch badge without navigation; a real press
-//      follows the deep link and clears the unread state on the wire. A known
-//      unprinted kind still triggers the snapshot without becoming a row.
+//      follows the deep link and clears the unread state on the wire. A listing
+//      decline includes the reason.
 //
 // Screenshots are taken LAST: a headless page stops advancing CSS transitions
 // after its first `screenshot()`, so anything asserted after one is a lie.
@@ -90,16 +90,8 @@ const openInbox = async (page) => {
  * rather than worked around with a synthetic `.click()`: the point of these
  * suites is that a real browser event reaches a real handler.
  */
-async function press(page, selector, tries = 6) {
-  for (let attempt = 1; ; attempt += 1) {
-    await page.waitForSelector(selector, { timeout: 30000 });
-    try {
-      return await page.click(selector);
-    } catch (error) {
-      if (attempt >= tries || !/detached/i.test(error.message)) throw error;
-      await new Promise((r) => setTimeout(r, 400));
-    }
-  }
+async function press(page, selector) {
+  await page.locator(selector).click();
 }
 
 const shot = async (page, name) => {
@@ -168,7 +160,7 @@ try {
   eq('it arrives unread', message.unread, 'yes');
   check('in plain booking language', /booked/.test(message.line), message.line);
   check('and it names the space', message.line.includes(roomName), message.line);
-  eq('with one way on', message.go, 'Open it');
+  eq('with one way on', message.go, 'View booking');
 
   // The hosting side is a second, slower read than the notification feed —
   // managed venues, then their applications — so it is waited for rather than
@@ -198,7 +190,7 @@ try {
     unread: document.querySelector('.journal__unread')?.textContent ?? null,
   }));
   eq('nothing tells the host they have no requests', emptiness.empty, null);
-  eq('and nothing is waiting on them, which is the truth', emptiness.tally, 'Nothing waiting on you');
+  eq('no redundant all-clear sits above unread messages', emptiness.tally, null);
   // The head used to say only that, over a bold unread message — true, and read
   // as a denial. Unread mail is counted on its own line and never folded into
   // the tally, which stays about requests (D8).
@@ -276,6 +268,22 @@ try {
   );
 
   // ── §6 the guest side ─────────────────────────────────────────────────────
+  await hostPage.goBack();
+  await hostPage.waitForSelector('.journal', { visible: true });
+  const declineId = mintNotification({
+    userId: host.user.id,
+    type: 8,
+    payload: { roomName, venueName, venueSlug: host.venueSlug, note: 'Add a clearer photo.', deepLink: '/inbox' },
+  });
+  await hostPage.waitForFunction((id) =>
+    document.querySelector(`.jmsg[data-id="${id}"]`)?.textContent.includes('Add a clearer photo.'),
+    { timeout: 30000 }, declineId);
+  check('a listing decline shows the reason as soon as it arrives', true);
+
+  await press(hostPage, `.jmsg[data-id="${declineId}"]`);
+  await hostPage.waitForSelector('.desk.is-open [data-tab="spaces"][aria-selected="true"]', { visible: true });
+  eq('the host can go straight to the spaces at that venue', await hostPage.evaluate(() => window.__steeple.state.venueId), host.venueSlug);
+
   guestPage = await openPage('guest');
   await signInPage(guestPage, guest.email, guest.name);
   await openInbox(guestPage);
@@ -286,7 +294,7 @@ try {
     messages: document.querySelectorAll('.jmsg').length,
   }), booked.id);
   eq('the guest sees their booking as booked', guestSide.status, 'Booked');
-  check('the request groups are still grouped', guestSide.groups.includes('Settled'), JSON.stringify(guestSide.groups));
+  check('the request groups are still grouped', guestSide.groups.includes('Bookings'), JSON.stringify(guestSide.groups));
   check('and the guest has messages of their own', guestSide.messages > 0, String(guestSide.messages));
 
   newcomerPage = await openPage('newcomer');
@@ -302,10 +310,10 @@ try {
   }));
   check(
     'a genuinely new person is still invited to find a space',
-    /Find a space that suits your group/.test(newcomerSide.empty ?? ''),
+    /Your requests and bookings will appear here/.test(newcomerSide.empty ?? ''),
     newcomerSide.empty
   );
-  eq('and told there is nothing yet', newcomerSide.tally, 'No requests yet');
+  eq('the empty state appears once', newcomerSide.tally, null);
   eq('with the one thing to do', newcomerSide.cta, 'Find a space');
 
   // ── §7 the owner's sequence: host writes, signs out, guest signs in here ──
@@ -417,29 +425,6 @@ try {
   const beforeLiveIds = new Set(
     (await call('GET', '/me/notifications?pageSize=24', { token: guest.token })).body?.items?.map((row) => row.id) ?? []
   );
-  const unprintedSnapshot = livePage.waitForResponse(
-    (response) => response.url().includes('/api/v1/me/notifications?pageSize=24') && response.status() === 200,
-    { timeout: 30000 }
-  );
-  const unprintedId = mintNotification({
-    userId: guest.user.id,
-    type: 8,
-    payload: { roomName, venueName, deepLink: '/journal' },
-  });
-  await unprintedSnapshot;
-  const afterUnprinted = await livePage.evaluate((id) => {
-    const badge = document.querySelector('.letters__count');
-    return {
-      row: Boolean(document.querySelector(`.jmsg[data-id="${id}"]`)),
-      unread: Number(document.querySelector('.journal__unread')?.textContent?.split(' ')[0] ?? 0),
-      badge: Number(badge && !badge.hidden ? badge.textContent : 0),
-    };
-  }, unprintedId);
-  check('an unprinted notification still triggers a live snapshot', true);
-  check('the unprinted kind remains absent from the inbox', !afterUnprinted.row);
-  eq('the unprinted kind does not change the unread header', afterUnprinted.unread, beforeLive.unread);
-  eq('the unprinted kind does not change the porch badge', afterUnprinted.badge, beforeLive.badge);
-
   const liveBody = `The side entrance will be open for you — ${stamp}.`;
   const liveWrite = await call('POST', `/applications/${booked.id}/messages`, {
     token: host.token,
@@ -472,6 +457,7 @@ try {
     };
   }, liveMessage.id);
   eq('the inbox did not navigate to learn about it', liveArrival.path, beforeLive.path);
+  eq('each conversation has one message row', await livePage.$$eval('.jmsg[data-kind="applicationMessage"]', rows => rows.length), 1);
   eq('the arriving row is unread', liveArrival.unread, 'yes');
   check(
     'the arriving row names its venue and space',

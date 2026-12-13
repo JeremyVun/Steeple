@@ -61,7 +61,7 @@ async function waitForVisibility(page, expected, timeout = 10000) {
   throw new Error(`document did not become ${expected}`);
 }
 
-function insertFor(person, label) {
+function insertFor(person, label, deepLink = '/inbox') {
   return mintNotification({
     userId: person.user.id,
     type: 7,
@@ -69,7 +69,7 @@ function insertFor(person, label) {
       reminderKind: 'tomorrow',
       roomName: `${label} Room`,
       venueName: `${label} Venue`,
-      deepLink: '/inbox',
+      deepLink,
     },
   });
 }
@@ -161,7 +161,7 @@ try {
       if (!region) return;
       new MutationObserver(() => {
         const value = region.textContent ?? '';
-        if (value.includes('in your inbox')) audit.announcements.push(value);
+        if (value.includes('Trailing ')) audit.announcements.push(value);
       }).observe(region, { childList: true, characterData: true, subtree: true });
     }, { once: true });
   });
@@ -204,7 +204,6 @@ try {
 
   // A response already fixed at the database cannot satisfy a later invalidation.
   const announcementsBefore = await page.evaluate(() => window.__lifecycle.announcements.length);
-  const snapshotsBefore = await page.evaluate(() => window.__lifecycle.snapshots.length);
   const paused = pauseNextSnapshot();
   await page.evaluate(() => window.__steeple.setView('village'));
   await press(page, '.letters');
@@ -212,6 +211,7 @@ try {
     paused,
     quiet(15000).then(() => { throw new Error('snapshot response was not intercepted'); }),
   ]);
+  const snapshotsWhilePaused = await page.evaluate(() => window.__lifecycle.snapshots.length);
   const trailingId = insertFor(personA, `Trailing ${stamp}`);
   await delayed.release();
   await page.waitForFunction(
@@ -220,9 +220,9 @@ try {
     trailingId
   );
   await page.waitForFunction(
-    (before) => window.__lifecycle.snapshots.length >= before + 2,
+    (before) => window.__lifecycle.snapshots.length > before,
     { timeout: 30000 },
-    snapshotsBefore
+    snapshotsWhilePaused
   );
   check('an invalidation during a delayed snapshot causes a trailing read', true);
   eq('the trailing arrival is not marked read automatically', (await wireRow(personA, trailingId))?.readAt ?? null, null);
@@ -380,17 +380,19 @@ try {
   await page.evaluate(() => { window.__lifecycle.mode = 'native'; });
   await pageTransition(page, 'pageshow');
 
-  // A real row press is the first act that may write a receipt.
-  eq('the row stays unread until its real press', (await wireRow(personB, absentId))?.readAt ?? null, null);
   await openInbox(page);
   await press(page, `.jmsg[data-id="${absentId}"]`);
-  await page.waitForFunction(() => location.pathname === '/journal', { timeout: 30000 });
+  await page.waitForSelector('.slip.is-open', { visible: true });
+  eq('an update that cannot open a destination stays unread', (await wireRow(personB, absentId))?.readAt ?? null, null);
+  const listing = insertFor(personB, 'Approved', '/space/dunn-loring-umc/art-studio');
+  await press(page, `.jmsg[data-id="${listing}"]`);
+  await page.waitForFunction(() => location.pathname.endsWith('/space/dunn-loring-umc/art-studio'));
   let readAt = null;
-  for (let attempt = 0; attempt < 30 && !readAt; attempt += 1) {
-    readAt = (await wireRow(personB, absentId))?.readAt ?? null;
+  for (let attempt = 0; attempt < 30 && !readAt; attempt++) {
+    readAt = (await wireRow(personB, listing))?.readAt ?? null;
     if (!readAt) await quiet(250);
   }
-  check('a real notification press persists its receipt', Boolean(readAt), String(readAt));
+  check('opening a listing persists the receipt', Boolean(readAt));
   check('the browser stayed free of app errors', problems.length === 0, problems.join(' | '));
 } finally {
   if (heldResponse) await heldResponse.release().catch(() => {});

@@ -1,7 +1,7 @@
 // Notification-copy regression tests, in plain node.
 //   node tools/notifications-test.mjs
 
-const { actionLabelFor, isAmbient, lineFor } = await import('../src/ui/notifications.js');
+const { actionLabelFor, inboxUpdates, isAmbient, lineFor } = await import('../src/ui/notifications.js');
 
 let failures = 0;
 function expect(label, actual, wanted) {
@@ -12,6 +12,27 @@ function expect(label, actual, wanted) {
     console.log(`ok    ${label}`);
   }
 }
+
+for (const type of ['bookingCancelled', 'renewalDue', 'counterOfferReceived', 'counterOfferAccepted',
+  'counterOfferDeclined', 'applicationReceived', 'listingDeclined']) {
+  const row = { type, payload: { roomName: 'Garden Hall', note: 'Add a photo.' } };
+  expect(`${type} identifies the space`, lineFor(row)?.includes('Garden Hall'), true);
+  expect(`${type} has a specific action`, actionLabelFor(row) !== 'Open it', true);
+}
+expect('future types never inflate the unread count', isAmbient({type: 'unknown'}), false);
+
+expect('a single failed session does not cancel the series',
+  lineFor({ type: 'bookingCancelled', payload: { roomName: 'Hall', status: 'confirmed' } }),
+  'A session at Hall was cancelled. The other dates are still booked.');
+
+const notes = ['new', 'previous', 'old'].map((id) => ({
+  type: 'applicationMessage', id, readAt: id === 'previous' ? 'read' : null, payload: { applicationId: 'one' },
+}));
+const grouped = inboxUpdates([...notes, { type: 'applicationApproved', payload: { applicationId: 'one' } },
+  { type: 'applicationMessage', payload: { applicationId: 'two' } }]);
+expect('messages share a row but decisions and other threads stay separate', grouped.length, 3);
+expect('the latest message represents the conversation', grouped[0].id, 'new');
+expect('a press covers only unread messages in that conversation', grouped[0].unreadIds.join(','), 'new,old');
 
 const approval = {
   type: 'listingApproved',
@@ -57,7 +78,7 @@ expect(
 expect(
   'a booking approval states the outcome and the host reply',
   lineFor(bookingApproval),
-  'Your booking is confirmed — Fellowship Hall at Trinity Community Centre. There\u2019s also a message from Trinity Community Centre.'
+  'Your booking is confirmed for Fellowship Hall at Trinity Community Centre. The host included a message.'
 );
 expect('a booking approval is surfaced in the inbox', isAmbient(bookingApproval), true);
 expect(
@@ -68,7 +89,7 @@ expect(
 expect(
   'a standalone message names its sender and request',
   lineFor(message),
-  'Trinity Community Centre sent you a message about Fellowship Hall at Trinity Community Centre.'
+  'Trinity Community Centre sent you a message about Fellowship Hall.'
 );
 expect('a standalone message is surfaced in the inbox', isAmbient(message), true);
 expect('a standalone message opens the thread', actionLabelFor(message), 'Read message');

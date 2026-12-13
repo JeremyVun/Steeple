@@ -18,6 +18,7 @@ import {
 } from '../../data/store.js';
 import { getListing, heldVenue } from '../../data/catalog.js';
 import { addressCopy } from '../addressCopy.js';
+import { cancellationPreview } from './composerSchedule.js';
 import { priceParts } from '../copy.js';
 import { el, replaceChildren } from '../dom.js';
 import {
@@ -47,7 +48,7 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
   // once per letter (memoised per room in data/catalog.js, and free when the
   // room has already been opened) and the page redraws when it lands.
   let listing = null;
-  let confirming = null; // 'withdraw' | 'declineCounter' | 'rate' | 'noShow:<id>' | null
+  let confirming = null; // 'cancel' | 'withdraw' | 'declineCounter' | 'rate' | 'noShow:<id>' | null
   // What steeple said when it last refused something here. It is not the
   // store's, so it is held apart and cleared the moment anything is tried again.
   let refusal = '';
@@ -148,7 +149,7 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
       el('div', { class: 'opened__stamp' }, [
         el('p', { class: 'opened__status' }, [
           el('span', { class: 'opened__seal', 'aria-hidden': 'true' }),
-          statusLabel(app.status),
+          statusLabel(app.status, bookingFor(app.id)),
         ]),
         el('p', { class: 'opened__sent', text: `Sent ${timeAgo(app.createdAt)}` }),
         priced
@@ -375,21 +376,18 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
     const venue = venueOf(app);
     const dates = occurrencesFor(booking.id);
     const today = todayIso();
-    const ahead = dates.filter((o) => o.date >= today);
+    const ahead = dates.filter((o) => o.status === 'scheduled' && o.date >= today);
     const each = paymentLine(booking, 'guest');
-    const next = nextChargeLine(booking);
+    const next = booking.status === 'cancelled' ? null : nextChargeLine(booking);
     const failed = dates.some((o) => isTrouble(o.paymentStatus));
     const paid = dates.filter((o) => wasCharged(o.paymentStatus)).length;
 
     return el('section', { class: 'held' }, [
       el('div', { class: 'held__head' }, [
-        el('h2', { class: 'eyebrow', text: 'Dates held for you' }),
-        el('p', {
-          class: 'held__tally',
-          text: ahead.length
-            ? `${plural(ahead.length, 'date', 'dates')} still to come of ${dates.length}`
-            : `${plural(dates.length, 'date', 'dates')}, all now past`,
-        }),
+        el('h2', { class: 'eyebrow', text: 'Booking dates' }),
+        ahead.length ? el('p', {
+          class: 'held__tally', text: `${ahead.length} of ${dates.length} upcoming`,
+        }) : null,
       ]),
       // The money, said before the dates it applies to — a person reading this
       // wants "what does it cost and when" before "which Tuesdays".
@@ -838,6 +836,46 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
     ]);
   }
 
+  function cancellation(booking) {
+    if (booking.status !== 'confirmed') return null;
+    const preview = cancellationPreview(occurrencesFor(booking.id));
+    if (!preview) return null;
+    const { retained, released } = preview;
+    if (!released) {
+      return el('p', { class: 'closing prose prose--sm', text: 'Less than 48 hours remain. Message the host below if you can’t attend.' });
+    }
+    function toggle(open) {
+      confirming = open ? 'cancel' : null;
+      toBottom = false;
+      render();
+      body.querySelector(open ? '[data-action="keep-booking"]' : '[data-action="cancel-booking"]')?.focus();
+    }
+    if (confirming !== 'cancel') {
+      return el('section', { class: 'closing' }, [
+        el('button', { type: 'button', class: 'linkish', dataset: { action: 'cancel-booking' }, onclick: () => toggle(true) },
+          retained.length ? 'Cancel later dates' : 'Cancel booking'),
+      ]);
+    }
+    const keptDates = retained.map((date) => formatDate(date.date, { weekday: true, short: true })).join(', ');
+    return el('section', { class: 'closing closing--confirm' }, [
+      el('p', { class: 'prose prose--sm', text: `Cancel ${plural(released, 'session', 'sessions')}? We’ll notify the host.` }),
+      el('p', { class: 'prose prose--sm', text: booking.payment?.mode === 'inApp'
+        ? 'Payments for sessions at least 48 hours away will be refunded automatically.'
+        : 'Only sessions at least 48 hours away will be cancelled. Arrange any refund with the host.' }),
+      retained.length ? el('p', { class: 'prose prose--sm', text: `Within 48 hours (${keptDates}), sessions stay booked and charges still apply.` }) : null,
+      el('div', { class: 'closing__actions' }, [
+        el('button', { type: 'button', class: 'pill', dataset: { action: 'keep-booking' }, disabled: working, onclick: () => toggle(false) }, 'Keep booking'),
+        el('button', {
+          type: 'button', class: 'linkish', dataset: { action: 'confirm-cancel' }, disabled: working,
+          onclick: async () => {
+            const result = await move(() => wire.cancelBooking(booking.id), () => 'Booking updated. Check your dates below.');
+            if (result) body.focus();
+          },
+        }, working ? 'Cancelling…' : 'Yes, cancel'),
+      ]),
+    ]);
+  }
+
   function closingBlock(app, venue) {
     if (app.status === APP_STATUS.declined) {
       // The kind note is often already in the thread; print it once, not twice.
@@ -926,6 +964,7 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
       } }),
       counter && app.quote && counterBlock(app, venue, counter),
       booking && occurrenceBlock(app),
+      booking && cancellation(booking),
       // After what this booking was, before anything still being said about it.
       booking && ratingBlock(app, venue, booking),
       intentBlock(app, venue),
@@ -987,12 +1026,12 @@ export function createLetterView({ announce, onBack, onBrowse, onOpenRoom, onRev
     const trouble = dates.some((o) => isTrouble(o.paymentStatus));
     return [
       `Your request for ${room?.name} at ${venue?.name}.`,
-      `${statusLabel(app.status)}. ${statusNote(app, {
+      `${statusLabel(app.status, booking)}. ${statusNote(app, {
         occurrences: booking ? occurrencesFor(booking.id).length : 0,
         booking,
       })}`,
       booking ? (paymentLine(booking, 'guest') ?? '') : '',
-      booking ? (nextChargeLine(booking) ?? '') : '',
+      booking?.status === 'confirmed' ? (nextChargeLine(booking) ?? '') : '',
       trouble ? `A payment did not go through. ${FAILURE_LADDER}` : '',
       `You asked for ${scheduleSentence(app)}, for ${plural(app.groupSize, 'person', 'people')}, ${app.activityType}.`,
       counter

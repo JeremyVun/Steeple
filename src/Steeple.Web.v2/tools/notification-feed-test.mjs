@@ -10,7 +10,7 @@ function harness() {
   const timers = new Map(), clearCounts = new Map(), reads = [], opens = [], receipts = [], announcements = [], changes = [];
   const feed = createNotificationFeed({
     snapshot() { const d = deferred(); reads.push(d); return d.promise; },
-    markRead() { const d = deferred(); receipts.push(d); return d.promise; },
+    markRead(ids) { const d = deferred(); receipts.push({ ...d, ids }); return d.promise; },
     openStream({ signal }) {
       const d = deferred(); const stream = { ...d, signal, callbacks: null, body: { cancel: async () => {} } };
       opens.push(stream); return d.promise;
@@ -113,10 +113,23 @@ await test('pending and pre-ack snapshots cannot undo a receipt; post-ack snapsh
   h.feed.wake(); await h.tick(1000); h.reads[2].resolve(answer(row('mail', 'server-time'))); await h.tick();
   assert.equal(h.feed.rows()[0].readAt, 'server-time'); assert.equal(h.announcements.length, 1); h.feed.dispose();
 });
+await test('a conversation receipt excludes messages arriving after the press', async () => {
+  const h = harness(); h.feed.reconcile('A', true); await h.tick(); await h.connect();
+  h.reads[0].resolve(answer(row('later'), row('recent'), row('earlier'))); await h.tick();
+  const receipt = h.feed.receipt(row('recent'), ['recent', 'earlier']);
+  assert.deepEqual(h.receipts[0].ids, ['recent', 'earlier']);
+  assert.equal(h.feed.rows()[0].readAt, null);
+  assert.ok(h.feed.rows().slice(1).every(item => item.readAt));
+  h.receipts[0].resolve({ ok: false }); await receipt;
+  assert.ok(h.feed.rows().every(item => !item.readAt));
+  h.feed.dispose();
+});
 await test('failed receipt releases overlay for authoritative read and never repeats announcement', async () => {
   const h = harness(); h.feed.reconcile('A', true); await h.tick(); await h.connect();
   h.reads[0].resolve(answer(row('mail'))); await h.tick(); const receipt = h.feed.receipt(h.feed.rows()[0]);
-  h.receipts[0].resolve({ ok: false }); await receipt; await h.tick(1000); h.reads[1].resolve(answer(row('mail'))); await h.tick();
+  h.receipts[0].resolve({ ok: false }); await receipt;
+  assert.equal(h.feed.rows()[0].readAt, null);
+  await h.tick(1000); h.reads[1].resolve(answer(row('mail'))); await h.tick();
   assert.equal(h.feed.rows()[0].readAt, null); assert.equal(h.announcements.length, 1); h.feed.dispose();
 });
 await test('an old identity receipt completion cannot alter or schedule work for the replacement', async () => {

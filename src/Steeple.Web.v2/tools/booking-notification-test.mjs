@@ -20,6 +20,7 @@
 // hover but always present (so its text is read, never its visibility).
 
 import {
+  MAILBOX,
   agreeCurrent,
   apiIsUp,
   apply,
@@ -45,24 +46,8 @@ function check(label, ok, detail = '') {
   console.log(`${ok ? '  ok  ' : ' FAIL '} ${label}${detail ? ` — ${detail}` : ''}`);
 }
 
-/**
- * A real press on a row that may be re-rendered under the pointer.
- *
- * The inbox redraws whenever a read answers, so a node resolved a moment before
- * the click can be detached by the time puppeteer scrolls to it. Retried rather
- * than worked around with a synthetic `.click()`: the point of this suite is
- * that a real browser event reaches a real handler.
- */
-async function press(page, selector, tries = 6) {
-  for (let attempt = 1; ; attempt += 1) {
-    await page.waitForSelector(selector, { timeout: 30000 });
-    try {
-      return await page.click(selector);
-    } catch (error) {
-      if (attempt >= tries || !/detached/i.test(error.message)) throw error;
-      await new Promise((r) => setTimeout(r, 400));
-    }
-  }
+async function press(page, selector) {
+  await page.locator(selector).click();
 }
 
 if (!(await apiIsUp())) {
@@ -85,25 +70,35 @@ try {
     name: 'Guest Gia',
   });
   await agreeCurrent(guest.token);
-  const application = await apply(guest, host);
 
-  // The guest is already here before the host acts. This is the bug's real
-  // shape: opening the inbox later must refresh notifications, not reuse the
-  // feed fetched at sign-in.
   const browser = await launch();
-  const page = await browser.newPage();
+  const hostPage = await browser.newPage();
+  await hostPage.goto(APP, { waitUntil: 'domcontentloaded' });
+  await hostPage.waitForFunction(() => window.__steepleReady);
+  await signInPage(hostPage, host.email, host.name);
+  await press(hostPage, '.letters');
+  await hostPage.waitForSelector('.journal__empty', { visible: true });
+  const application = await apply(guest, host);
+  await hostPage.waitForSelector('.jmsg[data-kind="applicationReceived"]', { visible: true });
+  await hostPage.waitForSelector(`.jrow--hosting[data-id="${application.id}"]`, { visible: true });
+  check('the live host inbox counts a request and its update only once',
+    await hostPage.$eval('.letters__count', el => el.textContent === '1'));
+  await press(hostPage, '.jmsg[data-kind="applicationReceived"]');
+  await hostPage.waitForSelector('.letterpage.is-open [data-action="approve"]', { visible: true });
+  check('the host can act on a new request from the inbox', true);
+
+  const page = await (await browser.createBrowserContext()).newPage();
   await page.setViewport({ width: 1440, height: 900 });
   const pageProblems = [];
   page.on('pageerror', (error) => pageProblems.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error' && !isEnvironmentNoise(message)) pageProblems.push(message.text());
   });
-  await page.goto(APP, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__steepleReady === true && window.__steeple?.state?.roll >= 1, {
-    timeout: 30000,
-  });
+  const home = new URL(APP);
+  home.searchParams.delete('world');
+  await page.goto(home.href, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__steepleReady && document.querySelector('.arrival.is-open'));
   await signInPage(page, guest.email, guest.name);
-  await page.evaluate(() => window.__steeple.setView('village'));
 
   const message = await call('POST', `/applications/${application.id}/messages`, {
     token: host.token,
@@ -124,11 +119,11 @@ try {
   check('steeple wrote the message event', messageRow?.payload?.senderName === venueName);
   check('steeple wrote one combined approval-and-note event', approvalRow?.payload?.messageAdded === true);
 
-  // A real press opens the inbox. That press is what must fetch events written
-  // since sign-in; no reload or internal refresh hook is used here.
+  await page.waitForFunction(() => document.querySelector('.arrival.is-open .letters__count')?.textContent === '2');
+  check('the home page badge shows both updates without opening search or reloading', true);
   await page.click('.letters');
-  const approvalCopy = `Your booking is confirmed — ${roomName} at ${venueName}. There\u2019s also a message from ${venueName}.`;
-  const messageCopy = `${venueName} sent you a message about ${roomName} at ${venueName}.`;
+  const approvalCopy = `Your booking is confirmed for ${roomName} at ${venueName}. The host included a message.`;
+  const messageCopy = `${venueName} sent you a message about ${roomName}.`;
 
   await page.waitForFunction(
     (id) => Boolean(document.querySelector(`.jmsg[data-id="${id}"]`)),
@@ -170,6 +165,44 @@ try {
     application.id
   );
   check('following the message lands on the booking conversation', true);
+  const cancel = '[data-action="cancel-booking"]';
+  await page.waitForSelector(cancel, { visible: true });
+  await press(page, cancel);
+  await press(page, '[data-action="keep-booking"]');
+  const bookingId = (await call('GET', `/applications/${application.id}`, guest)).body.bookingId;
+  const status = async () => (await call('GET', `/bookings/${bookingId}`, guest)).body.status;
+  check('backing out leaves the booking confirmed', await status() === 'confirmed');
+  await press(page, cancel);
+  await press(page, '[data-action="confirm-cancel"]');
+  await page.waitForFunction(() => document.querySelector('.opened__status')?.textContent.includes('Cancelled'));
+  check('the guest sees cancellation and no upcoming dates', await status() === 'cancelled' && !await page.$('.held__tally'));
+  await hostPage.bringToFront();
+  await hostPage.goBack();
+  await hostPage.waitForSelector('.jmsg[data-kind="bookingCancelled"]', { visible: true });
+  await press(hostPage, '.jmsg[data-kind="bookingCancelled"]');
+  await hostPage.waitForSelector('.letterpage.is-open .outcome--cancelled', { visible: true });
+  check('the cancellation opens the cancelled booking for the host', true);
+  if (process.env.STEEPLE_TEST_MAILBOX === '1') {
+    let inbox = [];
+    for (let attempt = 0; attempt < 40; attempt++) {
+      inbox = await (await fetch(MAILBOX)).json();
+      if (inbox.some(item => item.to === host.email && item.subject.includes('cancelled'))) break;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    const mail = inbox.find(item => item.to === host.email && item.subject.includes('cancelled'));
+    const link = mail?.textBody.match(/https?:\/\/[^\s]+\?goto=[^\s]+/)?.[0];
+    check('the development mailbox contains the cancellation link for the host',
+      link && new URL(link).searchParams.get('goto') === `/bookings/${bookingId}`);
+    if (link && new URL(link).origin === new URL(APP).origin) {
+      await hostPage.goto(link, { waitUntil: 'domcontentloaded' });
+      await hostPage.waitForSelector('.letterpage.is-open .outcome--cancelled', { visible: true });
+      check('opening the email link returns the host to the cancelled booking',
+        await hostPage.evaluate(id => window.__steeple.state.applicationId === id, application.id));
+    }
+    check('request, message and approval emails reach their intended local recipients',
+      inbox.some(item => item.to === host.email && item.subject.includes('New request')) &&
+      inbox.filter(item => item.to === guest.email && item.textBody.includes(application.id)).length >= 2);
+  }
   check('the browser stayed free of app errors', pageProblems.length === 0, pageProblems.join(' | '));
 } finally {
   await closeBrowsers();

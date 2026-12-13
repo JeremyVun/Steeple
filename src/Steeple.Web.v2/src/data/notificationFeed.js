@@ -170,24 +170,32 @@ export function createNotificationFeed({
     if (now() < g.readAfter) { scheduleRead(g); return Promise.resolve(g.rows); }
     return pull(g);
   }
-  async function receipt(row) {
+  async function receipt(row, ids = [row.id]) {
     const g = current;
-    if (!g?.id || !g.rows.some((held) => held.id === row.id) || row.readAt) return;
+    if (!g?.id || row.readAt) return;
+    const pending = new Set(g.rows.filter((held) => !held.readAt && ids.includes(held.id)).map((held) => held.id));
+    if (!pending.size) return;
     const overlay = { readAt: new Date(now()).toISOString(), completedAt: null };
-    g.overlays.set(row.id, overlay);
-    row.readAt = overlay.readAt;
-    g.rows = g.rows.map((held) => held.id === row.id ? { ...held, readAt: overlay.readAt } : held);
-    g.announced.add(row.id);
+    for (const id of pending) {
+      g.overlays.set(id, overlay);
+      g.announced.add(id);
+    }
+    g.rows = g.rows.map((held) => pending.has(held.id) ? { ...held, readAt: overlay.readAt } : held);
     emit(g);
     try {
-      const answer = await markRead([row.id]);
+      const answer = await markRead([...pending]);
       if (!live(g)) return;
       if (!answer.ok) throw answer;
       overlay.completedAt = g.sequence;
-      if (!g.rows.some((held) => held.id === row.id)) g.overlays.delete(row.id);
+      for (const id of pending) {
+        if (!g.rows.some((held) => held.id === id)) g.overlays.delete(id);
+      }
     } catch {
       if (!live(g)) return;
-      g.overlays.delete(row.id);
+      for (const id of pending) g.overlays.delete(id);
+      g.rows = g.rows.map((held) => pending.has(held.id) && held.readAt === overlay.readAt
+        ? { ...held, readAt: null } : held);
+      emit(g);
       dirty(g);
     }
   }

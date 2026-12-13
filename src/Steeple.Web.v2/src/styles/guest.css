@@ -915,9 +915,7 @@
 
 .journal__head {
   display: flex;
-  /* The counts sit on the name's line, not floating up beside the eyebrow:
-     with no chip above them a top-aligned aside reads as an orphan. */
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 26px;
   padding-bottom: 15px;
@@ -932,12 +930,6 @@
   line-height: 1.05;
   letter-spacing: -0.015em;
   color: var(--ink);
-}
-
-.journal__who {
-  margin: 7px 0 0;
-  font-size: 13px;
-  color: var(--ink-soft);
 }
 
 .journal__aside {
@@ -993,12 +985,6 @@
   align-items: baseline;
   gap: 12px;
   padding-bottom: 3px;
-}
-
-.jgroup__note {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--ink-faint);
 }
 
 .jgroup--yours {
@@ -1167,24 +1153,6 @@
   color: color-mix(in srgb, var(--ink-faint) 55%, transparent);
 }
 
-/* Their own words, set as the quotation they are — the same ruled aside the
-   opened letter uses for what is held. Unquoted, "asd" was a stray syllable
-   nobody could place. */
-.jrow__excerpt {
-  grid-column: 1 / -1;
-  grid-row: 4;
-  margin-top: 7px;
-  padding-left: 10px;
-  border-left: 2px solid var(--line-strong);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--ink-soft);
-}
-
 .jrow__note {
   color: inherit;
 }
@@ -1211,11 +1179,8 @@
   color: color-mix(in srgb, var(--ink-faint) 80%, transparent);
 }
 
-.journal__foot {
-  margin-top: 18px;
-  padding-top: 13px;
-  border-top: 1px solid var(--rule);
-  text-align: center;
+.journal__aside:empty {
+  display: none;
 }
 
 /* ── A letter, opened ───────────────────────────────────────────────────── */
@@ -1617,7 +1582,8 @@
   gap: 0 12px;
   width: calc(100% + 20px);
   margin-inline: -10px;
-  padding: 6px 30px 6px 10px;
+  min-height: var(--touch-target);
+  padding: 11px 30px 11px 10px;
   border: 0;
   border-radius: 4px;
   background: none;
@@ -1670,12 +1636,10 @@
 .jmsg__line {
   grid-column: 2;
   grid-row: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  line-height: 1.6;
-  color: color-mix(in srgb, var(--ink-soft) 88%, transparent);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
 }
 
 .jmsg[data-unread] .jmsg__line {
@@ -1697,7 +1661,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: color-mix(in srgb, var(--ink-faint) 85%, transparent);
+  color: var(--ink-soft);
 }
 
 /* Where the press goes, said at rest. The row is the button; these words are
@@ -1711,7 +1675,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: color-mix(in srgb, var(--ink-faint) 78%, transparent);
+  color: var(--ink-soft);
   transition: color 150ms var(--ease);
 }
 
@@ -2088,6 +2052,7 @@
 
 .closing__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   margin-top: 12px;
@@ -2193,10 +2158,6 @@
 [data-letter='ledger'] .guest .jrow__sent {
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-}
-
-[data-letter='ledger'] .guest .jrow__excerpt {
-  display: none;
 }
 
 [data-letter='ledger'] .guest .jmsg {
@@ -2368,12 +2329,12 @@
   }
 
   .jmsg__line {
-    white-space: normal;
+    grid-column: 2 / -1;
   }
 
   .jmsg__when {
     grid-column: 3;
-    grid-row: 1;
+    grid-row: 2;
   }
 
   .jmsg__go {

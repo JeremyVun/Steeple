@@ -64,7 +64,8 @@ export function createUI() {
   // Made *before* the inbox that prints it: the porch's badge counts unread
   // mail, and it is drawn the moment the guest flows are built — a feed made
   // further down was a name read before its own line ran (2026-08-09).
-  const messages = createNotifications({ announce: announcer.say });
+  const notice = createNotice();
+  const messages = createNotifications({ announce: announcer.say, onProblem: (text) => notice.show(text) });
 
   const guest = createGuestFlows({
     searchPreferences: discovery.preferences,
@@ -95,7 +96,6 @@ export function createUI() {
 
   // A session can end without anybody asking — a refresh token spent while the
   // tab sat open. The chip going quiet is not an explanation.
-  const notice = createNotice();
   session.onSessionChange((held, reason) => {
     if (held || reason !== session.REASON.expired) return;
     notice.show("You've been signed out.", {
@@ -323,8 +323,6 @@ export function createUI() {
 
   bus.on('roll:change', () => {
     render();
-    // Arriving at the product surface is when the inbox is worth reading.
-    messages.onRoll();
   });
 
 

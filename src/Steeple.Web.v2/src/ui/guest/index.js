@@ -13,6 +13,7 @@
 // sheet itself opts back in. A closed surface must not swallow the village.
 
 import { bus, setMode, setView, state } from '../../core/bus.js';
+import { backTo } from '../../core/router.js';
 import { refreshHosted, refreshMine } from '../../data/correspondence.js';
 import * as session from '../../data/session.js';
 import { getApplication } from '../../data/store.js';
@@ -49,10 +50,13 @@ export function createGuestFlows({
   const composer = createComposer({
     searchPreferences,
     announce,
-    onLeave: () => setView('room', { venueId: state.venueId, roomId: state.roomId }),
+    onLeave: () => {
+      const room = { venueId: state.venueId, roomId: state.roomId };
+      if (!backTo({ view: 'room', ...room })) setView('room', room, { history: 'replace' });
+    },
     onSent: (application, { instant = false, held = false } = {}) => {
       // Out of the way: the world flies the envelope, the guest keeps their place.
-      setView('room', { venueId: application.venueId, roomId: application.roomId });
+      setView('room', { venueId: application.venueId, roomId: application.roomId }, { history: 'replace' });
       showConfirmation(application, instant, held);
     },
   });
@@ -68,6 +72,7 @@ export function createGuestFlows({
       setView('letter', { applicationId: app.id, venueId: app.venueId, roomId: app.roomId });
     },
     onBrowse: () => setView('village'),
+    onManage: () => bus.emit('host:spaces', {}),
     // What steeple wrote to this person, printed as messages in this same
     // inbox — unread until one is opened, and opening one is what marks it.
     messageRows,
@@ -76,7 +81,9 @@ export function createGuestFlows({
 
   const letter = createLetterView({
     announce,
-    onBack: () => setView('journal'),
+    onBack: () => {
+      if (!backTo({ view: 'journal' })) setView('journal', {}, { history: 'replace' });
+    },
     onBrowse: () => setView('village'),
     // The space card is the way back to the space: the room sheet, exactly as
     // it was met before the request was ever written.
@@ -180,14 +187,13 @@ export function createGuestFlows({
   // ask for different things.
   function renderTab() {
     const guest = state.mode === 'guest' && session.isSignedIn();
-    tab.hidden = !guest;
+    tab.hidden = !guest || state.view === 'journal' || state.view === 'letter';
     if (!guest) return;
     const unread = journal.unread();
-    const { count: needing, phrase } = journal.waiting();
-    const count = unread + needing;
+    const { count: needing, phrase, covered } = journal.waiting();
+    const count = unread + needing - covered;
     tabCount.textContent = count ? String(count) : '';
     tabCount.hidden = !count;
-    tab.classList.toggle('is-on', state.view === 'journal' || state.view === 'letter');
     const said = [
       unread ? plural(unread, 'unread message', 'unread messages') : null,
       needing ? `${phrase} waiting on you` : null,
@@ -351,11 +357,7 @@ export function createGuestFlows({
     renderTab();
     if (state.mode !== 'guest') return;
     if (state.view === 'journal') {
-      const held = document.activeElement?.closest?.('.jrow, .jmsg');
-      const openId = held?.dataset.id;
-      const kind = held?.classList.contains('jmsg') ? '.jmsg' : '.jrow';
-      journal.render();
-      if (openId) journal.element.querySelector(`${kind}[data-id="${openId}"]`)?.focus();
+      redrawJournal();
     } else if (state.view === 'letter') {
       const held = letter.element.contains(document.activeElement);
       letter.render();
@@ -368,11 +370,21 @@ export function createGuestFlows({
   // Notifications are a separate server feed from request rows. Redraw the
   // open inbox when that feed answers so a decision made while this tab stayed
   // signed in appears without a reload.
+  function redrawJournal() {
+    const held = document.activeElement?.closest?.('.jrow, .jmsg');
+    const kind = held?.classList.contains('jmsg') ? '.jmsg' : '.jrow';
+    journal.render();
+    if (held) journal.element.querySelector(`${kind}[data-id="${held.dataset.id}"]`)?.focus({ preventScroll: true });
+  }
+
+  bus.on('notifications:arrived', () => {
+    if (state.mode === 'guest' && state.view === 'journal') readInbox();
+  });
   bus.on('notifications:change', () => {
     // The badge counts unread mail too, so it moves with the feed: a message
     // arriving, one being opened, and the person changing all land here.
     renderTab();
-    if (state.mode === 'guest' && state.view === 'journal') journal.render();
+    if (state.mode === 'guest' && state.view === 'journal') redrawJournal();
   });
 
   render();

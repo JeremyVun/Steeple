@@ -617,6 +617,7 @@ export function mirrorBooking(dto) {
         bookingId: booking.id,
         roomKey: key,
         date: occurrence.localDate,
+        startUtc: occurrence.startUtc,
         start: schedule.startTime,
         end: schedule.endTime,
         status: occurrence.status,
