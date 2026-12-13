@@ -549,3 +549,28 @@ images are unchanged from 11 December. All 29 deployment migrations matched.
 
 The three DNS lookups still returned NXDOMAIN after deployment. Delivery, real sign-in
 and Apple relay checks remain open. No live application or email was sent.
+
+### Search and Apple Maps follow-up, 13 December 2026
+
+Steeple `c2215e6` shipped in syd1 job `c0a496c4c3a912a36768907aa2fa6f94` with infra
+unchanged at `ccac54e`. Both previous images have the registry tag `before-c2215e6`.
+No new migration. The 29 deployment migrations matched.
+
+- API `sha256:a1789f1875af48929af584275a214ea1fc1a6c4d4cd9cf6025b2223ac2068470`
+- Job board `sha256:22be6344a8d6f85e3fc531b041c01640afa601983091345abc525d45128d0b79`
+
+The full .NET suite passed (1,466 unit and 280 integration tests), as did lint, build
+and targeted browser groups for the empty board, search, sizing, header, bundle,
+first posting, location and addresses, slow and failed lookups and accidental presses.
+Apple Maps returned display lines and coordinates without structured address fields.
+With the Maps membership verified in Apple Developer, the updated service resolved
+`11 mary`, `25 w mar`, the full Leesburg address with ZIP, and `Leesburg, VA` against
+live Apple Maps. Those responses were replayed in the local posting form and a row
+selected for each query on desktop and phone.
+
+In production both entry files matched the images. The public route checks passed.
+At 1440×900 and 390×844 a signed-out user searched for Youth pastor in the DC area,
+saved and reopened that search, removed it, opened posting and went Back with the
+search intact. The suggestions route required sign-in. No live draft was edited.
+The signed-in production form and email delivery remain to be checked. The API build
+also reported NuGet advisories for the existing ImageSharp 3.1.12 dependency.
