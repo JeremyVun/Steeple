@@ -604,8 +604,8 @@ function organizationBlockHTML(d, facts) {
 /* Where applications go, said before a new role is published and again once it is. */
 function applicationsGoHTML(id) {
   const email = session.currentUser()?.email;
-  return '<p class="js-lead js-post__mail" id="' + id + '">' + (email ? 'When someone applies, Steeple emails ' + addressHTML(email) + ' a link to their note and résumé.'
-    : 'Applications appear under Roles you posted.') + '</p>';
+  return '<p class="js-lead js-post__mail" id="' + id + '">Applications appear under Roles you posted.'
+    + (email ? ' Steeple emails a link to ' + addressHTML(email, '.') : '') + '</p>';
 }
 
 /* Review draws the role through the seeker's own role module, so what it shows is what seekers read. */

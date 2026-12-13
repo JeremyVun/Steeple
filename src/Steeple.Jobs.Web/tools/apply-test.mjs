@@ -90,10 +90,10 @@ async function open(frame, address, t, options = {}) {
   return s;
 }
 
-async function seedRole() {
+async function seedRole(withPay = true) {
   const jobs = (await api('GET', '/jobs')).body.items;
-  const role = jobs.find((job) => job.place && !job.isRemote && REGION.includes(job.place.state));
-  if (!role) throw new Error('the seed has no role to apply for');
+  const role = jobs.find((job) => job.place && !job.isRemote && REGION.includes(job.place.state) && (!withPay || job.pay));
+  if (!role) throw new Error(withPay ? 'the seed has no paid role to apply for' : 'the seed has no role to apply for');
   return role;
 }
 
@@ -335,8 +335,8 @@ async function journey(t, frame) {
     t.eq(await landing(s), { heading: true, ring: false }, `${f}: with no ring drawn around it`);
     t.eq(await title(s), 'Application sent | Steeple', `${f}: the tab is titled "Application sent"`);
     t.eq((await partsSent(s)).map(([part]) => part).sort(), ['extra', 'note', 'replyEmail', 'resume'], `${f}: the application carries the note, the reply address and the résumé, and nothing else`);
-    const sentWords = `${role.employer.name} has your application and will email ${reply} if they want to talk. Steeple sent a confirmation to ${email}.`;
-    t.eq(await s.texts('#js-sheet .js-lead'), [sentWords], `${f}: "Application sent" names the reply address given and the account's address the confirmation went to`);
+    const sentWords = `${role.employer.name} has your application and will email ${reply} if they want to talk. Confirmation emails go to ${email}.`;
+    t.eq(await s.texts('#js-sheet .js-lead'), [sentWords], `${f}: "Application sent" names the reply address given and the account address for confirmations`);
     t.eq((await lay(s, '#js-sheet .js-lead', reply))?.lines, 1, `${f}: the address is on one line`);
     t.eq(await sentShown(s), { note: NOTE, file: 'Suite Resume.pdf', inputs: 0, box: true }, `${f}: then what was sent, the note and the file's name, as plain text in the role page's box`);
     t.eq(await s.texts('#js-sheet button'), ['Edit', 'Withdraw', 'Browse roles', 'Roles you applied for'],
@@ -568,6 +568,7 @@ GROUPS.row = async (t) => {
   const owner = await person(`${unique('row-owner')}@example.org`, 'Row Owner');
   const employer = unique('The Episcopal Parish of Saint Bartholomew the Apostle and All Saints');
   const role = await publish(owner, roleBody(employer, 'Row role', { pay: { min: 52000, period: 'year' } }));
+  const unstated = await publish(owner, roleBody(employer, 'Role without a pay figure'));
   const seeker = { email: `${unique('row')}@example.org`, name: 'Row Seeker' };
   await applyOverApi(await person(seeker.email, seeker.name), role.slug, pdfBytes(), 'cv.pdf');
   for (const frame of ['phone', 'desktop']) {
@@ -580,8 +581,15 @@ GROUPS.row = async (t) => {
       `${frame}: "Applied" under the pay at the row's right; the employer line runs under the pay up to the mark, in fewer lines than beside the pay's column where the two widths differ in lines`);
     const meta = await lay(s, `#js-listwrap .js-row[data-role="${role.slug}"] .js-row__meta`, employer);
     t.ok(meta?.lines >= 2, `${frame}: a long employer line wraps onto a further line instead of ending in "…"`, meta);
+    const full = await s.page.evaluate((slug) => {
+      const row = document.querySelector('#js-listwrap .js-row[data-role="' + slug + '"]');
+      const title = row.querySelector('.js-row__title').getBoundingClientRect();
+      const meta = row.querySelector('.js-row__meta').getBoundingClientRect();
+      return !row.querySelector('.js-row__pay') && title.left === meta.left && title.right === meta.right;
+    }, unstated.slug);
+    t.ok(full, frame + ': a role without a pay figure gives the title the full row');
     const plain = await s.page.evaluate(() => {
-      const row = document.querySelector('#js-listwrap .js-row:not(.is-applied)');
+      const row = document.querySelector('#js-listwrap .js-row:not(.is-applied):has(.js-row__pay)');
       const box = (el) => el.getBoundingClientRect();
       const meta = box(row.querySelector('.js-row__meta'));
       const title = box(row.querySelector('.js-row__title'));
@@ -759,7 +767,7 @@ GROUPS.keys = async (t) => {
     t.eq(await s.focused(), '#js-sent-title', 'after Send by keyboard the focus is on "Application sent"');
     t.eq(await s.page.evaluate(() => document.getElementById('js-sent-title').tabIndex), -1, 'which takes the focus without joining the Tab order');
     // Copy deck §0, audit pass: the reply address that is the account's own is named once.
-    const once = `${role.employer.name} has your application and will email ${email} if they want to talk. Steeple sent a confirmation to the same address.`;
+    const once = `${role.employer.name} has your application and will email ${email} if they want to talk.`;
     t.eq(await s.texts('#js-sheet .js-lead'), [once], '"Application sent" names the address once when the reply goes to the account\'s own');
     await s.reload();
     await s.until(isSent, '"Application sent" after a reload');
@@ -865,7 +873,7 @@ GROUPS.name = async (t) => {
     await named.until(isSent, 'the second application');
     const sent = (await partsSent(named)).map(([part]) => part);
     t.ok(sent.includes('note') && !sent.includes('name'), 'and sends no name part', sent);
-    t.match(await named.text('#js-sheet .js-lead'), /if they want to talk\. Steeple sent a confirmation to the same address\.$/, 'a reply address that differs from the account\'s only in case is named once');
+    t.match(await named.text('#js-sheet .js-lead'), /if they want to talk\.$/, 'a reply address that differs from the account\'s only in case is named once');
     await named.close();
   } finally {
     files.remove();

@@ -596,9 +596,10 @@ Shared with the venue site, imported through the alias `@steeple-data`
   screen's answers as a change (`PUT`, as "Send changes" does) before showing "Application
   sent". "Your name" (`#js-q-name`) is asked
   only when the account's name is empty or is its email's local part, and sent as `name`.
-  "Application sent" says where replies go and, when the account has an email address,
-  that Steeple sent a confirmation there, or "to the same address" when the reply address
-  is the account's (`sameAddress`: trimmed, any case); then the note and the file's name in the
+  "Application sent" says where replies go. It names the account email for confirmations
+  only when present and different (`sameAddress` ignores surrounding space and case).
+  A successful submission queues mail. The screen confirms only the application.
+  It shows the note and the file's name in the
   `.js-applied` box (`.js-apply__sent`), with Edit and Withdraw; then "Browse roles" and,
   last, the quiet text button "Roles you applied for" (`#js-sent-applied`,
   `data-act="applied"`, the account menu's own action, design §17.17). The apply address of a role already applied for
@@ -615,6 +616,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `/posted/{jobId}` the right pane alone even when the account has no roles, so "Not on this account" is not drawn under an
   empty list (C10). The root also carries `data-account`
   (`ui/signIn.js`'s `state()`) and `data-layer` (`filters`, `dialog`, `viewer`).
+- **Review and Published** name "Roles you posted" as the place to read applications.
+  They show the address for emailed links when the account has one.
 - **Published, on desktop,** has "Roles you posted"'s list in the left column
   (`rolesLeft` in `ui/posted.js`) with the new role current; a row press pushes
   `/posted/{jobId}`, so Back returns to Published. A phone shows no list there. Published

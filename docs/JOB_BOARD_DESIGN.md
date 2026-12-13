@@ -556,6 +556,8 @@ Jeremy, verbatim:
 
 > Uh, be good as well if you can pay attention to font sizing, spacing, and padding. Some of the pages I feel like the font is slightly too big in some places. Polishes super important.
 
+> All right, now in terms of our user stories, end to end, have you done a playthrough? Is there anything that we can improve? To make it more seamless, less cliques, more intuitive, any feedback from our play testers? Like any functionality that's missing. Or do you think like this is production ready? If it's production ready? Um, feel free to deploy it up.
+
 Keep the list beside the map, the compact phone switch and the two paths through the site.
 Give a seeker who knows the title or organization a direct way to find it. Make the first
 posting, a scan of the board and the final check before sending easier. See

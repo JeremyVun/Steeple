@@ -369,7 +369,7 @@ function applicationsHTML(role) {
     if (gone) return gone;
     const email = session.currentUser()?.email;
     return '<p class="js-lead">' + (role.status !== 'open' ? 'No one applied while this role was listed.'
-      : email ? 'Applications appear here and are emailed to ' + esc(email) + '.' : 'Applications appear here.') + '</p>';
+      : email ? 'Applications appear here. Steeple emails a link to ' + addressHTML(email, '.') : 'Applications appear here.') + '</p>';
   }
   const order = orderFor(role, got.items, true);
   return gone + '<ol class="js-apps">' + order.map((id) => rowOf(got.items.find((a) => a.id === id))).join('') + '</ol>';

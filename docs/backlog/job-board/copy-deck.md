@@ -15,6 +15,12 @@ Conventions applied across every table:
 - With listings, “Search roles or organizations” and “Clear search”. Omit “Pay not stated”
   from list rows. Keep “Not stated” on the role.
 - Posting keeps “Pay (optional)” alone. Résumé selection shows “PDF or Word, up to 5 MB”.
+- “Application sent” says “{Organization} has your application and will email {replyEmail}
+  if they want to talk.” Only when the account email differs, add “Confirmation emails
+  go to {accountEmail}.” This replaces Round 2 and the audit pass below.
+- On Review and Published, “Applications appear under Roles you posted. Steeple emails
+  a link to {accountEmail}.” In the empty application list, “Applications appear here.”
+  replaces the first sentence. Omit the email sentence without an account address.
 
 ## 0. Rulings on this deck (9 December 2026)
 

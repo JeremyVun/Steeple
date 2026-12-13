@@ -500,3 +500,33 @@ Checked in production, signed out:
 Still owed, with the owner signed in: the list under "Job board front door" above, plus a
 role posted with a street address chosen from Apple's live suggestions, and the agreement
 step every existing account now meets once.
+
+## Job board readiness check — 13 December 2026
+
+**Held before deployment.** The last release remains the 11 December build. No production
+account, post or application was created. The board, posting and account pages, public jobs
+API, terms, privacy, sitemap and robots returned 200. The board returned zero roles.
+An unknown role returned 404 and Admin redirected. Both entry assets returned
+`private, no-cache`. On desktop and phone, the public board and the signed-out
+posting and account pages loaded. The only errors were the expected 401 responses
+from session refresh with no signed-in account. Google and Apple sign-in buttons
+were visible. The migration check passed for all 29 deployment changesets.
+
+Both authoritative nameservers and the public resolvers at 1.1.1.1 and 8.8.8.8 answered
+`NXDOMAIN` for the TXT record at `resend._domainkey.jeremyvun.com` and the TXT and MX
+at `send.jeremyvun.com`. The deployment uses Resend. The application is saved separately
+from mail delivery, so a green submit screen cannot establish that the employer was
+notified. No real mail was sent as part of this check. Follow [the email runbook](email.md#2-verify-the-sending-domain) using the values
+generated for the domain in Resend. Verify the domain there,
+then prove the signed-in checks above, including delivery to an ordinary external
+account and an Apple relay address. Retain the full release checks before deployment.
+
+Local check on a fresh database with the Development API and its email base set to
+the jobs origin. A desktop employer posted, then a separate phone profile searched
+by organization and title and applied with a note and PDF. Repeated with the devices
+reversed. Both development mailbox links opened their exact destinations. The employer
+read the note, set Contacted and reloaded. The viewer’s PDF bytes matched the submitted
+file. The applicant saw Opened and their original note. The employer's private mark
+stayed private. Browser captures are local in `src/Steeple.Jobs.Web/runs/verified-1213/`.
+Compare the file loaded by the viewer, since the browser instrumentation can return an
+empty response body for a successful PDF fetch.

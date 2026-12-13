@@ -1505,6 +1505,10 @@ deploy"). Not done: the signed-in production checks, which need the owner's Goog
 accounts, and the items under "Owed by the owner" in the runbook (Resend DNS, the Google
 consent screen, the Apple relay, `JOBS_OPERATOR_EMAIL`). The bot check is off in production.
 
+13 December 2026. Held at phase 20. The two-account local playthrough passed in both
+directions, including the two email links, PDF contents and opening status. Production
+email DNS is still missing. See [the readiness check](../../runbooks/mvp-release.md#job-board-readiness-check--13-december-2026).
+
 ## After the last phase
 
 Run `/backlog-item job-board close`: durable rules are already in `docs/contracts/jobs.md`

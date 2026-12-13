@@ -2535,3 +2535,9 @@ paragraph is 16/24 serif. List titles, facts and the description use 15/22 sans,
 8 between search and filters and 8 above and below fact values. On Review, let the
 section gap provide the space after the last row. Buttons keep their touch targets.
 See the [type scale](../../DESIGN_SYSTEM.md) and the browser checks in phase 19o.
+
+On the return from Send, confirm the saved application. The API queues mail in the
+same transaction and cannot confirm delivery. Mention the confirmation address only
+when it differs from the reply address. On Review and Published, name the account
+screen where applications arrive and say that the email contains a link. This
+supersedes §17.11 and the earlier confirmation wording.

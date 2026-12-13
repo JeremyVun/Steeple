@@ -578,7 +578,7 @@ async function journey(t, frame) {
         clear: !!line && Math.round(line.getBoundingClientRect().bottom) <= Math.round(bar.getBoundingClientRect().top),
       };
     });
-    t.eq(mailLine, { said: `When someone applies, Steeple emails ${owner.email} a link to their note and résumé.`, before: true, inBar: false, clear: true },
+    t.eq(mailLine, { said: `Applications appear under Roles you posted. Steeple emails a link to ${owner.email}.`, before: true, inBar: false, clear: true },
       `${f}: the last line of Review, directly above Publish and clear of its bar, says where applications go`);
     t.eq(await s.page.evaluate(() => {
       const bar = getComputedStyle(document.getElementById('js-step-go'));
@@ -648,7 +648,7 @@ async function journey(t, frame) {
     await s.press('#js-copy-link');
     t.eq([await s.text('#js-copy-link'), await s.page.evaluate(() => navigator.clipboard.readText())], ['Link copied', `${new URL(s.page.url()).origin}/role/${first.slug}`],
       `${f}: which copies the role's full address`);
-    t.eq(await s.text('#js-published-mail'), `When someone applies, Steeple emails ${owner.email} a link to their note and résumé.`, `${f}: one sentence says where applications go`);
+    t.eq(await s.text('#js-published-mail'), `Applications appear under Roles you posted. Steeple emails a link to ${owner.email}.`, `${f}: the employer can find applications without the email`);
     if (s.phone) {
       const colours = await oneColourBelow(s, '#js-published-mail');
       t.eq(colours.foot, colours.content, `${f}: Published is one colour to the foot of the screen`, colours);
