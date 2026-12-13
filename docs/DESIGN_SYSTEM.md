@@ -128,11 +128,14 @@ Type scale (sizes in logical px/sp at 1.0 text scale; must survive user text sca
 
 | Token | Face / weight | Size / line | Flutter `TextTheme` slot | Use |
 |---|---|---|---|---|
-| `welcomeSerif` | serif 400 | 38–72 / 1.07 | web only | Job board introduction, only when there are no listings |
+| `welcomeSerif` | serif 400 | 34–56 / 1.12 | web only | Job board introduction, only when there are no listings |
+| `roleSerif` | serif 600 | 24 / 30 | web only | Job board role title on desktop |
+| `sectionSerif` | serif 400 or 600 | 20 / 26 | web only | Jobs pages, phone role title and section headings |
+| `reading` | sans 400–600 | 15 / 22 | web only | Jobs list titles, facts, descriptions and application notes |
 | `displaySerif` | serif 600 | 28 / 34 | `headlineMedium` | Screen heroes, listing detail title |
 | `headlineSerif` | serif 600 | 22 / 28 | `headlineSmall` | Section heads, card-stack titles |
 | `titleLg` | sans 600 | 18 / 24 | `titleLarge` | App-bar titles, dialog titles |
-| `titleLgSerif` | serif 400 | 18 / 24 | (web only) | Job board: a row's role title, the place box, a role's fact values |
+| `titleLgSerif` | serif 400 | 18 / 24 | (web only) | Job board application summary and map card |
 | `title` | sans 600 | 16 / 22 | `titleMedium` | Card titles, list-row primary |
 | `body` | sans 400 | 16 / 24 | `bodyLarge` | Default body copy |
 | `bodySm` | sans 400 | 14 / 20 | `bodyMedium` | Card meta, secondary copy |
@@ -140,6 +143,10 @@ Type scale (sizes in logical px/sp at 1.0 text scale; must survive user text sca
 | `button` | sans 600 | 16 / 20 | `labelLarge` | All button labels |
 | `caption` | sans 400 | 12 / 16 | `bodySmall` | Timestamps, photo captions, footnotes |
 | `priceSerif` | serif 600 | 22 / 26 | (custom style) | Price displays ("$25/hr") |
+
+On the job board, primary actions and the employer’s document and reply buttons use
+15/20. Navigation and secondary controls use 14/20. Text entry stays at 16/24, as does
+the opening paragraph in a role, set in serif.
 
 Letter-spacing on serif headings: `-0.01em` (matches web). Never uppercase the serif.
 
@@ -672,3 +679,4 @@ it lands it reuses this doc's dark column.
 | 2026-07-04 | US English for product copy | Beachhead is NoVA; brand defaults previously mixed AU spelling |
 | 2026-12-10 | Job board bound to the §3 and §4 scales, with a serif `titleLgSerif` step (18/24) and the serif used only at 28, 22 and 18 | The owner found its sizes and padding off; fluid and one-off values gave each screen its own scale. Rows are 12 above and below, the header 60 (a 44 control, 8 above and below), fields 48 |
 | 2026-12-11 | Job board: one frame for every screen. Text stands on the gutter across and down (24 desktop, 16 phone); a back or close link, or any text button leading a line, reaches past it by its own 12 px padding so its words are on it; a text button inside a line of words takes `margin-block: -12px` | Each screen had placed its back link and title on its own (back links at 60 to 89 px, panes 24 px apart across); words, not button boxes, are what the eye lines up |
+| 2026-12-13 | Jobs.Web uses the role, section and reading sizes in §3. Keep field text at 16 and controls at least 44 tall on phones. | A shorter heading and 8px fact padding leave room for more of the job description above Apply. |

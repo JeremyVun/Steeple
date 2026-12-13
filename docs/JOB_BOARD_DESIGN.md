@@ -554,6 +554,8 @@ Jeremy, verbatim:
 
 > Just for context, I know that you're really good at web design. So if you think that there's actually a better approach to this, a better way to design it, make it look better, more professional. Feel free to do so.
 
+> Uh, be good as well if you can pay attention to font sizing, spacing, and padding. Some of the pages I feel like the font is slightly too big in some places. Polishes super important.
+
 Keep the list beside the map, the compact phone switch and the two paths through the site.
 Give a seeker who knows the title or organization a direct way to find it. Make the first
 posting, a scan of the board and the final check before sending easier. See

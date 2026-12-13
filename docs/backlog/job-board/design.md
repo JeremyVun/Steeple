@@ -2527,3 +2527,11 @@ With no listings there is no map to explore. Show the region, what Steeple lists
 the absence of openings and a single free posting action over an illustrated valley.
 A search with no matches always keeps search and place controls. On the
 forms, make progress and the attached document easy to check and remove the pay nudge.
+
+Jeremy’s follow-up on type and padding revises §17.20 for Jobs.Web. The welcome title
+ranges from 34 to 56. A role title is 24/30 on desktop and 20/26 on phones. The first
+paragraph is 16/24 serif. List titles, facts and the description use 15/22 sans, with
+14/20 for supporting text and navigation. Search and form input stay at 16/24. Leave
+8 between search and filters and 8 above and below fact values. On Review, let the
+section gap provide the space after the last row. Buttons keep their touch targets.
+See the [type scale](../../DESIGN_SYSTEM.md) and the browser checks in phase 19o.

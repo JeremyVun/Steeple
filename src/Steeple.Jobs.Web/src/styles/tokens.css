@@ -1,7 +1,7 @@
 /* Steeple design tokens. Colours, faces and radii are the :root block of
    Steeple.Web.v2/src/styles/main.css, copied on 21 November 2026; that sheet declares no
    font faces, both stacks are system fonts. The type scale is docs/DESIGN_SYSTEM.md §3 and
-   the spacing scale §4, under the same names (displaySerif is --text-display, space4 is
+   the spacing scale §4, under the same names (roleSerif is --text-role, space4 is
    --space-4); every font size, line height, padding, margin and gap in this site's sheets
    is one of them (tools/tokens-check.mjs). */
 
@@ -26,10 +26,14 @@
   --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
     Arial, sans-serif;
 
-  --text-welcome: clamp(2.375rem, 5vw, 4.5rem);
-  --lead-welcome: 1.07;
-  --text-display: 28px;
-  --lead-display: 34px;
+  --text-welcome: clamp(2.125rem, 4vw, 3.5rem);
+  --lead-welcome: 1.12;
+  --text-role: 24px;
+  --lead-role: 30px;
+  --text-section: 20px;
+  --lead-section: 26px;
+  --text-reading: 15px;
+  --lead-reading: 22px;
   --text-headline: 22px;
   --lead-headline: 28px;
   --text-title-lg: 18px;

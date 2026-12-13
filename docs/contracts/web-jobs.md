@@ -201,7 +201,7 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `clamp(360px, 30vw, 460px)` (design §17.13), and does not change with it. List, role and
   map: 384, 606, 289 at 1280; 432, 660, 347 at 1440; 460, 660, 799 at 1920 (browse
   `column`).
-- **Sizes come from the scales** (DESIGN_SYSTEM §3 and §4, design §17.20), never fluid:
+- **Sizes come from the scales** (DESIGN_SYSTEM §3 and §4, design §17.20 and §17.29). Only the welcome heading scales with the viewport.
   `tools/tokens-check.mjs`, run by `npm run lint`, fails any font size, line height,
   padding, margin, gap, scroll padding or scroll margin not on a token unless a comment sits
   on the line above (three do). Spacing that is a sum, such as the phone's scroll padding
@@ -222,10 +222,12 @@ Shared with the venue site, imported through the alias `@steeple-data`
   role's employer line, an application's address, a posted role's status); a group under a
   rule starts 24 below the rule and the rule 24 below the words above it (Review's blocks, the
   organization choice). A row is 12 above and below with the gutter at its sides and 4 between its
-  lines. Its title is sans 16/22, the pay when given is sans 14/20, and a title with
+  lines. Its title is sans 15/22, the pay when given is sans 14/20, and a title with
   no figure has the whole width. The place selector is 48 tall with its
-  place in sans 16/22, followed by the 48-tall search field. On narrow screens a long place, and the count line, wrap balanced (`text-wrap:
-  balance`) and the box grows. A role's title is 28/34 on desktop and 22/28 on a phone. The
+  place in sans 15/22, followed by the 48-tall search field. On narrow screens a long place, and the count line, wrap balanced (`text-wrap:
+  balance`) and the box grows. A role's title is 24/30 on desktop and 20/26 on a phone. Facts
+  have 8 above and below each row, with no extra bottom padding where a group ends
+  on Review. A role opens with serif 16/24, followed by sans 15/22. The
   empty board alone uses the responsive welcome title from the design system. Form fields: label, 8, a 48-tall control (12 by 16
   inside), 24 between fields, 32 between groups and to the step's buttons; ticks, pills and
   the organization radios count as fields, an error is 8 under its control, a note above a

@@ -1282,6 +1282,26 @@ GROUPS.scales = async (t) => {
     t.eq([got.say.size, got.say.lead], got.sayBody, `${frame}: the empty board's sentence is 16/24`);
     t.ok(!got.say.serif && got.say.color === got.say.soft, `${frame}: the empty board's sentence is in the sans, soft ink`, got.say);
     t.ok(Math.abs(got.gap - got.space6) < 0.6, `${frame}: the empty board's button is 24 under its sentence`, got.gap);
+    const board = await s.page.evaluate(() => {
+      const one = (sel) => document.querySelector(sel);
+      const size = (sel) => parseFloat(getComputedStyle(one(sel)).fontSize);
+      const box = (sel) => one(sel).getBoundingClientRect();
+      return {
+        type: ['.js-row__title', '.js-row__meta', '#js-filters-open', '#js-search'].map(size),
+        heights: [box('.js-search').height, box('#js-filters-open').height],
+        gap: box('.js-controls').top - box('.js-search').bottom,
+        aligned: box('.js-row__title').left === box('.js-search').left,
+      };
+    });
+    t.eq(board, { type: [15, 14, 14, 16], heights: [48, 44], gap: 8, aligned: true },
+      frame + ': search and titles align, controls keep their spacing and touch targets');
+    await s.press('#js-listwrap .js-row');
+    const role = await s.page.evaluate(() => {
+      const css = (sel) => getComputedStyle(document.querySelector('#js-sheet ' + sel));
+      const type = (sel) => [parseFloat(css(sel).fontSize), parseFloat(css(sel).lineHeight)];
+      return [type('.js-role__title'), type('.js-fact__value'), css('.js-fact').paddingBlock];
+    });
+    t.eq(role, [s.phone ? [20, 26] : [24, 30], [15, 22], '8px'], frame + ': role title, fact values and row padding');
     await s.close();
   }
 };

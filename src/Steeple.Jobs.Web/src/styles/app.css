@@ -157,8 +157,8 @@
   border-radius: 6px;
   background: none;
   color: var(--ink-soft);
-  font-size: var(--text-button);
-  line-height: var(--lead-button);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   cursor: pointer;
 }
@@ -337,8 +337,8 @@
   }
 
   .js[data-kind='role'] .js-role__title {
-    font-size: var(--text-display);
-    line-height: var(--lead-display);
+    font-size: var(--text-role);
+    line-height: var(--lead-role);
     letter-spacing: -0.006em;
   }
 
@@ -347,7 +347,7 @@
   }
 
   .js[data-kind='role'] .js-facts {
-    margin-top: var(--space-4);
+    margin-top: var(--space-2);
   }
 
   .js[data-kind='role'] .js-fact {
@@ -360,8 +360,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--text-button);
-  line-height: var(--lead-button);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 600;
   letter-spacing: 0;
   text-align: center;
@@ -369,8 +369,8 @@
 
 .js .pill--primary {
   min-height: var(--control-height);
-  padding: var(--space-3) var(--space-6);
-  font-size: var(--text-button);
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--text-reading);
   line-height: var(--lead-button);
 }
 
@@ -494,8 +494,12 @@
   color: var(--ink);
 }
 
-.js-search input::placeholder {
+.js-search input::placeholder,
+.js-where__input::placeholder {
   color: var(--ink-faint);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
+  opacity: 1;
 }
 
 .js-search input::-webkit-search-cancel-button {
@@ -518,8 +522,8 @@
 }
 
 .js-where__label {
-  font-size: var(--text-title);
-  line-height: var(--lead-title);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   font-weight: 500;
   text-wrap: balance;
 }
@@ -531,15 +535,9 @@
   padding: 0;
   border: 0;
   background: none;
-  font-family: var(--serif);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
   outline: none;
-}
-
-.js-where__input::placeholder {
-  color: var(--ink-faint);
-  opacity: 0.9;
-  font-size: var(--text-title-lg);
-  line-height: var(--lead-title-lg);
 }
 
 .js-where.is-open .js-where__box {
@@ -583,8 +581,8 @@
   border-radius: 6px;
   background: none;
   color: var(--ink);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   text-align: left;
   cursor: pointer;
 }
@@ -617,7 +615,7 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--touch-target);
-  margin-top: var(--space-1);
+  margin-top: var(--space-2);
 }
 
 .js .js-count {
@@ -693,8 +691,8 @@
   border-radius: var(--radius-pill);
   background: none;
   color: var(--ink-soft);
-  font-size: var(--text-button);
-  line-height: var(--lead-button);
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
   font-weight: 550;
   cursor: pointer;
 }
@@ -783,8 +781,8 @@
 
 .js .js-filters__title {
   font-family: var(--serif);
-  font-size: var(--text-headline);
-  line-height: var(--lead-headline);
+  font-size: var(--text-section);
+  line-height: var(--lead-section);
 }
 
 .js-filters__body {
@@ -819,7 +817,7 @@
 
 .js-chip {
   min-height: var(--touch-target);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--card);
@@ -1089,8 +1087,8 @@ button.js-band:hover .js-disc {
 
 .js-row__title {
   letter-spacing: -0.012em;
-  font-size: var(--text-title);
-  line-height: var(--lead-title);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   font-weight: 600;
   text-wrap: pretty;
 }
@@ -1623,8 +1621,8 @@ button.js-band:hover .js-disc {
   font-weight: 600;
   max-width: 21em;
   font-family: var(--serif);
-  font-size: var(--text-display);
-  line-height: var(--lead-display);
+  font-size: var(--text-role);
+  line-height: var(--lead-role);
   letter-spacing: -0.012em;
   text-wrap: pretty;
 }
@@ -1671,7 +1669,7 @@ button.js-band:hover .js-disc {
   grid-template-columns: 9.5rem minmax(0, 1fr);
   column-gap: var(--space-4);
   align-items: baseline;
-  padding: var(--space-3) 0;
+  padding: var(--space-2) 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1682,8 +1680,8 @@ button.js-band:hover .js-disc {
 }
 
 .js-fact__value {
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   font-weight: 500;
 }
 
@@ -1700,7 +1698,7 @@ button.js-band:hover .js-disc {
 }
 
 .js-act {
-  margin-top: var(--space-6);
+  margin-top: var(--space-4);
 }
 
 .js-role__sent {
@@ -1785,8 +1783,8 @@ button.js-band:hover .js-disc {
 .js .js-applied__note {
   max-width: 36rem;
   margin-top: var(--space-2);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   white-space: pre-line;
 }
 
@@ -1807,26 +1805,26 @@ button.js-band:hover .js-disc {
 }
 
 .js-role__body {
-  margin-top: var(--space-8);
+  margin-top: var(--space-6);
 }
 
 .js .js-role__body p {
   margin-bottom: var(--space-4);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
 }
 
 .js .js-role__body .js-role__lead {
   font-family: var(--serif);
-  font-size: var(--text-title-lg);
-  line-height: var(--lead-title-lg);
+  font-size: var(--text-body);
+  line-height: var(--lead-body);
 }
 
 .js .js-h2 {
   margin: var(--space-8) 0 var(--space-2);
   font-family: var(--serif);
-  font-size: var(--text-headline);
-  line-height: var(--lead-headline);
+  font-size: var(--text-section);
+  line-height: var(--lead-section);
 }
 
 .js .js-points {
@@ -1835,10 +1833,10 @@ button.js-band:hover .js-disc {
 }
 
 .js-points li {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
   padding-left: var(--space-1);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
 }
 
 .js-points li::marker {
@@ -1881,8 +1879,8 @@ button.js-band:hover .js-disc {
 .js .js-h1 {
   font-weight: 600;
   font-family: var(--serif);
-  font-size: var(--text-headline);
-  line-height: var(--lead-headline);
+  font-size: var(--text-section);
+  line-height: var(--lead-section);
   letter-spacing: -0.006em;
   text-wrap: balance;
 }
@@ -1890,8 +1888,8 @@ button.js-band:hover .js-disc {
 .js .js-lead {
   max-width: 34rem;
   margin-top: var(--space-3);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   color: var(--ink-soft);
 }
 
@@ -2135,16 +2133,16 @@ select.js-input {
 
 .js .js-office__title {
   font-family: var(--serif);
-  font-size: var(--text-headline);
-  line-height: var(--lead-headline);
+  font-size: var(--text-section);
+  line-height: var(--lead-section);
   text-wrap: balance;
 }
 
 .js .js-office__intro {
   max-width: 31rem;
   padding-bottom: var(--space-1);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   color: var(--ink-soft);
 }
 
@@ -2155,8 +2153,8 @@ select.js-input {
 
 .js .js-prose p {
   margin-bottom: var(--space-4);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   color: var(--ink-soft);
 }
 
@@ -2317,8 +2315,8 @@ select.js-input {
   border-radius: var(--radius-input);
   background: var(--card);
   color: var(--ink);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   text-align: left;
   cursor: pointer;
 }
@@ -2362,8 +2360,8 @@ select.js-input {
 
 /* Review has one title, its own; the role's stands at the organization's size under it. */
 .js .js-role--preview .js-role__title {
-  font-size: var(--text-headline);
-  line-height: var(--lead-headline);
+  font-size: var(--text-section);
+  line-height: var(--lead-section);
   letter-spacing: -0.006em;
 }
 
@@ -2418,8 +2416,8 @@ select.js-input {
 
 .js .js-app__name {
   font-family: var(--serif);
-  font-size: var(--text-headline);
-  line-height: var(--lead-headline);
+  font-size: var(--text-section);
+  line-height: var(--lead-section);
   text-wrap: balance;
 }
 
@@ -2446,9 +2444,15 @@ select.js-input {
 .js .js-app__note {
   max-width: 38rem;
   margin: var(--space-4) 0 var(--space-6);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   text-wrap: pretty;
+}
+
+.js-app .js-app__act .pill {
+  padding-inline: var(--space-3);
+  font-size: var(--text-reading);
+  line-height: var(--lead-button);
 }
 
 .js-app__act {
@@ -2824,8 +2828,8 @@ select.js-input {
 
   .js .js-role__title {
     max-width: none;
-    font-size: var(--text-headline);
-    line-height: var(--lead-headline);
+    font-size: var(--text-section);
+    line-height: var(--lead-section);
     letter-spacing: -0.006em;
   }
 
@@ -2842,17 +2846,9 @@ select.js-input {
     column-gap: var(--space-3);
   }
 
-  .js-act {
-    margin-top: var(--space-6);
-  }
-
   .js .js-act__row .pill {
     padding-right: var(--space-4);
     padding-left: var(--space-4);
-  }
-
-  .js-role__body {
-    margin-top: var(--space-6);
   }
 
   .js .js-h2 {
@@ -3068,14 +3064,14 @@ select.js-input {
 
 .js .js-dialog__title {
   font-family: var(--serif);
-  font-size: var(--text-headline);
-  line-height: var(--lead-headline);
+  font-size: var(--text-section);
+  line-height: var(--lead-section);
 }
 
 .js .js-dialog__say {
   margin-top: var(--space-3);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
 }
 
 .js-dialog .js-points {
@@ -3394,8 +3390,8 @@ a.js-viewer__save {
   border: 0;
   background: none;
   color: var(--ink);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   text-align: left;
 }
 
@@ -3461,8 +3457,8 @@ button.js-steps__row .js-steps__n {
   border-radius: var(--radius-input);
   background: var(--card);
   color: var(--ink);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   text-align: left;
   cursor: pointer;
 }
@@ -3505,7 +3501,7 @@ button.js-steps__row .js-steps__n {
 
 .js-seg__opt {
   min-height: var(--touch-target);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--card);
@@ -3697,8 +3693,16 @@ button.js-steps__row .js-steps__n {
   border-top: 0;
 }
 
+.js-review__bar + .js-facts .js-fact:first-child {
+  padding-top: 0;
+}
+
 .js-review__block .js-fact:last-child {
   border-bottom: 0;
+}
+
+.js-review__block > .js-facts:last-child .js-fact:last-child {
+  padding-bottom: 0;
 }
 
 .js-review__block .js-facts,
@@ -3718,7 +3722,7 @@ button.js-steps__row .js-steps__n {
 
 /* The facts a block holds follow its own lines (the role's title and place, the organization's name and kind) a little apart. */
 .js .js-review__block .js-role__head + .js-facts {
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 .js .js-review__kind:has(+ .js-facts) {
@@ -3840,10 +3844,10 @@ button.js-steps__row .js-steps__n {
 }
 
 .js .js-role__body .js-role__subhead {
-  margin: var(--space-6) 0 var(--space-2);
-  font-size: var(--text-title);
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--text-reading);
   font-weight: 600;
-  line-height: var(--lead-title);
+  line-height: var(--lead-reading);
   color: var(--ink);
 }
 
@@ -4232,8 +4236,8 @@ button.js-steps__row .js-steps__n {
   border: 0;
   background: none;
   color: var(--ink);
-  font-size: var(--text-body);
-  line-height: var(--lead-body);
+  font-size: var(--text-reading);
+  line-height: var(--lead-reading);
   text-align: left;
   cursor: pointer;
 }
@@ -4296,8 +4300,8 @@ button.js-steps__row .js-steps__n {
 
 .js .js-signpop__title {
   font-family: var(--serif);
-  font-size: var(--text-headline);
-  line-height: var(--lead-headline);
+  font-size: var(--text-section);
+  line-height: var(--lead-section);
 }
 
 .js-signpop .js-sso {

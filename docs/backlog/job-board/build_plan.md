@@ -1485,6 +1485,12 @@ Targeted browser checks covered the first post, search and map, keyboard focus,
 history, filters, long text, attachments, posting and editing. Captures are local
 under Jobs.Web in runs/walk/polish-1213 and runs/shots/polish-1213.
 
+Typography and padding follow-up passed on 13 December. The browser checks measure
+rendered title and control sizes, alignment and gaps at desktop, laptop and both phone
+widths. Both stories passed, including checks on pinned actions, review layout and
+application status controls. See runs/shots/type-1213, runs/walk/type-1213 for the
+seeker and runs/walk/type-final-1213 for the employer.
+
 ## Phase 20 — Integrations proven, then ship
 
 `audit-integrations.md` worked through; a production-shaped local run of both stories
