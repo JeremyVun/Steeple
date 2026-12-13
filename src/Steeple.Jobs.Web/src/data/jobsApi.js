@@ -134,8 +134,8 @@ export function findTown(q, { signal = null } = {}) {
 }
 
 /** `GET /jobs/place-suggestions?q=`: up to six street addresses and towns in the United States for the words typed. */
-export function placeSuggestions(q) {
-  return signedIn('GET', '/jobs/place-suggestions', { query: { q } });
+export function placeSuggestions(q, { signal } = {}) {
+  return signedIn('GET', '/jobs/place-suggestions', { query: { q }, signal });
 }
 
 /** `POST /jobs/import`: the fields read from one page, with `missing`. */

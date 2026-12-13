@@ -1195,9 +1195,9 @@ const groups = {
       await sleep(1100);
       t.eq(await line(h), ['Searching'], `${frame}: a second into a slow search, Location says "Searching"`);
       await h.s.until(() => document.querySelectorAll('#js-f-location-list [role="option"]').length > 0, 'the rows of the slow search');
-      for (const [status, said] of [[500, 'Couldn’t reach Steeple. Check your connection and try again.'], [429, 'Too many attempts. Try again in a minute.']]) {
+      for (const [status, said] of [[503, 'Address search is unavailable. Enter a town and state, such as Leesburg, VA, then choose Next.'], [500, 'Couldn’t reach Steeple. Check your connection and try again.'], [429, 'Too many attempts. Try again in a minute.']]) {
         h.s.expect(new RegExp(`status of ${status}`));
-        h.s.rules.push({ match: places, once: true, answer: { status, contentType: 'application/problem+json', body: JSON.stringify({ status }) } });
+        h.s.rules.push({ match: places, once: true, answer: { status, contentType: 'application/problem+json', body: JSON.stringify({ status, code: status === 503 ? 'location_unavailable' : null }) } });
         await h.fill('#js-f-location', 'rich');
         await h.s.until('#js-f-location-list .js-combo__none', `the line for a ${status}`);
         t.eq(await line(h), [said], `${frame}: a search answered ${status} says so, not "Nothing found"`);

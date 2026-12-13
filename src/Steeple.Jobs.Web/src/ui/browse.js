@@ -3,7 +3,7 @@
 // (docs/backlog/job-board/comps/s/js-app.js).
 
 import { appliedTo } from '../data/account.js';
-import { REGION, REGION_ID, board, inPhrase, parentOf, theName } from '../data/board.js';
+import { NATION, REGION, REGION_ID, board, inPhrase, parentOf, theName, whereById } from '../data/board.js';
 import {
   activeFilters, countIn, emptyFilters, filterCount, nearestPlaces, suggestions, traditions,
 } from '../data/listing.js';
@@ -85,7 +85,7 @@ function whereHTML() {
 }
 
 function searchHTML() {
-  if (board.status !== 'ready' || boardEmpty()) return '';
+  if (board.status !== 'ready') return '';
   const label = 'Search roles or organizations';
   return '<div class="js-search" role="search"><label for="js-search">' + ICON.search + '</label>'
     + '<input id="js-search" type="search" autocomplete="off" maxlength="100" aria-label="' + label
@@ -96,7 +96,12 @@ function searchHTML() {
 
 export function countHTML(m) {
   if (board.status !== 'ready') return '';
-  if (boardEmpty()) return 'No open roles';
+  if (boardEmpty()) {
+    if (S.finding === 'busy') return 'Checking for new roles…';
+    if (S.finding === 'failed') return 'Couldn’t check for new roles. Try again.';
+    if (S.finding === 'done') return 'No open roles yet. Check back as employers post new jobs.';
+    return 'There are no open roles yet.';
+  }
   const n = m.here.length;
   // The remote group is listed below an unfocused list, so its roles are what this list holds.
   if (!n && m.remote.length && !isFocused()) return plural(m.remote.length, 'remote role');
@@ -112,7 +117,7 @@ export function countHTML(m) {
 export function headHTML(m) {
   const n = filterCount(S.filters);
   const active = activeFilters(S.filters);
-  return whereHTML() + searchHTML()
+  return whereHTML() + searchHTML() + savedSearchHTML(false)
     + '<div class="js-controls"><p class="js-count" id="js-count" aria-live="polite" aria-atomic="true">' + countHTML(m) + '</p>'
     + '<button type="button" class="pill js-pill js-filterbtn' + (n ? ' is-set' : '') + '" id="js-filters-open" '
     + 'data-act="filters-open" aria-expanded="' + S.filtersOpen + '"' + (boardEmpty() || board.status === 'failed' ? ' hidden' : '') + '>' + ICON.filters + 'Filters'
@@ -263,11 +268,58 @@ function waitingHTML() {
     + '<button type="button" class="pill js-pill" data-act="reload">Try again</button></div>';
 }
 
+const savedKey = 'steeple-jobs-search-1';
+
+function currentSearch() {
+  return router.write({ screen: 'browse', whereId: S.where.id, regionId: REGION_ID, filters: S.filters, view: 'list' });
+}
+
+export function saveSearch(remove) {
+  try {
+    if (remove) localStorage.removeItem(savedKey);
+    else localStorage.setItem(savedKey, currentSearch());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function savedSearchHTML(welcome) {
+  let saved;
+  try { saved = localStorage.getItem(savedKey); } catch { return ''; }
+  if (!saved?.startsWith('/?')) saved = null;
+  if (!saved && !welcome) return '';
+  const here = currentSearch();
+  const same = saved === here;
+  let html = '';
+  if (saved) {
+    const a = router.read(new URL(saved, location.origin));
+    const name = [a.filters.query, whereById(a.at).label].filter(Boolean).join(' · ');
+    html = (welcome && same ? '<span>Search saved on this device</span>'
+      : '<a href="' + esc(saved) + '">Saved search · ' + esc(name) + '</a>')
+      + '<button type="button" class="js-iconbtn" data-act="forget-search" aria-label="Remove saved search">' + ICON.x + '</button>';
+  }
+  if (welcome && here !== '/' && !same) {
+    html += '<button class="js-textbtn" type="button" data-act="save-search">'
+      + (saved ? 'Replace saved search' : 'Save search on this device') + '</button>';
+  }
+  return html ? '<div class="js-saved-search">' + html + '</div>' : '';
+}
+
+export function welcomeHTML() {
+  const areas = [REGION, ...board.places.filter(p => p.id !== REGION_ID), { id: NATION.id, name: NATION.label }];
+  if (!areas.some(p => p.id === S.where.id)) areas.push({ id: S.where.id, name: S.where.label });
+  return '<div class="js-welcome"><h1 id="js-welcome-title">Find church and ministry jobs</h1>'
+    + '<div class="js-welcome__fields">' + searchHTML()
+    + '<label class="js-welcome__area">' + ICON.pin
+    + '<select id="js-area" aria-label="Location">' + areas.map(p => '<option value="' + esc(p.id) + '"'
+      + (S.where.id === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' + ICON.down + '</label>'
+    + '<button type="button" class="pill pill--primary" data-act="find-roles" id="js-find">Find roles</button></div></div>';
+}
+
 function emptyBoardHTML() {
-  return '<div class="js-welcome"><p class="js-welcome__place">' + ICON.pin + REGION.name + '</p>'
-    + '<h1 id="js-welcome-title">Church and ministry jobs</h1>'
-    + '<p class="js-empty__say">There are no open roles right now. Hiring for your church, school or ministry?</p>'
-    + '<button type="button" class="pill pill--primary" id="js-empty-post" data-act="post">Post a role for free</button></div>';
+  return '<div class="js-welcome__result"><p id="js-count" class="js-empty__say" role="status" tabindex="-1">'
+    + countHTML() + '</p>' + savedSearchHTML(true) + '</div>';
 }
 
 export function listHTML(m) {

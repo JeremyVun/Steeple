@@ -10,6 +10,7 @@ export const S = {
   view: 'list',
   where: wherePlace(REGION_ID),
   filters: emptyFilters(),
+  finding: null,
   filtersOpen: false,
   whereOpen: false,
   whereQuery: '',

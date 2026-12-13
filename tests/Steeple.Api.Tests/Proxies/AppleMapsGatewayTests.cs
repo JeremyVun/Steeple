@@ -1,3 +1,6 @@
+using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,6 +9,111 @@ namespace Steeple.Api.Tests.Proxies;
 
 public class AppleMapsGatewayTests
 {
+    private sealed class MapsHandler : HttpMessageHandler, IHttpClientFactory
+    {
+        public List<Uri> Calls { get; } = [];
+        public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
+        public string Autocomplete { get; init; } = """{"results":[{"displayLines":["25 W Market St"]}]}""";
+
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var uri = request.RequestUri!;
+            var token = uri.AbsolutePath == "/v1/token";
+            if (!token) Calls.Add(uri);
+            var body = uri.AbsolutePath switch
+            {
+                "/v1/token" => """{"accessToken":"test","expiresInSeconds":3600}""",
+                "/v1/searchAutocomplete" => Autocomplete,
+                "/v1/geocode" => """
+                    {"results":[
+                      {"countryCode":"US","coordinate":{"latitude":39.115,"longitude":-77.565},
+                       "structuredAddress":{"subThoroughfare":"25","thoroughfare":"W Market St","locality":"Leesburg",
+                           "administrativeAreaCode":"VA","postCode":"20176"}},
+                      {"countryCode":"US","coordinate":{"latitude":39,"longitude":-77},
+                       "structuredAddress":{"locality":"Leesburg","administrativeAreaCode":"VA"}}
+                    ]}
+                    """,
+                _ => throw new InvalidOperationException(uri.AbsolutePath),
+            };
+            return Task.FromResult(new HttpResponseMessage(token ? HttpStatusCode.OK : Status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    private static async Task<IReadOnlyList<Steeple.Api.Contracts.Jobs.JobPlaceSuggestionDto>> Search(MapsHandler handler, string text)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var options = Options.Create(new GeocodingOptions { ApplePrivateKey = key.ExportPkcs8PrivateKeyPem() });
+        using var tokens = new AppleMapsTokenProvider(handler, options, NullLogger<AppleMapsTokenProvider>.Instance);
+        using var client = handler.CreateClient("test");
+        var gateway = new AppleMapsGeocodingGateway(client, tokens, Options.Create(new GeofenceOptions()), options,
+            NullLogger<AppleMapsGeocodingGateway>.Instance);
+        return await new JobPlaceSuggestions(gateway).SuggestAsync(text);
+    }
+
+    [Fact]
+    public async Task JobAddress_UsesApplesUsDisplayLinesWhenStructuredAddressIsAbsent()
+    {
+        using var handler = new MapsHandler
+        {
+            Autocomplete = """
+                {"results":[
+                  {"displayLines":["11 Maryland Ave","Annapolis, MD, United States"],
+                   "location":{"latitude":38.981407165527344,"longitude":-76.4881591796875}},
+                  {"displayLines":["11 Maryland Ave","Gaithersburg, MD, United States"],
+                   "location":{"latitude":39.146018981933594,"longitude":-77.200927734375}},
+                  {"displayLines":["Leesburg, VA","United States"],
+                   "location":{"latitude":39.115692138671875,"longitude":-77.56541442871094}},
+                  {"displayLines":["Ontario","Canada"],"location":{"latitude":50,"longitude":-80}},
+                  {"displayLines":["Virginia","United States"],"location":{"latitude":38,"longitude":-77}}
+                ]}
+                """,
+        };
+        var street = await Search(handler, "11 mary");
+        Assert.Equal(["11 Maryland Ave, Annapolis, MD", "11 Maryland Ave, Gaithersburg, MD"], street.Select(row => row.Label));
+        Assert.Equal("11 Maryland Ave", street[0].AddressLine);
+        Assert.Equal(38.981407165527344, street[0].Lat);
+        Assert.Single(handler.Calls);
+        var town = Assert.Single(await Search(handler, "lees"), row => row.AddressLine is null);
+        Assert.Equal("Leesburg, VA", town.Label);
+        Assert.Equal(2, handler.Calls.Count);
+    }
+
+    [Theory]
+    [InlineData("25 w market st, leesburg, VA 20176", 1)]
+    [InlineData("25 w mar", 2)]
+    public async Task JobAddress_ResolvesFullAddressesAndIncompleteSuggestions(string query, int calls)
+    {
+        using var handler = new MapsHandler();
+        var row = Assert.Single(await Search(handler, query));
+        Assert.Equal("25 W Market St, Leesburg, VA 20176", row.Label);
+        Assert.Equal(39.115, row.Lat);
+        Assert.Equal(calls, handler.Calls.Count);
+        Assert.Equal("/v1/geocode", handler.Calls.Last().AbsolutePath);
+        Assert.All(handler.Calls, uri => Assert.Contains("limitToCountries=US", uri.Query));
+    }
+
+    [Fact]
+    public async Task JobAddress_NeverReplacesANumberWithTheTownOrAnotherBuilding()
+    {
+        using var handler = new MapsHandler();
+        Assert.Empty(await Search(handler, "11 Mary"));
+    }
+
+    [Fact]
+    public async Task JobAddress_DistinguishesAnOutageFromNoMatches()
+    {
+        using var outage = new MapsHandler { Status = HttpStatusCode.ServiceUnavailable };
+        await Assert.ThrowsAsync<HttpRequestException>(() => Search(outage, "lees"));
+        using var noMatch = new MapsHandler { Autocomplete = """{"results":[]}""" };
+        Assert.Empty(await Search(noMatch, "nowhere"));
+        Assert.Single(noMatch.Calls);
+    }
+
     [Fact]
     public void CreateAuthorizationToken_MintsAVerifiableEs256TeamJwt()
     {

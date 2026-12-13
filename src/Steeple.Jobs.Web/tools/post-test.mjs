@@ -444,7 +444,7 @@ async function journey(t, frame) {
     t.eq(await s.page.evaluate(() => [...document.querySelectorAll('.js-step [id^="js-f-"]:not(ul)')].map((el) => el.id).slice(-2)),
       ['js-f-remote', 'js-f-location'], `${f}: "The role is remote" stands above Location, which ends the step (design §17.21)`);
     t.eq([await s.text('label[for="js-f-location"]'), await s.page.evaluate(() => document.getElementById('js-f-location').placeholder), await s.text('#js-f-remote')],
-      ['Location', 'Street address or town', 'The role is remote'], `${f}: one box, "Location", asking for a street address or town`);
+      ['Location', 'US street address or town and state', 'The role is remote'], `${f}: one box, "Location", asking for a street address or town`);
     t.ok(!await s.exists('#js-f-city, #js-f-state, #js-f-sof, .js-step .js-statement') && !await saysStatement(s), `${f}: with no town box, no state list and no statement tick`);
     const labels = () => s.page.evaluate(() => [...document.querySelectorAll('.js-step .js-label, .js-step .js-check')].map((el) => el.innerText.trim()));
     const before = await labels();
@@ -1101,8 +1101,8 @@ GROUPS.first = async (t) => {
     });
     try {
       await s.goto('/');
-      await s.until('#js-empty-post', 'the empty board');
-      await s.press('#js-empty-post');
+      await s.until('#js-find', 'the empty board');
+      await s.press(frame === 'phone' ? '#js-top-post' : '#js-nav-post');
       await s.signIn(unique('first') + '@example.org', 'First Employer');
       await s.type('#js-f-employer', unique('Valley') + ' Church');
       await next(s);
@@ -4094,7 +4094,7 @@ GROUPS.location = async (t) => {
       await s.settle(500);
       t.eq([await listShown(s, 'location'), asked], [null, []], `${f}: two characters ask the server nothing and show no list`);
 
-      // Rows 250 ms after the last keystroke, chosen with the pointer.
+      // Rows 140 ms after the last keystroke, chosen with the pointer.
       await s.page.keyboard.type('es', { delay: 40 });
       await rowsHold(s, 'Leesburg, VA');
       t.eq([asked, await listShown(s, 'location')], [['lees'], [MARKET_ST, '750 Miller Dr SE, Leesburg, VA 20175', 'Leesburg, VA']],
@@ -4144,6 +4144,11 @@ GROUPS.location = async (t) => {
       t.eq([await stepNow(s), await error()], ['role', 'Choose a location from the list.'], `${f}: and words that are no town and state are not taken`);
 
       // An answer to an older text never replaces a newer one's.
+      const cancelled = [];
+      s.expect(/place-suggestions\?q=rich$/);
+      s.page.on('requestfailed', req => {
+        if (/place-suggestions\?q=rich$/.test(req.url())) cancelled.push(req.failure()?.errorText);
+      });
       const late = { label: 'An older answer, arriving late', addressLine: null, town: 'Late', state: 'VA', postcode: null, lat: 38.9, lng: -77 };
       s.rules.push({ match: (url) => PLACES.test(url) && /q=rich$/.test(url), once: true, delay: 1500, answer: json([late]) });
       await s.type('#js-f-location', 'rich');
@@ -4151,6 +4156,7 @@ GROUPS.location = async (t) => {
       await s.type('#js-f-location', 'rock');
       await rowsHold(s, 'Rockville, MD');
       await s.settle(1800);
+      t.eq(cancelled, ['net::ERR_ABORTED'], f + ': the outdated lookup was cancelled');
       t.eq([asked.slice(-2), await listShown(s, 'location')], [['rich', 'rock'], ['111 Maryland Ave, Rockville, MD 20850', 'Rockville, MD']],
         `${f}: an answer for "rich" that arrives after "rock" was asked changes nothing`);
 

@@ -179,13 +179,13 @@
   margin-left: var(--space-2);
 }
 
-.js[data-kind='browse'] .js-navpost {
+.js[data-kind='browse']:not([data-welcome]) .js-navpost {
   background: var(--terracotta-strong);
   border-color: var(--terracotta-strong);
   color: var(--card);
 }
 
-.js[data-kind='browse'] .js-navpost:hover {
+.js[data-kind='browse']:not([data-welcome]) .js-navpost:hover {
   background: var(--terracotta-deep);
   border-color: var(--terracotta-deep);
 }
@@ -1163,37 +1163,42 @@ button.js-band:hover .js-disc {
   color: var(--ink-soft);
 }
 
-#js[data-welcome] :is(.js-navpost, .js-right, .js-head) {
+#js[data-welcome] .js-right {
   display: none;
 }
 
 .js[data-welcome] .js-left {
   grid-column: 1 / -1;
+  display: flex;
+  min-height: calc(100svh - var(--bar));
+  overflow-y: auto;
 }
 
 .js[data-welcome] .js-nav--pane {
   border-color: transparent;
 }
 
-.js[data-welcome] .js-acct__signin {
-  padding-inline: var(--space-4);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
+.js[data-welcome] .js-brand {
+  flex: none;
 }
 
-.js[data-welcome] .js-acct__signin:hover {
-  border-color: var(--sage);
+.js[data-welcome] .js-head {
+  position: relative;
+  z-index: auto;
+  border: 0;
+  margin-block: auto 0;
+  padding: var(--space-10) var(--gutter) 0;
 }
 
 .js[data-welcome] .js-listwrap {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100svh - var(--bar));
+  overflow: visible;
+  flex: none;
   padding-bottom: 0;
+  margin-bottom: auto;
   border: none;
 }
 
-.js[data-welcome] .js-listwrap::after {
+.js[data-welcome] .js-left::after {
   content: '';
   flex: none;
   height: clamp(21.1vw, 41svh, 33vw);
@@ -1201,24 +1206,13 @@ button.js-band:hover .js-disc {
 }
 
 .js .js-welcome {
-  margin: auto;
-  padding: var(--space-10) var(--gutter);
+  margin-inline: auto;
+  max-width: 52rem;
   text-align: center;
 }
 
-.js .js-welcome__place {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  color: var(--sage-deep);
-  font-size: var(--text-body-sm);
-  line-height: var(--lead-body-sm);
-  font-weight: 600;
-}
-
 .js .js-welcome h1 {
-  margin-block: var(--space-4);
+  margin-bottom: var(--space-6);
   font-family: var(--serif);
   font-size: var(--text-welcome);
   line-height: var(--lead-welcome);
@@ -1226,18 +1220,87 @@ button.js-band:hover .js-disc {
   text-wrap: balance;
 }
 
-.js .js-welcome .js-empty__say {
-  margin-inline: auto;
-  max-width: 27rem;
+.js-welcome__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-3);
+}
+
+.js-welcome__area {
+  display: grid;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+}
+
+.js-welcome__area svg {
+  position: absolute;
+  pointer-events: none;
+  color: var(--sage-deep);
+  right: var(--space-4);
+}
+
+.js-welcome__area .js-ico-pin {
+  left: var(--space-4);
+}
+
+.js-welcome__area select {
+  appearance: none;
+  width: 100%;
+  min-height: var(--control-height);
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius-input);
+  padding-inline: var(--space-10);
+  font: inherit;
+  background: var(--card);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.js-welcome__result {
+  min-height: calc(var(--space-6) + var(--lead-body) + var(--touch-target) + var(--space-8));
+  padding: var(--space-6) var(--gutter) var(--space-8);
+  text-align: center;
   text-wrap: balance;
 }
 
-.js-welcome .pill {
-  margin-top: var(--space-6);
+.js-saved-search {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: var(--text-body-sm);
+  line-height: var(--lead-body-sm);
+  color: var(--sage-deep);
+}
+
+.js-saved-search a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  max-width: calc(100% - var(--touch-target));
+  color: inherit;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.js-saved-search .js-textbtn {
+  color: var(--sage-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 @media (max-width: 860px) {
-  .js[data-welcome] .js-listwrap::after {
+  .js-welcome__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .js .js-welcome {
+    max-width: 28rem;
+  }
+
+  .js[data-welcome] .js-left::after {
     height: clamp(22vw, 36svh, 58vw);
   }
 }
@@ -2565,7 +2628,7 @@ select.js-input {
   }
 
   /* The open place list lies over the row of buttons under the box, not between them. */
-  .js-head:has(.js-where.is-open) :is(.js-search, .js-controls, .js-active) {
+  .js-head:has(.js-where.is-open) :is(.js-search, .js-saved-search, .js-controls, .js-active) {
     visibility: hidden;
   }
 

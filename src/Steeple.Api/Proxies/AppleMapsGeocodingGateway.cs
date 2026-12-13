@@ -5,9 +5,8 @@ using Microsoft.Extensions.Options;
 namespace Steeple.Api.Proxies;
 /// <summary>
 /// Apple Maps Server adapter for <see cref="IGeocodingGateway"/> (SYSTEM_DESIGN §10): forward
-/// geocoding plus address autocomplete, both biased to the beachhead. Called only from the manage
-/// flow — a metered, per-team-quota API must never sit on a hot public path. Failures return
-/// null/empty (the manage flow turns that into a friendly "check the address" error).
+/// geocoding plus address autocomplete, both biased to the beachhead. Job suggestions distinguish an outage
+/// from an empty response so the employer can keep going with a town and state.
 /// </summary>
 public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
 {
@@ -121,13 +120,61 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
         var url = $"{BaseUrl}/v1/searchAutocomplete?q={Uri.EscapeDataString(text)}" +
             $"&resultTypeFilter=address{country}&lang=en-US&searchLocation={searchLocation}";
 
-        var response = await GetAsync<AutocompleteResponse>(url, ct).ConfigureAwait(false);
-        if (response is null)
+        if (!unitedStatesOnly)
         {
-            return [];
+            var venue = await GetAsync<AutocompleteResponse>(url, ct).ConfigureAwait(false);
+            return venue is null ? [] : ParseSuggestions(venue);
         }
 
-        return ParseSuggestions(response);
+        var numbered = char.IsDigit(text[0]) && text.Contains(' ');
+        var fullAddress = numbered && text.Count(c => c == ',') >= 2;
+        if (!fullAddress)
+        {
+            var response = await GetAsync<AutocompleteResponse>(url, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (response?.Results is null)
+            {
+                throw new HttpRequestException("Address suggestions unavailable.");
+            }
+
+            var rows = ParseSuggestions(response)
+                .Where(row => !string.IsNullOrWhiteSpace(row.Suburb) && JobPostingRules.IsState(row.State?.ToUpperInvariant())
+                    && (!numbered || !string.IsNullOrWhiteSpace(row.AddressLine)))
+                .ToList();
+            if (rows.Count > 0 || !numbered || response.Results.Count == 0)
+            {
+                return rows;
+            }
+        }
+
+        // Some completions are labels without coordinates. Resolve the typed address once, never one call per label.
+        var lookup = $"{BaseUrl}/v1/geocode?q={Uri.EscapeDataString(text)}{country}&lang=en-US&searchLocation={searchLocation}";
+        var resolved = await GetAsync<GeocodeResponse>(lookup, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (resolved?.Results is null)
+        {
+            throw new HttpRequestException("Address lookup unavailable.");
+        }
+
+        var suggestions = new List<AddressSuggestion>();
+        foreach (var result in resolved.Results)
+        {
+            if (result is not { CountryCode: "US", Coordinate: { Latitude: double lat, Longitude: double lng },
+                    StructuredAddress: { Locality: { Length: > 0 } town, AdministrativeAreaCode: { Length: 2 } state } address })
+            {
+                continue;
+            }
+
+            var line = address.Street;
+            if (numbered && !string.Equals(line?.Split(' ')[0], text.Split(' ')[0], StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            suggestions.Add(new AddressSuggestion(line ?? town, lat, lng, line, town, address.PostCode, state));
+        }
+
+        return suggestions;
     }
 
     /// <summary>
@@ -161,10 +208,26 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
             string? addressLine = null, suburb = null, postcode = null, state = null;
             if (result.StructuredAddress is { } address)
             {
-                addressLine = address.FullThoroughfare;
+                addressLine = address.Street;
                 suburb = address.Locality;
                 postcode = address.PostCode;
                 state = address.AdministrativeAreaCode;
+            }
+
+            if (string.IsNullOrWhiteSpace(suburb) || string.IsNullOrWhiteSpace(state))
+            {
+                var parts = label.Split(',', StringSplitOptions.TrimEntries);
+                if (parts.Length is 3 or 4 && parts[^1] == "United States" && parts[^3].Length > 0)
+                {
+                    var region = parts[^2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (region.Length is 1 or 2 && JobPostingRules.IsState(region[0]))
+                    {
+                        suburb = parts[^3];
+                        state = region[0];
+                        if (parts.Length == 4) addressLine ??= parts[0];
+                        if (region.Length == 2) postcode ??= region[1];
+                    }
+                }
             }
 
             suggestions.Add(new AddressSuggestion(
@@ -202,6 +265,10 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
             }
 
             return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
         {
@@ -276,6 +343,15 @@ public sealed class AppleMapsGeocodingGateway : IGeocodingGateway, ITownGeocoder
     {
         [JsonPropertyName("fullThoroughfare")]
         public string? FullThoroughfare { get; init; }
+
+        [JsonPropertyName("thoroughfare")]
+        public string? Thoroughfare { get; init; }
+
+        [JsonPropertyName("subThoroughfare")]
+        public string? SubThoroughfare { get; init; }
+
+        public string? Street => !string.IsNullOrWhiteSpace(FullThoroughfare) ? FullThoroughfare
+            : !string.IsNullOrWhiteSpace(Thoroughfare) ? $"{SubThoroughfare} {Thoroughfare}".Trim() : null;
 
         [JsonPropertyName("locality")]
         public string? Locality { get; init; }

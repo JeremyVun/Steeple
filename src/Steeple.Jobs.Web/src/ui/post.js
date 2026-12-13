@@ -32,14 +32,11 @@ const ELSEWHERE = 'This role was changed somewhere else while you were editing. 
 /* What the Location box last found, and the text it was for. */
 let places = { text: null, rows: [] };
 
-function findPlaces(text) {
-  return jobsApi.placeSuggestions(text).then((rows) => {
-    places = { text, rows: rows ?? [] };
-    return places.rows;
-  }, (error) => {
-    places = { text, rows: [] };
-    throw error;
-  });
+async function findPlaces(text, signal) {
+  if (places.text === text && places.rows.length) return places.rows;
+  const rows = await jobsApi.placeSuggestions(text, { signal }) ?? [];
+  if (!signal.aborted) places = { text, rows };
+  return rows;
 }
 
 const COMBOS = {
@@ -50,11 +47,17 @@ const COMBOS = {
   },
   roleType: { field: 'roleType', label: 'Kind of role', options: ROLE_LABELS, placeholder: 'Pastor, youth, worship' },
   location: {
-    field: 'location', label: 'Location', placeholder: 'Street address or town', search: findPlaces,
+    field: 'location', label: 'Location', placeholder: 'US street address or town and state', search: findPlaces, max: 120,
     chosen: () => !!S.post?.draft?.location,
     nothing: (text) => 'Nothing found for “' + text + '”. Try the street address, or the town and state.',
     searching: 'Searching',
-    failed: (error) => (error?.status === 429 ? TOO_MANY : UNREACHED),
+    failed: (error) => {
+      if (error?.status === 429) return TOO_MANY;
+      if (error?.code === 'location_unavailable' || error?.timedOut) {
+        return 'Address search is unavailable. Enter a town and state, such as Leesburg, VA, then choose Next.';
+      }
+      return UNREACHED;
+    },
   },
 };
 

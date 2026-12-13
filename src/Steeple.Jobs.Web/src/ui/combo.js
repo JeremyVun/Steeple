@@ -67,7 +67,7 @@ export function exact(options, typed) {
  * @property {boolean} [open]   any text is accepted (tradition)
  * @property {string} [placeholder]
  * @property {number} [max]     the longest text the box takes
- * @property {(text:string)=>Promise<Array<{label:string}>>} [search]  finds the rows for a text, in place of `options`
+ * @property {(text:string, signal:AbortSignal)=>Promise<Array<{label:string}>>} [search]  finds the rows for a text, in place of `options`
  * @property {()=>boolean} [chosen]   whether a searched box's text is a row that was chosen
  * @property {(text:string)=>string} [nothing]  the one line a searched box shows when nothing is found
  * @property {string} [searching]  the one line it shows while an answer is slow to come
@@ -75,8 +75,8 @@ export function exact(options, typed) {
  */
 
 export const SEARCH_FROM = 3;
-const SEARCH_WAIT = 250;
-const SLOW_AFTER = 400;
+const SEARCH_WAIT = 140;
+const SLOW_AFTER = 160;
 export const LANDING_MS = 400;
 
 function rows(spec, typed) {
@@ -142,7 +142,7 @@ export function install(root, specOf, picked, typed, answer) {
   // `down`: a press is under way, so the page is not scrolled under it; `raise` is the box whose question waits for the press to end.
   const state = {
     field: null, active: -1, quiet: null, whole: false, pressing: null, held: null, found: null, asked: 0, timer: 0, slow: 0, down: false, raise: null,
-    landedAt: 0,
+    landedAt: 0, request: null,
   };
 
   const phone = () => window.matchMedia('(max-width: 860px)').matches;
@@ -227,15 +227,21 @@ export function install(root, specOf, picked, typed, answer) {
     if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
   }
 
+  function cancelSearch() {
+    window.clearTimeout(state.timer);
+    window.clearTimeout(state.slow);
+    state.request?.abort();
+    state.request = null;
+    state.asked += 1;
+  }
+
   /* `leaving`: the box lost the focus. A line saying nothing was found stays under it then: taken away, whatever is
      below would move up from under the press that took the focus, and the press would land on nothing. */
   function close(field, leaving = false) {
     const stays = leaving && state.field === field && state.found?.rows.length === 0 && !state.found.passing && !!specOf(field)?.search;
     if (stays) inputOf(field)?.setAttribute('aria-expanded', 'false');
     else shut(field);
-    window.clearTimeout(state.timer);
-    window.clearTimeout(state.slow);
-    state.asked += 1;
+    cancelSearch();
     state.found = null;
     if (state.field === field) state.field = null;
     state.active = -1;
@@ -247,18 +253,19 @@ export function install(root, specOf, picked, typed, answer) {
   function ask(field, wait) {
     const spec = specOf(field);
     const text = (inputOf(field)?.value ?? '').trim();
-    window.clearTimeout(state.timer);
-    window.clearTimeout(state.slow);
-    state.asked += 1;
+    cancelSearch();
+    if (!state.found?.rows.length) state.found = null;
     const turn = state.asked;
     if (text.length < SEARCH_FROM) { state.found = null; return; }
     const mine = () => turn === state.asked && state.field === field;
     const show = (found) => {
-      window.clearTimeout(state.slow);
       if (!mine()) return;
+      window.clearTimeout(state.slow);
+      state.request = null;
+      const moved = found.rows.some((row, i) => row.label !== state.found?.rows[i]?.label);
       state.found = found;
       state.active = found.rows.length && !state.whole ? 0 : -1;
-      state.landedAt = performance.now();
+      if (moved) state.landedAt = performance.now();
       draw(field);
     };
     state.timer = window.setTimeout(() => {
@@ -269,7 +276,8 @@ export function install(root, specOf, picked, typed, answer) {
           draw(field);
         }, SLOW_AFTER);
       }
-      spec.search(text).then((rows) => show({ text, rows }), (error) => show({ text, rows: [], say: spec.failed?.(error) }));
+      state.request = new AbortController();
+      spec.search(text, state.request.signal).then((rows) => show({ text, rows }), (error) => show({ text, rows: [], say: spec.failed?.(error) }));
     }, wait);
   }
 

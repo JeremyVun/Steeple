@@ -614,22 +614,28 @@ provider's order.
 ```
 
 - `q` is trimmed and its runs of whitespace collapsed. Fewer than 3 or more than 120
-  characters, a missing `q`, and a provider failure all answer `200` with `[]`: the form then
-  says nothing was found, and its typed-town fallback (`web-jobs.md`) lets a person continue.
+  characters, a missing `q` or a successful lookup without matches returns `200` with `[]`.
+  An Apple Maps outage returns `503` with code `location_unavailable`. The form accepts a
+  typed town and state in either case (see `web-jobs.md`).
 - Every row has a `town` and a two-letter `state` the posting rules accept; a result without
   them is left out, and so is a second row with the same `label`. A town's row has no
   `addressLine` and no `postcode`, and its `label` is `Town, ST`. An address's `label` is
   `{addressLine}, {town}, {state} {postcode}`, the postcode left off when the provider gave none.
 - The row's fields other than `label` are what `place` takes on `POST /jobs` and
   `PATCH /jobs/{id}`, unchanged.
-- Nothing is stored and nothing is cached: each call is one `IGeocodingGateway.AutocompleteAsync`
-  call restricted to the United States (`api-ports.md`). The page asks 250 ms after the last
-  keystroke, from three characters, which with the limit above bounds the bill.
-- With `Geocoding:Mode` `apple` the call is `searchAutocomplete` with `resultTypeFilter=address`,
-  which Apple's reference (`SearchACResultType`, read 2026-12-10) defines as "a street address,
-  suburb, city, state, or country": towns come back as well as addresses, and a state or a
-  country has no town and is left out. Not yet seen against the live provider from this
-  endpoint; the first signed-in post on production is that check.
+- The service stores no address queries. The form starts after three characters and a
+  140 ms pause. It cancels superseded lookups and can reuse the last successful list.
+- Apple Maps uses US-only `searchAutocomplete` with `resultTypeFilter=address`. A response
+  can contain only coordinates and `displayLines`. For US results the parser accepts
+  `Street / Town, ST, United States` and `Town, ST / United States` when structured fields
+  are missing. A numbered street requires a street result. For a pasted numbered address
+  with two commas the service uses `geocode` directly to preserve the ZIP code and point.
+  If numbered completions lack usable details, one geocode request resolves the input.
+  An unrelated house number or town centroid cannot substitute for the building.
+- Verified 13 December with live Apple responses through `JobPlaceSuggestions`. Try
+  `11 mary` (Annapolis and Gaithersburg), `25 w mar` (Leesburg), or
+  `25 W Market St, Leesburg, VA 20176`. The Maps team is the Apple Developer membership
+  for the server key. The mobile Xcode project's signing team differs.
 - With the Development stub geocoder the rows come from a fixed list of nine street addresses
   and ten towns in Virginia, DC and Maryland (`StubGeocodingGateway.JobBoardPlaces`), matched
   when the row's words contain the words typed, ignoring case and punctuation. The browser

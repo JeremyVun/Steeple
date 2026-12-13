@@ -134,7 +134,8 @@ export async function refresh() {
   try {
     take(await jobsApi.getJobs());
     board.status = 'ready';
-  } catch { /* the board as it was is still a board */ }
+    return true;
+  } catch { return false; }
 }
 
 export function jobById(id) {

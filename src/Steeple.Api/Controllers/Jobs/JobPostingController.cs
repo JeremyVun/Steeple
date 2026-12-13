@@ -20,13 +20,23 @@ public sealed class JobPostingController(
 {
     /// <summary>
     /// Street addresses and towns for the posting form's Location box. Signed in and limited per
-    /// account, because each call reaches the metered geocoder; short text and an outage answer an empty list.
+    /// account, because each call reaches the metered geocoder.
     /// </summary>
     [HttpGet("place-suggestions")]
     [EnableRateLimiting(RateLimitPolicies.JobsPlaces)]
     public async Task<ActionResult<IReadOnlyList<JobPlaceSuggestionDto>>> PlaceSuggestions(
-        [FromQuery] string? q, CancellationToken ct) =>
-        Ok(await places.SuggestAsync(q, ct));
+        [FromQuery] string? q, CancellationToken ct)
+    {
+        try
+        {
+            return Ok(await places.SuggestAsync(q, ct));
+        }
+        catch (HttpRequestException)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                detail: "Address search is unavailable.", extensions: new Dictionary<string, object?> { ["code"] = "location_unavailable" });
+        }
+    }
 
     /// <summary>
     /// Reads a role from a public listing's address so the form can be filled from it. Anyone may

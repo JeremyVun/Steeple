@@ -20,7 +20,7 @@ import { STEPS } from './data/draft.js';
 import { emptyFilters, filterCount, matches, placed, suggestions } from './data/listing.js';
 import { EMPLOYER_LABELS, GRADE_LABELS, HOURS_LABELS, ROLE_LABELS } from './data/vocab.js';
 import { S, boardEmpty, isFocused, isPhone, isStacked, isTowns, job, model } from './state.js';
-import { countHTML, filtersHTML, headHTML, listHTML, syncSuggest, wordmarkHTML } from './ui/browse.js';
+import { countHTML, filtersHTML, headHTML, listHTML, saveSearch, syncSuggest, welcomeHTML, wordmarkHTML } from './ui/browse.js';
 import { accountButtonId, headerHTML, signInLinkId } from './ui/header.js';
 import * as mapView from './ui/map.js';
 import { leftOut, mapOverHTML } from './ui/mapOver.js';
@@ -324,9 +324,9 @@ function render(opts) {
     m = model();
     headEl.className = 'js-head';
     if (opts.search) {
-      headEl.querySelector('#js-count').innerHTML = countHTML(m);
+      if (!welcome) headEl.querySelector('#js-count').innerHTML = countHTML(m);
       headEl.querySelector('[data-act="search-clear"]').hidden = !opts.search.value;
-    } else headEl.innerHTML = welcome ? '' : headHTML(m);
+    } else headEl.innerHTML = welcome ? welcomeHTML() : headHTML(m);
     fill(listEl, { html: listHTML(m) });
   } else {
     const left = officeLeft();
@@ -674,6 +674,7 @@ function search(input) {
     headEl.querySelector('[data-act="search-clear"]').hidden = !input.value;
     return;
   }
+  if (S.finding !== 'busy') S.finding = null;
   S.filters.query = query;
   dropFiltered();
   const first = !input.dataset.editing;
@@ -881,6 +882,15 @@ function pickSuggestion(item) {
   leaveWhere();
 }
 
+function keepSearch(remove) {
+  if (!saveSearch(remove)) {
+    document.getElementById('js-count').textContent = 'Couldn’t update your saved search. You can bookmark this page instead.';
+    return;
+  }
+  render();
+  focusOn(remove ? '#js-search' : '[data-act="forget-search"]');
+}
+
 const ACT = {
   home: () => {
     const there = boardShown();
@@ -941,6 +951,19 @@ const ACT = {
     events.whereChanged(parent.kind, 'out');
     setWhere(parent);
   },
+  'find-roles': async () => {
+    if (S.finding === 'busy') return;
+    S.finding = 'busy';
+    render();
+    const ok = await refresh();
+    S.finding = ok ? 'done' : 'failed';
+    if (S.screen !== 'browse' || S.open || S.missingId) return;
+    if (ok) joinBoard();
+    render({ refit: true });
+    if (document.activeElement?.id === 'js-find' || document.activeElement === document.body) focusOn('#js-count');
+  },
+  'save-search': () => keepSearch(false),
+  'forget-search': () => keepSearch(true),
   'search-clear': () => {
     const input = document.getElementById('js-search');
     input.value = '';
@@ -1138,6 +1161,12 @@ function listen() {
   });
 
   root.addEventListener('change', (event) => {
+    if (event.target.id === 'js-area') {
+      const place = whereById(event.target.value);
+      events.whereChanged(place.kind, 'list');
+      setWhere(place, true);
+      return;
+    }
     if (event.target.id !== 'js-tradition') {
       if (!applyUi.change(event.target)) sentUi.change(event.target);
       return;
@@ -1162,7 +1191,8 @@ function listen() {
       if (event.key === 'Enter') {
         event.preventDefault();
         event.target.blur();
-        land();
+        if (root.hasAttribute('data-welcome')) ACT['find-roles']();
+        else land();
         return;
       }
     }

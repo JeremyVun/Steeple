@@ -147,10 +147,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
 - Between 861 and 1179px the open role lies across the lower part of the map instead of
   beside it (`isStacked()`, and the matching media query in `app.css`). The map box is
   not resized. The note at the map's foot is not drawn there, so names may use that strip.
-- **An empty board** (`data-welcome`) has one posting action, the region and the account
-  control. The map and search controls wait for the first role. This uses the unfiltered
-  listing count. A search with no matches keeps the controls and the map. The map starts
-  after the board read, with its tiles installed before the first view is set.
+- **An empty board** (`data-welcome`) keeps the role search and a list of areas from
+  the API. The region and United States are always available. Find roles and Enter
+  refresh the board, retaining the query and area. Posting remains in the header.
+  Only the map and advanced filters wait for the first listing. A visitor may save
+  one search on this browser (`steeple-jobs-search-1` in localStorage), replace it or
+  remove it. Its link remains available after the first role appears. No sign-in,
+  subscription or automatic filtering on the next visit. A failed read offers a retry.
 - **Search** narrows the same jobs as the filters, including in place counts and on the
   map. All terms must occur in the title or organization name, in any order, ignoring
   case, accents and apostrophes. The field stays mounted during input. The first edit
@@ -346,8 +349,8 @@ Shared with the venue site, imported through the alias `@steeple-data`
   `main#js-main.js-main` (`display: contents`, so the grid is unchanged), and puts the
   "Skip to content" button (`.js-skip`, `data-act="skip"`, drawn only while it has the
   keyboard) first. Tab order: skip, wordmark, "Sign in" or the account button, "Post a
-  role", place, search. The welcome screen has one posting button in the main content
-  and Skip goes to the page heading.
+  role", place, search. On the welcome screen the query precedes the area, then Find roles.
+  Skip goes to the page heading.
 - **What is covered is inert** (U4, U5, P7, design §17.24 E15/E16): every child of `#js`
   but `#js-layer` (the skip button, `#js-top`, `#js-main`) while anything is in the layer:
   a dialog, the header's sign-in panel, Filters or the résumé viewer (a press outside
@@ -958,13 +961,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
   board or from what is typed: `useOrganization` alone fills it, with the place of that
   organization's newest role, when that role is not remote and the box is empty.
 - **Location is one search box** (design §17.21 C and E; `COMBOS.location` in `post.js`,
-  drawn by `combo.js` like the others, label "Location", placeholder "Street address or
-  town"). A press with nothing typed opens nothing, so it has no chevron
+  drawn by `combo.js` like the others, label "Location", placeholder "US street address or town and state"). A press with nothing typed opens nothing, so it has no chevron
   (`.js-combo__input--search`) and a plain text box's padding; the list boxes keep theirs. Its rows are not a fixed list: `search(text)` is `jobsApi.placeSuggestions`
-  (`GET /jobs/place-suggestions`, `jobs.md`), asked from 3 characters (`SEARCH_FROM`), 250 ms
+  (`GET /jobs/place-suggestions`, `jobs.md`), asked from 3 characters (`SEARCH_FROM`), 140 ms
   after the last keystroke (`SEARCH_WAIT`), and at once when the box is pressed or focused
   with 3 or more characters in it, so a box holding an answer opens with that answer among
-  its rows. Each request is numbered and an answer older than the newest asked is dropped.
+  its rows. New typing cancels the pending request. Only the latest answer can update the list,
+  and the last successful nonempty response can be reused for identical text.
   A row is a street address or a town; it is shown by its `label`, and pressing it (or
   Enter on it) sets `draft.location` to the row (`label, addressLine, town, state, postcode,
   lat, lng`) and `draft.locationText` to its label. **The box holds an answer only when it
@@ -977,14 +980,13 @@ Shared with the venue site, imported through the alias `@steeple-data`
   the same box through `FIELD_OF`). With nothing found the list is one line that is not an
   option, `li.js-combo__none`: "Nothing found for “{text}”. Try the street address, or the
   town and state." A request that fails says so in the same place instead (`spec.failed`,
-  design §17.27 F17): "Too many attempts. Try again in a minute." for a 429, otherwise
-  "Couldn’t reach Steeple. Check your connection and try again."; `findPlaces` rejects, and
-  still records that the page holds no rows for those words, so `settleLocation` reads a
-  typed town and state as before. That one line is drawn in the
+  design §17.27 F17). A 429 asks the person to wait. A timeout or `location_unavailable`
+  explains that the person can enter a town and state and choose Next. Other connection
+  failures ask the person to check their connection. That one line is drawn in the
   page's flow (`combo.js` marks the list `.is-none`, which the stylesheet lays out static and
   without a shadow) and stays drawn when the box
   loses focus, so it never lies over Next and Next does not move under a press; a list of
-  rows floats on desktop as every list does. While an answer is more than 400 ms in coming
+  rows floats on desktop as every list does. While an answer is more than 160 ms in coming
   (`SLOW_AFTER`) and no rows are shown, the list is the one line "Searching"
   (`spec.searching`, F18; `found.passing`): it floats as rows do and goes when the box
   loses the focus. Rows already shown stay until the new answer is in.

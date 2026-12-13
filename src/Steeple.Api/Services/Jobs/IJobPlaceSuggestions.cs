@@ -8,6 +8,7 @@ namespace Steeple.Api.Services.Jobs;
 /// </summary>
 public interface IJobPlaceSuggestions
 {
-    /// <summary>At most <see cref="JobPlaceSuggestions.MaxRows"/> places; none for short text or when the provider cannot be reached.</summary>
+    /// <summary>At most <see cref="JobPlaceSuggestions.MaxRows"/> places; none for short text or no matches.</summary>
+    /// <exception cref="HttpRequestException">The provider could not complete the search.</exception>
     Task<IReadOnlyList<JobPlaceSuggestionDto>> SuggestAsync(string? text, CancellationToken ct = default);
 }

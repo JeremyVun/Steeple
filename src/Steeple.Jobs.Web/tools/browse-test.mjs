@@ -1225,23 +1225,42 @@ GROUPS.search = async (t) => {
 GROUPS.empty = async (t) => {
   for (const frame of ['desktop', 'laptop', 'phone', 'narrow']) {
     const s = await open(frame, '/?debug=empty', t);
-    t.eq(await s.text('.js-welcome__place'), 'Virginia, DC and Maryland', frame + ': the area served');
-    t.eq(await s.text('#js-welcome-title'), 'Church and ministry jobs', frame + ': the purpose of the board');
+    t.eq(await s.text('#js-area option:checked'), 'Virginia, DC and Maryland', frame + ': the area served');
+    t.eq(await s.text('#js-welcome-title'), 'Find church and ministry jobs', frame + ': the purpose of the board');
     t.match(await s.text('.js-empty__say'), /no open roles/i, frame + ': no openings');
     t.eq((await s.rows()).length, 0, frame + ': no rows');
-    t.eq(await s.text('#js-empty-post'), 'Post a role for free', frame + ': first listing');
-    t.ok(!await s.exists('#js-filters-open, #js-search, #js-where, #js-view-map'), frame + ': no empty search tools');
+    const post = s.phone ? '#js-top-post' : '#js-nav-post';
+    t.eq(await s.text('#js-find'), 'Find roles', frame + ': primary action for job seekers');
+    t.ok(!await s.exists('#js-filters-open, #js-view-map'), frame + ': no empty map controls');
     t.ok(!(await s.probe()).mapShown, frame + ': no empty map');
     t.eq(await s.page.evaluate(() => [...document.querySelectorAll('[data-act="post"]')].filter((el) => el.offsetWidth).length), 1, frame + ': one posting action');
     await s.save('empty');
-    await s.press('#js-empty-post');
+    await s.press('#js-search');
+    await s.page.keyboard.type('youth');
+    await s.page.select('#js-area', 'dc-metro');
+    await s.press('#js-find');
+    await s.page.waitForFunction(() => document.querySelector('#js-count')?.textContent.includes('Check back'));
+    t.eq(new URL(s.page.url()).searchParams.get('q'), 'youth', frame + ': search term in URL');
+    t.eq(new URL(s.page.url()).searchParams.get('at'), 'dc-metro', frame + ': area in URL');
+    await s.press('[data-act="save-search"]');
+    await s.goto('/?debug=empty');
+    t.match(await s.text('.js-saved-search a'), /youth.*Washington/, frame + ': saved query and area on return');
+    const at = await s.point('.js-saved-search a');
+    await Promise.all([s.page.waitForNavigation(), s.phone ? s.page.touchscreen.tap(at.x, at.y) : s.page.mouse.click(at.x, at.y)]);
+    await s.ready();
+    t.ok((await s.rows()).length > 0, frame + ': the saved search finds roles when they appear');
+    t.eq(await s.page.$eval('#js-search', el => el.value), 'youth', frame + ': search restored');
+    await s.press('[data-act="forget-search"]');
+    t.ok(!await s.exists('.js-saved-search'), frame + ': saved search removed');
+    await s.goto('/?debug=empty');
+    await s.press(post);
     t.eq((await s.probe()).screen, 'post', `${frame}: "Post a role for free" goes to posting`);
     await s.close();
   }
 };
 
 /* Design §17.20, the two things the owner pointed at: the header bar is a 44 control with 8 above and below it and
-   the column's gutter at its right, and the empty board says its sentence in the body face, soft, with the button 24 under it. */
+   the column's gutter at its right, and the empty board says its sentence in the body face, soft, 24 below Find roles. */
 GROUPS.scales = async (t) => {
   for (const frame of ['desktop', 'laptop', 'phone', 'narrow']) {
     const s = await open(frame, '/?debug=empty', t);
@@ -1253,7 +1272,7 @@ GROUPS.scales = async (t) => {
       const phone = matchMedia('(max-width: 860px)').matches;
       const bar = phone ? document.getElementById('js-top') : document.querySelector('.js-nav--pane');
       const brand = phone ? bar : document.querySelector('.js-brand');
-      const post = [...bar.querySelectorAll('.js-acct__signin')].find((el) => box(el).width > 0);
+      const post = [...bar.querySelectorAll('.js-navpost')].find((el) => box(el).width > 0);
       const b = box(bar);
       const p = box(post);
       const rule = phone ? 0 : parseFloat(getComputedStyle(bar).borderBottomWidth);
@@ -1269,7 +1288,7 @@ GROUPS.scales = async (t) => {
         right: b.right - p.right, gutter: px('--gutter'), touch: px('--touch-target'), space2: px('--space-2'), space6: px('--space-6'),
         say: { size: sayStyle.fontSize, lead: sayStyle.lineHeight, serif: /Iowan|Palatino|Georgia/.test(sayStyle.fontFamily), color: sayStyle.color, soft },
         sayBody: [px('--text-body') + 'px', px('--lead-body') + 'px'],
-        gap: box(document.getElementById('js-empty-post')).top - box(say).bottom,
+        gap: box(say).top - box(document.getElementById('js-find')).bottom,
       };
     });
     t.ok(got.control === got.touch, `${frame}: the header's button is a touch target tall`, got);
@@ -1281,7 +1300,7 @@ GROUPS.scales = async (t) => {
     t.eq(await s.page.$eval('#js-where', (el) => el.offsetHeight), 48, `${frame}: the place box is 48 tall with one line in it`, got);
     t.eq([got.say.size, got.say.lead], got.sayBody, `${frame}: the empty board's sentence is 16/24`);
     t.ok(!got.say.serif && got.say.color === got.say.soft, `${frame}: the empty board's sentence is in the sans, soft ink`, got.say);
-    t.ok(Math.abs(got.gap - got.space6) < 0.6, `${frame}: the empty board's button is 24 under its sentence`, got.gap);
+    t.ok(Math.abs(got.gap - got.space6) < 0.6, `${frame}: the status is 24 below Find roles`, got.gap);
     const board = await s.page.evaluate(() => {
       const one = (sel) => document.querySelector(sel);
       const size = (sel) => parseFloat(getComputedStyle(one(sel)).fontSize);
@@ -2038,15 +2057,10 @@ GROUPS.header = async (t) => {
       await accountIs(s, state === 'signed in' ? 'in' : 'out');
       await s.page.evaluate(() => window.scrollTo(0, 0));
       const screen = (await s.probe()).screen;
-      const posting = screen === 'post' || label === '/?debug=empty';
+      const posting = screen === 'post';
       // Audit U18: signed out, every screen but the board is the sign-in panel itself, so "Sign in" keeps its room but is not shown.
       const panel = state === 'signed out' && screen !== 'browse';
       const want = first.map((spot, i) => ((posting && items[i] === '.js-navpost') || (panel && items[i] === '.js-acct__signin') ? '0 drawn' : spot));
-      if (label === '/?debug=empty' && state === 'signed out') {
-        const present = await headerSpots(s, items);
-        t.ok(present[1].includes(',') && present[2] === '0 drawn', frame + ': only Sign in beside the wordmark');
-        return;
-      }
       t.eq(await headerSpots(s, items), want, `${frame}, ${state}, ${label}: the header items are where they were${posting ? ', and "Post a role" is not shown while posting' : ''}${panel ? ', with no "Sign in" above the sign-in panel' : ''}`);
     };
     for (const address of addresses) {
