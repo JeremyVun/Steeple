@@ -95,9 +95,9 @@ Verify the live home badge, booking conversation, cancellation and the emailed l
 The inbox, lifecycle and recovery suites cover switching users, read receipts, retry,
 tab visibility, API restarts and database listener interruptions.
 
-The live site remains on the job board. Follow the [release checks](runbooks/mvp-release.md)
-before a rental pilot. Development sign-in, geocoding and payment fixtures cannot
-verify delivery of real email, production identity providers, address accuracy or charges.
+[Rentals went live on 13 December](runbooks/mvp-release.md#rental-switch-on-main-13-december-2026).
+The pilot uses payment arranged directly with venues. Production email delivery and
+sign-in with real Google and Apple accounts still need verification.
 
 ## Inbox and booking conversations
 

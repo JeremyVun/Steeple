@@ -8,12 +8,24 @@ venues. Live Stripe collection and native app-store release are separate gates.
 
 ## Rental switch on main (13 December 2026)
 
-The [rental app](../RENTAL_WEB.md) is the default build. The branch `job-board` preserves
-`ecf1884`, including the record of the live `c2215e6` release. No database reversal is
-needed. Keep the shared API and all migrations. The November rollback image was lost
-in the registry rebuild. Before changing the live site, build and verify `steeple-web`
-from the rental revision, then pair that image with `Flags__jobs.front_door: "false"`
-in the production stack. To switch back use `steeple-jobs-web` with the flag true.
+The [rental app](../RENTAL_WEB.md) went live at [Steeple](https://steeple.jeremyvun.com/)
+from `f318b28` with infrastructure `61e3034` in syd1 job `83ad03bbb2fb0f7f701b5db7d8309c48`.
+The web image `steeple-web:f318b28` has digest
+`sha256:5ada6fb2b603f05dad18e78443c70f527de27cf882ccf77f913f91f9fa6b33ab`.
+The stack uses `steeple-web:latest` and disables `jobs.front_door`. All 29 migrations
+matched. The API and Admin images stayed unchanged. Payments remain offline.
+
+The live HTML, entry script and UI bundle matched the image. At 1440×900 and 390×844,
+searching for 18 people and going Back retained the group size. The catalog had no
+spaces. Host sign-in offered Google and Apple. A signed-out booking link opened sign-in.
+The sitemap listed only the root, Admin redirected and an unknown path returned 404.
+No account, booking or email was created. Resend's DKIM, SPF and MX records still
+returned NXDOMAIN. Verify those and real delivery before relying on email.
+
+To switch back, pair `steeple-jobs-web` at the previous digest
+`sha256:22be6344a8d6f85e3fc531b041c01640afa601983091345abc525d45128d0b79`
+with `jobs.front_door` enabled. The branch `job-board` preserves `ecf1884`.
+Keep the shared API and all migrations.
 Check the root, a deep link, sign-in, the sitemap and email destinations on each switch.
 Changing the flag alone does not select a web image or disable either set of API endpoints.
 
