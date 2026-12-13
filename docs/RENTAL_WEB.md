@@ -53,7 +53,7 @@ observations come from role-play. We have no customer interviews or conversion d
 Home has one guest action. An unfiltered search opens all spaces. Sign-in gives
 returning users access to their inbox, and hosting starts from the header. Filters
 are shared with results. Phone panels have a Done button because they can cover the
-search button. The host layout switch appears only with multiple active requests.
+search button. Hosts see a single list of requests, with the pending count on the tab.
 
 The signed-in host's opening click once closed the desk immediately. The old test
 skipped the button. Both the publishing and booking checks now use the public entry.
@@ -99,6 +99,11 @@ Keep information that affects a decision, such as the venue time zone or a chang
 Check the first and last choices in each group with touch and keyboard. Verify that opening
 a group reveals its options and that actions stay clear of scrolling content.
 
+Room amenities and activities are plain lists. Reserve button styling for actions.
+A host sees the space, requested time and availability once. Conflicts stay visible
+when the weekly calendar is closed. Opening an offer or decline moves focus into
+the form and hides competing decisions. Cancel and Escape return to the same action.
+
 ## Interaction review
 
 > It's stuff like this all over the app i need you to pay attention to, take notice of, and fix if it's broken. No sloppy UI/UX is allowed on this app, anything sloppy that isn't easy to use will cause a user to instantly quit.
@@ -116,6 +121,10 @@ These are browser scenarios with test accounts. They do not measure how real ren
 or hosts perform without guidance.
 
 ## Local verification
+
+- `node tools/review-visual-fixes.mjs` exercises the host dashboard, requests, offers,
+  recovery from a failed decline, split hours and listing review with browser fixtures
+  at 320, 390 and 1440 pixels wide.
 
 Use the [web harness guide](../src/Steeple.Web.v2/tools/HARNESS.md) and a disposable,
 migrated database. Run the map suite first because it expects the original inventory.

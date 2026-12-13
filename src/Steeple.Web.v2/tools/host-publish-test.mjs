@@ -371,7 +371,8 @@ check('mobile hours support a split shift', split.length === 2 && split[0].start
 await click(monday + ' .paint__interval:last-child button', 'remove evening hours');
 check('removing one shift keeps the other', await page.$$eval(monday + ' .paint__interval', nodes => nodes.length === 1));
 await page.setViewport({ width: 1440, height: 900 });
-await page.waitForSelector('.paint__grid', { visible: true });
+await page.waitForSelector(monday + ' select', { visible: true });
+check('desktop keeps the same opening time', await page.$eval(monday + ' select', n => n.value === '7'));
 await clickText('.paint__quick .pill', /Open every day/, 'the standard week');
 await wait(400);
 check('seven windows are painted', (await store(`openHoursFor('${mirrored.id}','${roomSlug}')`)).length === 7);
@@ -405,12 +406,9 @@ console.log('\n4. Publish — and the service’s own answer to it');
 check('nothing is missing, so publishing is offered', !(await disabled('[data-action="advance"]')));
 check('the button says what it does', (await text('[data-action="advance"]')) === 'Publish this space');
 check('the review shows where steeple put it', await visible('.placed .minimap'));
-// The one disclosure the Verify step used to make, in the place it belongs: the
-// host's name goes out with the listing, and the mark is a fact about the
-// session rather than a decoration.
 check('the review says whose listing it will be', /Listed by/.test((await text('.listing .facts')) ?? ''), (await text('.listing .facts'))?.slice(-60));
 check('under the name steeple holds', /Ruth Ellery/.test((await text('.facts__by')) ?? ''), await text('.facts__by'));
-check('with the brand words exact', /Signed in/.test((await text('.listing .verified')) ?? ''));
+check('the name stands alone', !(await visible('.listing .verified')));
 await shot('05-review');
 await click('[data-action="advance"]', 'Publish this space');
 await wait(4000);
@@ -441,8 +439,8 @@ check('the desk is back', await visible('.desk'));
 await clickText('.tab', /^Spaces/, 'Spaces tab');
 check('the new venue is the one being kept', /Trinity Hall/.test((await text('.desk .desk__head')) ?? ''), await text('.desk .desk__head'));
 check('and its space reads as in review, not as a draft', /In review/.test((await text('.desk .spaces')) ?? ''), (await text('.desk .spaces'))?.slice(0, 80));
-check('the count above the rows says the same thing', /in review/.test((await text('.desk .desk__count')) ?? ''), await text('.desk .desk__count'));
-check('and never calls a moderator’s room a draft', !/draft/i.test((await text('.desk .desk__count')) ?? ''));
+check('one space needs no duplicate count', !(await visible('.desk .desk__count')));
+check('and never calls a moderator’s room a draft', !/draft/i.test((await text('.desk .spaces')) ?? ''));
 await shot('07-desk');
 
 // ── 6. the desk's two ways on ─────────────────────────────────────────────

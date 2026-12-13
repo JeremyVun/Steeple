@@ -31,7 +31,7 @@ const plans = 'Little Sparrows is a parent-run playgroup for children under four
 const dayTokens = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const roomId = '11111111-1111-1111-1111-111111111111';
 const user = { id: '22222222-2222-2222-2222-222222222222', displayName: 'Composer Reader', email: 'composer@example.test', createdAtUtc: '2026-01-01T00:00:00Z' };
-const room = { roomId, roomSlug: 'youth-activity-room', roomName: 'Youth Activity Room', description: 'A carpeted multipurpose room ideal for children’s programs, tutoring, and small group activities.', capacity: 30, pricePerHour: 15, currency: 'USD', houseRules: rules, activities: ['children', 'education'], amenities: [], accessibility: [], photos: [], rating: null, venue: { venueId: '33333333-3333-3333-3333-333333333333', name: 'Grace Community', slug: 'audit-community-vienna', suburb: 'Vienna', postcode: '22180', latitude: 38.9, longitude: -77.2, addressLine: '123 Community Lane', venueType: 'church' }, openHours: dayTokens.map((dayOfWeek) => ({ dayOfWeek, windows: [{ startTime: '08:00', endTime: '22:00' }] })) };
+const room = { roomId, roomSlug: 'youth-activity-room', roomName: 'Youth Activity Room', description: 'A carpeted multipurpose room ideal for children’s programs, tutoring, and small group activities.', capacity: 30, pricePerHour: 15, currency: 'USD', houseRules: rules, activities: ['children', 'education'], amenities: ['kitchen', 'parking'], accessibility: ['liftAccess'], photos: [], rating: null, venue: { venueId: '33333333-3333-3333-3333-333333333333', name: 'Grace Community', slug: 'audit-community-vienna', suburb: 'Vienna', postcode: '22180', latitude: 38.9, longitude: -77.2, addressLine: '123 Community Lane', venueType: 'church' }, openHours: dayTokens.map((dayOfWeek) => ({ dayOfWeek, windows: [{ startTime: '08:00', endTime: '22:00' }] })) };
 const venueManaged={id:room.venue.venueId,slug:room.venue.slug,name:room.venue.name,bookingMode:'manual',addressLine:room.venue.addressLine,suburb:'Vienna',postcode:'22180',latitude:38.9,longitude:-77.2,isIdentityVerified:true,rooms:[{id:roomId,slug:room.roomSlug,name:room.roomName,capacity:30,pricePerHour:15,status:'published'}]};
 const hostApplication={quote:{pricePerHour:15,currency:'USD',houseRules:rules},id:'44444444-4444-4444-4444-444444444444',roomId,roomSlug:room.roomSlug,roomName:room.roomName,venueName:room.venue.name,venueSlug:room.venue.slug,organizer:{id:'99999999-9999-9999-9999-999999999999',displayName:'Maria Alvarez'},organizationName:'Little Sparrows Playgroup',activityType:'children',groupSize:24,intentText:plans,status:'pending',createdAtUtc:'2026-10-01T00:00:00Z',schedule:{frequency:'recurringWeekly',startDate:dates.first,endDate:dates.last,daysOfWeek:['tuesday','thursday'],startTime:'09:30',endTime:'11:30'},messages:[],hasPaymentMethod:false};
 let state = { signedIn: false, mode: 'manual', payments: false, availability: 'ready', submit: 'error', long: false, emptyRules: false, checks: [], posts: [] };
@@ -75,6 +75,11 @@ async function intercept(request) {
       newVenue = {...newVenue,...body}; return answer({...newVenue, rooms: newRoom ? [newRoom] : []});
     }
   }
+  if (pathname === `/manage/venues/${venueManaged.id}` && request.method() === 'PATCH') {
+    if (state.failMode) return answer({code:'temporarily_unavailable',detail:'Try again shortly.'},503);
+    venueManaged.bookingMode = JSON.parse(request.postData()).bookingMode;
+    return answer(venueManaged);
+  }
   if (pathname === '/flags') return answer({ 'payments.enabled': state.payments, 'listing.availability': true });
   if (pathname === '/auth/refresh') return state.signedIn ? answer({ accessToken: 'composer-fixture', user }) : answer({}, 401);
   if (pathname === '/auth/sessions' && request.method() === 'POST') { state.signedIn = true; return answer({ accessToken: 'composer-fixture', user }); }
@@ -105,6 +110,7 @@ async function intercept(request) {
     return answer(lastApplication, 201);
   }
   if (pathname.endsWith('/counter-offer')) { writes.push({pathname,body:JSON.parse(request.postData())}); return answer(hostApplication); }
+  if (pathname.endsWith('/decision') && state.failDecision) return answer({code:'temporarily_unavailable',detail:'Try again shortly.'},503);
   if (pathname.endsWith('/decision')) { writes.push({pathname,body:JSON.parse(request.postData())}); return answer({...hostApplication,status:'approved',decidedAtUtc:new Date().toISOString()}); }
   if (pathname.startsWith('/applications/')) return answer(hostApplication);
   if (pathname === '/me/applications') return answer({items: lastApplication ? [lastApplication] : [],totalCount: lastApplication ? 1 : 0,page:1,pageSize:25});
@@ -178,21 +184,83 @@ try {
     await press('.dm-row');
     await page.waitForSelector('.sheet--room.is-open',{visible:true});
     await capture('room-'+width);
+    check('Room facts read as plain lists '+width, await page.$eval('.sheet--room', sheet =>
+      sheet.querySelectorAll('.room-facts li').length === 4 && !sheet.querySelector('.room-facts :is(.chip,button)')));
     check('Room controls meet 44px target '+width,await page.$$eval('.sheet--room .sheet__grab,.sheet--room .sheet__up,.sheet--room .sheet__foot button',nodes=>nodes.filter(n=>n.checkVisibility()).every(n=>{const r=n.getBoundingClientRect();return r.width>=43.9&&r.height>=43.9;})));
     await openRoute('/desk',width);
     await capture('host-entry-'+width);
     check('Host-specific sign-in '+width, await page.$eval('.signin__host-guide',n=>n.checkVisibility()));
     await openRoute('/desk',width,true);
+    await press('[role=tab][data-tab=spaces]');
+    check('Booking modes share the listing labels '+width, await page.$eval('.desk .settings', n =>
+      n.querySelector('input[value=manual]').checked && n.textContent.includes('Guests book instantly') &&
+      n.textContent.includes('I approve each request') && !n.querySelector('.mode__blurb')));
+    check('Venue address has no sign-in badge '+width, !await page.$('.desk__address .verified'));
+    check('Space details fit without crowding '+width,await page.$eval('.desk', desk =>
+      !desk.querySelector('.desk__count') && desk.scrollWidth <= desk.clientWidth &&
+      ['.space__name', '.space__meta', '.desk__actions button', '.tab'].every(selector =>
+        [...desk.querySelectorAll(selector)].every(node => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect().height < 25;
+        }))));
+    await capture('host-spaces-'+width);
+    const radio = mode => `.desk .settings input[value="${mode}"]`;
+    state.failMode = true;
+    await press(radio('instant'));
+    await page.waitForSelector('.desk .desk__refusal', {visible:true});
+    check('Failed preference change restores the saved mode '+width, Boolean(await page.$(radio('manual')+':checked:enabled')));
+    state.failMode = false;
+    for (const mode of ['instant','manual']) {
+      await press(radio(mode));
+      await page.waitForSelector(radio(mode)+':checked:enabled');
+      check('Dashboard saved '+mode+' and kept the room '+width,venueManaged.bookingMode === mode &&
+        Boolean(await page.$('.desk .space__name')) && !await page.$('.desk .desk__refusal'));
+    }
     await press('[role=tab][data-tab=letters]');
+    check('No layout chooser '+width, !await page.$('.desk__variant'));
     await page.waitForSelector('.desk .card',{visible:true}); await press('.desk .card');
     await page.waitForSelector('.letterpage.is-open',{visible:true});
     await capture('host-letter-'+width);
     check('Schedule precedes plans on phone '+width, await page.evaluate(()=>innerWidth>1120||document.querySelector('.letterpage__week').getBoundingClientRect().y<document.querySelector('.intent').getBoundingClientRect().y));
+    check('Request shows room and availability once '+width, await page.$eval('.letterpage.is-open', n =>
+      n.innerText.split('Youth Activity Room').length === 2 && !n.querySelector('.booking-calendar').open &&
+      n.querySelectorAll('.verdict > p').length === 1 && n.querySelector('.verdict').textContent.includes('21')));
+    await press('.letterpage .booking-calendar summary');
+    await page.waitForSelector('.letterpage .legend', { visible: true });
     const tickRects=await page.$$eval('.letterpage .ribbon__tick',nodes=>nodes.map(n=>({left:n.getBoundingClientRect().left,right:n.getBoundingClientRect().right,text:n.textContent})));
     check('Schedule labels do not overlap '+width,tickRects.every((r,i)=>!i||r.left>=tickRects[i-1].right+4));
-    console.log('Decision geometry',width,await page.$eval('.letterpage__actions',n=>n.getBoundingClientRect().toJSON()));
+    await press('.letterpage .booking-calendar summary');
+    await press('.letterpage__actions [data-action=decline]');
+    check('Decline has its own note and no approve action '+width, await page.$eval('.letterpage__drawer', n =>
+      n.querySelector('#decline-note').checkVisibility() && !document.querySelector('.letterpage__actions button')));
+    state.failDecision = true;
+    await page.type('#decline-note', 'Test note');
+    await press('.letterpage__drawer [data-action=send-decline]');
+    await page.waitForSelector('.letterpage__drawer .letterpage__refusal', { visible: true });
+    check('Decline failure preserves the note and allows retry '+width,await page.$eval('.letterpage__drawer', n =>
+      n.querySelector('#decline-note').value.includes('Test note') && !n.querySelector('[data-action=send-decline]').disabled &&
+      n.querySelector('[role=alert]').getBoundingClientRect().bottom <= innerHeight));
+    state.failDecision = false;
+    await press('.letterpage__drawer [data-action=cancel]');
+    check('Cancel returns to Decline '+width, await page.$eval('.letterpage__actions [data-action=decline]', n => n === document.activeElement));
     await press('.letterpage__actions [data-action="counter"]');
     await capture('host-counter-'+width);
+    check('Offer takes focus and replaces decisions '+width, await page.$eval('.letterpage__drawer', drawer => {
+      const title = drawer.querySelector('h3');
+      const r = title.getBoundingClientRect();
+      return document.activeElement === title && r.top >= 0 && r.bottom <= innerHeight &&
+        title.contains(document.elementFromPoint(r.x+5, r.y+r.height/2)) &&
+        !document.querySelector('.letterpage__actions button');
+    }));
+    check('Seven weekdays stay together '+width, await page.$$eval('.letterpage .day', labels =>
+      labels.length === 7 && labels.every(n => n.offsetTop === labels[0].offsetTop &&
+        n.offsetHeight >= 44 && n.getBoundingClientRect().right <= innerWidth)));
+    await press('.letterpage .day input[value="3"]');
+    check('A weekday can be selected '+width, Boolean(await page.$('.letterpage .day input[value="3"]:checked')));
+    await page.keyboard.press('Escape');
+    check('Escape returns focus to the offer action '+width, await page.$eval('.letterpage__actions [data-action=counter]', n => n === document.activeElement));
+    await press('.letterpage__actions [data-action=counter]');
     await press('.letterpage__drawer [data-frequency=oneOff]');
     check('One-off offer shows date and hides weekly fields '+width,await page.evaluate(()=>document.querySelector('#counter-start').checkVisibility()&&!document.querySelector('#counter-end').checkVisibility()&&!document.querySelector('.letterpage .days').checkVisibility()));
     await dateInput('#counter-start',addDays(dates.first,1));
@@ -203,6 +271,8 @@ try {
     await press('.letterpage__actions [data-action=counter]');
     await press('.letterpage__drawer [data-frequency=weekly]');
     check('Weekly offer restores date range and weekdays '+width,await page.evaluate(()=>document.querySelector('#counter-start').checkVisibility()&&document.querySelector('#counter-end').checkVisibility()&&document.querySelector('.letterpage .days').checkVisibility()));
+    await press('.letterpage__drawer [data-action=cancel]');
+    check('Cancel returns focus to the offer action '+width, await page.$eval('.letterpage__actions [data-action=counter]', n => n === document.activeElement));
     await press('.letterpage__actions [data-action=approve]');
     await page.waitForFunction(()=>document.querySelector('.letterpage__head .eyebrow')?.textContent === 'Booking · Confirmed');
     check('Approval reaches decision API '+width,writes.some(w=>w.body.decision==='approve'));
@@ -262,6 +332,14 @@ try {
     await press('.listing [data-action="advance"]');
     await page.waitForSelector('.paint__quick',{visible:true});
     await press('.paint__quick button');
+    const monday = '.paint__day-editor[data-day="1"]';
+    await page.select(monday+' select','7');
+    await press(monday+' .paint__day-title button');
+    check('Split hours with native controls '+width, await page.$eval(monday, n =>
+      n.querySelectorAll('select').length === 4 && n.querySelector('select').value === '7' &&
+      n.scrollWidth <= n.clientWidth + 1 && !document.querySelector('.paint__grid')));
+    await press(monday+' .paint__interval:last-child button');
+    await capture('hours-'+width);
     await page.waitForSelector('.listing__booking',{visible:true});
     check('Instant booking preselected '+width,await page.$eval('[name="listing-booking-mode"][value="instant"]',n=>n.checked));
     if(mode==='manual') await press('[name="listing-booking-mode"][value="manual"]');

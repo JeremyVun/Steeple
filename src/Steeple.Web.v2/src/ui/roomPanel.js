@@ -11,7 +11,7 @@
 import { leaveSpace, roomFromVenue, setView } from '../core/bus.js';
 import { getListing, getVenueReviews } from '../data/catalog.js';
 import { priceParts, seatsText } from './copy.js';
-import { chipList, el, replaceChildren } from './dom.js';
+import { el, replaceChildren } from './dom.js';
 import { createBanner } from './map/banner.js';
 import { createPutDown, sheetScroller } from './rail.js';
 import {
@@ -222,17 +222,12 @@ export function createRoomPanel({ onRequest }) {
           ),
         ]),
 
-      amenities.length > 0 &&
-        el('section', { class: 'block' }, [
-          el('h2', { class: 'eyebrow', text: 'Amenities' }),
-          chipList(amenities),
-        ]),
-
-      activities.length > 0 &&
-        el('section', { class: 'block' }, [
-          el('h2', { class: 'eyebrow', text: 'Welcomes' }),
-          chipList(activities, 'chip chip--activity'),
-        ]),
+      ...[['Amenities', amenities], ['Activities', activities]].map(([title, items]) =>
+        items.length > 0 && el('section', { class: 'block' }, [
+          el('h2', { class: 'eyebrow', text: title }),
+          el('ul', { class: 'room-facts' }, items.map(text => el('li', { text }))),
+        ])
+      ),
 
       room.houseRules &&
         el('section', { class: 'block block--rules' }, [

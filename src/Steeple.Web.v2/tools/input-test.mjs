@@ -504,15 +504,6 @@ await page.mouse.click(porch.cx, porch.cy);
 await wait(1600);
 check('...and it is the way back in', (await state('mode')) === 'host', String(await state('mode')));
 
-// ── 12. board ↔ ledger switches where it stands ────────────────────────────
-// The switch used to reload the page with a new query string, which cost two
-// seconds and the visitor's place. A window marker set before the click cannot
-// survive a reload; it must survive this.
-//
-// Driven for real again since Phase 3.6 (item 3): a desk exists only for a
-// person `GET /manage/venues` answers for, and there is one signed in above.
-// The switch lives under the request pile, and the desk opens on Bookings, so
-// the pile has to be the thing on the table before there is a switch to press.
 const requestsTab = await page.evaluate(() => {
   const tab = [...document.querySelectorAll('.tab')].find((n) => /^Requests/.test(n.textContent.trim()));
   if (!tab) return null;
@@ -522,58 +513,8 @@ const requestsTab = await page.evaluate(() => {
 check('a manual venue’s desk offers its request pile', requestsTab !== null);
 if (requestsTab) await page.mouse.click(requestsTab.cx, requestsTab.cy);
 await wait(1000);
-await page.waitForFunction('!!document.querySelector(".desk__variant")', { timeout: 20000 }).catch(() => {});
-const haveDesk = await page.evaluate('!!document.querySelector(".desk__variant")');
-check('the desk offers its two layouts', haveDesk);
-if (haveDesk) {
-await page.evaluate(() => {
-  window.__deskMark = performance.now();
-  window.__deskNavs = performance.getEntriesByType('navigation').length;
-  document
-    .querySelector('.desk__variant')
-    .addEventListener('click', () => (window.__deskFrom = performance.now()), { capture: true });
-  // Subscribed after the desk's own listener, so this lands once it has redrawn.
-  window.__steeple.bus.on('desk:change', () => (window.__deskTo = performance.now()));
-});
-const cardsBefore = await page.evaluate('document.querySelectorAll(".desk .card").length');
-const ledgerSegment = await page.evaluate(() => {
-  const b = [...document.querySelectorAll('.desk__variant .segment')].find(
-    (n) => n.textContent.trim() === 'Ledger'
-  );
-  const r = b.getBoundingClientRect();
-  return { cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
-});
-await page.mouse.click(ledgerSegment.cx, ledgerSegment.cy);
-await wait(500);
-const deskSwitch = await page.evaluate(() => ({
-  survived: typeof window.__deskMark === 'number',
-  navs: performance.getEntriesByType('navigation').length,
-  took: window.__deskTo - window.__deskFrom,
-  rows: document.querySelectorAll('.desk .row').length,
-  cards: document.querySelectorAll('.desk .card').length,
-  variant: document.querySelector('.hostdesk').dataset.desk,
-  view: window.__steeple.state.view,
-}));
-check('switching to the ledger did not reload the page', deskSwitch.survived && deskSwitch.navs === 1, JSON.stringify(deskSwitch));
-check('...and the desk is set as a ledger now', deskSwitch.variant === 'ledger' && deskSwitch.rows > 0 && deskSwitch.cards === 0, `${deskSwitch.rows} rows, ${deskSwitch.cards} cards (was ${cardsBefore} cards)`);
-check('...in under a tenth of a second', deskSwitch.took < 100, `${deskSwitch.took.toFixed(1)}ms`);
-check('...and the visitor kept their place', deskSwitch.view === 'desk' && (await state('roll')) === 1);
-
-const boardSegment = await page.evaluate(() => {
-  const b = [...document.querySelectorAll('.desk__variant .segment')].find(
-    (n) => n.textContent.trim() === 'Board'
-  );
-  const r = b.getBoundingClientRect();
-  return { cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
-});
-await page.mouse.click(boardSegment.cx, boardSegment.cy);
-await wait(400);
-check(
-  '...and back again',
-  (await page.evaluate('document.querySelectorAll(".desk .card").length')) === cardsBefore &&
-    (await page.evaluate('typeof window.__deskMark')) === 'number'
-);
-}
+check('requests open without an extra layout choice', !await page.$('.desk__variant'));
+check('request cards are accessible from the tab', Boolean(await page.$('.desk .card')));
 
 // ── 13. a finger still has the page in its hand ────────────────────────────
 // The wheel gave up scrubbing; touch keeps it. A finger drags the roll where it

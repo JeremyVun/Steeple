@@ -193,6 +193,11 @@ try {
 
     await start(); await press('.composer button[type="submit"]');
     check('blank submit focuses date with inline error', await page.$eval('#letter-date', (node) => node === document.activeElement && node.getAttribute('aria-invalid') === 'true'));
+    check('One error at the date, with no duplicate in review', await page.$eval('.composer', form =>
+      form.querySelectorAll('[aria-invalid=true]').length === 1 &&
+      form.querySelectorAll('[aria-describedby~="composer-schedule-error"]').length === 1 &&
+      form.querySelector('#letter-date + #composer-schedule-error')?.textContent === 'Choose a date.' &&
+      form.innerText.split('Choose a date.').length === 2 && !form.querySelector('.field__note.is-wrong')));
     await shot('invalid-390');
     await schedule(true); await event();
     await dateInput('#letter-until', addDays(dates.first, 1));

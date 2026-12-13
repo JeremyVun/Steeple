@@ -605,7 +605,9 @@ export async function markOccurrenceNoShow(occurrenceId) {
 
 /** `instant` or `manual`, as steeple holds it. Changing it binds new requests only. */
 export async function setBookingMode(venueId, bookingMode) {
-  return attempt((token) => api.updateManagedVenue(venueId, { bookingMode }, { accessToken: token }));
+  const answer = await attempt((token) => api.updateManagedVenue(venueId, { bookingMode }, { accessToken: token }));
+  if (answer.ok) mirrorManagedVenues([answer.value]);
+  return answer;
 }
 
 /** Where this venue stands with Stripe onboarding and its future payment preference. */

@@ -396,8 +396,9 @@ mock-only enabled payment capability truthfully.
   sticky panel. The summary explains manual approval or instant commitment, and the
   available payment capability, before the submit action.
 - Errors name the correction, use text as well as colour, and are associated with their
-  fields. An incomplete submit focuses the first schedule error or event error. A failed
-  availability read preserves the draft and offers an explicit retry. A successful check
+  fields. An incomplete submit focuses the first invalid field and shows one correction
+  beside it. Keep that correction out of the review footer and unrelated fields’ accessible
+  descriptions. A failed availability read preserves the draft and offers a retry. A successful check
   says the dates look available right now, with a second check at submission.
 
 The web binding adds `--radius-input: 9px` to the existing root tokens; cards retain

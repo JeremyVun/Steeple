@@ -598,16 +598,10 @@ console.log('\n5 · how a venue takes bookings');
 
 await press(manualHostPage, '.desk .tab[data-tab="spaces"]');
 await until(manualHostPage, () => Boolean(document.querySelector('.settings')), null, 20000, 'the settings drew');
-const modeBefore = await manualHostPage.evaluate(() => ({
-  on: document.querySelector('.mode.is-on .mode__label')?.textContent ?? null,
-  choices: [...document.querySelectorAll('.mode__label')].map((c) => c.textContent),
-  blurbs: [...document.querySelectorAll('.mode__blurb')].map((c) => c.textContent),
-}));
-eq('the venue reads as manual', modeBefore.on, 'I approve each request');
-check('both modes are offered, each with its own sentence', modeBefore.choices.length === 2, JSON.stringify(modeBefore.choices));
-// The scope of a mode change is told when it is made (the slip below), not in a
-// standing paragraph under the choice.
-check('and each sentence is one short sentence', modeBefore.blurbs.every((b) => b.length < 90 && b.split('.').length <= 2), JSON.stringify(modeBefore.blurbs));
+const choices = await manualHostPage.$$eval('.desk .settings label', labels =>
+  labels.map(n => ({ text: n.textContent, checked: n.querySelector('input').checked })));
+eq('the venue reads as manual', choices.find(n => n.checked)?.text, 'I approve each request');
+check('both modes are offered', choices.length === 2 && choices[0].text === 'Guests book instantly');
 await shot(manualHostPage, '5-booking-mode');
 
 const guestBeforeFlip = await openPage('mode-guest');
@@ -626,10 +620,10 @@ eq(
   'Send request'
 );
 
-await press(manualHostPage, '.mode__input[value="instant"]');
+await press(manualHostPage, '.desk .settings input[value="instant"]');
 await until(
   manualHostPage,
-  () => document.querySelector('.mode.is-on .mode__label')?.textContent === 'Books instantly',
+  () => document.querySelector('.desk .settings input[value="instant"]:checked:enabled') !== null,
   null,
   30000,
   'the venue flipped to instant'

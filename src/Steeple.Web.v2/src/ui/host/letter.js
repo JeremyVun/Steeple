@@ -20,7 +20,6 @@ import { addDays, materializeDates, weekdayOf } from '../../data/store/schedule.
 import { el, openDatePicker, replaceChildren } from '../dom.js';
 import { rescindWarning, cancellationLine } from '../money.js';
 import {
-  DAY_INITIAL,
   STATUS_WORD,
   fmtDate,
   fmtTimeRange,
@@ -130,12 +129,15 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
 
   /** A line from the service, printed where the decisions are. */
   function sayRefusal(text) {
-    let slip = actions.querySelector('.letterpage__refusal');
+    const footer = drawer.querySelector('.drawer__foot');
+    const container = footer ? drawer : actions;
+    let slip = container.querySelector('.letterpage__refusal');
     if (!slip) {
       slip = el('p', { class: 'letterpage__refusal', role: 'alert' });
-      actions.append(slip);
+      container.insertBefore(slip, footer);
     }
     slip.textContent = text ?? '';
+    slip.scrollIntoView({ block: 'nearest' });
   }
 
   // ── a request, or the booking it became ───────────────────────────────────
@@ -194,13 +196,12 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     const read = readSchedule(application.venueId, application.roomId, current, {
       exceptApplicationId: application.id,
     });
-    replaceChildren(verdict, [
-      el('p', { class: 'verdict__count', text: read.countLine }),
-      ...(booked() ? []
-        : read.notes.map((note) =>
-            el('p', { class: `verdict__note verdict__note--${note.tone}`, text: note.text })
-          )),
-    ]);
+    replaceChildren(verdict, booked() ? [] : read.notes.map(({ tone, text }) =>
+      el('p', {
+        class: `verdict__note verdict__note--${tone}`,
+        text: tone === 'clear' ? (read.dates.length === 1 ? 'Available' : `All ${read.dates.length} dates available`) : text,
+      })
+    ));
     return read;
   }
 
@@ -217,20 +218,26 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
 
   // ── decisions ─────────────────────────────────────────────────────────────
 
-  /** Open the drawer without losing the week: the ribbon is the whole point. */
-  function revealDrawer(anchor = 'drawer') {
+  function revealDrawer() {
+    replaceChildren(actions, []);
     drawer.classList.add('is-open');
-    if (anchor === 'week') week.scrollIntoView({ block: 'start', behavior: 'instant' });
-    else drawer.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const heading = drawer.querySelector('h3');
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    drawer.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
   function closeDrawer() {
+    const previous = mode;
     mode = 'none';
     counter = null;
     replaceChildren(drawer, []);
     drawer.classList.remove('is-open');
     refreshWeek();
     renderActions();
+    const trigger = actions.querySelector(`[data-action="${previous}"]`);
+    trigger?.focus({ preventScroll: true });
+    trigger?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
 
   function openDecline() {
@@ -244,12 +251,8 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     box.value = declineDraft(room, organizerOf(application));
 
     replaceChildren(drawer, [
-      el('h3', { class: 'eyebrow', text: 'Decline, kindly' }),
-      el('p', {
-        class: 'prose prose--sm',
-        text: 'A note goes with the answer. This one is written for you — change anything that is not true of your venue.',
-      }),
-      labelled('Your note', box),
+      el('h3', { class: 'eyebrow', text: 'Decline request' }),
+      labelled('Note to the guest (optional)', box),
       el('div', { class: 'drawer__foot' }, [
         el(
           'button',
@@ -262,25 +265,23 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
                 wire.decide(application.id, 'decline', box.value.trim() || null)
               );
               if (!declined) return;
-              announce?.('Request declined, with your note. It is now answered.');
+              announce?.('Request declined.');
               onLeave();
             },
           },
-          'Send the decline'
+          'Decline request'
         ),
         cancelButton(),
       ]),
     ]);
     revealDrawer();
-    renderActions();
-    box.focus();
   }
 
   function openCounter(seed) {
     mode = 'counter';
     counter = { ...scheduleOf(application), ...(seed ?? {}) };
 
-    const note = el('p', { class: 'field__hint' });
+    const note = el('p', { class: 'field__hint', role: 'status' });
     const send = el(
       'button',
       {
@@ -347,34 +348,19 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       note.hidden = !note.textContent;
     }
 
-    const dayToggles = el(
-      'div',
-      { class: 'days', role: 'group', 'aria-label': 'Weekdays for the counter-offer' },
-      DAY_LABELS.map((label, day) =>
-        el(
-          'button',
-          {
-            type: 'button',
-            class: 'day',
-            dataset: { day: String(day) },
-            'aria-pressed': 'false',
-            onclick: (event) => {
-              const days = new Set(maskToDays(counter.daysOfWeekMask ?? 0));
-              if (days.has(day)) days.delete(day);
-              else days.add(day);
-              counter.daysOfWeekMask = daysToMask([...days]);
-              event.currentTarget.setAttribute('aria-pressed', days.has(day) ? 'true' : 'false');
-              event.currentTarget.classList.toggle('is-on', days.has(day));
-              sync();
-            },
+    const dayToggles = el('div', { class: 'days' }, DAY_LABELS.map((label, day) =>
+      el('label', { class: 'day' }, [
+        el('input', {
+          type: 'checkbox', value: day, 'aria-label': label,
+          checked: maskToDays(counter.daysOfWeekMask ?? 0).includes(day),
+          onchange: () => {
+            counter.daysOfWeekMask = daysToMask([...dayToggles.querySelectorAll(':checked')].map(input => Number(input.value)));
+            sync();
           },
-          [
-            el('span', { 'aria-hidden': 'true', text: DAY_INITIAL[day] }),
-            el('span', { class: 'visually-hidden', text: label }),
-          ]
-        )
-      )
-    );
+        }),
+        el('span', { 'aria-hidden': 'true', text: label.slice(0, 2) }),
+      ])
+    ));
 
     const startDate = el('input', {
       class: 'input',
@@ -423,81 +409,53 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
 
     const firstDateField = labelled('First date', startDate);
     const lastDateField = labelled('Last date', endDate);
-    const weekdayField = labelled('Weekdays', dayToggles);
+    const weekdayField = el('fieldset', { class: 'field' }, [
+      el('legend', { class: 'eyebrow', text: 'Weekdays' }), dayToggles,
+    ]);
     const dateFields = el('div', { class: 'field__pair' }, [firstDateField, lastDateField]);
 
     function setFrequency(frequency) {
       if (frequency === 'weekly' && counter.frequency !== frequency && !counter.daysOfWeekMask && counter.startDate) {
         const day = weekdayOf(counter.startDate);
         counter.daysOfWeekMask = daysToMask([day]);
-        const button = dayToggles.querySelector(`[data-day="${day}"]`);
-        button.classList.add('is-on');
-        button.setAttribute('aria-pressed', 'true');
+        dayToggles.children[day].querySelector('input').checked = true;
       }
       counter.frequency = frequency;
       lastDateField.hidden = frequency !== 'weekly';
       weekdayField.hidden = frequency !== 'weekly';
       firstDateField.querySelector('label').textContent = frequency === 'weekly' ? 'First date' : 'Date';
-      for (const button of frequencyRow.querySelectorAll('.segment')) {
-        const on = button.dataset.frequency === frequency;
-        button.classList.toggle('is-on', on);
-        button.setAttribute('aria-pressed', on ? 'true' : 'false');
-      }
       sync();
     }
 
-    const frequencyRow = el(
-      'div',
-      { class: 'segments segments--flat', role: 'group', 'aria-label': 'How often' },
-      [
-        el(
-          'button',
-          {
-            type: 'button',
-            class: 'segment',
-            dataset: { frequency: 'oneOff' },
-            onclick: () => setFrequency('oneOff'),
-          },
-          'One-off'
-        ),
-        el(
-          'button',
-          {
-            type: 'button',
-            class: 'segment',
-            dataset: { frequency: 'weekly' },
-            onclick: () => setFrequency('weekly'),
-          },
-          'Weekly'
-        ),
-      ]
-    );
+    const frequencyRow = el('fieldset', { class: 'field' }, [
+      el('legend', { class: 'eyebrow', text: 'How often' }),
+      el('div', { class: 'listing__radios' }, [['oneOff', 'One time'], ['weekly', 'Every week']].map(([value, label]) =>
+        el('label', {}, [
+          el('input', {
+            type: 'radio', name: 'offer-frequency', value, checked: counter.frequency === value,
+            dataset: { frequency: value }, onchange: () => setFrequency(value),
+          }),
+          label,
+        ])
+      )),
+    ]);
 
     replaceChildren(drawer, [
       el('h3', { class: 'eyebrow', text: 'Suggest another time' }),
       el('p', {
         class: 'field__hint',
-        text: 'The space is booked if the guest accepts. If they decline, the original request stays open.',
+        text: 'If the guest accepts, the new time is booked. Otherwise the original request stays open.',
       }),
-      el('div', { class: 'counter__head' }, [
-        labelled('How often', frequencyRow),
-        weekdayField,
-      ]),
+      frequencyRow,
+      weekdayField,
       dateFields,
       el('div', { class: 'field__pair' }, [labelled('From', startTime), labelled('Until', endTime)]),
       labelled('Note (optional)', message),
       note,
       el('div', { class: 'drawer__foot' }, [send, cancelButton()]),
     ]);
-    revealDrawer('week');
-
-    for (const button of dayToggles.querySelectorAll('.day')) {
-      const on = maskToDays(counter.daysOfWeekMask ?? 0).includes(Number(button.dataset.day));
-      button.classList.toggle('is-on', on);
-      button.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
     setFrequency(counter.frequency);
-    renderActions();
+    revealDrawer();
     announce?.('Suggest another time.');
   }
 
@@ -585,13 +543,12 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       id: 'letter-rescind-note',
       rows: '3',
       maxlength: '500',
-      placeholder: 'A line to the group, if you can give one.',
     });
 
     replaceChildren(drawer, [
       el('h3', { class: 'eyebrow eyebrow--alert', text: 'Cancel this booking' }),
       el('p', { class: 'prose prose--sm', text: rescindWarning(booking) }),
-      labelled('Why, in your words', reason),
+      labelled('Reason for cancelling (optional)', reason),
       el('div', { class: 'drawer__foot' }, [
         el(
           'button',
@@ -616,8 +573,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       ]),
     ]);
     revealDrawer();
-    renderActions();
-    reason.focus();
   }
 
   function renderActions() {
@@ -1131,7 +1086,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
    */
   function spaceBlock(room, venue) {
     const facts = [
-      venue?.shortName ?? null,
+      venue?.shortName ?? venue?.name ?? application.venueName,
       `Seats ${room.capacity}`,
     ].filter(Boolean);
     return el(
@@ -1144,9 +1099,7 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
           onListing?.({ venueId: application.venueId, roomId: application.roomId, step: 'describe' }),
       },
       [
-        room.photo
-          ? el('img', { class: 'letterspace__photo', src: room.photo, alt: '' })
-          : el('span', { class: 'letterspace__photo letterspace__photo--none', 'aria-hidden': 'true' }),
+        room.photo && el('img', { class: 'letterspace__photo', src: room.photo, alt: '' }),
         el('span', { class: 'letterspace__body' }, [
           el('span', { class: 'letterspace__name', text: room.name }),
           el('span', { class: 'letterspace__meta', text: facts.join(' · ') }),
@@ -1272,9 +1225,6 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
     ]);
 
     replaceChildren(left, [
-      // The space first: with many rooms, "which one is this about" is the
-      // first question, and a photo answers it faster than any line of text.
-      room ? spaceBlock(room, venue) : null,
       bookingTerms(heldBooking() ? heldBooking().quote : application.quote, booked() ? null : application, { payment: heldBooking()?.payment, host: true, legacyRequest: undecided }),
       el('section', { class: 'intent' }, [
         el('h2', { class: 'eyebrow', text: 'Plans' }),
@@ -1286,14 +1236,15 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
       supportLink(application.bookingId ? 'booking' : 'request', application.bookingId ?? application.id),
     ]);
 
-    const calendar = booked() && !rescinded() && el('details', {
+    const calendar = !rescinded() && el('details', {
       class: 'booking-calendar', open: !another && week.querySelector('details')?.open,
     }, [el('summary', { text: 'Weekly calendar' }), ribbon.element, legend()]);
     replaceChildren(week, [
-      el('p', { class: 'letterpage__space', text: `${room?.name ?? application.roomName} · ${venue?.name ?? application.venueName}` }),
+      room ? spaceBlock(room, venue) : el('p', { class: 'letterpage__space', text: [application.roomName, application.venueName].filter(Boolean).join(' · ') }),
       el('h2', { class: 'eyebrow', text: 'When' }),
       scheduleText,
-      ...(booked() ? [calendar] : [ribbon.element, legend(), verdict]),
+      !booked() && undecided && verdict,
+      (booked() || undecided) && calendar,
     ]);
 
     refreshWeek();

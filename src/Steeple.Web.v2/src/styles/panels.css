@@ -819,8 +819,15 @@
   gap: 4px;
 }
 
-.sheet--room .chips {
-  margin-top: 6px;
+.room-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-soft);
+  font: var(--text-body-sm)/var(--lead-body-sm) var(--sans);
 }
 
 .sheet--room .sheet__foot {

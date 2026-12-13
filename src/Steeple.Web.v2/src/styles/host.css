@@ -89,10 +89,6 @@
   color: var(--ink-soft);
 }
 
-.desk__dot {
-  color: var(--line-strong);
-}
-
 /* The venue is corrected where it is read. Quiet at rest — it sits inside a
    line of address text and must not read as an action the head is asking for. */
 .deskedit {
@@ -113,24 +109,6 @@
 .deskedit:hover {
   color: var(--terracotta-deep);
   border-color: var(--terracotta);
-}
-
-.verified--sm {
-  margin: 0;
-  padding: 3px 10px 3px 8px;
-  font-size: 11px;
-}
-
-.verified--sm .verified__dot {
-  width: 10px;
-  height: 10px;
-}
-
-.verified--sm .verified__dot::after {
-  left: 2.8px;
-  top: 2.6px;
-  width: 4px;
-  height: 2px;
 }
 
 .desk__switch {
@@ -216,14 +194,6 @@
   border-radius: 0 0 var(--sheet-radius) var(--sheet-radius);
 }
 
-.desk__variant {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-}
-
-/* The foot is a pair, but the layout switch belongs to one tab only — with it
-   gone the remaining button keeps its side rather than sliding to the middle. */
 .desk__foot > .pill:only-child,
 .desk__foot > .desk__actions:only-child {
   margin-left: auto;
@@ -520,8 +490,9 @@
 
 .space__main {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .space__name {
@@ -533,18 +504,26 @@
 .space__meta {
   display: inline-flex;
   align-items: baseline;
-  gap: 2px;
-  font-size: 12px;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  font-size: var(--text-body-sm);
   color: var(--ink-faint);
 }
 
 .space__hours {
-  font-size: 12px;
+  font-size: var(--text-body-sm);
   color: var(--ink-soft);
 }
 
 .space__hours.is-missing {
   color: var(--terracotta-deep);
+}
+
+.space__side .linkish {
+  min-height: var(--touch-target);
+  font-size: var(--text-body-sm);
+  color: var(--sage-deep);
+  font-weight: 600;
 }
 
 .space__side {
@@ -818,77 +797,27 @@
 /* ── the venue's own settings ───────────────────────────────────────────── */
 
 .settings {
-  margin-top: 26px;
-  padding-top: 18px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.desk .settings {
+  margin-top: var(--space-5);
   border-top: 1px solid var(--line);
 }
 
-/* The setting is stored but not yet in effect (instant book rides on payments
-   being enabled) — said plainly above the radios rather than left to surprise. */
-.settings__note {
-  margin-top: 9px;
-  padding: 9px 12px;
-  border-radius: var(--radius-card);
-  background: var(--sage-tint);
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--sage-deep);
-}
-
-/* Deliberately not `.choice` — the request sheet owns that name for its own
-   radios (styles/guest.css), and a shared class across two surfaces is how one
-   of them silently restyles the other. */
-.settings__modes {
-  display: grid;
-  gap: 9px;
-  margin-top: 11px;
-}
-
-.mode {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 11px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--card);
-  cursor: pointer;
-  transition: border-color var(--dur) var(--ease);
-}
-
-.mode:hover {
-  border-color: var(--line-strong);
-}
-
-.mode.is-on {
-  border-color: var(--sage);
-  background: var(--sage-tint);
-}
-
-.mode__input {
-  appearance: auto;
-  width: 15px;
-  height: 15px;
-  margin: 3px 0 0;
-  accent-color: var(--sage-deep);
-}
-
-.mode__body {
-  display: grid;
-  gap: 3px;
-}
-
-.mode__label {
-  font-size: 14px;
+.desk .settings legend {
+  float: left;
+  width: 100%;
+  padding: var(--space-4) 0 var(--space-1);
+  font: 600 var(--text-body-sm)/var(--lead-body-sm) var(--sans);
+  text-transform: none;
+  letter-spacing: normal;
   color: var(--ink);
 }
-
-.mode__blurb {
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--ink-soft);
-}
+.desk .settings .listing__radios { clear: both; }
 
 /* ── the mock payout screen ─────────────────────────────────────────────── */
 
@@ -1271,14 +1200,6 @@
   margin-top: 2px;
 }
 
-.verdict__count {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--ink);
-}
-
 .verdict__note {
   margin: 0;
   padding-left: 10px;
@@ -1508,12 +1429,10 @@
   background: var(--paper-deep);
 }
 
-.letterspace__photo--none {
-  display: block;
-  border: 1px dashed var(--hair);
-}
-
+.letterspace:not(:has(img)) { grid-template-columns: minmax(0, 1fr); }
+.letterspace { margin-bottom: var(--space-4); }
 .letterspace__body {
+  overflow-wrap: anywhere;
   display: grid;
   gap: 2px;
 }
@@ -1566,16 +1485,10 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 14px 0 15px;
-  background: linear-gradient(
-    rgba(251, 247, 240, 0),
-    var(--paper-sheet) 24%,
-    var(--paper-sheet)
-  );
+  background: var(--card);
 }
 
-.letterpage__actions:empty {
-  padding: 0;
-}
+.letterpage__actions:empty { display: none; }
 
 .letterpage__actions .pill--primary {
   padding: 10px 20px;
@@ -1843,8 +1756,8 @@
 
 .letterpage__drawer {
   display: none;
-  padding: 15px 0 22px;
-  border-top: 1px dashed var(--line-strong);
+  padding: var(--space-4) 0 var(--space-5);
+  border-top: 1px solid var(--line);
 }
 
 .letterpage__drawer.is-open {
@@ -1852,12 +1765,27 @@
   gap: 11px;
 }
 
-.letterpage__drawer > .eyebrow {
-  color: var(--terracotta-deep);
+.letterpage__drawer > h3 {
+  font-size: var(--text-title-lg);
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.letterpage__drawer > .field__hint {
+  font-size: var(--text-body-sm);
+  line-height: 1.45;
 }
 
 .eyebrow--alert {
   color: var(--terracotta-deep);
+}
+
+.letterpage__refusal {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--terracotta-deep);
+  font-size: var(--text-body-sm);
 }
 
 .drawer__foot {
@@ -2039,134 +1967,55 @@
   }
 }
 
-.counter__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 20px;
+.letterpage__drawer > .field { margin: 0; border: 0; padding: 0; min-width: 0; }
+.letterpage__drawer :is(legend, label.eyebrow) {
+  padding: 0;
+  color: var(--ink);
+  font: 600 var(--text-body-sm)/var(--lead-body-sm) var(--sans);
+  text-transform: none;
+  letter-spacing: normal;
 }
-
-.days {
-  display: flex;
-  gap: 5px;
-}
-
-.day {
-  width: 30px;
-  height: 30px;
+.letterpage__drawer .days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: var(--space-1);
   border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  background: var(--card);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-faint);
+  border-radius: var(--radius-input);
+  overflow: hidden;
+}
+.letterpage__drawer .day {
+  position: relative;
+  display: grid;
+  min-height: var(--touch-target);
+}
+.letterpage__drawer .day + .day { border-left: 1px solid var(--line); }
+.letterpage__drawer .day input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
   cursor: pointer;
-  transition: background 150ms var(--ease), color 150ms var(--ease),
-    border-color 150ms var(--ease);
 }
-
-.day:hover {
-  border-color: var(--sage);
-  color: var(--sage-deep);
+.letterpage__drawer .day span {
+  display: grid;
+  place-items: center;
+  font: 600 var(--text-body-sm)/var(--lead-body-sm) var(--sans);
+  background: var(--card);
 }
-
-.day.is-on {
-  background: var(--sage);
-  border-color: var(--sage);
-  color: #fff;
-}
-
-/* ── the hours painter ──────────────────────────────────────────────────── */
+.letterpage__drawer .day input:checked + span { background: var(--sage-deep); color: var(--card); }
+.letterpage__drawer .day input:focus-visible + span { outline: 2px solid currentColor; outline-offset: -4px; }
 
 .paint {
   display: grid;
   gap: 7px;
 }
 
-.paint .ribbon__axis {
-  margin: 0 0 0 34px;
-}
-
-.paint__grid {
-  display: grid;
-  gap: 3px;
-}
-
-.paint__row {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  align-items: center;
-}
-
-.paint__day {
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  color: var(--ink-faint);
-}
-
-.paint__track {
-  display: grid;
-  grid-template-columns: repeat(34, 1fr);
-  height: 22px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--paper-deep);
-  overflow: hidden;
-  touch-action: none;
-}
-
-.paint__cell {
-  cursor: crosshair;
-  border-right: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  transition: background 90ms linear;
-}
-
-.paint__cell:nth-child(4n + 1) {
-  border-left: 1px solid var(--hair);
-}
-
-.paint__cell:first-child {
-  border-left: 0;
-}
-
-.paint__cell.is-on {
-  background: color-mix(in srgb, var(--sage) 24%, var(--paper));
-}
-
-.paint__cell.is-on:nth-child(4n + 1) {
-  border-left-color: color-mix(in srgb, var(--sage) 35%, transparent);
-}
-
-.paint__cell:hover {
-  background: color-mix(in srgb, var(--sage-tint) 60%, var(--card));
-}
-
-.paint__cell.is-on:hover {
-  background: color-mix(in srgb, var(--sage) 32%, var(--paper));
-}
-
 .paint__quick {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.paint__list {
-  display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: 3px 12px;
-  margin: 0;
-  font-size: 12.5px;
-}
-
-.paint__list dt {
-  color: var(--ink-faint);
-}
-
-.paint__list dd {
-  margin: 0;
-  color: var(--ink);
 }
 
 .paint__status {
@@ -2230,15 +2079,6 @@
 /* A single-step flow — the venue editor — draws no rail at all. */
 .steps[hidden] {
   display: none;
-}
-
-/* Whose the listing will be, on the Publish step's ledger: the name, and the
-   mark beside it when the fact holds. */
-.facts__by {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 9px;
 }
 
 .steps__step {
@@ -2998,9 +2838,69 @@
 }
 
 @media (max-width: 720px) {
+  .desk {
+    top: 68px;
+    bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  }
+
+  .desk__head, .desk__body, .desk__foot { padding-inline: var(--space-4); }
+
   .desk__head {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    padding-top: var(--space-3);
   }
+
+  .desk__address {
+    margin-top: 0;
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+
+  .deskedit {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    flex: none;
+    border: 0;
+  }
+
+  .deskedit svg { width: 16px; height: 16px; }
+
+  .desk .tabs {
+    gap: var(--space-2);
+    justify-content: space-between;
+    margin-top: 0;
+  }
+
+  .desk .tab {
+    min-height: var(--touch-target);
+    padding: 0;
+    letter-spacing: normal;
+  }
+
+  .desk__actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .desk__actions .linkish { min-height: var(--touch-target); }
+
+  .desk__actions .pill {
+    padding-inline: var(--space-3);
+    font-size: var(--text-body-sm);
+    white-space: nowrap;
+  }
+
+  .space {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+  }
+
+  .space__side { justify-content: space-between; }
 
   /* Two columns and a label at the left both need width to be worth having. */
   .describe,
@@ -3053,22 +2953,6 @@
   font-size: 14px;
   line-height: 1.4;
 }
-.listing__booking {
-  min-width: 0;
-  margin: 20px 0;
-  border: 0;
-  padding: 0;
-}
-.mode { min-height: var(--touch-target); }
-
-.paint { container-type: inline-size; }
-@container (max-width: 480px) {
-  .paint .ribbon__tick:nth-child(2n) { visibility: hidden; }
-}
-@container (max-width: 300px) {
-  .paint .ribbon__tick:not(:nth-child(4n + 1)) { visibility: hidden; }
-}
-
 .steps__step,
 .letterpage .segment,
 .listing .segment {
@@ -3082,9 +2966,8 @@
 @media (max-width: 360px) {
   .listing__buttons .pill { font-size: var(--text-body-sm); }
 }
-.paint__schedule, .paint__status:empty { display: none; }
-@media (max-width: 720px), (pointer: coarse) {
-  .paint > :is(.ribbon__axis, .paint__grid, .paint__help, .paint__summary) { display: none; }
+.paint { container-type: inline-size; }
+.paint__quick[hidden], .paint__status:empty { display: none; }
   .paint__schedule { display: grid; }
   .paint__day-editor { border-top: 1px solid var(--line); }
   .paint__day-title { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-body-sm); }
@@ -3098,14 +2981,19 @@
   }
   .paint__interval .input { min-width: 0; width: 100%; padding-inline: var(--space-2); font-size: var(--text-body); }
   .paint__interval button { min-height: var(--touch-target); font-size: var(--text-section); }
+
+@container (min-width: 520px) {
+  .paint__day-editor {
+    display: grid;
+    grid-template-columns: minmax(9rem, 1fr) minmax(18rem, 2fr);
+    align-items: start;
+    gap: var(--space-2) var(--space-5);
+    padding-block: var(--space-2);
+  }
+  .paint__interval { grid-column: 2; margin: 0; }
 }
 
 .letterpage .field[hidden] { display: none; }
-.letterpage .days { flex-wrap: wrap; }
-.letterpage .day {
-  min-height: var(--touch-target);
-  min-width: var(--touch-target);
-}
 
 .listing .field > .eyebrow, .listing__body > h3.eyebrow, .listing .chosen__label, .listing .settings > legend,
 .listing .closed__form label, .listing .closed h3 {
@@ -3114,13 +3002,12 @@
   letter-spacing: normal;
   color: var(--ink);
 }
-.listing .field__hint, .listing .mode__blurb, .listing .shotpick__hint {
+.listing .field__hint, .listing .shotpick__hint {
   font: var(--text-body-sm)/var(--lead-body-sm) var(--sans);
 }
 .listing .input:focus { outline: 2px solid var(--sage-deep); outline-offset: 2px; }
 .listing__body { background: var(--card); gap: var(--space-5); }
 .listing__foot { background: var(--card); }
-.listing__booking { margin: 0; }
 .listing .steps__step.is-on {
   background: var(--sage-tint);
   color: var(--ink);
@@ -3237,6 +3124,11 @@
   .letterpage__sheet .letterpage__cols { align-content: start; }
   .letterpage__sheet .letterpage__week { order: -3; padding-block: 16px 0; }
   .letterpage__sheet .letterpage__invite:not(:empty) { order: -2; }
+  .letterpage__sheet .letterpage__drawer.is-open { order: -2; border-bottom: 1px solid var(--line); }
+  .letterpage__sheet .letterpage__actions:has([data-action="approve"]) {
+    order: -2;
+    padding: var(--space-2) 0 var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
   .letterpage__sheet :is(.letterpage__week, .letterpage__invite, .letterpage__actions, .letterpage__drawer) { margin-inline: 16px; }
-  .letterpage__sheet .letterpage__drawer.is-open { margin-bottom: 20px; }
 }

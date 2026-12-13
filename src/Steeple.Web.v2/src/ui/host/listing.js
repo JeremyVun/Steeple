@@ -70,8 +70,8 @@ import {
   toLabels,
 } from '../../data/vocabulary.js';
 import { money } from '../money.js';
-import { SIGNED_IN_LABEL as VERIFIED_LABEL } from '../copy.js';
 import { el, replaceChildren } from '../dom.js';
+import { bookingModeField } from './bookingMode.js';
 import * as manage from './manage.js';
 import {
   ACCESS_VOCABULARY,
@@ -496,13 +496,6 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
 
   const FREE_NOTE = 'Set an hourly price above $0 to publish.';
 
-  /** The brand's own mark, in the small form the desk uses. */
-  const verifiedChip = () =>
-    el('span', { class: 'verified verified--sm' }, [
-      el('span', { class: 'verified__dot', 'aria-hidden': 'true' }),
-      VERIFIED_LABEL,
-    ]);
-
   // Free is a price a host chose; an empty field is a price they have not
   // written yet. Both stop a listing going live, and they are not the same
   // sentence, so they are not the same question either.
@@ -593,20 +586,13 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
   }
 
   function bookingChoice() {
-    return el('fieldset', { class: 'settings listing__booking' }, [
-      el('legend', { class: 'eyebrow', text: 'Bookings for all spaces at this venue' }),
-      el('div', { class: 'listing__radios' }, [
-        ['instant', 'Guests book instantly'],
-        ['manual', 'I approve each request'],
-      ].map(([value, label]) => el('label', {}, [
-        el('input', {
-          type: 'radio', name: 'listing-booking-mode', value,
-          checked: draft.bookingMode === value,
-          onchange: () => { draft.bookingMode = value; },
-        }),
-        label,
-      ]))),
-    ]);
+    const field = bookingModeField({
+      name: 'listing-booking-mode',
+      mode: draft.bookingMode,
+      onChange: value => { draft.bookingMode = value; },
+    });
+    field.classList.add('listing__booking');
+    return field;
   }
 
   function publishStep() {
@@ -632,16 +618,10 @@ export function createListingFlow({ announce, onChanged, onClose, askToSignIn })
             ? draft.room.activities.join(', ')
             : 'Nothing chosen yet',
       }),
-      // The one disclosure the Verify step used to make, said where it matters:
-      // the host's name goes out with the listing, and the mark beside it is a
-      // fact about the session, never a decoration.
       el('dt', { class: 'eyebrow', text: 'Booking' }),
       el('dd', { class: 'listing__booking-summary', text: draft.bookingMode === 'manual' ? 'Manual approval' : 'Instant booking' }),
       el('dt', { class: 'eyebrow', text: 'Listed by' }),
-      el('dd', { class: 'facts__by' }, [
-        el('span', { text: manage.whoAmI()?.displayName ?? 'You' }),
-        manage.signedIn() ? verifiedChip() : null,
-      ].filter(Boolean)),
+      el('dd', { class: 'facts__by', text: manage.whoAmI()?.displayName ?? 'You' }),
     ]);
 
     if (state === 'published') {

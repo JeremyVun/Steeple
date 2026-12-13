@@ -254,7 +254,8 @@ try {
     );
     check('the listing fills in the paragraph', (await text('.sheet--room .prose')).length > 20);
     check('...and the house rules', (await text('.sheet--room .block--rules .prose')).length > 5);
-    check('...and what it welcomes', (await count('.sheet--room .chip--activity')) > 0);
+    check('...and what it welcomes', await page.evaluate(() => [...document.querySelectorAll('.sheet--room .block')]
+      .some(section => section.querySelector('h2')?.textContent === 'Activities' && section.querySelector('.room-facts li'))));
 
     // Apply.
     await press('.sheet--room .sheet__foot .pill--primary');

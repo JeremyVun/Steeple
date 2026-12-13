@@ -12,7 +12,7 @@
 // truth, same interactions, different instrument.
 
 import { backTo, pathFor } from '../../core/router.js';
-import { bus, setDesk, setMode, setView, state } from '../../core/bus.js';
+import { bus, setMode, setView, state } from '../../core/bus.js';
 import {
   managedVenues,
   refreshManaged,
@@ -65,15 +65,7 @@ export function createHostFlows({ announce, porch, askToSignIn } = {}) {
         roomId: application.roomId,
       }),
     onListing: (options) => openListing(options),
-    onVariant: setDesk,
-    onVenue: (venueId, { reread = false } = {}) => {
-      // A venue that has just changed how it takes bookings is a venue steeple
-      // now says something different about: ask it again rather than redraw
-      // this browser's memory of the old answer.
-      if (reread) {
-        readDesk({ again: true }).then(() => desk.render());
-        return;
-      }
+    onVenue: (venueId) => {
       desk.setPayouts(null);
       setView('desk', { venueId });
       readPayouts(venueId).then(() => desk.render());

@@ -252,7 +252,9 @@ answer to `store.js`'s mirror, and returns a verdict — never a guess.
   standing to say what does not exist. Held to it by `correspondence-test.mjs` §9.
 - Payouts (host): `venuePayments(venueId)`, `startPayouts(venueId)`, `finishMockPayouts(venueId)`.
 - Notifications: `notifications({pageSize})`, `markNotificationsRead(ids)`, `openNotificationStream({signal})`.
-- Venue settings: `setBookingMode(venueId, 'instant'|'manual')` (`PATCH /manage/venues/{id}`).
+- Venue settings use `setBookingMode(venueId, 'instant'|'manual')` (`PATCH /manage/venues/{id}`).
+  A successful response supplies the updated venue and rooms to `mirrorManagedVenues`.
+  A failed save leaves the previous mode selected and shows the error beside the choice.
 - `toWireSchedule(schedule)` and `problemText(error)` are shared with `ui/guest/send.js`.
 
 **The failure vocabulary is the contract.** Every verdict is `{ok:true, value}` or
@@ -418,10 +420,11 @@ Escape and back controls agree.
 **Booking and listing controls.** Filters and host choices share `data/vocabulary.js`.
 The shared `checklist` in `ui/dom.js` binds native checkbox labels to each set.
 Filter groups show selected counts when collapsed. Only `.dm-filters` scrolls so
-the footer cannot cover an option. Host booking mode uses a venue-wide radio group. The booking form derives start and
-end choices from opening hours and clears incompatible selections. The API checks
-availability again. On narrow or touch screens hosts edit each day's intervals with
-time selectors. The desktop grid and these selectors update the same weekly hours.
+the footer cannot cover an option. The dashboard and listing editor use the same
+venue-wide radio group in `ui/host/bookingMode.js`. Hosts edit each day's opening and
+closing times with native selects on all screen sizes. Each day supports multiple
+intervals. The guest form derives choices from opening hours and clears incompatible
+selections. The API checks availability again.
 
 **One question per settled gesture** (`ui/map/search.js`). Every control calls `ask()`, which
 waits **150ms** for the hand to stop before going to steeple; `search()` — the boot read, the
@@ -645,8 +648,8 @@ fixture tests, not proof of database booking integrity or real payment processin
     cancel behind a two-press warning that says what it costs (every remaining date freed,
     everything charged refunded in full). **Requests renders only where requests exist:** a
     venue in `manual` mode, or one that has just left manual with answers still owed — an
-    instant venue's desk has no Requests tab at all. `?desk=board|ledger` is offered on the
-    Requests tab only, because that is the only pile it sets.
+    instant venue's desk with no pending requests has no Requests tab. The layout override
+    `?desk=board|ledger` remains available for testing. There is no layout chooser.
   - **The guest's opened letter carries the booking's payment truth** from the detail read: the
     price snapshot, `nextChargeAtUtc`, what has been paid, and per-date charge words. A
     `failed` date prints steeple's own ladder (retried; released 24h before the session if it

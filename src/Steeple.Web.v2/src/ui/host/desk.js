@@ -31,6 +31,7 @@ import {
 } from '../../data/store.js';
 import { priceText } from '../copy.js';
 import { el, replaceChildren } from '../dom.js';
+import { bookingModeField } from './bookingMode.js';
 import {
   FAILURE_LADDER_HOST,
   rescindWarning,
@@ -58,21 +59,7 @@ import {
 import { publishState } from './manage.js';
 import { createRibbon } from './ribbon.js';
 
-const VERIFIED_LABEL = 'Signed in';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-
-// How a venue takes bookings, in one short sentence each. The host is choosing
-// between "the calendar answers for me" and "I answer" — nothing else.
-const MODE_WORDS = {
-  instant: {
-    label: 'Books instantly',
-    blurb: 'A group that fits your open hours books on the spot, and you are told.',
-  },
-  manual: {
-    label: 'I approve each request',
-    blurb: 'Nothing is booked or charged until you say yes.',
-  },
-};
 
 const PENCIL_ICON =
   '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">' +
@@ -97,18 +84,10 @@ const STATE_WORDS = {
   kept: { tag: 'On this device', tone: 'review', counted: 'on this device only' },
 };
 
-function verifiedChip(text = VERIFIED_LABEL, className = 'verified verified--sm') {
-  return el('span', { class: className }, [
-    el('span', { class: 'verified__dot', 'aria-hidden': 'true' }),
-    text,
-  ]);
-}
-
 export function createDesk({
   variant: opening,
   onOpenLetter,
   onListing,
-  onVariant,
   onVenue,
   onSetUpPayouts,
   announce,
@@ -136,8 +115,7 @@ export function createDesk({
   // Whether steeple is still being asked what this person looks after. "None
   // yet" and "not asked yet" are different sentences and must read differently.
   let reading = true;
-  // The instrument the same truth is set in. `?desk=` opens on one of them;
-  // after that it is a switch on the desk, and changing it costs one render.
+  let pendingMode = null;
   let variant = opening;
 
   // ── the requests ──────────────────────────────────────────────────────────
@@ -171,18 +149,7 @@ export function createDesk({
       [
         el('span', { class: 'card__status', text: STATUS_WORD[application.status] }),
         el('span', { class: 'card__from', text: organizer.org ?? organizer.name }),
-        // The mark is a fact about the person who asked, not a decoration on
-        // the card: an organizer steeple has not confirmed does not carry one.
-        el('span', {
-          class: 'card__who',
-          text: organizer.verified
-            ? organizer.org
-              ? `${organizer.name} · ${VERIFIED_LABEL}`
-              : VERIFIED_LABEL
-            : organizer.org
-              ? organizer.name
-              : '',
-        }),
+        organizer.org && el('span', { class: 'card__who', text: organizer.name }),
         el('span', {
           class: 'card__room',
           text: `${room?.name ?? application.roomId} · ${plural(application.groupSize, 'person', 'people')}`,
@@ -345,12 +312,11 @@ export function createDesk({
       id: 'rescind-note',
       rows: '3',
       maxlength: '500',
-      placeholder: 'A line to the group, if you can give one.',
     });
 
     return el('div', { class: 'booking__confirm' }, [
       el('p', { class: 'prose prose--sm booking__warning', text: rescindWarning(booking) }),
-      el('label', { class: 'field__label', for: 'rescind-note', text: 'Why, in your words' }),
+      el('label', { class: 'field__label', for: 'rescind-note', text: 'Reason for cancelling (optional)' }),
       reason,
       el('div', { class: 'booking__actions' }, [
         el(
@@ -515,40 +481,27 @@ export function createDesk({
   // ── the spaces ────────────────────────────────────────────────────────────
 
   function bookingModeBlock(venue) {
-    const mode = venue?.bookingMode === 'manual' ? 'manual' : 'instant';
-    return el('section', { class: 'settings', 'aria-label': 'How this venue takes bookings' }, [
-      el('p', { class: 'eyebrow', text: 'How this venue takes bookings' }),
-      el(
-        'div',
-        { class: 'settings__modes' },
-        ['instant', 'manual'].map((option) =>
-          el('label', { class: `mode${mode === option ? ' is-on' : ''}` }, [
-            el('input', {
-              type: 'radio',
-              class: 'mode__input',
-              name: 'booking-mode',
-              value: option,
-              checked: mode === option,
-              onchange: () => {
-                if (option === mode) return;
-                move(
-                  () => wire.setBookingMode(venue.remoteId, option),
-                  option === 'instant'
-                    ? 'This venue books instantly now. Requests already waiting still need your answer.'
-                    : 'New asks will wait for your approval now. Bookings already confirmed stand.'
-                ).then((answer) => {
-                  if (answer) onVenue?.(venueId, { reread: true });
-                });
-              },
-            }),
-            el('span', { class: 'mode__body' }, [
-              el('span', { class: 'mode__label', text: MODE_WORDS[option].label }),
-              el('span', { class: 'mode__blurb', text: MODE_WORDS[option].blurb }),
-            ]),
-          ])
-        )
-      ),
-    ]);
+    return bookingModeField({
+      name: 'booking-mode',
+      mode: pendingMode?.id === venue.remoteId ? pendingMode.value : venue.bookingMode ?? 'instant',
+      onChange: async value => {
+        if (working) return;
+        pendingMode = { id: venue.remoteId, value };
+        await move(
+          async () => {
+            const answer = await wire.setBookingMode(venue.remoteId, value);
+            pendingMode = null;
+            return answer;
+          },
+          value === 'instant'
+            ? 'Guests can now book instantly. Pending requests still need approval.'
+            : 'New requests need approval. Confirmed bookings stay booked.'
+        );
+        if (venue.id === venueId && document.activeElement === document.body) {
+          body.querySelector('.settings input:checked')?.focus({ preventScroll: true });
+        }
+      },
+    });
   }
 
   /**
@@ -621,7 +574,7 @@ export function createDesk({
           'button',
           {
             type: 'button',
-            class: 'pill pill--sm',
+            class: 'linkish',
             dataset: { room: room.id, action: state === 'draft' ? 'finish' : 'edit' },
             onclick: () => onListing({ venueId, roomId: room.id, step: 'describe' }),
           },
@@ -666,15 +619,9 @@ export function createDesk({
       el('div', { class: 'desk__title' }, [
         el('p', { class: 'eyebrow', text: 'Hosting' }),
         el('h1', { class: 'sheet__title', text: venue?.name ?? 'Your venue' }),
-        // A venue wears the mark once steeple has confirmed it — never on the
-        // strength of standing on this desk. One newly listed here has not
-        // been through the gate yet, and says nothing rather than something
-        // untrue.
         el('p', { class: 'desk__address' }, [
           venue?.address ?? '',
           venue ? editVenue() : null,
-          venue?.address && venue?.verified ? el('span', { class: 'desk__dot', text: '·' }) : null,
-          venue?.verified ? verifiedChip() : null,
         ]),
       ]),
       // One venue needs no chooser: the desk is that venue's.
@@ -688,9 +635,9 @@ export function createDesk({
         'div',
         { class: 'tabs', role: 'tablist', 'aria-label': 'Bookings, requests and spaces' },
         [
-          deskTab('bookings', `Bookings · ${standing().length}`),
-          hasRequests(venue, letters) ? deskTab('letters', `Requests · ${letters.live.length}`) : null,
-          deskTab('spaces', `Spaces · ${roomsOf(venueId, placedVenues()).length}`),
+          deskTab('bookings', 'Bookings'),
+          hasRequests(venue, letters) ? deskTab('letters', letters.live.length ? `Requests (${letters.live.length})` : 'Requests') : null,
+          deskTab('spaces', 'Spaces'),
         ].filter(Boolean)
       ),
     ]);
@@ -715,37 +662,8 @@ export function createDesk({
       label
     );
 
-  function renderFoot(requestCount) {
+  function renderFoot() {
     replaceChildren(foot, [
-      // The layout switch sets the request pile in one of two hands and touches
-      // nothing else, so it is only offered where there is a request pile.
-      tab !== 'letters' || requestCount < 2 ? null : el('div', { class: 'desk__variant' }, [
-        el('span', { class: 'eyebrow', text: 'Layout' }),
-        el('div', { class: 'segments segments--flat' }, [
-          el(
-            'button',
-            {
-              type: 'button',
-              class: `segment${variant === 'board' ? ' is-on' : ''}`,
-              onclick: () => onVariant('board'),
-            },
-            'Board'
-          ),
-          el(
-            'button',
-            {
-              type: 'button',
-              class: `segment${variant === 'ledger' ? ' is-on' : ''}`,
-              onclick: () => onVariant('ledger'),
-            },
-            'Ledger'
-          ),
-        ]),
-      ]),
-      // Two different things, and the desk used to offer only the second of
-      // them under the first one's name. A host who has a venue and wants
-      // another space was sent back through venue registration — the only way
-      // out of a venue with no rooms was to register a second venue.
       el('div', { class: 'desk__actions' }, [
         el(
           'button',
@@ -799,7 +717,7 @@ export function createDesk({
     // A tab that is no longer there cannot be the one you are standing on.
     if (tab === 'letters' && !hasRequests(venue, letters)) tab = 'bookings';
     renderHead(venue, letters);
-    renderFoot(letters.live.length);
+    renderFoot();
 
     // What steeple said no to, above whichever pile it was said about.
     const said = refusal
@@ -809,11 +727,12 @@ export function createDesk({
     if (tab === 'spaces') {
       const rooms = roomsOf(venueId, placed);
       replaceChildren(body, [
-        said,
-        el('p', { class: 'desk__count', text: countLine(rooms) }),
+        rooms.length === 1 ? null : el('p', { class: 'desk__count', text: countLine(rooms) }),
         rooms.length ? el('ul', { class: 'spaces' }, rooms.map(spaceRow)) : null,
         venue?.remoteId ? bookingModeBlock(venue) : null,
+        said,
       ].filter(Boolean));
+      said?.scrollIntoView({ block: 'nearest' });
       if (working) for (const control of body.querySelectorAll('button, input')) control.disabled = true;
       return;
     }
@@ -844,12 +763,7 @@ export function createDesk({
     const record = letters.record;
     replaceChildren(body, [
       said,
-      el('p', {
-        class: 'desk__count',
-        text: live.length
-          ? `${plural(live.length, 'request is', 'requests are')} waiting on an answer.`
-          : 'No requests are waiting. Everything already answered is listed below.',
-      }),
+      !live.length && !record.length ? el('p', { class: 'desk__count', text: 'No requests yet.' }) : null,
       live.length
         ? el(
             'div',

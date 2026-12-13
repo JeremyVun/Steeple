@@ -24,7 +24,8 @@ export function prefillRequest(app) {
   drafts.set(`${venueId}/${roomId}`, { activityType, groupSize, organizationName, frequency, startDate, endDate, daysOfWeekMask, startTime, endTime, intentText, venueId, roomId });
 }
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
-const scheduleFields = ['schedule', 'frequency', 'startDate', 'endDate', 'startTime', 'endTime', 'daysOfWeekMask'];
+const scheduleFields = ['frequency', 'daysOfWeekMask', 'startDate', 'endDate', 'schedule', 'startTime', 'endTime'];
+const fieldOrder = [...scheduleFields, 'activityType', 'groupSize', 'intentText'];
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const blankDraft = (venueId, roomId, room) => ({
   venueId, roomId, activityType: room.activities.length === 1 ? room.activities[0] : null,
@@ -59,7 +60,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   let checkTimer = null;
   let availability = { state: 'empty', result: null };
   let sending = false;
-  let attempted = false;
+  let submittedField = null;
   let refusal = '';
   const touched = new Set();
   const asked = new Map();
@@ -120,10 +121,10 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     el('label', { class: 'field__label', for: input.id, text: label }), input, note,
   ]);
   const input = (id, type, props = {}) => el('input', { id: `letter-${id}`, type, class: 'field__input', ...props });
-  const startDate = input('date', 'date', { required: true, 'aria-describedby': 'composer-schedule-error composer-timezone' });
-  const endDate = input('until', 'date', { required: true, 'aria-describedby': 'composer-schedule-error' });
-  const startTime = el('select', { id: 'letter-start', class: 'field__input', required: true, 'aria-describedby': 'composer-schedule-error composer-timezone' });
-  const endTime = el('select', { id: 'letter-end', class: 'field__input', required: true, 'aria-describedby': 'composer-schedule-error composer-timezone' });
+  const startDate = input('date', 'date', { required: true });
+  const endDate = input('until', 'date', { required: true });
+  const startTime = el('select', { id: 'letter-start', class: 'field__input', required: true });
+  const endTime = el('select', { id: 'letter-end', class: 'field__input', required: true });
   const dateLabel = el('label', { class: 'field__label', for: startDate.id });
   const lastDateField = field('Last date', endDate);
   const dateRow = el('div', { class: 'composer__dates' }, [el('div', { class: 'field' }, [dateLabel, startDate]), lastDateField]);
@@ -142,7 +143,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   const weekdays = el('fieldset', { class: 'composer__weekdays' }, [el('legend', { class: 'field__label', text: 'Days of the week' })]);
   const dayChoices = el('div', { class: 'composer__days' });
   for (let day = 0; day < 7; day += 1) {
-    const checkbox = input(`day-${day}`, 'checkbox', { class: 'choice__input', 'aria-label': days[day], 'aria-describedby': 'composer-schedule-error' });
+    const checkbox = input(`day-${day}`, 'checkbox', { class: 'choice__input', 'aria-label': days[day] });
     checkbox.addEventListener('change', () => {
       draft.daysOfWeekMask ^= 1 << day;
       touched.add('daysOfWeekMask'); renderSchedule(); scheduleChanged();
@@ -204,11 +205,10 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   const payment = el('div', { class: 'composer__note' });
   const rules = el('section', { class: 'composer__rules' });
   const errors = el('div', { class: 'letter__errors', role: 'alert' });
-  const unready = el('p', { class: 'letter__unready', id: 'composer-unready' });
-  const send = el('button', { type: 'submit', class: 'pill pill--primary pill--wide', 'aria-describedby': 'composer-unready' });
+  const send = el('button', { type: 'submit', class: 'pill pill--primary pill--wide' });
   const reviewTitle = el('h2', { id: 'composer-review', text: 'Your request' });
   const sendCheck = el('div', { class: 'composer__check' });
-  replaceChildren(foot, [reviewTitle, summary, commitment, payment, rules, errors, unready, el('div', { class: 'composer__send' }, [sendCheck, send])]);
+  replaceChildren(foot, [reviewTitle, summary, commitment, payment, rules, errors, el('div', { class: 'composer__send' }, [sendCheck, send])]);
   const sendLabel = () => isSignedIn() ? (bookingMode === 'instant' ? 'Book this space' : 'Send request') :
     (bookingMode === 'instant' ? 'Sign in to book' : 'Sign in to send request');
   const money = value => formatMoney(value, room.currency);
@@ -348,25 +348,37 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     if (!draft || !room) return;
     if (problem !== undefined) refusal = problem ?? '';
     const result = validate();
-    const visibleError = (key) => (attempted || key === 'schedule' || touched.has(key) || (scheduleFields.includes(key) && touched.has('schedule'))) ? result.errors[key] : null;
+    const invalid = fieldOrder.find(key => result.errors[key] &&
+      (key === submittedField || key === 'schedule' || touched.has(key) ||
+        (scheduleFields.includes(key) && touched.has('schedule'))));
+    const visibleError = key => key === invalid ? result.errors[key] : null;
     const mark = (control, key, note) => {
       const message = visibleError(key);
       control.setAttribute('aria-invalid', String(Boolean(message)));
-      note.textContent = message ? `⚠ ${message}` : '';
+      note.textContent = message ?? '';
       note.classList.toggle('is-wrong', Boolean(message));
     };
     mark(intent, 'intentText', intentNote); mark(activity, 'activityType', activityNote); mark(size, 'groupSize', sizeNote);
     if (!sizeNote.textContent) sizeNote.textContent = `Up to ${room.capacity} people`;
-    const scheduleError = scheduleFields.map(visibleError).find(Boolean);
-    scheduleNote.textContent = scheduleError ? `⚠ ${scheduleError}` : '';
+    const scheduleError = scheduleFields.includes(invalid) ? result.errors[invalid] : '';
+    const problemField = invalid === 'schedule' ? (startTime.disabled ? 'startDate' : 'startTime') : invalid;
+    const calendarFields = { startDate, endDate, startTime, endTime, daysOfWeekMask: weekdays, frequency };
+    for (const [key, control] of Object.entries(calendarFields)) {
+      const hasError = key === problemField;
+      control.setAttribute('aria-invalid', String(hasError));
+      const descriptions = [];
+      if (hasError) {
+        if (control.nextElementSibling !== scheduleNote) control.after(scheduleNote);
+        descriptions.push(scheduleNote.id);
+      }
+      if (control !== weekdays && control !== frequency) descriptions.push(timeNote.id);
+      if (descriptions.length) control.setAttribute('aria-describedby', descriptions.join(' '));
+      else control.removeAttribute('aria-describedby');
+    }
+    if (scheduleNote.textContent !== scheduleError) scheduleNote.textContent = scheduleError;
     scheduleNote.hidden = !scheduleError;
-    for (const [control, key] of [[startDate, 'startDate'], [endDate, 'endDate'], [startTime, 'startTime'], [endTime, 'endTime']]) control.setAttribute('aria-invalid', String(Boolean(visibleError(key) || visibleError('schedule'))));
     count.textContent = intent.value.length >= 1600 ? `${Math.max(2000 - intent.value.length, 0)} characters left` : '';
     count.classList.toggle('is-over', intent.value.length > 2000);
-    const firstScheduleError = Object.values(scheduleProblems())[0];
-    unready.textContent = firstScheduleError ?? Object.values(result.errors)[0] ??
-      (!canSubmitSchedule() ? 'Check availability before sending.' : paymentsEnabled === null ? 'Checking payment options.' : '');
-    unready.hidden = !attempted || !unready.textContent;
     send.disabled = sending;
     if (!sending) send.textContent = sendLabel();
     replaceChildren(errors, refusal ? [el('p', { class: 'letter__error', text: refusal })] : []);
@@ -438,15 +450,20 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
   }
   function seal() {
     if (sending || !draft || !room) return;
-    attempted = true;
     const result = validate();
     if (!result.ok) {
+      submittedField = fieldOrder.find(key => result.errors[key]);
       renderFoot(null);
-      const key = Object.keys(scheduleProblems())[0] ?? Object.keys(result.errors)[0];
-      focusField(key); announce?.(result.errors[key]); return;
+      focusField(submittedField);
+      return;
     }
     if (!canSubmitSchedule() || paymentsEnabled === null) {
-      renderFoot(); availabilityBox.focus(); availabilityBox.scrollIntoView({ block: 'center' }); return;
+      renderFoot();
+      const target = canSubmitSchedule() ? payment : availabilityBox;
+      target.tabIndex = -1;
+      target.focus();
+      target.scrollIntoView({ block: 'center' });
+      return;
     }
     if (isSignedIn()) dispatch(); else openIdentity();
   }
@@ -495,7 +512,6 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
       return;
     }
     if (!result.ok) {
-      attempted = true;
       // A refusal from the service belongs beside the send, where the request
       // still is — not behind a card the guest has to dismiss first.
       // A sign-in that died between opening this step and pressing send: the
@@ -600,7 +616,7 @@ export function createComposer({ announce, onSent, onLeave, searchPreferences })
     opened = `${venueId}/${roomId}`; const current = ++generation;
     clearTimeout(checkTimer); ++checkVersion;
     venue = null; room = null; draft = null; roomHours = null; timezone = null; timezoneFailed = false; bookingMode = null; paymentsEnabled = null;
-    attempted = false; refusal = ''; touched.clear(); asked.clear();
+    submittedField = null; refusal = ''; touched.clear(); asked.clear();
     identity.reset(); identity.element.hidden = true; card.element.hidden = true; botCheck.drop();
     sheet.classList.remove('is-signing', 'is-away'); columns.removeAttribute('inert');
     replaceChildren(head, []); replaceChildren(columns, [el('p', { class: 'prose', text: 'Opening this space…' })]);

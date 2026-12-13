@@ -79,11 +79,3 @@ export function section(label, children, className = '') {
     ...(Array.isArray(children) ? children : [children]),
   ]);
 }
-
-export function chipList(items, className = 'chip') {
-  return el(
-    'ul',
-    { class: 'chips' },
-    items.map((item) => el('li', { class: className, text: item }))
-  );
-}
