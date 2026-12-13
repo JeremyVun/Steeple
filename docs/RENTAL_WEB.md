@@ -16,6 +16,14 @@
 
 > It's also important that every affordance is justified. And we don't, We don't overload the user with text. That is the cardinal sin. We don't duplicate functionality on the screen. We don't duplicate text. We try to keep it simple, intuitive for a human user. Using simple language that they can understand. Common language and common terminology. Not new terminology that we're making up. The flow should be intuitive to go backwards and forwards, and we should really be aligning with the Nelson group, useability principles at every point, wherever we possibly can.
 
+> it's broken from the very first click... I click "where", i select a seeded entry (which shouldn't be seeded to begin with), and then it doesn't even get selected.
+>
+> I click "when" and there's no calendar widget.
+>
+> I click how many and i have a bunch of pill buttons instead of a simple editable stepper.
+>
+> I know you can do better.
+
 ## Direction
 
 Start with the question an organizer needs answered. Can the group meet nearby, on the
@@ -67,6 +75,17 @@ they undo a choice, recover from failure and know what the other person has rece
   single session while the rest of a series stands.
 - The review and local browser checks are engineering evidence. The earlier role-play
   runs were simulations. Observe a real host and organizer before general release.
+
+## Search from the first click
+
+Start each guest check on the home page. Enter a town, pick a date and time, set
+the number of people, search, then go back. Check both a typed town with no
+suggestions and a click or tap on a matching town. The previous smoke check
+started at group size and missed a location option that cleared the field.
+
+`npm run test:search` exercises this sequence on phone and desktop layouts. Local
+tests supply a town list and an empty catalog. Set `STEEPLE_WEB` to the deployed
+origin to run against live responses without inserting test listings.
 
 ## Local verification
 

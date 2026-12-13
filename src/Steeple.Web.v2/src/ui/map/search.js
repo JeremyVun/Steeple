@@ -18,17 +18,11 @@
 
 import { bus, state } from '../../core/bus.js';
 import { afterBoot } from '../../core/idle.js';
-import { getGeofence, getSuburbs, readFailure, searchListings } from '../../data/catalog.js';
+import { getSuburbs, readFailure, searchListings } from '../../data/catalog.js';
 import { resultLine } from '../copy.js';
 import { el } from '../dom.js';
 import { createFilterPanel } from './filters.js';
-
-// What the Where segment says when it is not holding a suburb. The area's own
-// name stands here once the catalog answers: this is the control that decides
-// where the search is looking, so it is the honest place to say where that is.
-// The geofence names itself for the page title. A parenthetical qualifier is
-// trimmed rather than allowed to push the other questions.
-const ANYWHERE = 'Anywhere nearby';
+import { createCalendar } from './calendar.js';
 
 // .NET's DayOfWeek, which is what the API speaks: Sunday is 0.
 const DAYS = [
@@ -46,8 +40,6 @@ const BANDS = [
   { id: 'Afternoon', hint: 'noon – 5pm', startTime: '12:00', endTime: '17:00' },
   { id: 'Evening', hint: '5pm – 10pm', startTime: '17:00', endTime: '22:00' },
 ];
-
-const CAPACITIES = [10, 25, 50, 100, 200];
 
 const PIN_ICON =
   '<svg viewBox="0 0 16 20" width="11" height="14" aria-hidden="true" focusable="false">' +
@@ -86,7 +78,6 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
   const query = defaults();
 
   let suburbs = [];
-  let anywhere = ANYWHERE;
   let openSegment = null;
   let run = 0;
   let publishing = false;
@@ -223,7 +214,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
       class: 'dm-seg__open',
       'aria-expanded': 'false',
       'aria-haspopup': 'true',
-      onclick: () => setOpen(openSegment === id ? null : id),
+      onclick: event => setOpen(openSegment === id ? null : id, { moveFocus: event.detail === 0 }),
     });
   }
 
@@ -233,132 +224,121 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     type: 'text',
     class: 'dm-seg__input',
     id: 'dm-where',
-    placeholder: anywhere,
+    placeholder: 'City or town',
+    maxlength: 100,
+    enterkeyhint: 'done',
     autocomplete: 'off',
     role: 'combobox',
     'aria-expanded': 'false',
-    'aria-controls': 'dm-suburbs',
     'aria-autocomplete': 'list',
-    'aria-label': 'Where — search a suburb',
+    'aria-label': 'Where, city or town',
   });
 
   const where = segment('where', 'Where', { widest: true });
-  where.value.append(icon(PIN_ICON, 'dm-seg__icon'), whereInput);
-
-  const suburbList = el('ul', { class: 'dm-typeahead', id: 'dm-suburbs', role: 'listbox' });
+  const clearWhere = el('button', {
+    type: 'button', class: 'dm-clear-place', text: '×', 'aria-label': 'Clear location',
+    onpointerdown: event => event.preventDefault(),
+    onclick: event => {
+      event.stopPropagation();
+      chooseSuburb('');
+      whereInput.focus();
+    },
+  });
+  where.value.append(icon(PIN_ICON, 'dm-seg__icon'), whereInput, clearWhere);
+  const suburbList = el('ul', { class: 'dm-typeahead', id: 'dm-suburbs', role: 'listbox', 'aria-label': 'Matching towns' });
   panels.set('where', suburbList);
 
   let active = -1;
   let options = [];
+  let townsPending = null;
 
-  function renderSuburbs() {
+  function suggest() {
     const typed = whereInput.value.trim().toLowerCase();
-    const matches = suburbs.filter((s) => s.toLowerCase().includes(typed));
-    // Index 0 is always "the whole area" — the way back out of a suburb.
-    options = [anywhere, ...matches];
-    whereInput.removeAttribute('aria-activedescendant');
+    options = typed ? suburbs.filter(name => name.toLowerCase().includes(typed)) : [];
     active = -1;
-    suburbList.textContent = '';
-    for (const [i, name] of options.entries()) {
-      const whole = i === 0;
-      suburbList.append(
-        el(
-          'li',
-          {
-            class: `dm-typeahead__item${whole ? ' is-anywhere' : ''}`,
-            id: `dm-suburb-${i}`,
-            role: 'option',
-            'aria-selected':
-              (whole && !query.suburb) || name === query.suburb ? 'true' : 'false',
-            onmousedown: (event) => {
-              event.preventDefault(); // choosing must not blur the input first
-              chooseSuburb(whole ? null : name);
-            },
-          },
-          [whole ? null : icon(PIN_ICON, 'dm-typeahead__icon'), name]
-        )
-      );
+    whereInput.removeAttribute('aria-activedescendant');
+    if (!options.length || (options.length === 1 && options[0] === query.suburb && whereInput.value === query.suburb)) {
+      if (openSegment === 'where') setOpen(null);
+      return;
     }
-    if (typed && !matches.length) {
-      suburbList.append(el('li', { class: 'dm-typeahead__note', role: 'presentation', text: 'No matching towns with listed spaces. Try another town or search the whole area.' }));
-    }
+    suburbList.replaceChildren(...options.map((name, i) =>
+      el('li', {
+        class: 'dm-typeahead__item', id: `dm-suburb-${i}`, role: 'option',
+        'aria-selected': String(name === query.suburb),
+        onpointerdown: event => event.preventDefault(),
+        onclick: () => {
+          chooseSuburb(name);
+          whereInput.blur();
+        },
+      }, [icon(PIN_ICON, 'dm-typeahead__icon'), name])
+    ));
+    setOpen('where');
   }
 
   function highlight(next) {
-    const items = [...suburbList.querySelectorAll('[role=option]')];
-    if (items.length === 0) return;
-    active = (next + items.length) % items.length;
-    for (const [i, item] of items.entries()) item.classList.toggle('is-active', i === active);
+    if (!options.length) return;
+    active = (next + options.length) % options.length;
+    const items = [...suburbList.children];
+    items.forEach((item, i) => {
+      item.classList.toggle('is-active', i === active);
+      item.setAttribute('aria-selected', String(i === active));
+    });
     whereInput.setAttribute('aria-activedescendant', items[active].id);
     items[active].scrollIntoView({ block: 'nearest' });
   }
 
   function chooseSuburb(name) {
-    query.suburb = name;
-    whereInput.value = name ?? '';
-    setOpen(null);
-    ask();
+    whereInput.value = name;
+    if (openSegment === 'where') setOpen(null);
+    if (query.suburb !== (name || null)) {
+      query.suburb = name || null;
+      ask();
+    }
+    clearWhere.hidden = !name;
   }
 
-  where.node.addEventListener('click', () => {
-    whereInput.focus();
-    setOpen('where');
+  function commitPlace() {
+    const typed = whereInput.value.trim();
+    const exact = suburbs.find(name => name.toLowerCase() === typed.toLowerCase());
+    chooseSuburb(exact ?? typed);
+  }
+
+  function loadTowns() {
+    townsPending ??= getSuburbs().then(list => {
+      suburbs = list;
+      if (document.activeElement === whereInput) suggest();
+    }).catch(() => { townsPending = null; });
+  }
+
+  where.node.addEventListener('click', () => whereInput.focus());
+  whereInput.addEventListener('focus', () => {
+    setOpen(null);
+    loadTowns();
+    if (whereInput.value) whereInput.select();
   });
-  whereInput.addEventListener('focus', () => setOpen('where'));
   whereInput.addEventListener('input', () => {
-    setOpen('where');
-    renderSuburbs();
+    clearWhere.hidden = !whereInput.value;
+    suggest();
   });
-  whereInput.addEventListener('blur', () => {
-    // Half-typed text is not a place: the input goes back to what is being asked.
-    const typed = whereInput.value.trim().toLowerCase();
-    const matches = typed ? suburbs.filter(name => name.toLowerCase().startsWith(typed)) : [];
-    const selected = matches.find(name => name.toLowerCase() === typed)
-      ?? (matches.length === 1 && typed.length >= 3 ? matches[0] : null);
-    if (selected && selected !== query.suburb) chooseSuburb(selected);
-    else if (!typed && query.suburb) chooseSuburb(null);
-    else whereInput.value = query.suburb ?? '';
-  });
-  whereInput.addEventListener('keydown', (event) => {
+  whereInput.addEventListener('blur', commitPlace);
+  whereInput.addEventListener('keydown', event => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (openSegment !== 'where') suggest();
+      if (openSegment !== 'where') return;
       event.preventDefault();
-      setOpen('where');
-      highlight(active + (event.key === 'ArrowDown' ? 1 : -1));
+      highlight(event.key === 'ArrowDown' ? active + 1 : active < 0 ? options.length - 1 : active - 1);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      // Whatever is highlighted, or the first real suburb the typing matched;
-      // index 0 is the whole area, which means no suburb at all.
-      const at = active >= 0 ? active : options.length > 1 ? 1 : 0;
-      chooseSuburb(at === 0 ? null : options[at]);
+      if (openSegment === 'where' && options.length) chooseSuburb(options[Math.max(0, active)]);
+      else commitPlace();
+      whereInput.blur();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      chooseSuburb(query.suburb ?? '');
+      whereInput.blur();
     }
   });
-
-  // The Where segment's own vocabulary, read once — called with the opening
-  // search, after the boot's traffic (see the foot of this file).
-  function vocabulary() {
-    // A refused read leaves the vocabulary as it stands: an empty typeahead over
-    // "the whole area" is a control with nothing to offer yet, and the seed's
-    // suburbs would be a list of places this search cannot actually look in.
-    getSuburbs()
-      .then((list) => {
-        suburbs = list;
-        if (openSegment === 'where') renderSuburbs();
-      })
-      .catch(() => {});
-
-    // The search area names itself. Until it answers the segment says "Anywhere
-    // nearby", which is true of every geofence steeple could hand back.
-    getGeofence()
-      .then((fence) => {
-        const named = String(fence?.areaName ?? '').replace(/\s*\([^)]*\)\s*$/, '').trim();
-        if (!named) return;
-        anywhere = named;
-        whereInput.setAttribute('placeholder', 'All towns');
-        whereInput.setAttribute('aria-label', `Where — ${named}. Search a suburb.`);
-        if (openSegment === 'where') renderSuburbs();
-      })
-      .catch(() => {});
-  }
 
   // ── when ───────────────────────────────────────────────────────────────────
 
@@ -378,7 +358,10 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
         'aria-pressed': 'false',
         dataset: { mode },
         onclick: () => {
+          if (query.mode === mode) return;
           query.mode = mode;
+          query.band = null;
+          if (mode === 'once') calendar.show(query.date);
           ask();
         },
       },
@@ -388,16 +371,12 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     return button;
   });
 
-  const dateInput = el('input', {
-    type: 'date',
-    class: 'dm-date',
-    'aria-label': 'The date you need it',
-    oninput: () => {
-      query.date = dateInput.value || null;
-      ask();
-    },
+  const calendar = createCalendar(date => {
+    query.date = date;
+    if (!date) query.band = null;
+    ask();
   });
-  const onceRow = el('div', { class: 'dm-when__once' }, dateInput);
+  const onceRow = el('div', { class: 'dm-when__once' }, calendar.element);
 
   const dayChips = DAYS.map((day) =>
     el(
@@ -411,6 +390,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
         onclick: () => {
           if (query.days.has(day.n)) query.days.delete(day.n);
           else query.days.add(day.n);
+          if (!query.days.size) query.band = null;
           ask();
         },
       },
@@ -440,33 +420,24 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     )
   );
 
-  panels.set(
-    'when',
-    el('div', { class: 'dm-when' }, [
-      modeSwitch,
-      onceRow,
-      weeklyRow,
-      el('div', { class: 'dm-group' }, [
-        el('h3', { class: 'eyebrow dm-group__label', text: 'Time of day' }),
-        el('div', { class: 'dm-group__chips', role: 'group', 'aria-label': 'Time of day' }, bandChips),
-      ]),
-      el(
-        'button',
-        {
-          type: 'button',
-          class: 'linkish dm-group__clear',
-          onclick: () => {
-            query.date = null;
-            query.days.clear();
-            query.band = null;
-            dateInput.value = '';
-            ask();
-          },
-        },
-        'Clear time'
-      ),
-    ])
-  );
+  const clearWhen = el('button', {
+    type: 'button', class: 'linkish dm-group__clear', text: 'Clear',
+    onclick: () => {
+      query.date = null;
+      query.days.clear();
+      query.band = null;
+      calendar.show(null);
+      ask();
+    },
+  });
+  panels.set('when', el('div', { class: 'dm-when' }, [
+    el('div', { class: 'dm-when__head' }, [modeSwitch, clearWhen]),
+    onceRow,
+    weeklyRow,
+    el('div', { class: 'dm-group' }, [
+      el('div', { class: 'dm-group__chips', role: 'group', 'aria-label': 'Time of day' }, bandChips),
+    ]),
+  ]));
 
   // ── how many ───────────────────────────────────────────────────────────────
 
@@ -474,46 +445,39 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
   many.node.append(openButton('many'));
 
   const capacityInput = el('input', {
-    type: 'number',
-    class: 'dm-capacity__input',
-    min: '0',
-    step: '1',
-    'aria-label': 'At least this many people',
-    oninput: () => {
-      query.minCapacity = Math.max(0, Number(capacityInput.value) || 0);
-      ask();
+    type: 'number', inputmode: 'numeric', class: 'dm-capacity__input',
+    min: '0', max: '99999', step: '1', placeholder: 'Any',
+    'aria-label': 'Number of people',
+    onfocus: () => capacityInput.select(),
+    oninput: () => setCapacity(capacityInput.valueAsNumber),
+    onkeydown: event => {
+      if (['e', 'E', '.', '-', '+'].includes(event.key)) event.preventDefault();
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        setOpen(null);
+        triggerFor('many').focus();
+      }
     },
   });
+  function setCapacity(value) {
+    const size = Math.min(Number(capacityInput.max), Math.max(0, Math.floor(value) || 0));
+    capacityInput.value = size ? String(size) : '';
+    if (size === query.minCapacity) return;
+    query.minCapacity = size;
+    ask();
+  }
 
-  const capacityChips = CAPACITIES.map((n) =>
-    el(
-      'button',
-      {
-        type: 'button',
-        class: 'pill pill--capacity',
-        'aria-pressed': 'false',
-        dataset: { capacity: String(n) },
-        onclick: () => {
-          query.minCapacity = query.minCapacity === n ? 0 : n;
-          capacityInput.value = query.minCapacity || '';
-          ask();
-        },
-      },
-      `${n}+`
-    )
-  );
-
-  panels.set(
-    'many',
-    el('div', { class: 'dm-capacity' }, [
-      el('div', { class: 'dm-group__chips', role: 'group', 'aria-label': 'Group size' }, capacityChips),
-      el('label', { class: 'dm-capacity__exact' }, [
-        'Room for at least ',
-        capacityInput,
-        ' people',
-      ]),
-    ])
-  );
+  function stepButton(delta, text, label) {
+    return el('button', {
+      type: 'button', class: 'dm-step', text, 'aria-label': label,
+      onclick: () => setCapacity(query.minCapacity + delta),
+    });
+  }
+  const less = stepButton(-1, '−', 'Remove one person');
+  const more = stepButton(1, '+', 'Add one person');
+  panels.set('many', el('div', { class: 'dm-capacity', role: 'group', 'aria-label': 'Group size' }, [
+    less, capacityInput, more,
+  ]));
 
   // ── filters ────────────────────────────────────────────────────────────────
 
@@ -557,14 +521,14 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
       triggerFor(key)?.setAttribute('aria-expanded', key === id ? 'true' : 'false');
     }
 
+    whereInput.removeAttribute('aria-controls');
+    whereInput.removeAttribute('aria-activedescendant');
     popover.hidden = !id;
     popover.textContent = '';
-    if (!id) {
-      whereInput.removeAttribute('aria-activedescendant');
-      return;
-    }
+    if (!id) return;
 
-    if (id === 'where') renderSuburbs();
+    if (id === 'when') calendar.show(query.date);
+    if (id === 'where') whereInput.setAttribute('aria-controls', suburbList.id);
     popover.className = `dm-pop dm-pop--${id}`;
     popover.append(panels.get(id));
     if (id !== 'where') {
@@ -580,7 +544,10 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     }
     popover.scrollTop = 0;
     place(id);
-    if (moveFocus) popover.querySelector('button, input')?.focus();
+    if (moveFocus) {
+      const target = id === 'many' ? capacityInput : popover.querySelector('button:not(:disabled), input');
+      target?.focus({ preventScroll: true });
+    }
   }
 
   /** The panel hangs under the segment that asked for it, never off the bar. */
@@ -593,7 +560,12 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     const width = popover.getBoundingClientRect().width;
     const left = Math.min(Math.max(seg.left - bounds.left, 0), Math.max(bounds.width - width, 0));
     popover.style.left = `${Math.round(left + bar.offsetLeft)}px`;
-    popover.style.setProperty('--popover-room', `${Math.max(160, window.innerHeight - bounds.bottom - 24)}px`);
+    popover.style.setProperty('--popover-room', `${Math.max(160, window.innerHeight - bounds.bottom - 18)}px`);
+    const viewport = window.visualViewport;
+    if (viewport) {
+      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      popover.style.setProperty('--keyboard-inset', `${inset}px`);
+    }
   }
 
   // A click anywhere else is an answer too: the panel closes and the search
@@ -617,9 +589,11 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
     trigger?.focus();
   });
 
-  window.addEventListener('resize', () => {
+  function reposition() {
     if (openSegment) place(openSegment);
-  });
+  }
+  window.addEventListener('resize', reposition);
+  window.visualViewport?.addEventListener('resize', reposition);
 
   // ── what the pill says it is holding ───────────────────────────────────────
 
@@ -642,7 +616,10 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
   function paint() {
     where.node.classList.toggle('is-set', Boolean(query.suburb));
     // Never over the top of someone mid-word.
-    if (document.activeElement !== whereInput) whereInput.value = query.suburb ?? '';
+    if (document.activeElement !== whereInput) {
+      whereInput.value = query.suburb ?? '';
+      clearWhere.hidden = !query.suburb;
+    }
 
     const summary = whenSummary();
     when.value.textContent = summary;
@@ -655,7 +632,8 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
       button.classList.toggle('is-on', on);
       button.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    panels.get('when').querySelector('.dm-group__clear').hidden = summary === 'Any time';
+    clearWhen.disabled = summary === 'Any time';
+
     onceRow.hidden = query.mode !== 'once';
     weeklyRow.hidden = query.mode !== 'weekly';
     for (const chip of dayChips) {
@@ -664,24 +642,17 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
       chip.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     for (const chip of bandChips) {
+      chip.disabled = query.mode === 'once' ? !query.date : !query.days.size;
       const on = chip.dataset.band === query.band;
       chip.classList.toggle('is-on', on);
       chip.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
 
-    many.value.textContent = query.minCapacity ? `${query.minCapacity}+ people` : 'Any size';
+    many.value.textContent = query.minCapacity === 1 ? '1 person' : query.minCapacity ? `${query.minCapacity} people` : 'Any size';
     many.node.classList.toggle('is-set', query.minCapacity > 0);
-    many.node
-      .querySelector('.dm-seg__open')
-      ?.setAttribute(
-        'aria-label',
-        `How many — ${many.value.textContent}. The smallest space that will hold you.`
-      );
-    for (const chip of capacityChips) {
-      const on = Number(chip.dataset.capacity) === query.minCapacity;
-      chip.classList.toggle('is-on', on);
-      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
+    triggerFor('many').setAttribute('aria-label', `How many, ${many.value.textContent}`);
+    less.disabled = !query.minCapacity;
+    more.disabled = query.minCapacity >= Number(capacityInput.max);
 
     const filters = filterPanel.count();
     filterCount.textContent = filters ? String(filters) : '';
@@ -694,14 +665,7 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
   }
 
   paint();
-  // The opening question and the Where vocabulary go to steeple only once the
-  // boot's own traffic has had the wire (core/idle.js): none of it is on the
-  // title page, and the rows' photographs are most of what it downloads. A
-  // visitor who rolls down early is the signal to ask right then.
-  afterBoot(() => {
-    vocabulary();
-    search();
-  });
+  afterBoot(() => search());
 
   return {
     element,
@@ -716,7 +680,8 @@ export function createSearch({ announce = () => {}, onResults = () => {}, onTrou
       setOpen(null);
       Object.assign(query, defaults());
       filterPanel.clearAll();
-      whereInput.value = dateInput.value = capacityInput.value = '';
+      whereInput.value = capacityInput.value = '';
+      clearWhere.hidden = true;
       paint();
       search();
     },

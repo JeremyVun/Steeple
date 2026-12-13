@@ -788,12 +788,8 @@ export async function getVenueReviews(venueId, { page = 1, pageSize = 10, signal
 }
 
 /** The Where segment's vocabulary. Throws on a refusal, like every read here. */
-export async function getSuburbs() {
-  return live(
-    () => api.getSuburbs(),
-    () => bundled.getSuburbs(),
-    { key: 'suburbs' }
-  );
+export function getSuburbs() {
+  return api.getSuburbs();
 }
 
 /** The search area's own name and centre — the frame the map opens on. */

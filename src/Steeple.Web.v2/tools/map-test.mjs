@@ -166,13 +166,10 @@ check('the surface takes the whole page under the top line', card.width > 1400 &
 check('the map fills the right side beside the list', Math.abs(mapBox.x - list.x - list.width) <= 2 && mapBox.width > 700 && mapBox.height > 780, `${Math.round(mapBox.width)}x${Math.round(mapBox.height)} at ${Math.round(mapBox.x)}`);
 check('the search pill stands above the results', bar.y + bar.height <= list.y, `pill ends ${Math.round(bar.y + bar.height)}, list starts ${Math.round(list.y)}`);
 check('the pill is one bar of four segments', (await count('.dm-bar > .dm-seg')) === 4, `${await count('.dm-bar > .dm-seg')} segments`);
-// Where the search is looking is said by the control that changes it, not by a
-// heading over the answers (CONTRACT6 §2.7). Whichever source answered — the
-// bundled seed or the live geofence — names the area in the Where segment.
 check('the head is the answer and nothing else', await gone('.dm-area'));
 check(
-  'the Where segment offers all towns and names the area to readers',
-  await page.$eval('#dm-where', input => input.placeholder === 'All towns' && input.getAttribute('aria-label').includes('Washington metropolitan area')),
+  'Where starts with an empty city or town field',
+  await page.$eval('#dm-where', input => input.placeholder === 'City or town' && !input.value),
   await page.evaluate('document.querySelector("#dm-where").placeholder')
 );
 check('the head counts what the search found', (await text('.dm-count')) === '9 spaces across 5 venues', await text('.dm-count'));
@@ -249,18 +246,10 @@ check('...and the plate says which space it stands for', (await text('.dm-banner
 // ── 5. the search pill: where ───────────────────────────────────────────────
 await ready(at(url, routes.browse()));
 await realClick('.dm-seg--where');
-check('the where segment opens its typeahead', (await count('.dm-typeahead__item')) > 1, `${await count('.dm-typeahead__item')} options`);
-// The whole area is always the first option, and it is named after whatever
-// the geofence calls itself — the area covered by All towns.
-check(
-  '...offering the whole area first, by name',
-  (await text('.dm-typeahead__item.is-anywhere')) === 'Washington metropolitan area',
-  await text('.dm-typeahead__item.is-anywhere')
-);
-
+check('an empty location offers no preset town', (await count('.dm-typeahead__item')) === 0);
 await page.keyboard.type('Oak', { delay: 60 });
 await wait(400);
-check('typing narrows it to the suburbs that match', (await count('.dm-typeahead__item')) === 2, await page.evaluate('[...document.querySelectorAll(".dm-typeahead__item")].map(n=>n.textContent).join(" | ")'));
+check('typing narrows it to the suburbs that match', (await count('.dm-typeahead__item')) === 1, await page.evaluate('[...document.querySelectorAll(".dm-typeahead__item")].map(n=>n.textContent).join(" | ")'));
 await shot(`typeahead-${tag}`);
 
 await page.keyboard.press('Enter');
@@ -274,9 +263,11 @@ console.log('  announced:', JSON.stringify(await said()));
 // ── 6. the search pill: how many ────────────────────────────────────────────
 await ready(at(url, routes.browse()));
 await realClick('.dm-seg--many');
-await realClick('.pill--capacity[data-capacity="100"]');
+await realClick('.dm-capacity__input');
+await page.keyboard.type('100');
+await wait(700);
 check('a size takes the small rooms out', (await text('.dm-count')) === '3 spaces across 3 venues', await text('.dm-count'));
-check('the segment says what it is holding', (await text('.dm-seg--many .dm-seg__value')) === '100+ people', await text('.dm-seg--many .dm-seg__value'));
+check('the segment says what it is holding', (await text('.dm-seg--many .dm-seg__value')) === '100 people', await text('.dm-seg--many .dm-seg__value'));
 // The seats are read off the front of the meta line, not by stripping every
 // non-digit from it: that line carries a rating too once a venue has earned one
 // ("Seats 120 · ★ 4.6 (12)"), and a strip turns that into 1204612.
@@ -285,8 +276,10 @@ check('the churches that cannot hold you rest, and stay pinned', (await count('.
 check('the world is told the same thing', (await page.evaluate('__steeple.state.matching.size')) === 3, String(await page.evaluate('__steeple.state.matching.size')));
 await shot(`capacity-${tag}`);
 
-await realClick('.pill--capacity[data-capacity="100"]');
-check('pressing it again puts every space back', (await text('.dm-count')) === '9 spaces across 5 venues', await text('.dm-count'));
+await page.keyboard.press('End');
+for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+await wait(700);
+check('clearing the size puts every space back', (await text('.dm-count')) === '9 spaces across 5 venues', await text('.dm-count'));
 
 // ── 7. the search pill: when ────────────────────────────────────────────────
 await realClick('.dm-seg--when');

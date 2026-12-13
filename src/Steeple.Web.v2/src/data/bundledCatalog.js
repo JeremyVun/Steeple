@@ -187,11 +187,6 @@ function venueProfile(venueSlug) {
   };
 }
 
-/** The Where segment's vocabulary. */
-export async function getSuburbs() {
-  return [...new Set(VENUES.map((v) => v.suburb))].sort();
-}
-
 /** The search area's own name and centre — the frame the map opens on. */
 export async function getGeofence() {
   return {

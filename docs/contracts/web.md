@@ -403,6 +403,13 @@ about 0.95 zoom levels in either direction (previously 0.65), anchored at the po
 still move one level and drag gain remains 1.3. `tools/map-test.mjs` guards the normal
 wheel gesture. The archived v1 Playtest suites are not applicable to this v2 surface.
 
+**Rental search controls** (`ui/map/search.js` and `ui/map/calendar.js`). Where accepts a
+city or town on blur or Enter. Only `GET /suburbs` supplies suggestions after typing. An empty
+or unavailable list still allows a typed search. The geofence names the service area and never
+appears as a choice. When sends either a local calendar date or weekly days, with an optional
+time of day. How many accepts a whole number or single steps. Empty and zero clear the minimum.
+`npm run test:search` checks both the controls and the resulting request.
+
 **One question per settled gesture** (`ui/map/search.js`). Every control calls `ask()`, which
 waits **150ms** for the hand to stop before going to steeple; `search()` — the boot read, the
 **Try again** press, a filter set from elsewhere — goes immediately. Each run aborts whatever is

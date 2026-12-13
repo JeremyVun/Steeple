@@ -40,9 +40,10 @@ async function date(page, selector, value) {
 
 async function search(page, host) {
   await press(page, '.dm-seg--where');
-  await page.keyboard.type('Vienna');
+  await page.keyboard.type('Vien');
   await page.waitForFunction(() => document.querySelector('#dm-suburbs')?.textContent.includes('Vienna'));
-  await page.keyboard.press('Enter');
+  await press(page, '.dm-typeahead__item');
+  assert.equal(await page.$eval('#dm-where', input => input.value), 'Vienna');
   await press(page, '.dm-seg--when');
   await press(page, '.dm-switch__option[data-mode="weekly"]');
   await press(page, '.pill--day[data-day="2"]');
