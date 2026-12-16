@@ -33,7 +33,18 @@ a photo, manual approval and Tuesday hours. Close, reload and Finish listing res
 the details and review. Incognito search showed no draft. The manager's map still
 showed a venue marker while reporting no spaces. Both maps announced five venues.
 
-Publishing, a booking between two accounts and email delivery remain unverified.
+After web deploy `783aa30` the signed-in and Incognito maps both announced “Venue map”
+and showed no private venue. Chrome submitted the test room. Production held it for
+first-listing review. Incognito search stayed empty. Withdraw returned it to Draft,
+confirmed by reloading Hosting → Spaces. No booking was made. The test venue and
+unpublished room remain in the host account. For a live booking, arrange a signed-in
+moderator and separate guest before resubmitting. Approving a host’s first listing
+also makes that account eligible to publish subsequent rooms without review.
+
+Local checks with separate accounts passed for manual and instant bookings, inbox
+updates, cancellation, the development mailbox link and unlisting after cancellation.
+The public listing API returned 404 after unlisting. Public listing, guest booking,
+notifications and actual email delivery remain unverified in production.
 Production returned `payments.enabled=false`. Both authoritative nameservers returned
 NXDOMAIN for the Resend DKIM, SPF and MX names in the email runbook.
 
