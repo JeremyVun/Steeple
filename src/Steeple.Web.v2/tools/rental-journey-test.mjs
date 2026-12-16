@@ -55,8 +55,14 @@ async function search(page, host) {
   await press(page, '.arrival__cta');
   const result = `.dm-row[data-venue="${host.venueSlug}"][data-room="${host.roomSlug}"]`;
   await page.waitForSelector(result);
-  await page.$eval(result, node => node.scrollIntoView({ block: 'center' }));
-  await press(page, result);
+  await page.waitForFunction(selector => {
+    const row = document.querySelector(selector);
+    if (!row) return false;
+    row.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const box = row.getBoundingClientRect();
+    return row.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }, {}, result);
+  await page.click(result);
 }
 
 async function createGuest(email, name) {

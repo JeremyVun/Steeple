@@ -20,6 +20,7 @@
 // nothing answered at all — which is not a refusal and must never be dressed as
 // one. The last is when the flow keeps the listing locally instead.
 
+import { track } from '../../data/analytics.js';
 import * as api from '../../data/api.js';
 import { neverArrived } from '../../data/correspondence.js';
 import * as session from '../../data/session.js';
@@ -249,6 +250,12 @@ export function askToPublish(draft) {
   return attempt((token) =>
     api.updateManagedRoom(draft.remote.roomId, { status: 'published' }, { accessToken: token })
   );
+}
+
+export function takeOffMarket(roomId, inReview) {
+  track('decision_pressed', { decision: inReview ? 'withdrawListing' : 'unlist', surface: 'hostSpaces' });
+  const status = inReview ? 'draft' : 'unlisted';
+  return attempt((token) => api.updateManagedRoom(roomId, { status }, { accessToken: token }));
 }
 
 /**

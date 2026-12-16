@@ -183,6 +183,13 @@ try {
       inbox.some(item => item.to === host.email && item.subject.includes('New request')) &&
       inbox.filter(item => item.to === guest.email && item.textBody.includes(application.id)).length >= 2);
   }
+  await hostPage.goto(new URL('desk', APP).href, { waitUntil: 'domcontentloaded' });
+  await press(hostPage, '.desk [data-tab="spaces"]');
+  hostPage.once('dialog', dialog => dialog.accept());
+  await press(hostPage, `.space [data-room="${host.roomSlug}"][data-action="unlist"]`);
+  await hostPage.waitForFunction(() => document.querySelector('.space .tag')?.textContent === 'Unlisted');
+  check('after cancellation the host can unlist and the guest link no longer resolves',
+    host.listingStatus === 200 && (await call('GET', `/listings/by-slug/${host.venueSlug}/${host.roomSlug}`)).status === 404);
   check('the browser stayed free of app errors', pageProblems.length === 0, pageProblems.join(' | '));
 } finally {
   await closeBrowsers();

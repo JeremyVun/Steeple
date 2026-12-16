@@ -302,34 +302,6 @@
   border-radius: 4px;
 }
 
-/* A church a host has placed but not yet published: shown, never clickable. */
-.dm-newpin {
-  position: relative;
-}
-
-.dm-newpin__dot {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 12px;
-  height: 12px;
-  border: 1.5px dashed var(--terracotta);
-  border-radius: 50%;
-  background: var(--paper);
-}
-
-.dm-newpin__name {
-  position: absolute;
-  left: 17px;
-  top: 1px;
-  font-family: var(--serif);
-  font-size: var(--text-caption);
-  font-style: italic;
-  white-space: nowrap;
-  color: var(--ink-soft);
-  text-shadow: 0 0 3px var(--paper), 0 0 7px var(--paper);
-}
-
 /* ── the search pill ────────────────────────────────────────────────────── */
 
 /* One control, four questions, and the answer to each of them set under its
@@ -1039,11 +1011,6 @@
   --dm-pin-eye: var(--paper);
 }
 
-.discovery[data-map='dusk'] .dm-newpin__name {
-  color: var(--paper);
-  text-shadow: 0 0 3px rgba(20, 18, 15, 0.9), 0 0 8px rgba(20, 18, 15, 0.75);
-}
-
 /* By lamplight the tag is a lit card rather than a paper one: the same object,
    seen after dark. */
 .discovery[data-map='dusk'] .dm-pin__tag {
@@ -1074,10 +1041,6 @@
 
 .discovery[data-map='dusk'] .dm-pin.is-resting {
   opacity: 0.34;
-}
-
-.discovery[data-map='dusk'] .dm-newpin__dot {
-  background: transparent;
 }
 
 .discovery[data-map='dusk'] .leaflet-bar {

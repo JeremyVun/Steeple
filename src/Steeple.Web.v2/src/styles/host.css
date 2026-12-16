@@ -528,8 +528,9 @@
 
 .space__side {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
   flex: none;
 }
 
@@ -3124,11 +3125,6 @@
   .letterpage__sheet .letterpage__cols { align-content: start; }
   .letterpage__sheet .letterpage__week { order: -3; padding-block: 16px 0; }
   .letterpage__sheet .letterpage__invite:not(:empty) { order: -2; }
-  .letterpage__sheet .letterpage__drawer.is-open { order: -2; border-bottom: 1px solid var(--line); }
-  .letterpage__sheet .letterpage__actions:has([data-action="approve"]) {
-    order: -2;
-    padding: var(--space-2) 0 var(--space-4);
-    border-bottom: 1px solid var(--line);
-  }
+  .letterpage__sheet .letterpage__actions { padding-block: var(--space-3); }
   .letterpage__sheet :is(.letterpage__week, .letterpage__invite, .letterpage__actions, .letterpage__drawer) { margin-inline: 16px; }
 }

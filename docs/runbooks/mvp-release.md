@@ -6,6 +6,37 @@ Status: hardening and app review remediation deployed to the web/API/admin stack
 The first release can be a small, supported web pilot with payment arranged directly with
 venues. Live Stripe collection and native app-store release are separate gates.
 
+## Rental production verification
+
+Report deployment, signed-out checks, signed-in journeys and email delivery separately.
+Record any blocked step before handing back a release.
+
+1. Match the live assets to the deployed image. Use the live search check in
+   [Rental web](../RENTAL_WEB.md) on phone and desktop.
+2. Use two operator-controlled accounts in separate browser profiles. Confirm the venue,
+   its public visibility and how to withdraw it before publishing. Check for moderation
+   before looking for a new listing in search.
+3. Use manual approval and choose a date more than 48 hours away so the guest can cancel.
+   Have the guest find the space and request that date. Verify the host receives the request,
+   replies and approves it. Reload both inboxes and compare dates, price and status.
+4. Check delivery and the destination of each emailed link using the
+   [email runbook](email.md#5-verify-it-works). Record in-app notifications separately.
+5. Cancel the test booking, verify both accounts and confirm the dates are free again.
+   In Hosting → Spaces, choose Unlist for the test room or Withdraw if it is still in review.
+   The [manager action](../contracts/manage.md#rooms) allows relisting. Admin takedown
+   blocks it. Verify the room leaves public search and its public link stops working.
+
+On 16 December 2026, following deployment of `0e3d877`, guest Inbox → Find a space →
+Back worked in Safari. A signed-in host selected Leesburg and saved a test venue.
+Google sign-in in Chrome recovered that venue. The host saved a private room with
+a photo, manual approval and Tuesday hours. Close, reload and Finish listing restored
+the details and review. Incognito search showed no draft. The manager's map still
+showed a venue marker while reporting no spaces. Both maps announced five venues.
+
+Publishing, a booking between two accounts and email delivery remain unverified.
+Production returned `payments.enabled=false`. Both authoritative nameservers returned
+NXDOMAIN for the Resend DKIM, SPF and MX names in the email runbook.
+
 ## Rental switch on main (13 December 2026)
 
 The [rental app](../RENTAL_WEB.md) went live at [Steeple](https://steeple.jeremyvun.com/)

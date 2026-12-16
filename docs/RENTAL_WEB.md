@@ -50,10 +50,17 @@ observations come from role-play. We have no customer interviews or conversion d
 | Find a Tuesday morning playgroup room in Vienna for 18 | Found the $15 room, then had to repeat the search details at booking. The announcer said the filters were cleared. | Kept weekday, group size and compatible activity. The repeat guest chose 10–11 am and saw $60 for four Tuesdays. The payment step left the moment of submission unclear, so saving a test card now returns to review. |
 | List a hall for 45 people at $35 an hour and approve requests manually | Typing over the initial capacity produced 4045. A missing photo hid the approval choice. Setting five days took five gestures. | Start with an empty capacity, flag the photo requirement on Describe and put approval beside hours. The repeat host set 45, used the weekday preset and saw manual approval on review. The missing image correctly prevented publication. |
 
+Guest map pins come from the public catalog. A host’s private drafts stay in Hosting.
+
 Home has one guest action. An unfiltered search opens all spaces. Sign-in gives
 returning users access to their inbox, and hosting starts from the header. Filters
 are shared with results. Phone panels have a Done button because they can cover the
 search button. Hosts see a single list of requests, with the pending count on the tab.
+
+In Hosting → Spaces, a host can withdraw a listing in review or unlist a published
+room. Confirming returns the room to Draft or Unlisted respectively. The dashboard
+keeps its previous state if the service refuses, including for upcoming bookings.
+Edit listing → Publish lets a host put an unlisted room back on the map.
 
 The signed-in host's opening click once closed the desk immediately. The old test
 skipped the button. Both the publishing and booking checks now use the public entry.
@@ -148,12 +155,13 @@ Run the live suites in sequence to stay within the local API's rate limits.
 Run `node tools/booking-notification-test.mjs` with `STEEPLE_TEST_MAILBOX=1` against
 a disposable stack with a development mailbox and a web base URL matching the browser.
 Verify the live home badge, booking conversation, cancellation and the emailed link.
+After cancellation, unlist as the host and verify the public API returns 404.
 The inbox, lifecycle and recovery suites cover switching users, read receipts, retry,
 tab visibility, API restarts and database listener interruptions.
 
 [Rentals went live on 13 December](runbooks/mvp-release.md#rental-switch-on-main-13-december-2026).
-The pilot uses payment arranged directly with venues. Production email delivery and
-sign-in with real Google and Apple accounts still need verification.
+The pilot uses payment arranged directly with venues. Google sign-in worked in production
+Chrome on 16 December. Production email delivery and Apple sign-in still need verification.
 
 ## Inbox and booking conversations
 

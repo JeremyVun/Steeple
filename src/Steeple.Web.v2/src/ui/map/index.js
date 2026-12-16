@@ -233,10 +233,7 @@ export function createDiscovery({ announce = () => {} } = {}) {
     results.setHovered(venueId, roomId);
   });
 
-  // The map and the catalog are shared truth: another module, or a reset, may
-  // place a church or publish a room while this surface is on the page.
   bus.on('store:change', ({ type }) => {
-    if (type === 'venue-placed' || type === 'reset') atlas.renderPlaced();
     if (type !== 'room-edit' && type !== 'reset') return;
     // Publishing or editing a space is the one moment a venue the catalog is
     // holding stops being true, so it is read again rather than remembered.

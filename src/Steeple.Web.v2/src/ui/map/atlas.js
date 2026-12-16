@@ -22,7 +22,6 @@ import { setHover, setView, state } from '../../core/bus.js';
 import { afterBoot } from '../../core/idle.js';
 import { track } from '../../data/analytics.js';
 import { AREA_CENTER, knownVenues } from '../../data/catalog.js';
-import { placedVenues } from '../../data/store.js';
 import { priceBand, publishedRooms } from '../copy.js';
 import { el } from '../dom.js';
 
@@ -79,7 +78,7 @@ const LOCATE_ICON =
   'stroke-width="1.5" stroke-linecap="round"/></svg>';
 
 export function createAtlas() {
-  const element = el('div', { class: 'dm-map', role: 'application', 'aria-label': 'Map of the five venues. Drag to pan, scroll to zoom.' });
+  const element = el('div', { class: 'dm-map', role: 'application', 'aria-label': 'Venue map' });
 
   // Leaflet applies a sigmoid before snapping; keep the snap fine so small
   // trackpad gestures stay precise as the wheel sensitivity increases.
@@ -437,31 +436,6 @@ export function createAtlas() {
     if (state.hoverVenueId === venueId) setHover(null, null);
   }
 
-  // ── churches a host has placed but not yet published ───────────────────────
-  const placedLayer = L.layerGroup().addTo(map);
-
-  function renderPlaced() {
-    placedLayer.clearLayers();
-    for (const venue of placedVenues()) {
-      if (!Number.isFinite(venue?.lat) || !Number.isFinite(venue?.lng)) continue;
-      if (markerFor.has(venue.id)) continue;
-      L.marker([venue.lat, venue.lng], {
-        interactive: false,
-        keyboard: false,
-        icon: L.divIcon({
-          className: 'dm-newpin',
-          html:
-            '<span class="dm-newpin__dot" aria-hidden="true"></span>' +
-            `<span class="dm-newpin__name">${escapeHtml(venue.shortName ?? venue.name ?? 'New venue')}</span>`,
-          iconSize: [12, 12],
-          iconAnchor: [6, 6],
-        }),
-      }).addTo(placedLayer);
-    }
-  }
-
-  renderPlaced();
-
   return {
     element,
     map,
@@ -512,7 +486,6 @@ export function createAtlas() {
     /** A new page shape, but the visitor's own pan and zoom are theirs to keep. */
     remeasure: () => map.invalidateSize({ animate: false }),
     frameChurches,
-    renderPlaced,
     /** Every venue the catalog has answered with, pinned (see setVenues). */
     setVenues,
     /**

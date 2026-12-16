@@ -75,6 +75,13 @@ async function intercept(request) {
       newVenue = {...newVenue,...body}; return answer({...newVenue, rooms: newRoom ? [newRoom] : []});
     }
   }
+  if (pathname === `/manage/rooms/${roomId}` && request.method() === 'PATCH') {
+    const body = JSON.parse(request.postData());
+    writes.push({ pathname, body });
+    if (state.booked) return answer({ code: 'has_active_bookings', detail: 'This room has upcoming confirmed bookings.' }, 409);
+    Object.assign(venueManaged.rooms[0], body, { publishRequestedAtUtc: null });
+    return answer({ ...venueManaged.rooms[0], photos: [], amenities: [], activities: [], accessibility: [] });
+  }
   if (pathname === `/manage/venues/${venueManaged.id}` && request.method() === 'PATCH') {
     if (state.failMode) return answer({code:'temporarily_unavailable',detail:'Try again shortly.'},503);
     venueManaged.bookingMode = JSON.parse(request.postData()).bookingMode;
@@ -170,6 +177,13 @@ try {
     writes = [];
     await openRoute('/browse',width);
     await capture('browse-'+width);
+    check('Guest map shows only catalog venues '+width, await page.evaluate(() => {
+      const map = document.querySelector('.dm-map');
+      const markers = () => map.querySelectorAll('.leaflet-marker-icon').length;
+      const before = markers();
+      window.__steeple.store.upsertPlacedVenue({ id: 'private', name: 'Private draft', lat: 38.884, lng: -77.28 });
+      return map.getAttribute('aria-label') === 'Venue map' && markers() === before && !map.textContent.includes('Private draft');
+    }));
     check('Discovery controls meet 44px target '+width, await page.$$eval('.dm-map .leaflet-bar a,.dm-seg__input,.dm-seg__open,.dm-seg--filters,.porch button,.wordmark',nodes=>nodes.filter(n=>n.checkVisibility()).every(n=>{const r=n.getBoundingClientRect();return r.width>=43.9&&r.height>=43.9;})));
     await press('.dm-seg--when .dm-seg__open');
     await press('.dm-switch__option[data-mode=weekly]');
@@ -217,6 +231,42 @@ try {
       check('Dashboard saved '+mode+' and kept the room '+width,venueManaged.bookingMode === mode &&
         Boolean(await page.$('.desk .space__name')) && !await page.$('.desk .desk__refusal'));
     }
+    const roomAction = '.space [data-action=unlist]';
+    const changeVisibility = async accept => {
+      page.once('dialog', dialog => accept ? dialog.accept() : dialog.dismiss());
+      await press(roomAction);
+    };
+    const spaceFits = () => page.$eval('.space', row => row.scrollWidth <= row.clientWidth &&
+      [...row.querySelectorAll('button')].every(button => button.getBoundingClientRect().height >= 44));
+    check('Listing actions fit '+width, await spaceFits());
+    const before = writes.length;
+    await changeVisibility(false);
+    check('Cancel keeps listing public without a write '+width, writes.length === before && Boolean(await page.$(roomAction)));
+    state.booked = true;
+    await changeVisibility(true);
+    await page.waitForSelector('.desk__refusal', {visible:true});
+    check('Upcoming bookings keep room published '+width, await page.$eval('.space .tag', n => n.textContent === 'Published') &&
+      await page.$eval('.desk__refusal', n => n.textContent.includes('upcoming confirmed bookings')));
+    state.booked = false;
+    await changeVisibility(true);
+    await page.waitForFunction(() => document.querySelector('.space .tag')?.textContent === 'Unlisted');
+    check('Unlist changes only status and focuses Edit listing '+width, JSON.stringify(writes.at(-1).body) === '{"status":"unlisted"}' &&
+      Boolean(await page.$('.space [data-action=edit]:focus')) && !await page.$(roomAction));
+    const reopenSpaces = async () => {
+      await openRoute('/desk',width,true);
+      await press('[role=tab][data-tab=spaces]');
+    };
+    await reopenSpaces();
+    check('Unlisted survives reopening '+width, await page.$eval('.space .tag', n => n.textContent === 'Unlisted'));
+    Object.assign(venueManaged.rooms[0], { status: 'draft', publishRequestedAtUtc: new Date().toISOString() });
+    await reopenSpaces();
+    check('Pending review offers withdrawal '+width, await page.$eval(roomAction, n => n.textContent === 'Withdraw') && await spaceFits());
+    await changeVisibility(true);
+    await page.waitForSelector('.space [data-action=finish]:enabled');
+    check('Withdraw restores private draft '+width, writes.at(-1).body.status === 'draft' &&
+      await page.$eval('.space .tag', n => n.textContent === 'Draft') && !await page.$(roomAction));
+    venueManaged.rooms[0].status = 'published';
+    await reopenSpaces();
     await press('[role=tab][data-tab=letters]');
     check('No layout chooser '+width, !await page.$('.desk__variant'));
     await page.waitForSelector('.desk .card',{visible:true}); await press('.desk .card');

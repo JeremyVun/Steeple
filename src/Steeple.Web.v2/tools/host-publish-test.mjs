@@ -604,6 +604,12 @@ const afterReopen = await api(`/manage/rooms/${reviewed.id}`, token);
 check('and looking at it wrote nothing to steeple', afterReopen.updatedAtUtc === beforeReopen.updatedAtUtc, `${beforeReopen.updatedAtUtc} → ${afterReopen.updatedAtUtc}`);
 check('it is still with the moderator, not published by the press', afterReopen.status === 'draft' && Boolean(afterReopen.publishRequestedAtUtc), afterReopen.status);
 
+page.once('dialog', dialog => dialog.accept());
+await click(`button[data-room="${reviewedId}"][data-action="unlist"]`, 'Withdraw from review');
+await page.waitForSelector(`button[data-room="${reviewedId}"][data-action="finish"]`, { visible: true });
+const withdrawn = await api(`/manage/rooms/${reviewed.id}`, token);
+check('withdrawing clears the review request and preserves the draft', withdrawn.status === 'draft' && !withdrawn.publishRequestedAtUtc && withdrawn.name === firstSpace);
+
 // Nothing invisible left over the surface.
 const audit = await page.evaluate(() => {
   const offenders = [];

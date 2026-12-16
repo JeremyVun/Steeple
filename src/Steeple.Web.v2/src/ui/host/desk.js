@@ -23,6 +23,7 @@
 
 import * as wire from '../../data/correspondence.js';
 import {
+  editRoom,
   occurrencesFor,
   placedVenues,
   setHostVenue,
@@ -56,7 +57,7 @@ import {
   scheduleOf,
   venueOf,
 } from './model.js';
-import { publishState } from './manage.js';
+import { publishState, takeOffMarket, whoAmI } from './manage.js';
 import { createRibbon } from './ribbon.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -74,11 +75,15 @@ const PENCIL_ICON =
  * recorded "still in draft", the one thing it is not. `kept` is the room this
  * browser published while steeple was away: live here, unknown to the service.
  */
-const roomState = (room) =>
-  room.status === 'published' && room.keptLocally === true ? 'kept' : publishState(room);
+function roomState(room) {
+  if (room.status === 'unlisted') return 'unlisted';
+  if (room.status === 'published' && room.keptLocally) return 'kept';
+  return publishState(room);
+}
 
 const STATE_WORDS = {
   published: { tag: 'Published', tone: 'published', counted: 'published' },
+  unlisted: { tag: 'Unlisted', tone: 'draft', counted: 'unlisted' },
   review: { tag: 'In review', tone: 'review', counted: 'in review' },
   draft: { tag: 'Draft', tone: 'draft', counted: 'in draft' },
   kept: { tag: 'On this device', tone: 'review', counted: 'on this device only' },
@@ -539,7 +544,7 @@ export function createDesk({
       tally.set(state, (tally.get(state) ?? 0) + 1);
     }
     // Only the first part carries the noun: "1 space published, 1 in review."
-    const said = ['published', 'review', 'draft', 'kept']
+    const said = ['published', 'review', 'draft', 'unlisted', 'kept']
       .filter((state) => tally.has(state))
       .map((state, at) => {
         const n = tally.get(state);
@@ -547,6 +552,27 @@ export function createDesk({
         return at === 0 ? `${plural(n, 'space', 'spaces')} ${counted}` : `${n} ${counted}`;
       });
     return `${said.join(', ')}.`;
+  }
+
+  async function unlist(room, inReview) {
+    const question = inReview
+      ? `Withdraw “${room.name}” from review? It will return to drafts.`
+      : `Unlist “${room.name}”? Guests won’t be able to book it until you publish it again.`;
+    if (working || !window.confirm(question)) return;
+
+    const owner = whoAmI()?.id;
+    const venue = venueId;
+    const saved = await move(async () => {
+      const answer = await takeOffMarket(room.remoteId, inReview);
+      if (!answer.ok) return { ok: false, problem: answer.detail };
+      if (owner !== whoAmI()?.id || !editRoom(venue, room.id, {}, answer.value).ok) {
+        return { ok: false, problem: 'Reload to see the latest listing status.' };
+      }
+      return answer;
+    }, inReview ? 'Listing returned to drafts.' : 'Space unlisted.');
+    if (tab !== 'spaces' || venue !== venueId) return;
+    const action = saved ? (inReview ? 'finish' : 'edit') : 'unlist';
+    body.querySelector(`[data-room="${CSS.escape(room.id)}"][data-action="${action}"]`)?.focus({ preventScroll: true });
   }
 
   function spaceRow(room) {
@@ -567,9 +593,6 @@ export function createDesk({
       ]),
       el('div', { class: 'space__side' }, [
         el('span', { class: `tag tag--${words.tone}`, text: words.tag }),
-        // One button, and the open hours are a step along the rail it opens
-        // (listing.js FLOWS) — a second button for them said the hours were a
-        // different thing from the listing they belong to.
         el(
           'button',
           {
@@ -580,6 +603,13 @@ export function createDesk({
           },
           state === 'draft' ? 'Finish listing' : 'Edit listing'
         ),
+        room.remoteId && (state === 'published' || state === 'review') && el('button', {
+          type: 'button',
+          class: 'linkish',
+          dataset: { room: room.id, action: 'unlist' },
+          'aria-label': state === 'review' ? `Withdraw ${room.name} from review` : `Unlist ${room.name}`,
+          onclick: () => unlist(room, state === 'review'),
+        }, state === 'review' ? 'Withdraw' : 'Unlist'),
       ]),
     ]);
   }

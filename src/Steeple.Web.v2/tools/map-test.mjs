@@ -351,18 +351,15 @@ await wait(1400);
 const wheelLevels = Math.log2((await pinSpread()) / beforeWheel);
 check('one notch of the wheel moves about 0.95 levels', wheelLevels > 0.92 && wheelLevels < 0.98, `${wheelLevels.toFixed(2)} levels`);
 
-// ── 10. a church placed but not published: shown, never clickable ───────────
-// The wheel gesture above deliberately clips the result list to the visible
-// map. A placed venue must not change that rentable answer; the exact number is
-// whatever the visitor could see immediately before placing it.
+const publicPins = () => page.$$eval('.dm-map .leaflet-marker-icon', pins => pins.map(pin => pin.textContent));
+const beforePlacement = await publicPins();
 const rentableRowsBeforePlacement = await count('.dm-row');
 await page.evaluate(
   '__steeple.store.upsertPlacedVenue({ id: "new-church-test", name: "New Church", shortName: "New Church", lat: 38.884, lng: -77.28 })'
 );
 await wait(700);
-check('a placed church appears as a quiet mark', (await count('.dm-newpin')) === 1);
-check('it says who it is', (await text('.dm-newpin__name')) === 'New Church');
-check('it is not clickable', await page.evaluate('!document.querySelector(".dm-newpin").classList.contains("leaflet-interactive")'));
+check('placing a private venue leaves guest pins unchanged', JSON.stringify(await publicPins()) === JSON.stringify(beforePlacement));
+check('the map label is independent of the number of venues', await page.$eval('.dm-map', node => node.getAttribute('aria-label') === 'Venue map'));
 const rentableRows = await count('.dm-row');
 check(
   'and it is not among the spaces for rent',
