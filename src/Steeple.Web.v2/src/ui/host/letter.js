@@ -1151,7 +1151,8 @@ export function createLetterPage({ announce, onLeave, onListing, origin = () => 
 
   function refreshLetter(id) {
     if (application?.id !== id) return;
-    if (mode !== 'none' || working || confirmingRate || confirmingNoShow) updateChat();
+    const editing = mode !== 'none' && !(mode === 'rescind' && rescinded());
+    if (editing || working || confirmingRate || confirmingNoShow) updateChat();
     else show(id);
   }
 

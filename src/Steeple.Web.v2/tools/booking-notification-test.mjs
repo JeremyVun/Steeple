@@ -153,10 +153,18 @@ try {
   const status = async () => (await call('GET', `/bookings/${bookingId}`, guest)).body.status;
   check('backing out leaves the booking confirmed', await status() === 'confirmed');
   await press(page, cancel);
+  await hostPage.reload({ waitUntil: 'domcontentloaded' });
+  await hostPage.waitForSelector('.letterpage.is-open [data-action="rescind"]', { visible: true, timeout: 10000 });
+  await press(hostPage, '.letterpage.is-open [data-action="rescind"]');
+  await hostPage.waitForSelector('[data-action="rescind-confirm"]', { visible: true });
   await press(page, '[data-action="confirm-cancel"]');
   await page.waitForFunction(() => document.querySelector('.opened__status')?.textContent.includes('Cancelled'));
   check('the guest sees cancellation and no upcoming dates', await status() === 'cancelled' && !await page.$('.held__tally'));
   await hostPage.bringToFront();
+  const cancelled = '.letterpage.is-open .outcome--cancelled';
+  await hostPage.waitForSelector(cancelled, { visible: true, timeout: 8000 });
+  check('the open host view updates after guest cancellation without navigating',
+    !await hostPage.$('.letterpage.is-open :is([data-action="rescind"], [data-action="rescind-confirm"])'));
   await hostPage.goBack();
   await hostPage.waitForSelector('.jmsg[data-kind="bookingCancelled"]', { visible: true });
   await press(hostPage, '.jmsg[data-kind="bookingCancelled"]');

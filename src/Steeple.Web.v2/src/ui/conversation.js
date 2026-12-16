@@ -1,6 +1,6 @@
 import { el, replaceChildren } from './dom.js';
 import { messageWhen } from './guest/copy.js';
-import { threadFor } from '../data/store.js';
+import { bookingFor, getApplication, threadFor } from '../data/store.js';
 import { bus, state } from '../core/bus.js';
 import { openApplication, sendMessage } from '../data/correspondence.js';
 import { onSessionChange, currentUser } from '../data/session.js';
@@ -68,7 +68,12 @@ export function createConversation({ host, onBack, onRefresh }) {
   bus.on('notifications:arrived', async ({ rows }) => {
     if (!id || state.view !== 'letter' || state.applicationId !== id || host !== (state.mode === 'host')) return;
     const target = id;
-    if (!rows.some(row => row.payload?.applicationId === target || row.payload?.deepLink === '/inbox/applications/' + target)) return;
+    const bookingId = getApplication(target)?.bookingId ?? bookingFor(target)?.id;
+    const matches = rows.some(({ payload }) =>
+      payload?.applicationId === target || payload?.deepLink === '/inbox/applications/' + target ||
+      (bookingId && (payload?.bookingId === bookingId || payload?.deepLink === '/bookings/' + bookingId))
+    );
+    if (!matches) return;
     const answer = await openApplication(target);
     if (answer.ok && state.view === 'letter' && state.applicationId === target && id === target) onRefresh(target);
   });

@@ -36,15 +36,26 @@ showed a venue marker while reporting no spaces. Both maps announced five venues
 After web deploy `783aa30` the signed-in and Incognito maps both announced “Venue map”
 and showed no private venue. Chrome submitted the test room. Production held it for
 first-listing review. Incognito search stayed empty. Withdraw returned it to Draft,
-confirmed by reloading Hosting → Spaces. No booking was made. The test venue and
-unpublished room remain in the host account. For a live booking, arrange a signed-in
-moderator and separate guest before resubmitting. Approving a host’s first listing
-also makes that account eligible to publish subsequent rooms without review.
+confirmed by reloading Hosting → Spaces.
 
-Local checks with separate accounts passed for manual and instant bookings, inbox
-updates, cancellation, the development mailbox link and unlisting after cancellation.
-The public listing API returned 404 after unlisting. Public listing, guest booking,
-notifications and actual email delivery remain unverified in production.
+Later on 16 December the operator approved the resubmitted test listing. First approval
+marks the venue verified and lets this host publish later rooms without review, even
+after unlisting. In Chrome Incognito, selecting Leesburg, Tuesday morning and two people
+found the room and carried the date and group size into the request. In signed-in
+Chrome, the listing approval notification opened the room. The same account then
+requested, messaged, approved and cancelled one test session on December 22 from
+10 to 11 am Eastern. The displayed price was USD 1. No payment was collected.
+
+The host's open page announced cancellation but still showed Confirmed. The desk showed
+no active bookings and the guest could select that hour again. After the host unlisted
+the room, a fresh Incognito window showed an unavailable link and an empty catalog.
+Admin reported zero published rooms and zero first listings awaiting review.
+
+The stale status reproduced locally with separate accounts. Booking notices identify
+the booking and may omit the request ID. The regression check now keeps the host view
+open during cancellation and verifies the status and actions without reloading.
+The two-account and mailbox checks ran locally. Production email delivery remains
+unverified.
 Production returned `payments.enabled=false`. Both authoritative nameservers returned
 NXDOMAIN for the Resend DKIM, SPF and MX names in the email runbook.
 

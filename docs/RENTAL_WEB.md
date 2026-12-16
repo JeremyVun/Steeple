@@ -155,6 +155,9 @@ Run the live suites in sequence to stay within the local API's rate limits.
 Run `node tools/booking-notification-test.mjs` with `STEEPLE_TEST_MAILBOX=1` against
 a disposable stack with a development mailbox and a web base URL matching the browser.
 Verify the live home badge, booking conversation, cancellation and the emailed link.
+Leave the host's booking open while the guest cancels. The status must update and
+both cancellation actions must disappear, even with the confirmation open. A booking
+notification can identify the booking without naming the original request.
 After cancellation, unlist as the host and verify the public API returns 404.
 The inbox, lifecycle and recovery suites cover switching users, read receipts, retry,
 tab visibility, API restarts and database listener interruptions.
